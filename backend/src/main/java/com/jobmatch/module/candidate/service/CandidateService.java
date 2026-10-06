@@ -1,0 +1,455 @@
+package com.jobmatch.module.candidate.service;
+
+import com.jobmatch.core.exception.ConflictException;
+import com.jobmatch.core.exception.ResourceNotFoundException;
+import com.jobmatch.module.auth.entity.User;
+import com.jobmatch.module.auth.repository.UserRepository;
+import com.jobmatch.module.candidate.dto.CandidateProfileRequest;
+import com.jobmatch.module.candidate.dto.CandidateProfileResponse;
+import com.jobmatch.module.candidate.dto.CertificateRequest;
+import com.jobmatch.module.candidate.dto.CertificateResponse;
+import com.jobmatch.module.candidate.dto.CvResponse;
+import com.jobmatch.module.candidate.dto.EducationRequest;
+import com.jobmatch.module.candidate.dto.EducationResponse;
+import com.jobmatch.module.candidate.dto.ExperienceRequest;
+import com.jobmatch.module.candidate.dto.ExperienceResponse;
+import com.jobmatch.module.candidate.dto.LanguageRequest;
+import com.jobmatch.module.candidate.dto.LanguageResponse;
+import com.jobmatch.module.candidate.dto.SkillRequest;
+import com.jobmatch.module.candidate.dto.SkillResponse;
+import com.jobmatch.module.candidate.entity.CV;
+import com.jobmatch.module.candidate.entity.CandidateProfile;
+import com.jobmatch.module.candidate.entity.CandidateSkill;
+import com.jobmatch.module.candidate.entity.Certificate;
+import com.jobmatch.module.candidate.entity.Education;
+import com.jobmatch.module.candidate.entity.Experience;
+import com.jobmatch.module.candidate.entity.Language;
+import com.jobmatch.module.candidate.repository.CVRepository;
+import com.jobmatch.module.candidate.repository.CandidateProfileRepository;
+import com.jobmatch.module.candidate.repository.CandidateSkillRepository;
+import com.jobmatch.module.candidate.repository.CertificateRepository;
+import com.jobmatch.module.candidate.repository.EducationRepository;
+import com.jobmatch.module.candidate.repository.ExperienceRepository;
+import com.jobmatch.module.candidate.repository.LanguageRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.util.List;
+import java.util.UUID;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class CandidateService {
+
+    private final CandidateProfileRepository profileRepository;
+    private final CVRepository cvRepository;
+    private final ExperienceRepository experienceRepository;
+    private final EducationRepository educationRepository;
+    private final CandidateSkillRepository skillRepository;
+    private final CertificateRepository certificateRepository;
+    private final LanguageRepository languageRepository;
+    private final UserRepository userRepository;
+    private final StorageService storageService;
+
+    // ==========================================
+    // PROFILE
+    // ==========================================
+
+    @Transactional
+    public CandidateProfile getOrCreateProfileEntity(UUID userId) {
+        return profileRepository.findByUserId(userId)
+                .orElseGet(() -> {
+                    User user = userRepository.findById(userId)
+                            .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
+                    CandidateProfile newProfile = CandidateProfile.builder()
+                            .user(user)
+                            .build();
+                    return profileRepository.save(newProfile);
+                });
+    }
+
+    @Transactional(readOnly = true)
+    public CandidateProfileResponse getProfile(UUID userId) {
+        CandidateProfile profile = profileRepository.findByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("CandidateProfile", "userId", userId));
+        return CandidateProfileResponse.fromEntity(profile);
+    }
+
+    @Transactional
+    public CandidateProfileResponse updateProfile(UUID userId, CandidateProfileRequest request) {
+        CandidateProfile profile = getOrCreateProfileEntity(userId);
+        if (request.getHeadline() != null) {
+            profile.setHeadline(request.getHeadline());
+        }
+        if (request.getLocation() != null) {
+            profile.setLocation(request.getLocation());
+        }
+        if (request.getSummary() != null) {
+            profile.setSummary(request.getSummary());
+        }
+        profile = profileRepository.save(profile);
+        return CandidateProfileResponse.fromEntity(profile);
+    }
+
+    // ==========================================
+    // CVS
+    // ==========================================
+
+    @Transactional
+    public CvResponse uploadCv(UUID userId, MultipartFile file) throws IOException {
+        CandidateProfile candidate = getOrCreateProfileEntity(userId);
+
+        String objectKey = storageService.store(file, candidate.getId());
+        int existingCount = cvRepository.countByCandidateId(candidate.getId());
+
+        String initialStatus = existingCount == 0 ? "ACTIVE" : "UPLOADED";
+
+        CV cv = CV.builder()
+                .candidate(candidate)
+                .objectKey(objectKey)
+                .originalFilename(file.getOriginalFilename() != null ? file.getOriginalFilename() : "cv.pdf")
+                .contentType(file.getContentType() != null ? file.getContentType() : "application/pdf")
+                .version(existingCount + 1)
+                .status(initialStatus)
+                .aiProcessingStatus("PENDING")
+                .build();
+
+        cv = cvRepository.save(cv);
+        log.info("Uploaded new CV with id: {} for candidate: {}", cv.getId(), candidate.getId());
+        return CvResponse.fromEntity(cv);
+    }
+
+    @Transactional(readOnly = true)
+    public List<CvResponse> listCvs(UUID userId) {
+        CandidateProfile candidate = getOrCreateProfileEntity(userId);
+        return cvRepository.findByCandidateIdOrderByCreatedAtDesc(candidate.getId())
+                .stream()
+                .map(CvResponse::fromEntity)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public CvResponse getCv(UUID userId, UUID cvId) {
+        CandidateProfile candidate = getOrCreateProfileEntity(userId);
+        CV cv = cvRepository.findByIdAndCandidateId(cvId, candidate.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("CV", "id", cvId));
+        return CvResponse.fromEntity(cv);
+    }
+
+    @Transactional
+    public void deleteCv(UUID userId, UUID cvId) {
+        CandidateProfile candidate = getOrCreateProfileEntity(userId);
+        CV cv = cvRepository.findByIdAndCandidateId(cvId, candidate.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("CV", "id", cvId));
+
+        // Protection: Cannot delete CV used in submitted job applications
+        long applicationCount = cvRepository.countApplicationsUsingCv(cvId);
+        if (applicationCount > 0) {
+            throw new ConflictException(
+                    "Cannot delete CV because it is linked to " + applicationCount + " submitted job application(s). You may archive it instead.",
+                    "CV_IN_USE"
+            );
+        }
+
+        storageService.delete(cv.getObjectKey());
+        cvRepository.delete(cv);
+        log.info("Deleted CV: {} for candidate: {}", cvId, candidate.getId());
+    }
+
+    @Transactional
+    public CvResponse activateCv(UUID userId, UUID cvId) {
+        CandidateProfile candidate = getOrCreateProfileEntity(userId);
+        CV cv = cvRepository.findByIdAndCandidateId(cvId, candidate.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("CV", "id", cvId));
+
+        // Reset others to UPLOADED
+        cvRepository.updateOtherStatuses(candidate.getId(), cvId, "UPLOADED");
+        cv.setStatus("ACTIVE");
+        cv = cvRepository.save(cv);
+
+        return CvResponse.fromEntity(cv);
+    }
+
+    @Transactional
+    public CvResponse archiveCv(UUID userId, UUID cvId) {
+        CandidateProfile candidate = getOrCreateProfileEntity(userId);
+        CV cv = cvRepository.findByIdAndCandidateId(cvId, candidate.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("CV", "id", cvId));
+
+        cv.setStatus("ARCHIVED");
+        cv = cvRepository.save(cv);
+        return CvResponse.fromEntity(cv);
+    }
+
+    // ==========================================
+    // EXPERIENCES
+    // ==========================================
+
+    @Transactional(readOnly = true)
+    public List<ExperienceResponse> getExperiences(UUID userId) {
+        CandidateProfile candidate = getOrCreateProfileEntity(userId);
+        return experienceRepository.findByCandidateIdOrderByStartedOnDesc(candidate.getId())
+                .stream()
+                .map(ExperienceResponse::fromEntity)
+                .toList();
+    }
+
+    @Transactional
+    public ExperienceResponse addExperience(UUID userId, ExperienceRequest request) {
+        CandidateProfile candidate = getOrCreateProfileEntity(userId);
+        Experience exp = Experience.builder()
+                .candidate(candidate)
+                .companyName(request.getCompanyName())
+                .title(request.getTitle())
+                .startedOn(request.getStartedOn())
+                .endedOn(request.getEndedOn())
+                .description(request.getDescription())
+                .build();
+
+        exp = experienceRepository.save(exp);
+        return ExperienceResponse.fromEntity(exp);
+    }
+
+    @Transactional
+    public ExperienceResponse updateExperience(UUID userId, UUID expId, ExperienceRequest request) {
+        CandidateProfile candidate = getOrCreateProfileEntity(userId);
+        Experience exp = experienceRepository.findByIdAndCandidateId(expId, candidate.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Experience", "id", expId));
+
+        exp.setCompanyName(request.getCompanyName());
+        exp.setTitle(request.getTitle());
+        exp.setStartedOn(request.getStartedOn());
+        exp.setEndedOn(request.getEndedOn());
+        exp.setDescription(request.getDescription());
+
+        exp = experienceRepository.save(exp);
+        return ExperienceResponse.fromEntity(exp);
+    }
+
+    @Transactional
+    public void deleteExperience(UUID userId, UUID expId) {
+        CandidateProfile candidate = getOrCreateProfileEntity(userId);
+        Experience exp = experienceRepository.findByIdAndCandidateId(expId, candidate.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Experience", "id", expId));
+        experienceRepository.delete(exp);
+    }
+
+    // ==========================================
+    // EDUCATIONS
+    // ==========================================
+
+    @Transactional(readOnly = true)
+    public List<EducationResponse> getEducations(UUID userId) {
+        CandidateProfile candidate = getOrCreateProfileEntity(userId);
+        return educationRepository.findByCandidateIdOrderByStartedOnDesc(candidate.getId())
+                .stream()
+                .map(EducationResponse::fromEntity)
+                .toList();
+    }
+
+    @Transactional
+    public EducationResponse addEducation(UUID userId, EducationRequest request) {
+        CandidateProfile candidate = getOrCreateProfileEntity(userId);
+        Education edu = Education.builder()
+                .candidate(candidate)
+                .institution(request.getInstitution())
+                .degree(request.getDegree())
+                .fieldOfStudy(request.getFieldOfStudy())
+                .startedOn(request.getStartedOn())
+                .endedOn(request.getEndedOn())
+                .build();
+
+        edu = educationRepository.save(edu);
+        return EducationResponse.fromEntity(edu);
+    }
+
+    @Transactional
+    public EducationResponse updateEducation(UUID userId, UUID eduId, EducationRequest request) {
+        CandidateProfile candidate = getOrCreateProfileEntity(userId);
+        Education edu = educationRepository.findByIdAndCandidateId(eduId, candidate.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Education", "id", eduId));
+
+        edu.setInstitution(request.getInstitution());
+        edu.setDegree(request.getDegree());
+        edu.setFieldOfStudy(request.getFieldOfStudy());
+        edu.setStartedOn(request.getStartedOn());
+        edu.setEndedOn(request.getEndedOn());
+
+        edu = educationRepository.save(edu);
+        return EducationResponse.fromEntity(edu);
+    }
+
+    @Transactional
+    public void deleteEducation(UUID userId, UUID eduId) {
+        CandidateProfile candidate = getOrCreateProfileEntity(userId);
+        Education edu = educationRepository.findByIdAndCandidateId(eduId, candidate.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Education", "id", eduId));
+        educationRepository.delete(edu);
+    }
+
+    // ==========================================
+    // SKILLS
+    // ==========================================
+
+    @Transactional(readOnly = true)
+    public List<SkillResponse> getSkills(UUID userId) {
+        CandidateProfile candidate = getOrCreateProfileEntity(userId);
+        return skillRepository.findByCandidateIdOrderByNameAsc(candidate.getId())
+                .stream()
+                .map(SkillResponse::fromEntity)
+                .toList();
+    }
+
+    @Transactional
+    public SkillResponse addSkill(UUID userId, SkillRequest request) {
+        CandidateProfile candidate = getOrCreateProfileEntity(userId);
+
+        if (skillRepository.existsByCandidateIdAndNameIgnoreCase(candidate.getId(), request.getName().trim())) {
+            throw new ConflictException("Skill '" + request.getName() + "' is already added to profile", "SKILL_ALREADY_EXISTS");
+        }
+
+        CandidateSkill skill = CandidateSkill.builder()
+                .candidate(candidate)
+                .name(request.getName().trim())
+                .proficiency(request.getProficiency())
+                .yearsExperience(request.getYearsExperience())
+                .build();
+
+        skill = skillRepository.save(skill);
+        return SkillResponse.fromEntity(skill);
+    }
+
+    @Transactional
+    public SkillResponse updateSkill(UUID userId, UUID skillId, SkillRequest request) {
+        CandidateProfile candidate = getOrCreateProfileEntity(userId);
+        CandidateSkill skill = skillRepository.findByIdAndCandidateId(skillId, candidate.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Skill", "id", skillId));
+
+        skill.setName(request.getName().trim());
+        skill.setProficiency(request.getProficiency());
+        skill.setYearsExperience(request.getYearsExperience());
+
+        skill = skillRepository.save(skill);
+        return SkillResponse.fromEntity(skill);
+    }
+
+    @Transactional
+    public void deleteSkill(UUID userId, UUID skillId) {
+        CandidateProfile candidate = getOrCreateProfileEntity(userId);
+        CandidateSkill skill = skillRepository.findByIdAndCandidateId(skillId, candidate.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Skill", "id", skillId));
+        skillRepository.delete(skill);
+    }
+
+    // ==========================================
+    // CERTIFICATES
+    // ==========================================
+
+    @Transactional(readOnly = true)
+    public List<CertificateResponse> getCertificates(UUID userId) {
+        CandidateProfile candidate = getOrCreateProfileEntity(userId);
+        return certificateRepository.findByCandidateIdOrderByIssuedOnDesc(candidate.getId())
+                .stream()
+                .map(CertificateResponse::fromEntity)
+                .toList();
+    }
+
+    @Transactional
+    public CertificateResponse addCertificate(UUID userId, CertificateRequest request) {
+        CandidateProfile candidate = getOrCreateProfileEntity(userId);
+        Certificate cert = Certificate.builder()
+                .candidate(candidate)
+                .name(request.getName().trim())
+                .issuer(request.getIssuer())
+                .issuedOn(request.getIssuedOn())
+                .expiryDate(request.getExpiryDate())
+                .credentialId(request.getCredentialId())
+                .credentialUrl(request.getCredentialUrl())
+                .build();
+
+        cert = certificateRepository.save(cert);
+        return CertificateResponse.fromEntity(cert);
+    }
+
+    @Transactional
+    public CertificateResponse updateCertificate(UUID userId, UUID certId, CertificateRequest request) {
+        CandidateProfile candidate = getOrCreateProfileEntity(userId);
+        Certificate cert = certificateRepository.findByIdAndCandidateId(certId, candidate.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Certificate", "id", certId));
+
+        cert.setName(request.getName().trim());
+        cert.setIssuer(request.getIssuer());
+        cert.setIssuedOn(request.getIssuedOn());
+        cert.setExpiryDate(request.getExpiryDate());
+        cert.setCredentialId(request.getCredentialId());
+        cert.setCredentialUrl(request.getCredentialUrl());
+
+        cert = certificateRepository.save(cert);
+        return CertificateResponse.fromEntity(cert);
+    }
+
+    @Transactional
+    public void deleteCertificate(UUID userId, UUID certId) {
+        CandidateProfile candidate = getOrCreateProfileEntity(userId);
+        Certificate cert = certificateRepository.findByIdAndCandidateId(certId, candidate.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Certificate", "id", certId));
+        certificateRepository.delete(cert);
+    }
+
+    // ==========================================
+    // LANGUAGES
+    // ==========================================
+
+    @Transactional(readOnly = true)
+    public List<LanguageResponse> getLanguages(UUID userId) {
+        CandidateProfile candidate = getOrCreateProfileEntity(userId);
+        return languageRepository.findByCandidateIdOrderByNameAsc(candidate.getId())
+                .stream()
+                .map(LanguageResponse::fromEntity)
+                .toList();
+    }
+
+    @Transactional
+    public LanguageResponse addLanguage(UUID userId, LanguageRequest request) {
+        CandidateProfile candidate = getOrCreateProfileEntity(userId);
+
+        if (languageRepository.existsByCandidateIdAndNameIgnoreCase(candidate.getId(), request.getName().trim())) {
+            throw new ConflictException("Language '" + request.getName() + "' is already added to profile", "LANGUAGE_ALREADY_EXISTS");
+        }
+
+        Language lang = Language.builder()
+                .candidate(candidate)
+                .name(request.getName().trim())
+                .proficiency(request.getProficiency().trim().toUpperCase())
+                .build();
+
+        lang = languageRepository.save(lang);
+        return LanguageResponse.fromEntity(lang);
+    }
+
+    @Transactional
+    public LanguageResponse updateLanguage(UUID userId, UUID langId, LanguageRequest request) {
+        CandidateProfile candidate = getOrCreateProfileEntity(userId);
+        Language lang = languageRepository.findByIdAndCandidateId(langId, candidate.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Language", "id", langId));
+
+        lang.setName(request.getName().trim());
+        lang.setProficiency(request.getProficiency().trim().toUpperCase());
+
+        lang = languageRepository.save(lang);
+        return LanguageResponse.fromEntity(lang);
+    }
+
+    @Transactional
+    public void deleteLanguage(UUID userId, UUID langId) {
+        CandidateProfile candidate = getOrCreateProfileEntity(userId);
+        Language lang = languageRepository.findByIdAndCandidateId(langId, candidate.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Language", "id", langId));
+        languageRepository.delete(lang);
+    }
+}

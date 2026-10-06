@@ -1,0 +1,37 @@
+# IDEs
+.idea/
+.vscode/
+*.swp
+*.iml
+
+# Node
+node_modules/
+dist/
+.next/
+*.log
+
+# Java
+target/
+*.class
+*.jar
+*.war
+.mvn/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+venv/
+.env
+.pytest_cache/
+.coverage
+ai-service/alembic/versions/*_schema_v*.pyc
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Project specific
+backend/target/
+ai-service/venv/
+ai-service/.pytest_cache/

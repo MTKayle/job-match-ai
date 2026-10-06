@@ -1,0 +1,2 @@
+-- Flyway baseline — empty placeholder.
+-- Schema is managed starting from V2.
