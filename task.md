@@ -302,9 +302,6 @@ JobMatchAI/
   - HNSW indexes
   > NOTE: Cần cấu hình env.py để Alembic KHÔNG detect/modify các bảng do Flyway quản lý (include=None cho business tables)
 
-- [ ] **P2-2** `ai-service/alembic/versions/0005_match_results.py`:
-  - `match_results` table với JSONB evidence field
-
 ### 8.3 AI Logic Implementation
 
 - [ ] **P3-1** Implement `GeminiAIProvider(AIProvider)` trong `ai-service/app/integrations/gemini.py`
