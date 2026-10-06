@@ -1,5 +1,6 @@
 package com.jobmatch.module.candidate.service;
 
+import com.jobmatch.core.client.AiServiceClient;
 import com.jobmatch.core.exception.ConflictException;
 import com.jobmatch.core.exception.ResourceNotFoundException;
 import com.jobmatch.module.auth.entity.User;
@@ -17,6 +18,7 @@ import com.jobmatch.module.candidate.dto.LanguageRequest;
 import com.jobmatch.module.candidate.dto.LanguageResponse;
 import com.jobmatch.module.candidate.dto.SkillRequest;
 import com.jobmatch.module.candidate.dto.SkillResponse;
+import com.jobmatch.module.recruitment.dto.JobResponse;
 import com.jobmatch.module.candidate.entity.CV;
 import com.jobmatch.module.candidate.entity.CandidateProfile;
 import com.jobmatch.module.candidate.entity.CandidateSkill;
@@ -56,6 +58,7 @@ public class CandidateService {
     private final LanguageRepository languageRepository;
     private final UserRepository userRepository;
     private final StorageService storageService;
+    private final AiServiceClient aiServiceClient;
 
     // ==========================================
     // PROFILE
@@ -95,6 +98,13 @@ public class CandidateService {
         }
         profile = profileRepository.save(profile);
         return CandidateProfileResponse.fromEntity(profile);
+    }
+
+    @Transactional(readOnly = true)
+    public List<JobResponse> getRecommendations(UUID userId, int limit) {
+        CandidateProfile profile = profileRepository.findByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("CandidateProfile", "userId", userId));
+        return aiServiceClient.getRecommendations(profile.getId(), limit);
     }
 
     // ==========================================

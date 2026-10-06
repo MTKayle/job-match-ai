@@ -172,10 +172,10 @@ JobMatchAI/
 
 ## PHASE 3 — Java Core: Recruitment Module
 
-- [ ] **J3-1** JPA Entities: `Company`, `RecruiterProfile`, `Job`, `JobRequirement`
+- [x] **J3-1** JPA Entities: `Company`, `RecruiterProfile`, `Job`, `JobRequirement`
   - Job: thêm job_status enum (DRAFT/PUBLISHED/CLOSED/ARCHIVED), job_type, job_level, salary_min, salary_max
   - JobRequirement: skill_id (FK), category, name, is_required, minimum_years, minimum_proficiency
-- [ ] **J3-2** Flyway migration `V3__matching_improvements.sql`:
+- [x] **J3-2** Flyway migration `V3__matching_improvements.sql`:
   - Thêm `skills` table (global skills normalization)
   - Thêm `skill_id` FK vào candidate_skills và job_requirements
   - Thêm `job_status` enum + column vào jobs
@@ -184,44 +184,44 @@ JobMatchAI/
   - Thêm `cv_status` enum + `ai_processing_status` column vào cvs
   - Sửa `applications.cv_id` FK từ SET NULL → RESTRICT
   - Thêm `expiry_date`, `credential_id` vào certificates
-- [ ] **J3-3** `RecruitmentService.java`:
+- [x] **J3-3** `RecruitmentService.java`:
   - Company tự tạo (không cần admin duyệt - MVP)
   - RecruiterProfile: link với company
   - Job: CRUD, lifecycle transitions (DRAFT→PUBLISHED→CLOSED→ARCHIVED)
   - Ownership check: recruiter thuộc company mới sửa được job
   - Trigger JD processing khi publish job: `aiServiceClient.processJd(jobId, description)`
-- [ ] **J3-4** Controllers + DTOs:
+- [x] **J3-4** Controllers + DTOs:
   - `POST /api/v1/companies`, `GET /api/v1/companies`, `GET /api/v1/companies/{id}`
   - `GET/PUT /api/v1/recruiters/me/profile`
   - `POST /api/v1/jobs` (DRAFT), `GET /api/v1/jobs` (public, PUBLISHED only, pagination+filter)
   - `GET /api/v1/jobs/{id}` (public)
   - `PUT /api/v1/jobs/{id}` (owner), `POST /api/v1/jobs/{id}/publish`, `POST /api/v1/jobs/{id}/close`
   - `GET/POST/PUT/DELETE /api/v1/jobs/{id}/requirements`
-- [ ] **J3-5** Tests
+- [x] **J3-5** Tests
 
 ---
 
 ## PHASE 4 — Java Core: Application Module
 
-- [ ] **J4-1** JPA Entities: `Application`, `ApplicationStatusHistory`
-- [ ] **J4-2** `ApplicationService.java` (@Transactional):
+- [x] **J4-1** JPA Entities: `Application`, `ApplicationStatusHistory`
+- [x] **J4-2** `ApplicationService.java` (@Transactional):
   - apply: check job PUBLISHED, check unique(candidate, job) → 409, check CV ownership → attach cv_id
   - Status update: INSERT status_history + UPDATE application.status trong cùng 1 transaction
   - Status transition validation: APPLIED→SCREENING→SHORTLISTED→INTERVIEW→ACCEPTED/REJECTED
   - Sau khi apply: trigger `aiServiceClient.computeMatch(candidateId, jobId)` async
   - Sau khi update status: `notificationService.notifyStatusUpdated(...)`
-- [ ] **J4-3** Controllers + DTOs:
+- [x] **J4-3** Controllers + DTOs:
   - `POST /api/v1/applications` (CANDIDATE)
   - `GET /api/v1/applications/me` (CANDIDATE, pagination, filter by status)
   - `GET /api/v1/jobs/{id}/applications` (RECRUITER owner, sort by match_score)
   - `PUT /api/v1/applications/{id}/status` (RECRUITER)
   - `GET /api/v1/applications/{id}` (owner)
-- [ ] **J4-4** Matching endpoints (Java delegate sang Python AI):
+- [x] **J4-4** Matching endpoints (Java delegate sang Python AI):
   - `GET /api/v1/jobs/{id}/match` — Java gọi Python, cache result trong match_results
   - `GET /api/v1/jobs/{id}/match/details` — explanation + skill gap
   - `GET /api/v1/candidates/me/recommendations` — top-K jobs
   - `GET /api/v1/jobs/{id}/candidates/ranking` (RECRUITER)
-- [ ] **J4-5** Tests: apply, duplicate (409), closed job (422), status transitions
+- [x] **J4-5** Tests: apply, duplicate (409), closed job (422), status transitions
 
 ---
 
@@ -351,7 +351,7 @@ _(Không thay đổi so với plan trước — thứ tự và nội dung giữ 
 
 - [ ] Spring Boot: Actuator health endpoint, structured logging (Logback JSON)
 - [ ] Spring Boot: pagination chuẩn (Pageable), global exception handler chuẩn hóa error
-- [ ] Implement Global Rate Limit for Authentication and core APIs (Bucket4j/Spring Boot Rate Limiter/Nginx)
+- [ ] Implement Rate Limit (Global Rate Limit for Authentication and core APIs using Bucket4j)
 - [ ] Python AI: structured logging JSON
 - [ ] Dockerfile multi-stage cho Java (builder + JRE 21 slim)
 - [ ] Dockerfile cho Python AI (giữ nguyên approach hiện tại)
