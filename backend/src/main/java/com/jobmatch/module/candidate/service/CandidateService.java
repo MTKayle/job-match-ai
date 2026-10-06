@@ -21,6 +21,7 @@ import com.jobmatch.module.candidate.entity.CV;
 import com.jobmatch.module.candidate.entity.CandidateProfile;
 import com.jobmatch.module.candidate.entity.CandidateSkill;
 import com.jobmatch.module.candidate.entity.Certificate;
+import com.jobmatch.module.candidate.entity.CvStatus;
 import com.jobmatch.module.candidate.entity.Education;
 import com.jobmatch.module.candidate.entity.Experience;
 import com.jobmatch.module.candidate.entity.Language;
@@ -107,7 +108,7 @@ public class CandidateService {
         String objectKey = storageService.store(file, candidate.getId());
         int existingCount = cvRepository.countByCandidateId(candidate.getId());
 
-        String initialStatus = existingCount == 0 ? "ACTIVE" : "UPLOADED";
+        CvStatus initialStatus = existingCount == 0 ? CvStatus.ACTIVE : CvStatus.UPLOADED;
 
         CV cv = CV.builder()
                 .candidate(candidate)
@@ -168,8 +169,8 @@ public class CandidateService {
                 .orElseThrow(() -> new ResourceNotFoundException("CV", "id", cvId));
 
         // Reset others to UPLOADED
-        cvRepository.updateOtherStatuses(candidate.getId(), cvId, "UPLOADED");
-        cv.setStatus("ACTIVE");
+        cvRepository.updateOtherStatuses(candidate.getId(), cvId, CvStatus.UPLOADED);
+        cv.setStatus(CvStatus.ACTIVE);
         cv = cvRepository.save(cv);
 
         return CvResponse.fromEntity(cv);
@@ -181,7 +182,7 @@ public class CandidateService {
         CV cv = cvRepository.findByIdAndCandidateId(cvId, candidate.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("CV", "id", cvId));
 
-        cv.setStatus("ARCHIVED");
+        cv.setStatus(CvStatus.ARCHIVED);
         cv = cvRepository.save(cv);
         return CvResponse.fromEntity(cv);
     }

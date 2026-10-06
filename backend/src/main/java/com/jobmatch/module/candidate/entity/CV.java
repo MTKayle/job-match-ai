@@ -10,6 +10,8 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -57,9 +59,11 @@ public class CV {
     @Builder.Default
     private Integer version = 1;
 
-    @Column(name = "status", nullable = false, length = 50)
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
+    @Column(name = "status", nullable = false)
     @Builder.Default
-    private String status = "UPLOADED";
+    private CvStatus status = CvStatus.UPLOADED;
 
     @Column(name = "ai_processing_status", nullable = false, length = 30)
     @Builder.Default

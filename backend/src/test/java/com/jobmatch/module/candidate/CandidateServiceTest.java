@@ -12,6 +12,7 @@ import com.jobmatch.module.candidate.dto.ExperienceResponse;
 import com.jobmatch.module.candidate.dto.SkillRequest;
 import com.jobmatch.module.candidate.dto.SkillResponse;
 import com.jobmatch.module.candidate.entity.CV;
+import com.jobmatch.module.candidate.entity.CvStatus;
 import com.jobmatch.module.candidate.entity.CandidateProfile;
 import com.jobmatch.module.candidate.entity.CandidateSkill;
 import com.jobmatch.module.candidate.entity.Experience;
@@ -154,7 +155,7 @@ class CandidateServiceTest {
                 .originalFilename("resume.pdf")
                 .contentType("application/pdf")
                 .version(1)
-                .status("ACTIVE")
+                .status(CvStatus.ACTIVE)
                 .aiProcessingStatus("PENDING")
                 .createdAt(Instant.now())
                 .updatedAt(Instant.now())
@@ -165,7 +166,7 @@ class CandidateServiceTest {
         CvResponse response = candidateService.uploadCv(userId, file);
 
         assertThat(response).isNotNull();
-        assertThat(response.getStatus()).isEqualTo("ACTIVE");
+        assertThat(response.getStatus()).isEqualTo(CvStatus.ACTIVE);
         assertThat(response.getVersion()).isEqualTo(1);
         verify(storageService).store(file, candidateId);
         verify(cvRepository).save(any(CV.class));
@@ -220,7 +221,7 @@ class CandidateServiceTest {
         CV cv = CV.builder()
                 .id(cvId)
                 .candidate(profile)
-                .status("UPLOADED")
+                .status(CvStatus.UPLOADED)
                 .build();
 
         when(profileRepository.findByUserId(userId)).thenReturn(Optional.of(profile));
@@ -229,8 +230,8 @@ class CandidateServiceTest {
 
         CvResponse response = candidateService.activateCv(userId, cvId);
 
-        verify(cvRepository).updateOtherStatuses(candidateId, cvId, "UPLOADED");
-        assertThat(cv.getStatus()).isEqualTo("ACTIVE");
+        verify(cvRepository).updateOtherStatuses(candidateId, cvId, CvStatus.UPLOADED);
+        assertThat(cv.getStatus()).isEqualTo(CvStatus.ACTIVE);
     }
 
     @Test
