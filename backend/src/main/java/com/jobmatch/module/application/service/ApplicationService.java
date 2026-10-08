@@ -98,7 +98,7 @@ public class ApplicationService {
         // Async processes
         final UUID candidateId = candidate.getId();
         final UUID jobId = job.getId();
-        CompletableFuture.runAsync(() -> aiServiceClient.computeMatchSync(candidateId, jobId));
+        CompletableFuture.runAsync(() -> aiServiceClient.computeMatch(candidateId, jobId));
         
         final Application savedApp = application;
         CompletableFuture.runAsync(() -> notificationService.notifyApplicationReceived(savedApp));

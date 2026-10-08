@@ -222,7 +222,7 @@ public class RecruitmentService {
         log.info("Published job: {}", jobId);
 
         // Async trigger — non-blocking
-        aiServiceClient.triggerJdProcessing(jobId);
+        aiServiceClient.processJd(jobId, job.getDescription());
 
         return JobResponse.fromEntity(job);
     }

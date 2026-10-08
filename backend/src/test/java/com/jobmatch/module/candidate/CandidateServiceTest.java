@@ -76,6 +76,9 @@ class CandidateServiceTest {
     @Mock
     private StorageService storageService;
 
+    @Mock
+    private com.jobmatch.core.client.AiServiceClient aiServiceClient;
+
     @InjectMocks
     private CandidateService candidateService;
 
@@ -162,6 +165,7 @@ class CandidateServiceTest {
                 .build();
 
         when(cvRepository.save(any(CV.class))).thenReturn(savedCv);
+        when(aiServiceClient.processCv(any(), any(), any())).thenReturn(java.util.concurrent.CompletableFuture.completedFuture(null));
 
         CvResponse response = candidateService.uploadCv(userId, file);
 

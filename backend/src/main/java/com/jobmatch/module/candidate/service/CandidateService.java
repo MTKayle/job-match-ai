@@ -132,6 +132,13 @@ public class CandidateService {
 
         cv = cvRepository.save(cv);
         log.info("Uploaded new CV with id: {} for candidate: {}", cv.getId(), candidate.getId());
+
+        // Async trigger: Python AI will extract text, parse with Gemini, generate embeddings
+        final UUID savedCvId = cv.getId();
+        final String savedObjectKey = objectKey; // reuse objectKey declared above
+        final UUID savedCandidateId = candidate.getId();
+        aiServiceClient.processCv(savedCvId, savedObjectKey, savedCandidateId);
+
         return CvResponse.fromEntity(cv);
     }
 

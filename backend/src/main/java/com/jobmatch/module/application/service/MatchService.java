@@ -45,7 +45,7 @@ public class MatchService {
         }
 
         // Call Python AI to compute
-        MatchResultResponse computed = aiServiceClient.computeMatchSync(candidate.getId(), job.getId());
+        MatchResultResponse computed = aiServiceClient.computeMatch(candidate.getId(), job.getId());
         if (computed != null) {
             // Save to DB
             MatchResult newMatch = MatchResult.builder()
