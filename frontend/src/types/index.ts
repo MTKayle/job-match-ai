@@ -1,0 +1,195 @@
+export type UserRole = "candidate" | "recruiter";
+
+export type WorkplaceType = "On-site" | "Hybrid" | "Remote";
+export type EmploymentType = "Full-time" | "Part-time" | "Contract" | "Internship";
+export type ExperienceLevel = "Intern / Fresher" | "Junior (1-2 năm)" | "Middle (2-4 năm)" | "Senior (5+ năm)" | "Lead / Manager";
+
+export interface Job {
+  id: string;
+  title: string;
+  company: string;
+  companyLogo: string;
+  companyTagline?: string;
+  location: string;
+  workplaceType: WorkplaceType;
+  employmentType: EmploymentType;
+  experienceLevel: ExperienceLevel;
+  minSalary?: number;
+  maxSalary?: number;
+  currency: string;
+  description: string;
+  responsibilities: string[];
+  requirements: string[];
+  skillsRequired: string[];
+  skillsPreferred: string[];
+  benefits: string[];
+  postedDate: string;
+  deadline: string;
+  recruiterId: string;
+  applicantsCount: number;
+  isFeatured?: boolean;
+}
+
+export interface MatchBreakdown {
+  overallScore: number;
+  categoryScores: {
+    skills: number;
+    experience: number;
+    education: number;
+    certifications: number;
+    language: number;
+  };
+  matchedSkills: string[];
+  missingSkills: string[]; // Skill Gap
+  relevantExperienceSummary: string;
+  explanation: string; // LLM rationale
+  skillGapAnalysis: {
+    missingSkill: string;
+    importance: "High" | "Medium" | "Low";
+    recommendation: string;
+  }[];
+  interviewPreparationTips: string[];
+}
+
+export interface CV {
+  id: string;
+  candidateId: string;
+  title: string;
+  fileName: string;
+  fileSize: string;
+  uploadedAt: string;
+  isPrimary: boolean;
+  extractedData: {
+    fullName: string;
+    email: string;
+    phone: string;
+    title: string;
+    location: string;
+    summary: string;
+    avatar?: string;
+    website?: string;
+    linkedin?: string;
+    github?: string;
+    skills: string[];
+    experience: {
+      role: string;
+      company: string;
+      duration: string;
+      description: string[];
+    }[];
+    education: {
+      degree: string;
+      institution: string;
+      year: string;
+      gpa?: string;
+    }[];
+    certifications: string[];
+    languages: string[];
+    projects?: {
+      name: string;
+      role?: string;
+      technologies?: string;
+      tech?: string;
+      description: string;
+      link?: string;
+    }[];
+  };
+}
+
+export type ApplicationStatus = "Applied" | "Screening" | "Interview" | "Offered" | "Rejected";
+
+export interface Application {
+  id: string;
+  jobId: string;
+  jobTitle: string;
+  company: string;
+  companyLogo: string;
+  candidateId: string;
+  candidateName: string;
+  candidateAvatar: string;
+  candidateEmail: string;
+  cvId: string;
+  cvTitle: string;
+  appliedAt: string;
+  status: ApplicationStatus;
+  matchScore: number;
+  notes?: string;
+}
+
+export type QuestionCategory = "Technical" | "Behavioral" | "Situational" | "Skill Gap Deep-dive";
+export type QuestionDifficulty = "Easy" | "Medium" | "Hard";
+
+export interface InterviewQuestion {
+  id: string;
+  questionNumber: number;
+  questionText: string;
+  category: QuestionCategory;
+  targetSkill?: string;
+  difficulty: QuestionDifficulty;
+  hint: string;
+  contextWhyAsked: string; // LLM explanation why this was asked based on CV/JD/Gap
+}
+
+export interface InterviewAnswerFeedback {
+  score: number; // 0 - 100
+  strengths: string[];
+  weaknesses: string[];
+  missingKeyPoints: string[];
+  suggestedImprovement: string;
+  sampleAnswer: string;
+}
+
+export interface InterviewSession {
+  id: string;
+  candidateId: string;
+  jobId: string;
+  jobTitle: string;
+  company: string;
+  cvId: string;
+  status: "configuring" | "in-progress" | "completed";
+  startedAt: string;
+  completedAt?: string;
+  currentQuestionIndex: number;
+  questions: InterviewQuestion[];
+  answers: Record<string, {
+    candidateAnswer: string;
+    submittedAt: string;
+    feedback: InterviewAnswerFeedback;
+  }>;
+  finalReport?: {
+    overallScore: number;
+    competencyScores: {
+      technical: number;
+      problemSolving: number;
+      communication: number;
+      confidence: number;
+      fitForRole: number;
+    };
+    overallSummary: string;
+    keyStrengths: string[];
+    priorityImprovements: string[];
+    readinessVerdict: "Rất sẵn sàng" | "Khá tiềm năng - Cần luyện thêm" | "Cần bổ sung kiến thức cốt lõi";
+  };
+}
+
+export interface CandidateUser {
+  id: string;
+  name: string;
+  email: string;
+  avatar: string;
+  title: string;
+  bio: string;
+  location: string;
+  primaryCvId: string;
+  savedJobIds: string[];
+}
+
+export interface RecruiterUser {
+  id: string;
+  name: string;
+  email: string;
+  avatar: string;
+  companyName: string;
+  companyLogo: string;
+  companyWebsite: string;
+}

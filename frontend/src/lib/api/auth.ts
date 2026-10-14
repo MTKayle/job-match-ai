@@ -1,0 +1,101 @@
+import { apiClient, saveTokens, clearStoredTokens, getStoredRefreshToken } from "@/lib/api-client";
+
+export interface BackendUser {
+  id: string;
+  email: string;
+  fullName: string;
+  role: "CANDIDATE" | "RECRUITER" | "ADMIN";
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface AuthTokens {
+  accessToken: string;
+  refreshToken: string;
+  tokenType: string;
+  expiresIn: number;
+}
+
+export interface AuthResponse {
+  tokens: AuthTokens;
+  user: BackendUser;
+}
+
+export interface LoginParams {
+  email: string;
+  password: string;
+}
+
+export interface RegisterParams {
+  fullName: string;
+  email: string;
+  password: string;
+  role: "CANDIDATE" | "RECRUITER";
+}
+
+/**
+ * Register a new user in Spring Boot backend
+ */
+export async function registerApi(params: RegisterParams): Promise<AuthResponse> {
+  const data = await apiClient<AuthResponse>("/api/v1/auth/register", {
+    method: "POST",
+    requiresAuth: false,
+    body: JSON.stringify({
+      fullName: params.fullName,
+      email: params.email,
+      password: params.password,
+      role: params.role,
+    }),
+  });
+
+  if (data?.tokens?.accessToken) {
+    saveTokens(data.tokens.accessToken, data.tokens.refreshToken);
+  }
+  return data;
+}
+
+/**
+ * Login user and store JWT tokens
+ */
+export async function loginApi(params: LoginParams): Promise<AuthResponse> {
+  const data = await apiClient<AuthResponse>("/api/v1/auth/login", {
+    method: "POST",
+    requiresAuth: false,
+    body: JSON.stringify(params),
+  });
+
+  if (data?.tokens?.accessToken) {
+    saveTokens(data.tokens.accessToken, data.tokens.refreshToken);
+  }
+  return data;
+}
+
+/**
+ * Revoke refresh token and logout
+ */
+export async function logoutApi(): Promise<void> {
+  const refreshToken = getStoredRefreshToken();
+  try {
+    if (refreshToken) {
+      await apiClient<void>("/api/v1/auth/logout", {
+        method: "POST",
+        requiresAuth: true,
+        body: JSON.stringify({ refreshToken }),
+      });
+    }
+  } catch {
+    // Silent catch on network logout failure
+  } finally {
+    clearStoredTokens();
+  }
+}
+
+/**
+ * Get current authenticated user profile
+ */
+export async function getMeApi(): Promise<BackendUser> {
+  return apiClient<BackendUser>("/api/v1/auth/me", {
+    method: "GET",
+    requiresAuth: true,
+  });
+}
