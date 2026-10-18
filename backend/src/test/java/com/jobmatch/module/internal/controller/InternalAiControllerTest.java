@@ -55,6 +55,10 @@ class InternalAiControllerTest {
     private LanguageRepository languageRepository;
     @MockBean
     private CertificateRepository certificateRepository;
+    @MockBean
+    private com.jobmatch.module.recruitment.repository.JobRepository jobRepository;
+    @MockBean
+    private com.jobmatch.module.recruitment.repository.JobRequirementRepository jobRequirementRepository;
 
     private UUID candidateId;
 

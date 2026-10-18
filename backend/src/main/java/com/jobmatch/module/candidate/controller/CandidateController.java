@@ -143,7 +143,7 @@ public class CandidateController {
         CvResponse cv = candidateService.getCv(principal.getId(), cvId);
         return ResponseEntity.ok(Map.of(
                 "cvId", cv.getId().toString(),
-                "status", cv.getStatus(),
+                "status", cv.getStatus().name(),
                 "aiProcessingStatus", cv.getAiProcessingStatus()
         ));
     }

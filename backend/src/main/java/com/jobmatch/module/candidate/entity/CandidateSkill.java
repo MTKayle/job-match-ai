@@ -41,6 +41,10 @@ public class CandidateSkill {
     @JoinColumn(name = "candidate_id", nullable = false)
     private CandidateProfile candidate;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "skill_id")
+    private com.jobmatch.module.shared.entity.Skill skill;
+
     @Column(name = "name", nullable = false, length = 100)
     private String name;
 
