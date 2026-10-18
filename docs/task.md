@@ -189,25 +189,25 @@ JobMatchAI/
 
 ## PHASE 4 — Java Core: Application Module
 
-- [ ] **J4-1** JPA Entities: `Application`, `ApplicationStatusHistory`
-- [ ] **J4-2** `ApplicationService.java` (@Transactional):
+- [x] **J4-1** JPA Entities: `Application`, `ApplicationStatusHistory`
+- [x] **J4-2** `ApplicationService.java` (@Transactional):
   - apply: check job PUBLISHED, check unique(candidate, job) → 409, check CV ownership → attach cv_id
   - Status update: INSERT status_history + UPDATE application.status trong cùng 1 transaction
   - Status transition validation: APPLIED→SCREENING→SHORTLISTED→INTERVIEW→ACCEPTED/REJECTED
   - Sau khi apply: trigger `aiServiceClient.computeMatch(candidateId, jobId)` async
   - Sau khi update status: `notificationService.notifyStatusUpdated(...)`
-- [ ] **J4-3** Controllers + DTOs:
+- [x] **J4-3** Controllers + DTOs:
   - `POST /api/v1/applications` (CANDIDATE)
   - `GET /api/v1/applications/me` (CANDIDATE, pagination, filter by status)
   - `GET /api/v1/jobs/{id}/applications` (RECRUITER owner, sort by match_score)
   - `PUT /api/v1/applications/{id}/status` (RECRUITER)
   - `GET /api/v1/applications/{id}` (owner)
-- [ ] **J4-4** Matching endpoints (Java delegate sang Python AI):
+- [x] **J4-4** Matching endpoints (Java delegate sang Python AI):
   - `GET /api/v1/jobs/{id}/match` — Java gọi Python, cache result trong match_results
   - `GET /api/v1/jobs/{id}/match/details` — explanation + skill gap
   - `GET /api/v1/candidates/me/recommendations` — top-K jobs
   - `GET /api/v1/jobs/{id}/candidates/ranking` (RECRUITER)
-- [ ] **J4-5** Tests: apply, duplicate (409), closed job (422), status transitions
+- [x] **J4-5** Tests: apply, duplicate (409), closed job (422), status transitions
 
 ---
 
@@ -301,9 +301,6 @@ JobMatchAI/
   - `job_embeddings` table (id, job_id FK, section, source_text, embedding vector(768), model_name, created_at)
   - HNSW indexes
   > NOTE: Cần cấu hình env.py để Alembic KHÔNG detect/modify các bảng do Flyway quản lý (include=None cho business tables)
-
-- [ ] **P2-2** `ai-service/alembic/versions/0005_match_results.py`:
-  - `match_results` table với JSONB evidence field
 
 ### 8.3 AI Logic Implementation
 

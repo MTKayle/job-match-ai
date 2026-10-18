@@ -1,6 +1,10 @@
 package com.jobmatch.module.recruitment.controller;
 
 import com.jobmatch.core.security.UserPrincipal;
+import com.jobmatch.module.application.dto.ApplicationResponse;
+import com.jobmatch.module.application.dto.MatchResultResponse;
+import com.jobmatch.module.application.service.ApplicationService;
+import com.jobmatch.module.application.service.MatchService;
 import com.jobmatch.module.recruitment.dto.JobRequest;
 import com.jobmatch.module.recruitment.dto.JobRequirementRequest;
 import com.jobmatch.module.recruitment.dto.JobRequirementResponse;
@@ -39,6 +43,8 @@ import java.util.UUID;
 public class JobController {
 
     private final RecruitmentService recruitmentService;
+    private final ApplicationService applicationService;
+    private final MatchService matchService;
 
     // ==========================================
     // PUBLIC ENDPOINTS (no auth required)
@@ -125,6 +131,49 @@ public class JobController {
             @AuthenticationPrincipal UserPrincipal principal
     ) {
         return ResponseEntity.ok(recruitmentService.listMyCompanyJobs(principal.getId()));
+    }
+
+    @Operation(summary = "List applications for a job (Owner only)")
+    @GetMapping("/{id}/applications")
+    @SecurityRequirement(name = "BearerAuth")
+    @PreAuthorize("hasRole('RECRUITER')")
+    public ResponseEntity<Page<ApplicationResponse>> listJobApplications(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable("id") UUID jobId,
+            @PageableDefault(size = 20, sort = "createdAt") Pageable pageable
+    ) {
+        return ResponseEntity.ok(applicationService.listJobApplications(principal.getId(), jobId, pageable));
+    }
+
+    @Operation(summary = "Get candidate rankings for a job (Recruiter)")
+    @GetMapping("/{id}/candidates/ranking")
+    @SecurityRequirement(name = "BearerAuth")
+    @PreAuthorize("hasRole('RECRUITER')")
+    public ResponseEntity<Page<MatchResultResponse>> getJobCandidatesRanking(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable("id") UUID jobId,
+            @PageableDefault(size = 20) Pageable pageable
+    ) {
+        return ResponseEntity.ok(matchService.getJobCandidatesRanking(principal.getId(), jobId, pageable));
+    }
+
+    // ==========================================
+    // CANDIDATE ENDPOINTS
+    // ==========================================
+
+    @Operation(summary = "Get match result for a job (Candidate)")
+    @GetMapping("/{id}/match")
+    @SecurityRequirement(name = "BearerAuth")
+    @PreAuthorize("hasRole('CANDIDATE')")
+    public ResponseEntity<MatchResultResponse> getMatchResult(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable("id") UUID jobId
+    ) {
+        MatchResultResponse response = matchService.getMatchResult(principal.getId(), jobId);
+        if (response == null) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+        }
+        return ResponseEntity.ok(response);
     }
 
     // ==========================================

@@ -1,11 +1,16 @@
 package com.jobmatch.core.client;
 
+import com.jobmatch.module.application.dto.MatchResultResponse;
+import com.jobmatch.module.recruitment.dto.JobResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.core.ParameterizedTypeReference;
 
+import java.util.List;
+import java.util.Collections;
 import java.util.UUID;
 
 /**
@@ -64,6 +69,48 @@ public class AiServiceClient {
             log.info("Triggered AI CV processing for cv: {}", cvId);
         } catch (RestClientException ex) {
             log.warn("Failed to trigger AI CV processing for cv: {}. Reason: {}", cvId, ex.getMessage());
+        }
+    }
+
+    /**
+     * Trigger AI to compute match score for an application (synchronously).
+     * Called when a candidate or recruiter explicitly requests the match score.
+     *
+     * @param candidateId the candidate ID
+     * @param jobId the job ID
+     * @return MatchResultResponse from Python AI, or null if failed
+     */
+    public MatchResultResponse computeMatchSync(UUID candidateId, UUID jobId) {
+        try {
+            log.info("Requesting AI match computation for candidate: {}, job: {}", candidateId, jobId);
+            return restClient.post()
+                    .uri("/api/v1/ai/match?candidateId={candidateId}&jobId={jobId}", candidateId, jobId)
+                    .header("X-Internal-Key", internalKey)
+                    .retrieve()
+                    .body(MatchResultResponse.class);
+        } catch (RestClientException ex) {
+            log.warn("Failed to trigger AI match computation for candidate: {}, job: {}. Reason: {}", candidateId, jobId, ex.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Get job recommendations for a candidate.
+     *
+     * @param candidateId the candidate ID
+     * @param limit maximum number of recommendations
+     * @return List of JobResponse recommended jobs
+     */
+    public List<JobResponse> getRecommendations(UUID candidateId, int limit) {
+        try {
+            return restClient.get()
+                    .uri("/api/v1/ai/candidates/{candidateId}/recommendations?limit={limit}", candidateId, limit)
+                    .header("X-Internal-Key", internalKey)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<List<JobResponse>>() {});
+        } catch (RestClientException ex) {
+            log.warn("Failed to fetch recommendations for candidate: {}. Reason: {}", candidateId, ex.getMessage());
+            return Collections.emptyList();
         }
     }
 }
