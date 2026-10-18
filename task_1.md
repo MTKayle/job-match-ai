@@ -189,7 +189,7 @@ JobMatchAI/
   - RecruiterProfile: link với company
   - Job: CRUD, lifecycle transitions (DRAFT→PUBLISHED→CLOSED→ARCHIVED)
   - Ownership check: recruiter thuộc company mới sửa được job
-  - Trigger JD processing khi publish job: `aiServiceClient.processJd(jobId, description)`
+  - Sau khi publish job: Push Kafka event `JOB_PUBLISHED` (thay vì gọi HTTP)
 - [x] **J3-4** Controllers + DTOs:
   - `POST /api/v1/companies`, `GET /api/v1/companies`, `GET /api/v1/companies/{id}`
   - `GET/PUT /api/v1/recruiters/me/profile`
@@ -208,7 +208,7 @@ JobMatchAI/
   - apply: check job PUBLISHED, check unique(candidate, job) → 409, check CV ownership → attach cv_id
   - Status update: INSERT status_history + UPDATE application.status trong cùng 1 transaction
   - Status transition validation: APPLIED→SCREENING→SHORTLISTED→INTERVIEW→ACCEPTED/REJECTED
-  - Sau khi apply: trigger `aiServiceClient.computeMatch(candidateId, jobId)` async
+  - Sau khi apply: Snapshot `match_score` (Fast Match). Push Kafka event `APPLICATION_CREATED`.
   - Sau khi update status: `notificationService.notifyStatusUpdated(...)`
 - [x] **J4-3** Controllers + DTOs:
   - `POST /api/v1/applications` (CANDIDATE)
@@ -216,31 +216,52 @@ JobMatchAI/
   - `GET /api/v1/jobs/{id}/applications` (RECRUITER owner, sort by match_score)
   - `PUT /api/v1/applications/{id}/status` (RECRUITER)
   - `GET /api/v1/applications/{id}` (owner)
-- [x] **J4-4** Matching endpoints (Java delegate sang Python AI):
-  - `GET /api/v1/jobs/{id}/match` — Java gọi Python, cache result trong match_results
-  - `GET /api/v1/jobs/{id}/match/details` — explanation + skill gap
-  - `GET /api/v1/candidates/me/recommendations` — top-K jobs
+- [ ] **J4-4** Matching & Recommendation endpoints:
+  - `GET /api/v1/jobs/{id}/fast-match` — Gọi Python lấy điểm Fast Match nhanh.
+  - `POST /api/v1/jobs/{id}/deep-match` — Gọi Python LLM phân tích chi tiết, cache vào `match_results`.
+  - `GET /api/v1/candidates/me/recommendations` — Đọc DB bảng `recommendation_results` (AI-owned).
   - `GET /api/v1/jobs/{id}/candidates/ranking` (RECRUITER)
 - [x] **J4-5** Tests: apply, duplicate (409), closed job (422), status transitions
 
 ---
 
-## PHASE 5 — Java Core: AIServiceClient (Java ↔ Python bridge)
+## PHASE 5 — Java Core: AI Client & Kafka Messaging
 
-- [x] **J5-1** `AIServiceClient.java` (Spring RestTemplate hoặc WebClient):
-  - `processCv(UUID cvId, String objectKey, UUID candidateId)` — async (CompletableFuture)
-  - `processJd(UUID jobId, String description)` — async
-  - `computeMatch(UUID candidateId, UUID jobId) -> MatchResult`
-  - `getRecommendations(UUID candidateId, int limit) -> List<JobScore>`
+- [x] **J5-1** `AIServiceClient.java` (Spring RestClient):
+  - `getFastMatch(UUID candidateId, UUID jobId) -> FastMatchResult` (Mới)
+  - `computeDeepMatch(UUID candidateId, UUID jobId) -> DeepMatchResult` (Đổi từ computeMatch)
   - `generateOpeningQuestion(CVData, JDData, List<String> skillGap) -> Question`
   - `evaluateAnswer(Question, String answer, SessionContext) -> Evaluation`
   - `generateNextQuestion(SessionContext) -> Question`
   - `generateSummary(UUID sessionId) -> Summary`
-- [ ] **J5-2** Error handling: `AIServiceException` — nếu Python AI unavailable → graceful degradation
-  - `computeMatch` fail → trả về empty MatchResult với score=null
-  - `processCv` fail → update cv.ai_processing_status = FAILED (Java cập nhật qua DB trực tiếp)
-- [ ] **J5-3** Timeout config: 30s cho synchronous calls, async cho processing tasks
-- [ ] **J5-4** Tests: mock AIServiceClient trong unit tests
+- [x] **J5-2** Cấu hình Kafka Producer & Event Schemas:
+  - Thêm `spring-kafka` và `spring-kafka-test` vào `pom.xml`.
+  - Cấu hình `KafkaProducerConfig` (`KafkaTemplate<String, Object>`, JsonSerializer, acks=all, Idempotent).
+  - Định nghĩa Topics:
+    * `jobmatch.cv-events` (Partition key: `candidateId`)
+    * `jobmatch.job-events` (Partition key: `jobId`)
+    * `jobmatch.application-events` (Partition key: `jobId`)
+  - Tạo các Event DTOs trong `com.jobmatch.core.event`:
+    * `BaseEvent`: `eventId` (UUID), `eventType` (String), `timestamp` (Instant).
+    * `CvUploadedEvent`: `cvId`, `candidateId`, `objectKey`, `originalFilename`.
+    * `CvUpdatedEvent`: `candidateId`, `headline`, `summary`, `skills`, `totalExperienceMonths`.
+    * `JobPublishedEvent`: `jobId`, `companyId`, `title`, `description`, `requiredSkills`, `minExperienceYears`, `location`.
+    * `JobUpdatedEvent`: `jobId`, `title`, `description`, `requiredSkills`, `minExperienceYears`, `location`.
+    * `ApplicationCreatedEvent`: `applicationId`, `candidateId`, `jobId`, `cvId`, `matchScore`, `status`, `appliedAt`.
+    * `ApplicationStatusChangedEvent`: `applicationId`, `candidateId`, `jobId`, `oldStatus`, `newStatus`, `changedBy`, `note`, `changedAt`.
+  - Tạo `EventPublisher` service để đẩy các events bất đồng bộ, log cảnh báo khi Kafka chưa sẵn sàng mà không làm crash luồng chính của user.
+
+- [ ] **J5-3** Refactoring Services (Publish Kafka Events):
+  - `CandidateService`: Gửi `CvUploadedEvent` khi upload CV; gửi `CvUpdatedEvent` khi cập nhật profile/skills/experiences.
+  - `RecruitmentService`: Gửi `JobPublishedEvent` khi chuyển DRAFT -> PUBLISHED; gửi `JobUpdatedEvent` khi sửa JD của job đang PUBLISHED.
+  - `ApplicationService`: Gửi `ApplicationCreatedEvent` khi ứng viên nộp đơn; gửi `ApplicationStatusChangedEvent` khi cập nhật trạng thái đơn (thay thế CompletableFuture.runAsync cũ).
+
+- [ ] **J5-4** Cấu hình Môi trường & Chịu lỗi (Kafka Config & Fallback):
+  - Bổ sung cấu hình Kafka broker trong `application.yml` (`spring.kafka.bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}`).
+  - Thêm service Kafka (KRaft mode không cần Zookeeper) vào `docker-compose.yml`.
+  - Cơ chế Graceful: Khi Kafka broker offline ở local dev, ứng dụng ghi log warning và tiếp tục hoàn tất transaction của database mà không ném lỗi 500 ra client.
+
+- [ ] **J5-5** Tests: Mock KafkaTemplate và viết test suite cho EventPublisher và các service phát sự kiện.
 
 ---
 
@@ -277,35 +298,27 @@ JobMatchAI/
 
 ## PHASE 8 — Python AI Service
 
-### 8.1 Internal API Endpoints
+### 8.1 Internal REST API Endpoints (Synchronous)
 
-- [ ] **P1-1** `ai-service/app/api/internal/cv_router.py`:
+- [ ] **P1-1** `ai-service/app/api/internal/matching_router.py`:
   ```
-  POST /internal/cv/process
-  Body: {cv_id, object_key, candidate_id}
-  Auth: X-Internal-Key header
-  Response: {status: "accepted"}
-  ```
-  Background task: download PDF → PyMuPDF extract text → Gemini JSON parse → generate embeddings → store in candidate_embeddings → update cv.ai_processing_status = READY
-
-- [ ] **P1-2** `ai-service/app/api/internal/jd_router.py`:
-  ```
-  POST /internal/jd/process
-  ```
-  Background task: Gemini parse JD → generate embeddings → store in job_embeddings
-
-- [ ] **P1-3** `ai-service/app/api/internal/matching_router.py`:
-  ```
-  POST /internal/matching/compute → MatchResult (sync hoặc async)
-  GET /internal/matching/recommendations?candidate_id=&limit=
+  GET  /internal/matching/fast-match?candidate_id=&job_id= → FastMatchResult (<100ms, pgvector, no LLM)
+  POST /internal/matching/deep-match → DeepMatchResult (~seconds, Gemini LLM + skillGap + explanation)
+  GET  /internal/matching/recommendations?candidate_id=&limit= → List[JobScore]
   ```
 
-- [ ] **P1-4** `ai-service/app/api/internal/interview_router.py`:
+- [ ] **P1-2** `ai-service/app/api/internal/interview_router.py`:
   ```
-  POST /internal/interview/opening-question
-  POST /internal/interview/evaluate-answer
-  POST /internal/interview/next-question
-  POST /internal/interview/summary
+  POST /internal/interview/opening-question → Verify CV & prominent projects
+  POST /internal/interview/evaluate-answer → Score & feedback
+  POST /internal/interview/next-question → Adaptive deep-dive & skill gap probing
+  POST /internal/interview/summary → Comprehensive interview report
+  ```
+
+- [ ] **P1-3** Legacy/Manual trigger endpoints (Optional fallback):
+  ```
+  POST /internal/cv/process (Manual CV extraction)
+  POST /internal/jd/process (Manual JD extraction)
   ```
 
 ### 8.2 Alembic Migration cho AI Tables
@@ -316,6 +329,7 @@ JobMatchAI/
 - [ ] **P2-1** `ai-service/alembic/versions/0004_embeddings.py`:
   - `candidate_embeddings` table (id, candidate_id FK, section, source_text, embedding vector(768), model_name, created_at)
   - `job_embeddings` table (id, job_id FK, section, source_text, embedding vector(768), model_name, created_at)
+  - `recommendation_results` table (id, candidate_id FK, job_id FK, score, match_type, created_at)
   - HNSW indexes
   > NOTE: Cần cấu hình env.py để Alembic KHÔNG detect/modify các bảng do Flyway quản lý (include=None cho business tables)
 
@@ -325,9 +339,18 @@ JobMatchAI/
 - [ ] **P3-2** `app/ai/cv_extractor.py`: PDF text extraction + LLM parse → CVExtractedData
 - [ ] **P3-3** `app/ai/embedding_service.py`: generate + store embeddings per section
 - [ ] **P3-4** `app/ai/jd_extractor.py`: JD text → JDExtractedData
-- [ ] **P3-5** `app/ai/match_calculator.py`: cosine similarity + weighted scoring + skill gap
+- [ ] **P3-5** `app/ai/match_calculator.py`: cosine similarity + deterministic Fast Match + LLM Deep Match
 - [ ] **P3-6** `app/ai/explanation_generator.py`: LLM generate explanation + skill gap advice
-- [ ] **P3-7** `app/ai/interview_engine.py`: opening question, evaluate answer (adaptive), next question (adaptive), summary
+- [ ] **P3-7** `app/ai/interview_engine.py`: 3-stage interview (1. Verify CV & Projects, 2. Deep Dive, 3. Skill Gap Probing, 4. Summary)
+
+### 8.4 Kafka Event Consumers (Asynchronous Background Engine)
+
+- [ ] **P4-1** Kafka consumer lắng nghe topic `jobmatch.cv-events`:
+  - `CV_UPLOADED` / `CV_UPDATED`: Trích xuất văn bản CV, sinh candidate embeddings, quét 2-way recommendation refresh cho candidate.
+- [ ] **P4-2** Kafka consumer lắng nghe topic `jobmatch.job-events`:
+  - `JOB_PUBLISHED` / `JOB_UPDATED`: Trích xuất JD, sinh job embeddings, quét 2-way recommendation refresh cho job.
+- [ ] **P4-3** Kafka consumer lắng nghe topic `jobmatch.application-events`:
+  - `APPLICATION_CREATED`: Kiểm tra nếu chưa có Fast Match score thì tính điểm nền cho riêng ứng viên đó (không tính lại cả bảng).
 
 ---
 

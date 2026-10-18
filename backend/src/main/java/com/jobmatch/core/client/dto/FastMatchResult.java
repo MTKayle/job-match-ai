@@ -1,0 +1,46 @@
+package com.jobmatch.core.client.dto;
+
+import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.math.BigDecimal;
+import java.util.UUID;
+
+/**
+ * Result of a Fast Match computation (Vector Similarity + Business Rules, no LLM).
+ * Provides rapid matching scores (<100ms) for Job List / Job Detail displays.
+ */
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class FastMatchResult {
+
+    @JsonProperty("candidate_id")
+    @JsonAlias({"candidateId", "candidate_id"})
+    private UUID candidateId;
+
+    @JsonProperty("job_id")
+    @JsonAlias({"jobId", "job_id"})
+    private UUID jobId;
+
+    @JsonProperty("overall_score")
+    @JsonAlias({"overallScore", "overall_score"})
+    private BigDecimal overallScore;
+
+    @JsonProperty("skill_score")
+    @JsonAlias({"skillScore", "skill_score"})
+    private BigDecimal skillScore;
+
+    @JsonProperty("experience_score")
+    @JsonAlias({"experienceScore", "experience_score"})
+    private BigDecimal experienceScore;
+
+    @JsonProperty("education_score")
+    @JsonAlias({"educationScore", "education_score"})
+    private BigDecimal educationScore;
+}

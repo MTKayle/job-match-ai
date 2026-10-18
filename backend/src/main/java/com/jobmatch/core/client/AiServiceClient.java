@@ -1,5 +1,6 @@
 package com.jobmatch.core.client;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.jobmatch.core.client.dto.*;
 import com.jobmatch.module.application.dto.MatchResultResponse;
 import com.jobmatch.module.recruitment.dto.JobResponse;
@@ -21,22 +22,18 @@ import java.util.concurrent.CompletableFuture;
 /**
  * J5-1: Central HTTP client for communicating with the Python AI Service.
  *
- * Design principles:
- *  - Fire-and-forget (async) for processing tasks: processCv, processJd
- *  - Synchronous with graceful degradation for query tasks: computeMatch, getRecommendations
- *  - Structured request/response DTOs to avoid coupling with Python's internal schema
- *  - X-Internal-Key header for all calls (Python rejects anything without it)
- *  - Timeouts: 5s connect, 30s read for sync calls; relaxed for async fire-and-forget
- *
- * Endpoint contract (to be implemented on Python side in Phase 8):
- *  POST /internal/cv/process
- *  POST /internal/jd/process
- *  POST /internal/matching/compute
- *  GET  /internal/matching/recommendations?candidate_id=&limit=
- *  POST /internal/interview/opening-question
- *  POST /internal/interview/evaluate-answer
- *  POST /internal/interview/next-question
- *  POST /internal/interview/summary
+ * Architecture Principles:
+ *  - REST (Synchronous) for low-latency queries required immediately by frontend:
+ *      * getFastMatch: Vector similarity + logic rules (<100ms)
+ *      * computeDeepMatch: LLM detailed analysis + skill gap extraction (~seconds)
+ *      * AI Interview Engine: Real-time turn-based interview Q&A and evaluation
+ *  - Event-Driven / Kafka (Phase 5 J5-2/J5-3) for background data ingestion:
+ *      * CV upload/update, Job publish/update trigger recommendations asynchronously
+ *  - Graceful degradation:
+ *      * Sync methods return null or empty lists on AI service unavailability/timeout
+ *        allowing Java services to fail safely without crashing the main application.
+ *  - Structured request/response DTOs to decouple Java from Python internal structures.
+ *  - X-Internal-Key header authentication for all internal endpoints.
  */
 @Slf4j
 @Component
@@ -63,121 +60,103 @@ public class AiServiceClient {
                 .build();
     }
 
-    // =========================================================================
-    // CV & JD PROCESSING — Async fire-and-forget
-    // =========================================================================
-
     /**
-     * J5-1: processCv — Trigger Python AI to download, extract, and embed a CV.
-     * Called immediately after a candidate uploads a new CV file.
-     *
-     * Flow: Java stores PDF → calls this async → Python downloads PDF → extracts text
-     *       via PyMuPDF → parses with Gemini → generates embeddings → saves to
-     *       candidate_embeddings → notifies Java via callback (Phase 8) or Java polls cv.ai_processing_status.
-     *
-     * @param cvId        UUID of the CV record in PostgreSQL
-     * @param objectKey   Storage path of the PDF (e.g., "cvs/{candidateId}/{uuid}_resume.pdf")
-     * @param candidateId UUID of the owning CandidateProfile
-     * @return CompletableFuture<Void> — caller does not block
+     * Testing constructor allowing injection of a pre-configured RestClient.
      */
-    @Async
-    public CompletableFuture<Void> processCv(UUID cvId, String objectKey, UUID candidateId) {
-        return CompletableFuture.runAsync(() -> {
-            try {
-                CvProcessingRequest body = CvProcessingRequest.builder()
-                        .cvId(cvId.toString())
-                        .objectKey(objectKey)
-                        .candidateId(candidateId.toString())
-                        .build();
-
-                restClient.post()
-                        .uri("/internal/cv/process")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .header("X-Internal-Key", internalKey)
-                        .body(body)
-                        .retrieve()
-                        .toBodilessEntity();
-
-                log.info("[AI] Triggered CV processing: cvId={}, candidateId={}", cvId, candidateId);
-            } catch (RestClientException ex) {
-                // Python AI is unavailable or busy — Java should detect this via cv.ai_processing_status
-                // remaining as PENDING and potentially retry via a scheduler in Phase 10.
-                log.warn("[AI] Failed to trigger CV processing: cvId={}. Reason: {}", cvId, ex.getMessage());
-            }
-        });
-    }
-
-    /**
-     * J5-1: processJd — Trigger Python AI to parse and embed a Job Description.
-     * Called automatically when a recruiter publishes a job (DRAFT → PUBLISHED).
-     *
-     * Flow: Java publishes Job → calls this async → Python parses JD text with Gemini
-     *       → generates embeddings → saves to job_embeddings → ready for match computation.
-     *
-     * @param jobId       UUID of the Job record
-     * @param description Full JD text
-     * @return CompletableFuture<Void> — caller does not block
-     */
-    @Async
-    public CompletableFuture<Void> processJd(UUID jobId, String description) {
-        return CompletableFuture.runAsync(() -> {
-            try {
-                JdProcessingRequest body = JdProcessingRequest.builder()
-                        .jobId(jobId.toString())
-                        .description(description)
-                        .build();
-
-                restClient.post()
-                        .uri("/internal/jd/process")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .header("X-Internal-Key", internalKey)
-                        .body(body)
-                        .retrieve()
-                        .toBodilessEntity();
-
-                log.info("[AI] Triggered JD processing: jobId={}", jobId);
-            } catch (RestClientException ex) {
-                log.warn("[AI] Failed to trigger JD processing: jobId={}. Reason: {}", jobId, ex.getMessage());
-            }
-        });
+    public AiServiceClient(RestClient restClient, String internalKey) {
+        this.restClient = restClient;
+        this.internalKey = internalKey;
     }
 
     // =========================================================================
-    // MATCHING — Sync with graceful degradation
+    // CORE MATCHING — Sync with graceful degradation
     // =========================================================================
 
     /**
-     * J5-1: computeMatch — Ask Python AI to compute a match score for a Candidate vs Job.
-     * Called by MatchService when the result is not already cached in match_results.
+     * J5-1: getFastMatch — Ask Python AI for a lightweight vector match score.
+     * Computes similarity using pgvector + deterministic scoring (Exp, Edu, Skills).
+     * Does NOT invoke LLM (Gemini). Target latency: <100ms.
      *
-     * Graceful degradation: If Python is down, returns null. Java (MatchService) will
-     * handle null by returning a 503 or an empty placeholder result to the user.
+     * Used for displaying match percentages on Job List and Job Detail pages.
      *
      * @param candidateId UUID of the CandidateProfile
      * @param jobId       UUID of the Job
-     * @return MatchResultResponse or null on failure
+     * @return FastMatchResult or null on failure (graceful degradation)
      */
-    public MatchResultResponse computeMatch(UUID candidateId, UUID jobId) {
+    public FastMatchResult getFastMatch(UUID candidateId, UUID jobId) {
         try {
-            log.info("[AI] Requesting match computation: candidateId={}, jobId={}", candidateId, jobId);
-            return restClient.post()
-                    .uri("/internal/matching/compute")
-                    .contentType(MediaType.APPLICATION_JSON)
+            log.info("[AI] Requesting fast match: candidateId={}, jobId={}", candidateId, jobId);
+            return restClient.get()
+                    .uri("/internal/matching/fast-match?candidate_id={candidateId}&job_id={jobId}",
+                            candidateId, jobId)
                     .header("X-Internal-Key", internalKey)
-                    .body(new MatchComputeRequest(candidateId.toString(), jobId.toString()))
                     .retrieve()
-                    .body(MatchResultResponse.class);
+                    .body(FastMatchResult.class);
         } catch (RestClientException ex) {
-            log.warn("[AI] computeMatch failed: candidateId={}, jobId={}. Reason: {}", candidateId, jobId, ex.getMessage());
+            log.warn("[AI] getFastMatch failed: candidateId={}, jobId={}. Reason: {}",
+                    candidateId, jobId, ex.getMessage());
             return null;
         }
     }
 
     /**
-     * J5-1: getRecommendations — Get top-K recommended jobs for a candidate.
-     * Python ranks jobs by vector similarity using candidate's CV embeddings.
+     * J5-1: computeDeepMatch — Ask Python AI to perform in-depth LLM analysis.
+     * Combines Fast Match metrics with Gemini LLM to generate detailed explanations,
+     * identify skill gaps, and highlight strengths.
      *
-     * Graceful degradation: Returns empty list if Python is unavailable.
+     * Called when a candidate triggers "AI Analysis" or when an application is reviewed.
+     * Results are cached by Java in `match_results`.
+     *
+     * @param candidateId UUID of the CandidateProfile
+     * @param jobId       UUID of the Job
+     * @return DeepMatchResult or null on failure (graceful degradation)
+     */
+    public DeepMatchResult computeDeepMatch(UUID candidateId, UUID jobId) {
+        try {
+            log.info("[AI] Requesting deep match computation: candidateId={}, jobId={}", candidateId, jobId);
+            return restClient.post()
+                    .uri("/internal/matching/deep-match")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .header("X-Internal-Key", internalKey)
+                    .body(new MatchComputeRequest(candidateId.toString(), jobId.toString()))
+                    .retrieve()
+                    .body(DeepMatchResult.class);
+        } catch (RestClientException ex) {
+            log.warn("[AI] computeDeepMatch failed: candidateId={}, jobId={}. Reason: {}",
+                    candidateId, jobId, ex.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Legacy computeMatch method for backward compatibility.
+     * Delegates to computeDeepMatch and maps to MatchResultResponse.
+     *
+     * @deprecated Use {@link #computeDeepMatch(UUID, UUID)} instead.
+     * @param candidateId UUID of the CandidateProfile
+     * @param jobId       UUID of the Job
+     * @return MatchResultResponse or null on failure
+     */
+    @Deprecated
+    public MatchResultResponse computeMatch(UUID candidateId, UUID jobId) {
+        DeepMatchResult deepMatch = computeDeepMatch(candidateId, jobId);
+        if (deepMatch == null) {
+            return null;
+        }
+        return MatchResultResponse.builder()
+                .candidateId(deepMatch.getCandidateId())
+                .jobId(deepMatch.getJobId())
+                .overallScore(deepMatch.getOverallScore())
+                .skillScore(deepMatch.getSkillScore())
+                .experienceScore(deepMatch.getExperienceScore())
+                .educationScore(deepMatch.getEducationScore())
+                .explanation(deepMatch.getExplanation())
+                .build();
+    }
+
+    /**
+     * J5-1: getRecommendations — Get top-K recommended jobs for a candidate.
+     * Python ranks jobs by vector similarity using candidate CV embeddings.
      *
      * @param candidateId UUID of the CandidateProfile
      * @param limit       Maximum number of recommendations to return
@@ -204,16 +183,50 @@ public class AiServiceClient {
 
     /**
      * J5-1: generateOpeningQuestion — Ask Python AI to generate the first interview question.
-     * Called by InterviewService.startSession() after loading the match result and skill gap.
+     * Realistic Interview Flow (Stage 1 — CV & Project Verification):
+     * The opening question verifies candidate's actual projects and experience in the CV
+     * relevant to the JD, checking credibility before probing skill gaps.
      *
-     * The opening question is crafted using full CV + JD context and the identified skill gaps,
-     * so it's personalized and immediately relevant to the candidate's profile.
+     * @param cvData Extracted CV data (projects, experiences, skills)
+     * @param jdData Extracted JD data
+     * @return InterviewQuestion or null if AI is unavailable
+     */
+    public InterviewQuestion generateOpeningQuestion(CvAiData cvData, JdAiData jdData) {
+        return generateOpeningQuestion(cvData, jdData, null, null);
+    }
+
+    /**
+     * J5-1: generateOpeningQuestion (with sessionId).
      *
-     * @param cvData    Extracted CV data from CandidateProfile
-     * @param jdData    Extracted JD data from Job
-     * @param skillGap  List of skill names required by JD but missing from CV
-     * @param sessionId UUID of the interview session being started
-     * @return InterviewQuestion or null if Python is unavailable
+     * @param cvData    Extracted CV data
+     * @param jdData    Extracted JD data
+     * @param sessionId UUID of the interview session
+     * @return InterviewQuestion or null if AI is unavailable
+     */
+    public InterviewQuestion generateOpeningQuestion(CvAiData cvData, JdAiData jdData, UUID sessionId) {
+        return generateOpeningQuestion(cvData, jdData, null, sessionId);
+    }
+
+    /**
+     * J5-1: generateOpeningQuestion (with optional skillGap background context).
+     *
+     * @param cvData   Extracted CV data
+     * @param jdData   Extracted JD data
+     * @param skillGap List of skills missing or needing verification (optional)
+     * @return InterviewQuestion or null if AI is unavailable
+     */
+    public InterviewQuestion generateOpeningQuestion(CvAiData cvData, JdAiData jdData, List<String> skillGap) {
+        return generateOpeningQuestion(cvData, jdData, skillGap, null);
+    }
+
+    /**
+     * J5-1: generateOpeningQuestion (full parameter signature).
+     *
+     * @param cvData    Extracted CV data
+     * @param jdData    Extracted JD data
+     * @param skillGap  List of skills missing or needing verification (optional)
+     * @param sessionId UUID of the interview session (optional)
+     * @return InterviewQuestion or null if AI is unavailable
      */
     public InterviewQuestion generateOpeningQuestion(CvAiData cvData, JdAiData jdData,
                                                       List<String> skillGap, UUID sessionId) {
@@ -222,7 +235,7 @@ public class AiServiceClient {
                     .cvData(cvData)
                     .jdData(jdData)
                     .skillGap(skillGap)
-                    .sessionId(sessionId.toString())
+                    .sessionId(sessionId != null ? sessionId.toString() : null)
                     .build();
 
             log.info("[AI] Generating opening question: sessionId={}", sessionId);
@@ -241,15 +254,12 @@ public class AiServiceClient {
 
     /**
      * J5-1: evaluateAnswer — Ask Python AI to evaluate a candidate's answer.
-     * Called by InterviewService.submitAnswer() after each candidate response.
+     * Evaluates correctness, depth, and relevance; generates score and constructive feedback.
      *
-     * Python evaluates correctness, depth, and relevance, then returns a score
-     * and structured feedback. Java saves this evaluation to interview_answers.
-     *
-     * @param question       The question that was asked
-     * @param answer         The candidate's text response
-     * @param sessionContext Full session context including history of prior Q&A
-     * @return AnswerEvaluation or null if Python is unavailable
+     * @param question       The interview question that was asked
+     * @param answer         The candidate's text answer
+     * @param sessionContext Full session history and Q&A context
+     * @return AnswerEvaluation or null if AI is unavailable
      */
     public AnswerEvaluation evaluateAnswer(InterviewQuestion question, String answer,
                                             InterviewSessionContext sessionContext) {
@@ -260,8 +270,9 @@ public class AiServiceClient {
                     .sessionContext(sessionContext)
                     .build();
 
-            log.info("[AI] Evaluating answer: sessionId={}, questionId={}", 
-                    sessionContext.getSessionId(), question.getQuestionId());
+            log.info("[AI] Evaluating answer: sessionId={}, questionId={}",
+                    sessionContext != null ? sessionContext.getSessionId() : null,
+                    question != null ? question.getQuestionId() : null);
             return restClient.post()
                     .uri("/internal/interview/evaluate-answer")
                     .contentType(MediaType.APPLICATION_JSON)
@@ -270,26 +281,23 @@ public class AiServiceClient {
                     .retrieve()
                     .body(AnswerEvaluation.class);
         } catch (RestClientException ex) {
-            log.warn("[AI] evaluateAnswer failed: sessionId={}, questionId={}. Reason: {}",
-                    sessionContext.getSessionId(), question.getQuestionId(), ex.getMessage());
+            log.warn("[AI] evaluateAnswer failed. Reason: {}", ex.getMessage());
             return null;
         }
     }
 
     /**
      * J5-1: generateNextQuestion — Ask Python AI for the next adaptive interview question.
-     * Called immediately after evaluateAnswer() to get the next question.
+     * Adapts dynamically based on previous responses and scores.
      *
-     * Python uses the full session history (all previous Q&A + scores) to adaptively
-     * select the topic for the next question: probing weak areas or confirming strengths.
-     *
-     * @param sessionContext Full session context including prior Q&A history
-     * @return Next InterviewQuestion or null if Python is unavailable
+     * @param sessionContext Full session context with previous questions and scores
+     * @return Next InterviewQuestion or null if AI is unavailable
      */
     public InterviewQuestion generateNextQuestion(InterviewSessionContext sessionContext) {
         try {
             log.info("[AI] Generating next question: sessionId={}, questionNumber={}",
-                    sessionContext.getSessionId(), sessionContext.getCurrentQuestionNumber() + 1);
+                    sessionContext != null ? sessionContext.getSessionId() : null,
+                    sessionContext != null ? sessionContext.getCurrentQuestionNumber() + 1 : 1);
             return restClient.post()
                     .uri("/internal/interview/next-question")
                     .contentType(MediaType.APPLICATION_JSON)
@@ -298,22 +306,17 @@ public class AiServiceClient {
                     .retrieve()
                     .body(InterviewQuestion.class);
         } catch (RestClientException ex) {
-            log.warn("[AI] generateNextQuestion failed: sessionId={}. Reason: {}",
-                    sessionContext.getSessionId(), ex.getMessage());
+            log.warn("[AI] generateNextQuestion failed. Reason: {}", ex.getMessage());
             return null;
         }
     }
 
     /**
-     * J5-1: generateSummary — Ask Python AI to produce a full interview summary.
-     * Called by InterviewService.endSession() when the session reaches max questions
-     * or the candidate/recruiter explicitly ends the session.
+     * J5-1: generateSummary — Ask Python AI to generate final interview summary and assessment.
+     * Aggregates all Q&A scores, highlights strengths, weaknesses, and recruiter recommendation.
      *
-     * Python aggregates all Q&A scores, identifies strengths/weaknesses, and
-     * generates a structured recommendation for the recruiter.
-     *
-     * @param sessionId UUID of the completed interview session
-     * @return InterviewSummary or null if Python is unavailable
+     * @param sessionId UUID of the interview session
+     * @return InterviewSummary or null if AI is unavailable
      */
     public InterviewSummary generateSummary(UUID sessionId) {
         try {
@@ -332,9 +335,76 @@ public class AiServiceClient {
     }
 
     // =========================================================================
-    // Internal request records (lightweight, no extra files needed)
+    // CV & JD PROCESSING (Legacy HTTP trigger — will transition to Kafka in J5-2/J5-3)
     // =========================================================================
 
-    private record MatchComputeRequest(String candidateId, String jobId) {}
-    private record SessionSummaryRequest(String sessionId) {}
+    /**
+     * Trigger Python AI to download, extract, and embed a CV asynchronously.
+     * Note: In J5-2/J5-3, this will be handled via Kafka event CV_UPLOADED.
+     */
+    @Async
+    public CompletableFuture<Void> processCv(UUID cvId, String objectKey, UUID candidateId) {
+        return CompletableFuture.runAsync(() -> {
+            try {
+                CvProcessingRequest body = CvProcessingRequest.builder()
+                        .cvId(cvId.toString())
+                        .objectKey(objectKey)
+                        .candidateId(candidateId.toString())
+                        .build();
+
+                restClient.post()
+                        .uri("/internal/cv/process")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("X-Internal-Key", internalKey)
+                        .body(body)
+                        .retrieve()
+                        .toBodilessEntity();
+
+                log.info("[AI] Triggered CV processing: cvId={}, candidateId={}", cvId, candidateId);
+            } catch (RestClientException ex) {
+                log.warn("[AI] Failed to trigger CV processing: cvId={}. Reason: {}", cvId, ex.getMessage());
+            }
+        });
+    }
+
+    /**
+     * Trigger Python AI to parse and embed a Job Description asynchronously.
+     * Note: In J5-2/J5-3, this will be handled via Kafka event JOB_PUBLISHED.
+     */
+    @Async
+    public CompletableFuture<Void> processJd(UUID jobId, String description) {
+        return CompletableFuture.runAsync(() -> {
+            try {
+                JdProcessingRequest body = JdProcessingRequest.builder()
+                        .jobId(jobId.toString())
+                        .description(description)
+                        .build();
+
+                restClient.post()
+                        .uri("/internal/jd/process")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("X-Internal-Key", internalKey)
+                        .body(body)
+                        .retrieve()
+                        .toBodilessEntity();
+
+                log.info("[AI] Triggered JD processing: jobId={}", jobId);
+            } catch (RestClientException ex) {
+                log.warn("[AI] Failed to trigger JD processing: jobId={}. Reason: {}", jobId, ex.getMessage());
+            }
+        });
+    }
+
+    // =========================================================================
+    // Internal request records
+    // =========================================================================
+
+    private record MatchComputeRequest(
+            @JsonProperty("candidate_id") String candidateId,
+            @JsonProperty("job_id") String jobId
+    ) {}
+
+    private record SessionSummaryRequest(
+            @JsonProperty("session_id") String sessionId
+    ) {}
 }

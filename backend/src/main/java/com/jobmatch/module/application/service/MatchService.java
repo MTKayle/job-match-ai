@@ -44,8 +44,8 @@ public class MatchService {
             return mapToResponse(existingMatch.get());
         }
 
-        // Call Python AI to compute
-        MatchResultResponse computed = aiServiceClient.computeMatch(candidate.getId(), job.getId());
+        // Call Python AI to compute Deep Match
+        com.jobmatch.core.client.dto.DeepMatchResult computed = aiServiceClient.computeDeepMatch(candidate.getId(), job.getId());
         if (computed != null) {
             // Save to DB
             MatchResult newMatch = MatchResult.builder()

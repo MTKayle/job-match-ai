@@ -1,5 +1,7 @@
 package com.jobmatch.core.client.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -15,9 +17,24 @@ import java.util.UUID;
 @NoArgsConstructor
 @AllArgsConstructor
 public class InterviewQuestion {
+
+    @JsonProperty("question_id")
+    @JsonAlias({"questionId", "question_id"})
     private UUID questionId;
+
+    @JsonProperty("content")
+    @JsonAlias({"content"})
     private String content;
+
+    @JsonProperty("type")
+    @JsonAlias({"type"})
     private String type;           // TECHNICAL, BEHAVIORAL, SITUATIONAL
+
+    @JsonProperty("related_skill")
+    @JsonAlias({"relatedSkill", "related_skill"})
     private String relatedSkill;   // null if general question
+
+    @JsonProperty("sequence_number")
+    @JsonAlias({"sequenceNumber", "sequence_number"})
     private int sequenceNumber;
 }
