@@ -255,9 +255,9 @@ export function Navbar() {
               <JobMatchLogo size="sm" variant="emerald" />
             </Link>
 
-            {/* Realtime Live Search on wide screens */}
-            <div className="hidden 2xl:flex items-center">
-              <RealtimeSearch className="w-52" />
+            {/* Realtime Live Search on desktop screens */}
+            <div className="hidden xl:flex items-center">
+              <RealtimeSearch className="w-56 focus-within:w-64 transition-all duration-200" />
             </div>
           </div>
 

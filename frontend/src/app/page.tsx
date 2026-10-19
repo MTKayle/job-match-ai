@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useAppStore } from "@/store/useAppStore";
 import { CompanyMarquee } from "@/components/shared/CompanyMarquee";
 import { FeaturedJobsSection } from "@/components/home/FeaturedJobsSection";
+import { RealtimeSearchDropdownContent } from "@/components/shared/RealtimeSearch";
 import {
   Search,
   MapPin,
@@ -48,6 +49,27 @@ export default function HomePage() {
   const [searchLocation, setSearchLocation] = useState("TP. Hồ Chí Minh");
   const [selectedFilter, setSelectedFilter] = useState("all");
   const [isMascotOpen, setIsMascotOpen] = useState(false);
+  const [isHeroSearchOpen, setIsHeroSearchOpen] = useState(false);
+  const heroSearchContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (heroSearchContainerRef.current && !heroSearchContainerRef.current.contains(e.target as Node)) {
+        setIsHeroSearchOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setIsHeroSearchOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, []);
 
   // AI Chat Assistant State
   interface ChatMessage {
@@ -560,7 +582,7 @@ export default function HomePage() {
           </h1>
 
           {/* Search Bar Container with Mascot Perched On Top */}
-          <div className="relative max-w-4xl mx-auto mb-6">
+          <div ref={heroSearchContainerRef} className="relative max-w-4xl mx-auto mb-6">
             {/* Mascot Lying Cleanly on Top of the Search Bar (No Cloud, Finger Pointing Down) */}
             <div className="absolute -top-[64px] sm:-top-[78px] left-8 sm:left-14 z-20 flex items-end select-none pointer-events-none">
               <img
@@ -578,48 +600,96 @@ export default function HomePage() {
               onSubmit={handleSearch}
               className="bg-white rounded-full p-1.5 sm:p-2 shadow-2xl flex items-center border border-white/20 transition-all focus-within:ring-4 focus-within:ring-[#00b14f]/30 relative z-10"
             >
-            {/* Field 1: Keyword Input */}
-            <div className="flex-1 flex items-center min-w-0 pl-3 sm:pl-4">
-              <input
-                type="text"
-                value={searchTitle}
-                onChange={(e) => setSearchTitle(e.target.value)}
-                placeholder={isVi ? "Vị trí tuyển dụng, tên công ty" : "Job title, company name"}
-                className="w-full text-xs sm:text-sm text-slate-800 placeholder-slate-400 bg-transparent outline-none font-medium truncate"
-              />
-            </div>
+              {/* Field 1: Keyword Input */}
+              <div className="flex-1 flex items-center min-w-0 pl-3 sm:pl-4">
+                <input
+                  type="text"
+                  value={searchTitle}
+                  onFocus={() => setIsHeroSearchOpen(true)}
+                  onChange={(e) => {
+                    setSearchTitle(e.target.value);
+                    if (!isHeroSearchOpen) setIsHeroSearchOpen(true);
+                  }}
+                  placeholder={isVi ? "Vị trí tuyển dụng, tên công ty" : "Job title, company name"}
+                  className="w-full text-xs sm:text-sm text-slate-800 placeholder-slate-400 bg-transparent outline-none font-medium truncate"
+                />
+                {searchTitle && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchTitle("");
+                    }}
+                    className="p-1 mr-1 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-100 transition cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
 
-            {/* Vertical Divider */}
-            <div className="w-px h-7 bg-slate-200 mx-1 sm:mx-2 shrink-0" />
+              {/* Vertical Divider */}
+              <div className="w-px h-7 bg-slate-200 mx-1 sm:mx-2 shrink-0" />
 
-            {/* Field 2: Location Select */}
-            <div className="flex items-center gap-1.5 shrink-0 px-2 cursor-pointer">
-              <MapPin className="w-4 h-4 text-slate-400 shrink-0" />
-              <select
-                value={searchLocation}
-                onChange={(e) => setSearchLocation(e.target.value)}
-                className="text-xs sm:text-sm text-slate-700 bg-transparent outline-none cursor-pointer font-medium appearance-none pr-1"
+              {/* Field 2: Location Select */}
+              <div className="flex items-center gap-1.5 shrink-0 px-2 cursor-pointer">
+                <MapPin className="w-4 h-4 text-slate-400 shrink-0" />
+                <select
+                  value={searchLocation}
+                  onChange={(e) => setSearchLocation(e.target.value)}
+                  className="text-xs sm:text-sm text-slate-700 bg-transparent outline-none cursor-pointer font-medium appearance-none pr-1"
+                >
+                  <option value="Địa điểm">{isVi ? "Địa điểm" : "All Locations"}</option>
+                  <option value="TP. Hồ Chí Minh">TP. Hồ Chí Minh</option>
+                  <option value="Hà Nội">Hà Nội</option>
+                  <option value="Đà Nẵng">Đà Nẵng</option>
+                  <option value="Miền Bắc">Miền Bắc</option>
+                  <option value="Miền Nam">Miền Nam</option>
+                  <option value="Remote">{isVi ? "Làm việc từ xa" : "Remote"}</option>
+                </select>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0 pointer-events-none" />
+              </div>
+
+              {/* Field 3: Submit Button */}
+              <button
+                type="submit"
+                className="bg-[#00b14f] hover:bg-[#009643] text-white font-bold px-6 sm:px-8 py-2.5 sm:py-3 rounded-full text-xs sm:text-sm flex items-center gap-2 shadow-md transition cursor-pointer shrink-0 ml-1"
               >
-                <option value="Địa điểm">{isVi ? "Địa điểm" : "All Locations"}</option>
-                <option value="TP. Hồ Chí Minh">TP. Hồ Chí Minh</option>
-                <option value="Hà Nội">Hà Nội</option>
-                <option value="Đà Nẵng">Đà Nẵng</option>
-                <option value="Miền Bắc">Miền Bắc</option>
-                <option value="Miền Nam">Miền Nam</option>
-                <option value="Remote">{isVi ? "Làm việc từ xa" : "Remote"}</option>
-              </select>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0 pointer-events-none" />
-            </div>
+                <Search className="w-4 h-4" />
+                <span>{isVi ? "Tìm kiếm" : "Search"}</span>
+              </button>
+            </form>
 
-            {/* Field 3: Submit Button */}
-            <button
-              type="submit"
-              className="bg-[#00b14f] hover:bg-[#009643] text-white font-bold px-6 sm:px-8 py-2.5 sm:py-3 rounded-full text-xs sm:text-sm flex items-center gap-2 shadow-md transition cursor-pointer shrink-0 ml-1"
-            >
-              <Search className="w-4 h-4" />
-              <span>{isVi ? "Tìm kiếm" : "Search"}</span>
-            </button>
-          </form>
+            {/* Realtime Autocomplete Dropdown with Rich Images */}
+            {isHeroSearchOpen && (
+              <div className="absolute left-0 right-0 top-full mt-3 bg-white rounded-2xl shadow-2xl border border-slate-200/90 py-1 z-30 overflow-hidden animate-in fade-in zoom-in-95 duration-150 text-left">
+                <RealtimeSearchDropdownContent
+                  query={searchTitle}
+                  onSelectJob={(jobId, title) => {
+                    setIsHeroSearchOpen(false);
+                    router.push(`/jobs?query=${encodeURIComponent(title)}&jobId=${jobId}`);
+                  }}
+                  onSelectKeyword={(kw) => {
+                    setSearchTitle(kw);
+                    setIsHeroSearchOpen(false);
+                    router.push(`/jobs?query=${encodeURIComponent(kw)}&location=${encodeURIComponent(searchLocation)}`);
+                  }}
+                  onSelectCompany={(company) => {
+                    setSearchTitle(company);
+                    setIsHeroSearchOpen(false);
+                    router.push(`/jobs?query=${encodeURIComponent(company)}`);
+                  }}
+                  onSelectCategory={(catQuery) => {
+                    setSearchTitle(catQuery);
+                    setIsHeroSearchOpen(false);
+                    router.push(`/jobs?query=${encodeURIComponent(catQuery)}`);
+                  }}
+                  onViewAll={(term) => {
+                    setIsHeroSearchOpen(false);
+                    router.push(`/jobs?query=${encodeURIComponent(term)}&location=${encodeURIComponent(searchLocation)}`);
+                  }}
+                  isVi={isVi}
+                />
+              </div>
+            )}
           </div>
 
           {/* 2-Card Row: Left Category Sidebar & Right Feature Carousel */}
