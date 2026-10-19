@@ -191,158 +191,158 @@ export default function HomePage() {
     {
       name: isVi ? "Kỹ sư CNTT & Lập trình" : "IT & Software Engineering",
       count: isVi ? "140+ Việc làm" : "140+ Jobs",
-      image: "https://images.unsplash.com/photo-1555066931-4365d14bab8c?w=600&auto=format&fit=crop&q=80",
+      image: "/images/categories/cat_it.webp",
       query: "Engineer",
       tag: isVi ? "Công nghệ cao" : "Tech",
     },
     {
       name: isVi ? "Quản lý & Điều hành" : "Management & Executive",
       count: isVi ? "65+ Việc làm" : "65+ Jobs",
-      image: "https://images.unsplash.com/photo-1519389950473-47ba0277781c?w=600&auto=format&fit=crop&q=80",
+      image: "/images/categories/cat_management.webp",
       query: "Manager",
       tag: isVi ? "Lãnh đạo" : "Leadership",
     },
     {
       name: isVi ? "Sáng tạo & Thiết kế số" : "Digital & UI/UX Creative",
       count: isVi ? "80+ Việc làm" : "80+ Jobs",
-      image: "https://images.unsplash.com/photo-1507238691740-187a5b1d37b8?w=600&auto=format&fit=crop&q=80",
+      image: "/images/categories/cat_creative.webp",
       query: "Creative",
       tag: isVi ? "Thiết kế số" : "UI/UX",
     },
     {
       name: isVi ? "Kế toán & Kiểm toán" : "Accounting & Financial Audit",
       count: isVi ? "45+ Việc làm" : "45+ Jobs",
-      image: "https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?w=600&auto=format&fit=crop&q=80",
+      image: "/images/categories/cat_accounting.webp",
       query: "Accounting",
       tag: isVi ? "Tài chính" : "Audit",
     },
     {
       name: isVi ? "Kinh doanh & Tiếp thị" : "Sales & Growth Marketing",
       count: isVi ? "75+ Việc làm" : "75+ Jobs",
-      image: "https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=600&auto=format&fit=crop&q=80",
+      image: "/images/categories/cat_sales.webp",
       query: "Marketing",
       tag: isVi ? "Tăng trưởng" : "Growth",
     },
     {
       name: isVi ? "Pháp chế & Luật Doanh nghiệp" : "Corporate Legal & Law",
       count: isVi ? "25+ Việc làm" : "25+ Jobs",
-      image: "https://images.unsplash.com/photo-1589829545856-d10d557cf95f?w=600&auto=format&fit=crop&q=80",
+      image: "/images/categories/cat_legal.webp",
       query: "Legal",
       tag: isVi ? "Pháp chế" : "Legal",
     },
     {
       name: isVi ? "Tài chính & Fintech số" : "Fintech & Digital Banking",
       count: isVi ? "90+ Việc làm" : "90+ Jobs",
-      image: "https://images.unsplash.com/photo-1563986768609-322da13575f3?w=600&auto=format&fit=crop&q=80",
+      image: "/images/categories/cat_fintech.webp",
       query: "Fintech",
       tag: isVi ? "Fintech" : "Fintech",
     },
     {
       name: isVi ? "Thiết kế & Nghệ thuật Thị giác" : "Visual Arts & Brand Design",
       count: isVi ? "60+ Việc làm" : "60+ Jobs",
-      image: "https://images.unsplash.com/photo-1513364776144-60967b0f800f?w=600&auto=format&fit=crop&q=80",
+      image: "/images/categories/cat_art.webp",
       query: "Design",
       tag: isVi ? "Nghệ thuật" : "Art",
     },
   ];
 
-  // 8 Popular Jobs from design mockup
+  // 8 Popular Jobs from prestigious famous enterprises
   const popularJobs = [
     {
       id: "job-1",
       title: isVi ? "Kỹ sư Lập trình Frontend Cao cấp" : "Senior Frontend Engineer",
-      company: "TechNova Solutions",
-      companyLogo: "https://images.unsplash.com/photo-1549923746-c502d488b3ea?w=100&auto=format&fit=crop&q=80",
-      location: "TP. Hồ Chí Minh",
+      company: "FPT Software Global",
+      companyLogo: "/images/companies/fpt.svg",
+      location: "Hà Nội / Onsite Global",
       date: isVi ? "Hạn nộp: 15/10/2026" : "Deadline: 15/10/2026",
       type: "Full Time",
-      salary: isVi ? "25 - 42 triệu" : "$1,000 - $1,800",
-      matchScore: 94,
+      salary: isVi ? "35 - 55 triệu" : "$1,400 - $2,200",
+      matchScore: 98,
       skills: ["React", "Next.js", "TypeScript"],
     },
     {
       id: "job-2",
       title: isVi ? "Kỹ sư Ứng dụng Web AI & LLM" : "AI Web App Engineer",
-      company: "FPT Software & AI Hub",
-      companyLogo: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=100&auto=format&fit=crop&q=80",
+      company: "Shopee Vietnam Pte.",
+      companyLogo: "/images/companies/shopee.svg",
       location: "TP. Hồ Chí Minh",
       date: isVi ? "Hạn nộp: 30/10/2026" : "Deadline: 30/10/2026",
       type: "Full Time",
-      salary: isVi ? "20 - 35 triệu" : "$800 - $1,500",
-      matchScore: 89,
-      skills: ["LLM", "Next.js", "Gemini API"],
+      salary: isVi ? "32 - 48 triệu" : "$1,300 - $1,900",
+      matchScore: 95,
+      skills: ["LLM", "Next.js", "Python"],
     },
     {
       id: "job-3",
       title: isVi ? "Lập trình viên Web Fullstack" : "Fullstack Web Developer",
-      company: "VNG Corporation",
-      companyLogo: "https://images.unsplash.com/photo-1551836022-deb4988cc6c0?w=100&auto=format&fit=crop&q=80",
+      company: "VNG Corporation (VNG Campus)",
+      companyLogo: "/images/companies/vng.svg",
       location: isVi ? "Quận 7, TP. HCM" : "District 7, HCMC",
       date: isVi ? "Hạn nộp: 05/10/2026" : "Deadline: 05/10/2026",
       type: "Full Time",
-      salary: isVi ? "28 - 45 triệu" : "$1,200 - $1,900",
-      matchScore: 88,
+      salary: isVi ? "35 - 55 triệu" : "$1,400 - $2,200",
+      matchScore: 94,
       skills: ["React", "Node.js", "PostgreSQL"],
     },
     {
       id: "job-5",
       title: isVi ? "Chuyên viên Thiết kế Giao diện UI/UX" : "Product UI/UX Designer",
-      company: "MoMo (M_Service)",
-      companyLogo: "https://images.unsplash.com/photo-1557804506-669a67965ba0?w=100&auto=format&fit=crop&q=80",
+      company: "Ví Điện Tử MoMo (M-Service)",
+      companyLogo: "/images/companies/momo.svg",
       location: "TP. Hồ Chí Minh",
       date: isVi ? "Hạn nộp: 10/10/2026" : "Deadline: 10/10/2026",
       type: "Hybrid",
-      salary: isVi ? "22 - 38 triệu" : "$900 - $1,600",
-      matchScore: 72,
+      salary: isVi ? "28 - 42 triệu" : "$1,100 - $1,700",
+      matchScore: 92,
       skills: ["Figma", "UI/UX", "Design Systems"],
     },
     {
       id: "job-4",
       title: isVi ? "Kỹ sư Học máy & Dữ liệu lớn" : "Machine Learning / Data Engineer",
-      company: "VinAI Research",
-      companyLogo: "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=100&auto=format&fit=crop&q=80",
+      company: "Tập Đoàn VinFast (Vingroup)",
+      companyLogo: "/images/companies/vinfast.svg",
       location: isVi ? "Hà Nội / Làm từ xa" : "Hanoi / Remote",
       date: isVi ? "Hạn nộp: 30/09/2026" : "Deadline: 30/09/2026",
       type: "Remote",
-      salary: isVi ? "40 - 70 triệu" : "$1,600 - $2,800",
-      matchScore: 58,
+      salary: isVi ? "40 - 65 triệu" : "$1,600 - $2,600",
+      matchScore: 89,
       skills: ["Python", "Vector DB", "MLOps"],
     },
     {
       id: "job-6",
       title: isVi ? "Kỹ sư Lập trình Di động React Native" : "Mobile React Native Engineer",
-      company: "Shopee Tech Hub",
-      companyLogo: "https://images.unsplash.com/photo-1551650975-87deedd944c3?w=100&auto=format&fit=crop&q=80",
+      company: "Grab Vietnam Technology",
+      companyLogo: "/images/companies/grab.svg",
       location: "TP. Hồ Chí Minh",
       date: isVi ? "Hạn nộp: 25/10/2026" : "Deadline: 25/10/2026",
       type: "Full Time",
-      salary: isVi ? "26 - 42 triệu" : "$1,100 - $1,750",
+      salary: isVi ? "30 - 48 triệu" : "$1,200 - $1,900",
       matchScore: 91,
       skills: ["React Native", "TypeScript", "iOS/Android"],
     },
     {
       id: "job-7",
       title: isVi ? "Chuyên viên Đám mây & DevOps" : "Cloud & DevOps Specialist",
-      company: "Viettel AI & Cyber",
-      companyLogo: "https://images.unsplash.com/photo-1563986768609-322da13575f3?w=100&auto=format&fit=crop&q=80",
-      location: "TP. Hồ Chí Minh",
+      company: "Tập Đoàn Viettel (Viettel Telecom)",
+      companyLogo: "/images/companies/viettel.svg",
+      location: "Hà Nội",
       date: isVi ? "Hạn nộp: 18/10/2026" : "Deadline: 18/10/2026",
       type: "Hybrid",
-      salary: isVi ? "24 - 40 triệu" : "$1,000 - $1,700",
-      matchScore: 85,
+      salary: isVi ? "28 - 45 triệu" : "$1,100 - $1,800",
+      matchScore: 96,
       skills: ["Docker", "Kubernetes", "AWS CI/CD"],
     },
     {
       id: "job-8",
-      title: isVi ? "Chuyên viên Thiết kế Nhận diện Thương hiệu" : "Brand Identity & Visual Designer",
-      company: "Creative Studio",
-      companyLogo: "https://images.unsplash.com/photo-1626785774573-4b799315345d?w=100&auto=format&fit=crop&q=80",
-      location: "TP. Hồ Chí Minh",
+      title: isVi ? "Giám Đốc Khách Hàng Ưu Tiên" : "Priority Banking RM",
+      company: "Ngân Hàng Techcombank",
+      companyLogo: "/images/companies/techcombank.png",
+      location: "Hà Nội & TP. HCM",
       date: isVi ? "Hạn nộp: 20/10/2026" : "Deadline: 20/10/2026",
       type: "Full Time",
-      salary: isVi ? "18 - 30 triệu" : "$750 - $1,250",
-      matchScore: 80,
-      skills: ["Brand Guidelines", "Illustrator", "Figma"],
+      salary: isVi ? "30 - 50 triệu" : "$1,200 - $2,000",
+      matchScore: 93,
+      skills: ["Quản lý gia sản", "Wealth Advisor", "Investment"],
     },
   ];
 
@@ -777,11 +777,13 @@ export default function HomePage() {
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
-                    <img
-                      src={job.companyLogo}
-                      alt={job.company}
-                      className="w-12 h-12 rounded-2xl object-cover border border-slate-200 shadow-2xs"
-                    />
+                    <div className="w-12 h-12 rounded-2xl border border-slate-200/90 bg-white p-2 flex items-center justify-center shadow-2xs shrink-0">
+                      <img
+                        src={job.companyLogo}
+                        alt={job.company}
+                        className="w-full h-full object-contain"
+                      />
+                    </div>
                     <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200">
                       {job.matchScore}% {isVi ? "Tương thích" : "Match"}
                     </span>
@@ -1040,11 +1042,11 @@ export default function HomePage() {
           <div className="lg:col-span-7 bg-slate-50/70 p-6 sm:p-8 rounded-3xl border border-slate-200 relative overflow-hidden flex items-center justify-center min-h-[300px]">
             <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-6 relative z-10">
               {[
-                { name: isVi ? "Thiết kế Đồ họa" : "Graphic Designer", img: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100" },
-                { name: isVi ? "Thiết kế UI/UX" : "UI/UX Designer", img: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100" },
-                { name: isVi ? "Biên tập Nội dung" : "Content Writer", img: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100" },
-                { name: isVi ? "Quản lý Dự án" : "Product Manager", img: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100" },
-                { name: isVi ? "Lập trình Frontend" : "Frontend Dev", img: "https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=100" },
+                { name: isVi ? "Thiết kế Đồ họa" : "Graphic Designer", img: "/images/candidates/candidate_1.webp" },
+                { name: isVi ? "Thiết kế UI/UX" : "UI/UX Designer", img: "/images/candidates/candidate_2.webp" },
+                { name: isVi ? "Biên tập Nội dung" : "Content Writer", img: "/images/candidates/candidate_3.webp" },
+                { name: isVi ? "Quản lý Dự án" : "Product Manager", img: "/images/candidates/candidate_4.webp" },
+                { name: isVi ? "Lập trình Frontend" : "Frontend Dev", img: "/images/candidates/candidate_5.webp" },
               ].map((c, i) => (
                 <div key={i} className="flex flex-col items-center bg-white p-3 rounded-2xl border border-slate-200 shadow-2xs hover:scale-105 transition">
                   <img src={c.img} alt={c.name} className="w-12 h-12 rounded-full object-cover border-2 border-emerald-400" />
@@ -1062,8 +1064,8 @@ export default function HomePage() {
           <div className="lg:col-span-5 relative flex justify-center">
             <div className="w-64 sm:w-72 h-80 sm:h-96 rounded-[36px] overflow-hidden border-4 border-white shadow-xl relative bg-emerald-200">
               <img
-                src="https://images.unsplash.com/photo-1522202176988-66273c2fd55f?w=600&auto=format&fit=crop&q=80"
-                alt="Students & Candidates"
+                src="/images/banners/career_dream.webp"
+                alt="Young Vietnamese Professionals"
                 className="w-full h-full object-cover"
               />
             </div>
