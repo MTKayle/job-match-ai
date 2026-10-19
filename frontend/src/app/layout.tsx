@@ -19,6 +19,13 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "JobMatch AI - Kết nối việc làm & Giả lập phỏng vấn thông minh",
   description: "Hệ thống so khớp CV - Job Description, phân tích Skill Gap và luyện tập phỏng vấn thích ứng bằng AI.",
+  icons: {
+    icon: [
+      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/favicon.ico", sizes: "32x32" },
+    ],
+    apple: "/apple-icon.png",
+  },
 };
 
 export const viewport: Viewport = {

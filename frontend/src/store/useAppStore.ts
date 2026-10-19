@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { UserRole, CandidateUser, RecruiterUser, CV, InterviewSession } from "@/types";
 import { loginApi, registerApi, logoutApi, getMeApi } from "@/lib/api/auth";
 import { uploadCvApi, listCvsApi, deleteCvApi, activateCvApi } from "@/lib/api/candidate";
+import { getRecruiterProfileApi } from "@/lib/api/recruiter";
 import { getStoredAccessToken, clearStoredTokens } from "@/lib/api-client";
 
 interface AppState {
@@ -165,6 +166,23 @@ export const useAppStore = create<AppState>((set, get) => ({
       // If candidate, attempt fetching backend CVs
       if (role === "candidate") {
         get().fetchBackendCvs();
+      } else if (role === "recruiter") {
+        try {
+          const recProfile = await getRecruiterProfileApi();
+          if (recProfile && recProfile.companyName) {
+            const compName: string = recProfile.companyName;
+            const compId: string | undefined = recProfile.companyId;
+            set((state) => ({
+              recruiter: {
+                ...state.recruiter,
+                companyId: compId,
+                companyName: compName,
+              },
+            }));
+          }
+        } catch {
+          // Profile may not be created yet
+        }
       }
     } catch {
       // Offline / invalid token -> graceful fallback
@@ -196,6 +214,23 @@ export const useAppStore = create<AppState>((set, get) => ({
 
       if (role === "candidate") {
         get().fetchBackendCvs();
+      } else if (role === "recruiter") {
+        try {
+          const recProfile = await getRecruiterProfileApi();
+          if (recProfile && recProfile.companyName) {
+            const compName: string = recProfile.companyName;
+            const compId: string | undefined = recProfile.companyId;
+            set((state) => ({
+              recruiter: {
+                ...state.recruiter,
+                companyId: compId,
+                companyName: compName,
+              },
+            }));
+          }
+        } catch {
+          // Profile may not be created yet
+        }
       }
       return { success: true };
     } catch (err: any) {

@@ -1,0 +1,41 @@
+package com.jobmatch.module.recruitment.repository;
+
+import com.jobmatch.module.recruitment.entity.Job;
+import com.jobmatch.module.recruitment.entity.JobStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+@Repository
+public interface JobRepository extends JpaRepository<Job, UUID> {
+
+    // Public listing: only PUBLISHED jobs
+    @Query("""
+            SELECT j FROM Job j
+            WHERE j.jobStatus = :status
+              AND j.isActive = true
+              AND (cast(:keyword as String) IS NULL OR LOWER(j.title) LIKE CONCAT('%', LOWER(cast(:keyword as String)), '%'))
+              AND (cast(:location as String) IS NULL OR LOWER(j.location) LIKE CONCAT('%', LOWER(cast(:location as String)), '%'))
+              AND (cast(:companyId as java.util.UUID) IS NULL OR j.company.id = :companyId)
+            """)
+    Page<Job> findPublicJobs(
+            @Param("status") JobStatus status,
+            @Param("keyword") String keyword,
+            @Param("location") String location,
+            @Param("companyId") UUID companyId,
+            Pageable pageable
+    );
+
+    // Recruiter: get all jobs belonging to their company
+    List<Job> findByCompanyIdOrderByCreatedAtDesc(UUID companyId);
+
+    // Ownership check
+    Optional<Job> findByIdAndCompanyId(UUID jobId, UUID companyId);
+}

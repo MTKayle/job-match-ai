@@ -1,10 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAppStore } from "@/store/useAppStore";
 import { CompanyMarquee } from "@/components/shared/CompanyMarquee";
+import { FeaturedJobsSection } from "@/components/home/FeaturedJobsSection";
+import { RealtimeSearchDropdownContent } from "@/components/shared/RealtimeSearch";
 import {
   Search,
   MapPin,
@@ -27,6 +29,14 @@ import {
   Send,
   SlidersHorizontal,
   ChevronRight,
+  ChevronLeft,
+  ChevronDown,
+  UserCheck,
+  ShieldCheck,
+  Mic,
+  FileText,
+  Lightbulb,
+  X,
   ArrowDown
 } from "lucide-react";
 
@@ -38,328 +48,817 @@ export default function HomePage() {
   const [searchTitle, setSearchTitle] = useState("");
   const [searchLocation, setSearchLocation] = useState("TP. Hồ Chí Minh");
   const [selectedFilter, setSelectedFilter] = useState("all");
+  const [isMascotOpen, setIsMascotOpen] = useState(false);
+  const [isHeroSearchOpen, setIsHeroSearchOpen] = useState(false);
+  const heroSearchContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (heroSearchContainerRef.current && !heroSearchContainerRef.current.contains(e.target as Node)) {
+        setIsHeroSearchOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setIsHeroSearchOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, []);
+
+  // AI Chat Assistant State
+  interface ChatMessage {
+    id: string;
+    sender: "ai" | "user";
+    text: string;
+    link?: string;
+    linkText?: string;
+    timestamp: string;
+  }
+
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([
+    {
+      id: "msg-1",
+      sender: "ai",
+      text: isVi
+        ? `Chào bạn! 👋 Tôi là linh vật AI tư vấn của JobMatch. Bạn đang tìm việc làm ngành nào, hay cần tôi đánh giá CV và luyện phỏng vấn thử?`
+        : `Hi there! 👋 I am JobMatch AI consultant. Are you looking for a specific job, or need CV review and mock interview practice?`,
+      timestamp: "Vừa xong",
+    },
+  ]);
+  const [chatInput, setChatInput] = useState("");
+  const [isAiTyping, setIsAiTyping] = useState(false);
+  const chatBottomRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (isMascotOpen) {
+      chatBottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [chatMessages, isMascotOpen]);
+
+  const chatSuggestions = isVi
+    ? [
+        "🔍 Tìm việc Frontend lương > 30 triệu",
+        "📝 Đánh giá & tối ưu CV chuẩn ATS",
+        "🎙️ Luyện phỏng vấn AI vị trí IT",
+        "💼 Doanh nghiệp đang tuyển gấp",
+      ]
+    : [
+        "🔍 Find Frontend jobs > $1,500",
+        "📝 Optimize my ATS resume",
+        "🎙️ Practice AI mock interview",
+        "💼 Top hiring enterprises",
+      ];
+
+  const handleSendChatMessage = (textToSend?: string) => {
+    const text = (textToSend || chatInput).trim();
+    if (!text) return;
+
+    const userMsg: ChatMessage = {
+      id: `user-${Date.now()}`,
+      sender: "user",
+      text,
+      timestamp: "Vừa xong",
+    };
+
+    setChatMessages((prev) => [...prev, userMsg]);
+    setChatInput("");
+    setIsAiTyping(true);
+
+    setTimeout(() => {
+      setIsAiTyping(false);
+      const lower = text.toLowerCase();
+      let reply: ChatMessage = {
+        id: `ai-${Date.now()}`,
+        sender: "ai",
+        text: isVi
+          ? "Tôi đã ghi nhận nhu cầu của bạn! Hệ thống AI JobMatch đang đồng bộ dữ liệu tốt nhất cho bạn."
+          : "Got it! Explore curated roles tailored to your background right here.",
+        link: "/jobs",
+        linkText: isVi ? "Xem việc làm phù hợp" : "Explore open jobs",
+        timestamp: "Vừa xong",
+      };
+
+      if (lower.includes("cv") || lower.includes("hồ sơ")) {
+        reply = {
+          id: `ai-${Date.now()}`,
+          sender: "ai",
+          text: isVi
+            ? "JobMatch có hơn 21+ mẫu CV chuẩn ATS 2026 kèm tính năng AI tự động phát hiện Skill Gap và tối ưu từ khóa."
+            : "JobMatch provides 21+ ATS 2026 templates with automatic skill gap analysis and keyword tuning.",
+          link: "/cv",
+          linkText: isVi ? "Tạo & Tối ưu CV ngay" : "Build ATS Resume",
+          timestamp: "Vừa xong",
+        };
+      } else if (lower.includes("phỏng vấn") || lower.includes("interview")) {
+        reply = {
+          id: `ai-${Date.now()}`,
+          sender: "ai",
+          text: isVi
+            ? "Bạn có thể vào ngay phòng phỏng vấn thích ứng với AI. Câu hỏi sẽ bám sát JD công ty và chấm điểm chuẩn STAR!"
+            : "Jump into the adaptive AI interview room. Questions adapt to company JDs and provide STAR scoring!",
+          link: "/interview",
+          linkText: isVi ? "Bắt đầu phỏng vấn AI" : "Start Mock Interview",
+          timestamp: "Vừa xong",
+        };
+      } else if (lower.includes("frontend") || lower.includes("lương") || lower.includes("việc làm") || lower.includes("job") || lower.includes("tìm việc")) {
+        reply = {
+          id: `ai-${Date.now()}`,
+          sender: "ai",
+          text: isVi
+            ? "Hệ thống tìm thấy 140+ vị trí lập trình & kỹ thuật tại FPT Software, VNG, Shopee, Viettel với thu nhập 25 - 55 triệu."
+            : "We found 140+ tech & engineering roles at FPT, VNG, Shopee, Viettel with competitive compensation.",
+          link: "/jobs?query=Frontend",
+          linkText: isVi ? "Xem 140+ việc làm IT" : "View 140+ IT Jobs",
+          timestamp: "Vừa xong",
+        };
+      } else if (lower.includes("công ty") || lower.includes("doanh nghiệp")) {
+        reply = {
+          id: `ai-${Date.now()}`,
+          sender: "ai",
+          text: isVi
+            ? "Các doanh nghiệp uy tín như MBBank, Techcombank, Viettel, VinFast, MoMo đang tuyển dụng nhiều vị trí trọng điểm."
+            : "Top companies like MBBank, Techcombank, Viettel, VinFast, MoMo are hiring key strategic positions.",
+          link: "/jobs",
+          linkText: isVi ? "Xem danh sách công ty" : "Browse Companies",
+          timestamp: "Vừa xong",
+        };
+      }
+
+      setChatMessages((prev) => [...prev, reply]);
+    }, 600);
+  };
+
+  // TopCV Hero State
+  const [categoryPage, setCategoryPage] = useState(0);
+  const [bannerSlide, setBannerSlide] = useState(0);
+
+  React.useEffect(() => {
+    const timer = setInterval(() => {
+      setBannerSlide((prev) => (prev + 1) % 3);
+    }, 6000);
+    return () => clearInterval(timer);
+  }, []);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     router.push(
       `/jobs?query=${encodeURIComponent(searchTitle)}&location=${encodeURIComponent(
-        searchLocation === "Tất cả" ? "" : searchLocation
+        searchLocation === "Địa điểm" || searchLocation === "Tất cả" ? "" : searchLocation
       )}`
     );
   };
+
+  const categoryPages = [
+    [
+      { name: isVi ? "Kinh doanh / Bán hàng" : "Sales / Business Development", query: "Kinh doanh" },
+      { name: isVi ? "Marketing / PR / Quảng cáo" : "Marketing / PR / Advertising", query: "Marketing" },
+      { name: isVi ? "Chăm sóc khách hàng (Customer Service)" : "Customer Service / Support", query: "Chăm sóc khách hàng" },
+      { name: isVi ? "Nhân sự / Hành chính / Pháp chế" : "HR / Administration / Legal", query: "Nhân sự" },
+      { name: isVi ? "Công nghệ Thông tin" : "Information Technology / Software", query: "Công nghệ thông tin" },
+      { name: isVi ? "Lao động phổ thông" : "General Labor / Operational", query: "Lao động phổ thông" },
+    ],
+    [
+      { name: isVi ? "Kế toán / Kiểm toán" : "Accounting / Auditing", query: "Kế toán" },
+      { name: isVi ? "Tài chính / Ngân hàng / Fintech" : "Finance / Banking / Fintech", query: "Tài chính" },
+      { name: isVi ? "Thiết kế / Sáng tạo nghệ thuật" : "UI/UX / Graphic Design / Arts", query: "Thiết kế" },
+      { name: isVi ? "Giáo dục / Đào tạo / Giảng dạy" : "Education / Training / Teaching", query: "Giáo dục" },
+      { name: isVi ? "Y tế / Dược phẩm / Y khoa" : "Healthcare / Pharmacy / Medical", query: "Y tế" },
+      { name: isVi ? "Xây dựng / Kiến trúc" : "Construction / Architecture", query: "Xây dựng" },
+    ],
+    [
+      { name: isVi ? "Xuất nhập khẩu / Logistics" : "Import & Export / Logistics", query: "Logistics" },
+      { name: isVi ? "Sản xuất / Vận hành chuỗi" : "Manufacturing / Operations", query: "Sản xuất" },
+      { name: isVi ? "Khách sạn / Nhà hàng / Du lịch" : "Hospitality / Tourism / F&B", query: "Khách sạn" },
+      { name: isVi ? "Bất động sản / Nhà đất" : "Real Estate / Property", query: "Bất động sản" },
+      { name: isVi ? "Bán lẻ / FMCG" : "Retail / FMCG Products", query: "Bán lẻ" },
+      { name: isVi ? "Pháp chế / Luật doanh nghiệp" : "Corporate Legal / Compliance", query: "Pháp chế" },
+    ],
+    [
+      { name: isVi ? "Quản lý / Điều hành cấp cao" : "Executive / General Management", query: "Quản lý" },
+      { name: isVi ? "Kho bãi / Chuỗi cung ứng" : "Warehousing / Supply Chain", query: "Chuỗi cung ứng" },
+      { name: isVi ? "Nông nghiệp / Công nghệ sinh học" : "Agriculture / Biotech", query: "Nông nghiệp" },
+      { name: isVi ? "Báo chí / Truyền thông" : "Journalism / Media & Broadcast", query: "Truyền thông" },
+      { name: isVi ? "Viễn thông / Phần cứng" : "Telecom / Hardware Engineering", query: "Viễn thông" },
+      { name: isVi ? "Khác / Đa ngành" : "Other Professional Fields", query: "Khác" },
+    ],
+    [
+      { name: isVi ? "Việc làm Tiếng Nhật (N1, N2, N3)" : "Japanese Language Jobs (N1-N3)", query: "Tiếng Nhật" },
+      { name: isVi ? "Việc làm Tiếng Hàn (Topik)" : "Korean Language Jobs (Topik)", query: "Tiếng Hàn" },
+      { name: isVi ? "Việc làm Tiếng Trung (HSK)" : "Chinese Language Jobs (HSK)", query: "Tiếng Trung" },
+      { name: isVi ? "Việc làm Tiếng Anh (IELTS, TOEIC)" : "English Language Jobs", query: "Tiếng Anh" },
+      { name: isVi ? "Việc làm Remote / Làm từ xa" : "Remote & Flexible Jobs", query: "Remote" },
+      { name: isVi ? "Thực tập sinh / Mới tốt nghiệp" : "Internship / Fresh Graduates", query: "Thực tập sinh" },
+    ],
+  ];
+
+  const bannerSlides = [
+    {
+      id: 0,
+      companyName: "MBBank",
+      brandShort: "MB",
+      brandSub: "VÌ BẠN...",
+      tag: isVi ? "ĐÚNG NGƯỜI ĐÚNG NGHỀ" : "RIGHT TALENT RIGHT ROLE",
+      tagColor: "bg-[#0052cc] text-white",
+      headline: isVi ? "Khu vực Hà Nội & TP. HCM" : "Hanoi & HCMC Region",
+      headlineColor: "text-[#0052cc]",
+      sub1: isVi ? "Sẵn sàng bứt phá cùng Thế hệ trẻ Tiên phong" : "Breakthrough with the Pioneering Generation",
+      sub2: isVi ? "Có 1-3 năm Kinh nghiệm. Thu nhập cạnh tranh dẫn đầu." : "1-3 Years Experience. Top Tier Compensation.",
+      positionsTitle: isVi ? "CÁC VỊ TRÍ TUYỂN DỤNG:" : "OPEN POSITIONS:",
+      positions: [
+        isVi ? "Chuyên viên Khách hàng Cá nhân" : "Personal Banking Officer",
+        isVi ? "Chuyên viên Khách hàng Doanh nghiệp" : "Corporate Banking Relationship Manager",
+        isVi ? "Chuyên viên Tư vấn Khách hàng Cá nhân (UB)" : "Universal Banker & Wealth Advisor",
+      ],
+      footerNote: "careers.mbbank.com.vn • Hotline Tuyển dụng MB",
+      ctaText: isVi ? "Ứng tuyển ngay" : "Apply Now",
+      ctaColor: "bg-[#0052cc] hover:bg-[#0040a8] shadow-[#0052cc]/25",
+      ctaLink: "/jobs?query=MBBank",
+      image: "/images/banners/mbbank_hero.webp",
+      badgeColor: "#0052cc",
+    },
+    {
+      id: 1,
+      companyName: "FPT Software",
+      brandShort: "FPT",
+      brandSub: "GLOBAL TALENT",
+      tag: isVi ? "GLOBAL IT CAREER 2026" : "GLOBAL IT CAREER 2026",
+      tagColor: "bg-[#f37021] text-white",
+      headline: isVi ? "Tuyển 500+ Kỹ Sư AI & Software" : "Hiring 500+ AI & Software Engineers",
+      headlineColor: "text-[#f37021]",
+      sub1: isVi ? "Chinh phục dự án toàn cầu tại Nhật Bản, Mỹ, Đức & VN" : "Global Projects in Japan, US, Germany & Vietnam",
+      sub2: isVi ? "Đãi ngộ đến $3,000/tháng • Cơ hội bảo lãnh Onsite dài hạn" : "Up to $3,000/month • Global Onsite Relocation",
+      positionsTitle: isVi ? "VỊ TRÍ CÔNG NGHỆ TRỌNG ĐIỂM:" : "KEY TECH ROLES:",
+      positions: [
+        isVi ? "Kỹ sư Trí tuệ nhân tạo (AI / LLM / GenAI)" : "AI / LLM / GenAI Engineer",
+        isVi ? "Kiến trúc sư Cloud & DevOps (AWS / Azure)" : "Cloud & DevOps Architect (AWS/Azure)",
+        isVi ? "Kỹ sư Fullstack Cấp cao (Java, React, Go)" : "Senior Fullstack Engineer (Java/React/Go)",
+      ],
+      footerNote: "career.fpt-software.com • FPT Software Academy",
+      ctaText: isVi ? "Nộp hồ sơ FPT" : "Apply to FPT",
+      ctaColor: "bg-[#f37021] hover:bg-[#d95e16] shadow-[#f37021]/25",
+      ctaLink: "/jobs?query=FPT",
+      image: "/images/banners/fpt_hero.webp",
+      badgeColor: "#f37021",
+    },
+    {
+      id: 2,
+      companyName: "Tập Đoàn Viettel",
+      brandShort: "Viettel",
+      brandSub: "TIÊN PHONG SỐ",
+      tag: isVi ? "VIETTEL DIGITAL 2026" : "VIETTEL DIGITAL 2026",
+      tagColor: "bg-[#ee0033] text-white",
+      headline: isVi ? "Tuyển Dụng Nhân Tài Công Nghệ & Viễn Thông" : "Recruiting Tech & Telecom Talents",
+      headlineColor: "text-[#ee0033]",
+      sub1: isVi ? "Môi trường làm việc số 1 Việt Nam • Kiến tạo giải pháp toàn cầu" : "Top 1 Workplace in Vietnam • Building Global Digital Solutions",
+      sub2: isVi ? "Đãi ngộ đến 50M+ • Thưởng dự án đột phá & Bảo hiểm quốc tế" : "Compensation up to 50M+ • Project Bonuses & Global Health Care",
+      positionsTitle: isVi ? "VỊ TRÍ CÔNG NGHỆ TRỌNG ĐIỂM:" : "KEY STRATEGIC ROLES:",
+      positions: [
+        isVi ? "Chuyên viên Giải pháp Cloud & An ninh mạng SOC L2" : "Cloud Solutions & SOC L2 Specialist",
+        isVi ? "Kỹ sư Trí tuệ Nhân tạo & Xử lý Dữ liệu lớn (Big Data / AI)" : "AI & Big Data Platform Engineer",
+        isVi ? "Chuyên viên Phát triển Sản phẩm Số (Digital Product Owner)" : "Digital Product Development Specialist",
+      ],
+      footerNote: "tuyendung.viettel.vn • Hotline Tuyển dụng Viettel",
+      ctaText: isVi ? "Gia nhập Viettel" : "Apply to Viettel",
+      ctaColor: "bg-[#ee0033] hover:bg-[#c4002a] shadow-[#ee0033]/25",
+      ctaLink: "/jobs?query=Viettel",
+      image: "/images/banners/viettel_hero.webp",
+      badgeColor: "#ee0033",
+    },
+  ];
 
   // 8 Categories with vibrant, accurate, fresh photographic images
   const categories = [
     {
       name: isVi ? "Kỹ sư CNTT & Lập trình" : "IT & Software Engineering",
       count: isVi ? "140+ Việc làm" : "140+ Jobs",
-      image: "https://images.unsplash.com/photo-1555066931-4365d14bab8c?w=600&auto=format&fit=crop&q=80",
+      image: "/images/categories/cat_it.webp",
       query: "Engineer",
       tag: isVi ? "Công nghệ cao" : "Tech",
     },
     {
       name: isVi ? "Quản lý & Điều hành" : "Management & Executive",
       count: isVi ? "65+ Việc làm" : "65+ Jobs",
-      image: "https://images.unsplash.com/photo-1519389950473-47ba0277781c?w=600&auto=format&fit=crop&q=80",
+      image: "/images/categories/cat_management.webp",
       query: "Manager",
       tag: isVi ? "Lãnh đạo" : "Leadership",
     },
     {
       name: isVi ? "Sáng tạo & Thiết kế số" : "Digital & UI/UX Creative",
       count: isVi ? "80+ Việc làm" : "80+ Jobs",
-      image: "https://images.unsplash.com/photo-1581291518655-9523c93269c3?w=600&auto=format&fit=crop&q=80",
+      image: "/images/categories/cat_creative.webp",
       query: "Creative",
       tag: isVi ? "Thiết kế số" : "UI/UX",
     },
     {
       name: isVi ? "Kế toán & Kiểm toán" : "Accounting & Financial Audit",
       count: isVi ? "45+ Việc làm" : "45+ Jobs",
-      image: "https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?w=600&auto=format&fit=crop&q=80",
+      image: "/images/categories/cat_accounting.webp",
       query: "Accounting",
       tag: isVi ? "Tài chính" : "Audit",
     },
     {
       name: isVi ? "Kinh doanh & Tiếp thị" : "Sales & Growth Marketing",
       count: isVi ? "75+ Việc làm" : "75+ Jobs",
-      image: "https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=600&auto=format&fit=crop&q=80",
+      image: "/images/categories/cat_sales.webp",
       query: "Marketing",
       tag: isVi ? "Tăng trưởng" : "Growth",
     },
     {
       name: isVi ? "Pháp chế & Luật Doanh nghiệp" : "Corporate Legal & Law",
       count: isVi ? "25+ Việc làm" : "25+ Jobs",
-      image: "https://images.unsplash.com/photo-1589829545856-d10d557cf95f?w=600&auto=format&fit=crop&q=80",
+      image: "/images/categories/cat_legal.webp",
       query: "Legal",
       tag: isVi ? "Pháp chế" : "Legal",
     },
     {
       name: isVi ? "Tài chính & Fintech số" : "Fintech & Digital Banking",
       count: isVi ? "90+ Việc làm" : "90+ Jobs",
-      image: "https://images.unsplash.com/photo-1563986768609-322da13575f3?w=600&auto=format&fit=crop&q=80",
+      image: "/images/categories/cat_fintech.webp",
       query: "Fintech",
       tag: isVi ? "Fintech" : "Fintech",
     },
     {
       name: isVi ? "Thiết kế & Nghệ thuật Thị giác" : "Visual Arts & Brand Design",
       count: isVi ? "60+ Việc làm" : "60+ Jobs",
-      image: "https://images.unsplash.com/photo-1513364776144-60967b0f800f?w=600&auto=format&fit=crop&q=80",
+      image: "/images/categories/cat_art.webp",
       query: "Design",
       tag: isVi ? "Nghệ thuật" : "Art",
     },
   ];
 
-  // 8 Popular Jobs from design mockup
+  // 8 Popular Jobs from prestigious famous enterprises
   const popularJobs = [
     {
       id: "job-1",
       title: isVi ? "Kỹ sư Lập trình Frontend Cao cấp" : "Senior Frontend Engineer",
-      company: "TechNova Solutions",
-      companyLogo: "https://images.unsplash.com/photo-1549923746-c502d488b3ea?w=100&auto=format&fit=crop&q=80",
-      location: "TP. Hồ Chí Minh",
+      company: "FPT Software Global",
+      companyLogo: "/images/companies/fpt.svg",
+      location: "Hà Nội / Onsite Global",
       date: isVi ? "Hạn nộp: 15/10/2026" : "Deadline: 15/10/2026",
       type: "Full Time",
-      salary: isVi ? "25 - 42 triệu" : "$1,000 - $1,800",
-      matchScore: 94,
+      salary: isVi ? "35 - 55 triệu" : "$1,400 - $2,200",
+      matchScore: 98,
       skills: ["React", "Next.js", "TypeScript"],
     },
     {
       id: "job-2",
       title: isVi ? "Kỹ sư Ứng dụng Web AI & LLM" : "AI Web App Engineer",
-      company: "FPT Software & AI Hub",
-      companyLogo: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=100&auto=format&fit=crop&q=80",
+      company: "Shopee Vietnam Pte.",
+      companyLogo: "/images/companies/shopee.svg",
       location: "TP. Hồ Chí Minh",
       date: isVi ? "Hạn nộp: 30/10/2026" : "Deadline: 30/10/2026",
       type: "Full Time",
-      salary: isVi ? "20 - 35 triệu" : "$800 - $1,500",
-      matchScore: 89,
-      skills: ["LLM", "Next.js", "Gemini API"],
+      salary: isVi ? "32 - 48 triệu" : "$1,300 - $1,900",
+      matchScore: 95,
+      skills: ["LLM", "Next.js", "Python"],
     },
     {
       id: "job-3",
       title: isVi ? "Lập trình viên Web Fullstack" : "Fullstack Web Developer",
-      company: "VNG Corporation",
-      companyLogo: "https://images.unsplash.com/photo-1551836022-deb4988cc6c0?w=100&auto=format&fit=crop&q=80",
+      company: "VNG Corporation (VNG Campus)",
+      companyLogo: "/images/companies/vng.svg",
       location: isVi ? "Quận 7, TP. HCM" : "District 7, HCMC",
       date: isVi ? "Hạn nộp: 05/10/2026" : "Deadline: 05/10/2026",
       type: "Full Time",
-      salary: isVi ? "28 - 45 triệu" : "$1,200 - $1,900",
-      matchScore: 88,
+      salary: isVi ? "35 - 55 triệu" : "$1,400 - $2,200",
+      matchScore: 94,
       skills: ["React", "Node.js", "PostgreSQL"],
     },
     {
       id: "job-5",
       title: isVi ? "Chuyên viên Thiết kế Giao diện UI/UX" : "Product UI/UX Designer",
-      company: "MoMo (M_Service)",
-      companyLogo: "https://images.unsplash.com/photo-1557804506-669a67965ba0?w=100&auto=format&fit=crop&q=80",
+      company: "Ví Điện Tử MoMo (M-Service)",
+      companyLogo: "/images/companies/momo.svg",
       location: "TP. Hồ Chí Minh",
       date: isVi ? "Hạn nộp: 10/10/2026" : "Deadline: 10/10/2026",
       type: "Hybrid",
-      salary: isVi ? "22 - 38 triệu" : "$900 - $1,600",
-      matchScore: 72,
+      salary: isVi ? "28 - 42 triệu" : "$1,100 - $1,700",
+      matchScore: 92,
       skills: ["Figma", "UI/UX", "Design Systems"],
     },
     {
       id: "job-4",
       title: isVi ? "Kỹ sư Học máy & Dữ liệu lớn" : "Machine Learning / Data Engineer",
-      company: "VinAI Research",
-      companyLogo: "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=100&auto=format&fit=crop&q=80",
+      company: "Tập Đoàn VinFast (Vingroup)",
+      companyLogo: "/images/companies/vinfast.svg",
       location: isVi ? "Hà Nội / Làm từ xa" : "Hanoi / Remote",
       date: isVi ? "Hạn nộp: 30/09/2026" : "Deadline: 30/09/2026",
       type: "Remote",
-      salary: isVi ? "40 - 70 triệu" : "$1,600 - $2,800",
-      matchScore: 58,
+      salary: isVi ? "40 - 65 triệu" : "$1,600 - $2,600",
+      matchScore: 89,
       skills: ["Python", "Vector DB", "MLOps"],
     },
     {
       id: "job-6",
       title: isVi ? "Kỹ sư Lập trình Di động React Native" : "Mobile React Native Engineer",
-      company: "Shopee Tech Hub",
-      companyLogo: "https://images.unsplash.com/photo-1551650975-87deedd944c3?w=100&auto=format&fit=crop&q=80",
+      company: "Grab Vietnam Technology",
+      companyLogo: "/images/companies/grab.svg",
       location: "TP. Hồ Chí Minh",
       date: isVi ? "Hạn nộp: 25/10/2026" : "Deadline: 25/10/2026",
       type: "Full Time",
-      salary: isVi ? "26 - 42 triệu" : "$1,100 - $1,750",
+      salary: isVi ? "30 - 48 triệu" : "$1,200 - $1,900",
       matchScore: 91,
       skills: ["React Native", "TypeScript", "iOS/Android"],
     },
     {
       id: "job-7",
       title: isVi ? "Chuyên viên Đám mây & DevOps" : "Cloud & DevOps Specialist",
-      company: "Viettel AI & Cyber",
-      companyLogo: "https://images.unsplash.com/photo-1563986768609-322da13575f3?w=100&auto=format&fit=crop&q=80",
-      location: "TP. Hồ Chí Minh",
+      company: "Tập Đoàn Viettel (Viettel Telecom)",
+      companyLogo: "/images/companies/viettel.svg",
+      location: "Hà Nội",
       date: isVi ? "Hạn nộp: 18/10/2026" : "Deadline: 18/10/2026",
       type: "Hybrid",
-      salary: isVi ? "24 - 40 triệu" : "$1,000 - $1,700",
-      matchScore: 85,
+      salary: isVi ? "28 - 45 triệu" : "$1,100 - $1,800",
+      matchScore: 96,
       skills: ["Docker", "Kubernetes", "AWS CI/CD"],
     },
     {
       id: "job-8",
-      title: isVi ? "Chuyên viên Thiết kế Nhận diện Thương hiệu" : "Brand Identity & Visual Designer",
-      company: "Creative Studio",
-      companyLogo: "https://images.unsplash.com/photo-1626785774573-4b799315345d?w=100&auto=format&fit=crop&q=80",
-      location: "TP. Hồ Chí Minh",
+      title: isVi ? "Giám Đốc Khách Hàng Ưu Tiên" : "Priority Banking RM",
+      company: "Ngân Hàng Techcombank",
+      companyLogo: "/images/companies/techcombank.png",
+      location: "Hà Nội & TP. HCM",
       date: isVi ? "Hạn nộp: 20/10/2026" : "Deadline: 20/10/2026",
       type: "Full Time",
-      salary: isVi ? "18 - 30 triệu" : "$750 - $1,250",
-      matchScore: 80,
-      skills: ["Brand Guidelines", "Illustrator", "Figma"],
+      salary: isVi ? "30 - 50 triệu" : "$1,200 - $2,000",
+      matchScore: 93,
+      skills: ["Quản lý gia sản", "Wealth Advisor", "Investment"],
     },
   ];
 
   return (
     <div className="flex-1 flex flex-col bg-[#F9FBFA] text-slate-900">
-      {/* 1. HERO SECTION (DesignCrafe Style) */}
-      <section className="relative pt-8 sm:pt-14 pb-16 px-4 sm:px-6 lg:px-8 overflow-hidden">
-        {/* Soft Background Tint Blur */}
-        <div className="absolute top-0 right-0 w-[550px] h-[550px] bg-emerald-100/40 rounded-full blur-3xl pointer-events-none -z-10" />
-        <div className="absolute top-1/3 left-0 w-[400px] h-[400px] bg-amber-100/30 rounded-full blur-3xl pointer-events-none -z-10" />
+      {/* 1. TOPCV SIGNATURE HERO SECTION */}
+      <section className="relative pt-7 pb-10 px-4 sm:px-6 lg:px-8 bg-gradient-to-r from-[#002816] via-[#003820] to-[#002212] overflow-hidden">
+        {/* Sophisticated TopCV Background: Chevron Facets & Micro-Dot Matrix */}
+        <div className="absolute inset-0 pointer-events-none overflow-hidden select-none">
+          {/* Subtle Center Glow behind search bar */}
+          <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[320px] bg-[#00b14f]/12 rounded-full blur-3xl" />
 
-        <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-          {/* Left Column: Heading & Search Box (7 cols) */}
-          <div className="lg:col-span-7 space-y-6">
-            {/* Top Pill Badge */}
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800">
-              <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold">
-                {isVi ? "Mới" : "New"}
-              </span>
-              <span>{isVi ? "Kết nối việc làm thông minh cùng JobMatch" : "Smart job matching powered by JobMatch"}</span>
+          {/* Micro-dot grid texture */}
+          <div
+            className="absolute inset-0 opacity-[0.06]"
+            style={{
+              backgroundImage: "radial-gradient(#00ff73 1px, transparent 1px)",
+              backgroundSize: "28px 28px",
+            }}
+          />
+
+          {/* Left Flank: Layered 3D Folded Chevron Ribbons (Exact TopCV motif) */}
+          <svg
+            className="absolute left-0 top-0 bottom-0 h-full w-[360px] opacity-85 hidden sm:block pointer-events-none"
+            viewBox="0 0 360 600"
+            fill="none"
+            preserveAspectRatio="none"
+          >
+            <polygon points="0,0 220,300 0,600" fill="#001a0e" opacity="0.6" />
+            <polygon points="0,0 180,300 0,600" fill="url(#heroLeftGrad1)" />
+            <polygon points="0,60 140,300 0,540" fill="url(#heroLeftGrad2)" />
+            <polygon points="0,120 100,300 0,480" fill="url(#heroLeftGrad3)" />
+            <polyline points="0,0 180,300 0,600" stroke="#00b14f" strokeWidth="1.5" strokeOpacity="0.4" />
+            <polyline points="0,60 140,300 0,540" stroke="#00ff73" strokeWidth="1" strokeOpacity="0.3" strokeDasharray="4 4" />
+
+            <defs>
+              <linearGradient id="heroLeftGrad1" x1="0" y1="0" x2="180" y2="300" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#00351d" />
+                <stop offset="50%" stopColor="#004d2b" />
+                <stop offset="100%" stopColor="#002413" />
+              </linearGradient>
+              <linearGradient id="heroLeftGrad2" x1="0" y1="60" x2="140" y2="300" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#005831" stopOpacity="0.8" />
+                <stop offset="100%" stopColor="#003b21" stopOpacity="0.9" />
+              </linearGradient>
+              <linearGradient id="heroLeftGrad3" x1="0" y1="120" x2="100" y2="300" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#00b14f" stopOpacity="0.35" />
+                <stop offset="100%" stopColor="#00502c" stopOpacity="0.5" />
+              </linearGradient>
+            </defs>
+          </svg>
+
+          {/* Right Flank: Mirrored 3D Folded Chevron Ribbons */}
+          <svg
+            className="absolute right-0 top-0 bottom-0 h-full w-[360px] opacity-85 hidden sm:block pointer-events-none"
+            viewBox="0 0 360 600"
+            fill="none"
+            preserveAspectRatio="none"
+          >
+            <polygon points="360,0 140,300 360,600" fill="#001a0e" opacity="0.6" />
+            <polygon points="360,0 180,300 360,600" fill="url(#heroRightGrad1)" />
+            <polygon points="360,60 220,300 360,540" fill="url(#heroRightGrad2)" />
+            <polygon points="360,120 260,300 360,480" fill="url(#heroRightGrad3)" />
+            <polyline points="360,0 180,300 360,600" stroke="#00b14f" strokeWidth="1.5" strokeOpacity="0.4" />
+            <polyline points="360,60 220,300 360,540" stroke="#00ff73" strokeWidth="1" strokeOpacity="0.3" strokeDasharray="4 4" />
+
+            <defs>
+              <linearGradient id="heroRightGrad1" x1="360" y1="0" x2="180" y2="300" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#00351d" />
+                <stop offset="50%" stopColor="#004d2b" />
+                <stop offset="100%" stopColor="#002413" />
+              </linearGradient>
+              <linearGradient id="heroRightGrad2" x1="360" y1="60" x2="220" y2="300" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#005831" stopOpacity="0.8" />
+                <stop offset="100%" stopColor="#003b21" stopOpacity="0.9" />
+              </linearGradient>
+              <linearGradient id="heroRightGrad3" x1="360" y1="120" x2="260" y2="300" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#00b14f" stopOpacity="0.35" />
+                <stop offset="100%" stopColor="#00502c" stopOpacity="0.5" />
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+
+        <div className="max-w-7xl mx-auto relative z-10">
+          {/* Main Hero Title matching TopCV */}
+          <h1 className="text-xl sm:text-2xl lg:text-[28px] font-extrabold text-white text-center tracking-tight mb-14 sm:mb-18 drop-shadow-xs">
+            {isVi
+              ? "JobMatch - Tạo CV, Tìm việc làm, Tuyển dụng hiệu quả"
+              : "JobMatch - Build CV, Find Jobs, Recruit Effectively"}
+          </h1>
+
+          {/* Search Bar Container with Mascot Perched On Top */}
+          <div ref={heroSearchContainerRef} className="relative max-w-4xl mx-auto mb-6">
+            {/* Mascot Lying Cleanly on Top of the Search Bar (No Cloud, Finger Pointing Down) */}
+            <div className="absolute -top-[64px] sm:-top-[78px] left-8 sm:left-14 z-20 flex items-end select-none pointer-events-none">
+              <img
+                src="/images/robot_mascot_pointing.webp"
+                alt="Linh vật nằm trên thanh tìm kiếm"
+                className="w-20 h-20 sm:w-24 sm:h-24 object-contain drop-shadow-md"
+              />
+              <div className="hidden sm:inline-flex items-center gap-1.5 ml-1.5 mb-6 px-3 py-1 bg-white/95 text-slate-800 text-[11px] font-bold rounded-full shadow-md border border-emerald-300 whitespace-nowrap animate-pulse">
+                <span>{isVi ? "Nhập vị trí bạn muốn tìm ở đây nè! 👇" : "Search your dream job right here! 👇"}</span>
+              </div>
             </div>
 
-            {/* Main Headline with Highlight Accent */}
-            <h1 className="text-4xl sm:text-6xl font-extrabold tracking-tight text-slate-900 leading-[1.12]">
-              {isVi ? (
-                <>
-                  Tìm Kiếm <span className="text-emerald-600">Công Việc Tốt Nhất</span> <br />
-                  Dành Cho Bạn Tại Đây.
-                </>
-              ) : (
-                <>
-                  Find The <span className="text-emerald-600">Best Job</span> <br />
-                  For You Here.
-                </>
-              )}
-            </h1>
-
-            {/* Description */}
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-xl">
-              {isVi
-                ? "Hệ thống so khớp hồ sơ ứng viên và yêu cầu tuyển dụng thông minh bằng trí tuệ nhân tạo. Đánh giá mức độ tương thích đa chiều, phân tích khoảng cách kỹ năng và rèn luyện phỏng vấn thích ứng chuyên sâu."
-                : "Intelligent CV & JD semantic matching powered by LLMs. Multi-criteria compatibility scoring, skill gap diagnostics, and adaptive mock interview training."}
-            </p>
-
-            {/* Unified Search Pill Bar */}
+            {/* Unified White Pill Search Bar (Capsule) */}
             <form
               onSubmit={handleSearch}
-              className="bg-white p-2 sm:p-2.5 rounded-2xl sm:rounded-full border border-slate-200 shadow-xl shadow-slate-200/50 flex flex-col sm:flex-row items-center gap-2 max-w-2xl"
+              className="bg-white rounded-full p-1.5 sm:p-2 shadow-2xl flex items-center border border-white/20 transition-all focus-within:ring-4 focus-within:ring-[#00b14f]/30 relative z-10"
             >
-              {/* Job Title Input */}
-              <div className="flex items-center gap-2 px-4 py-2 w-full sm:w-1/2">
-                <Briefcase className="w-4 h-4 text-emerald-600 shrink-0" />
+              {/* Field 1: Keyword Input */}
+              <div className="flex-1 flex items-center min-w-0 pl-3 sm:pl-4">
                 <input
                   type="text"
                   value={searchTitle}
-                  onChange={(e) => setSearchTitle(e.target.value)}
-                  placeholder={isVi ? "Vị trí, kỹ năng: UI/UX, React, AI..." : "Job title, skill: UI/UX, React, AI..."}
-                  className="w-full text-xs sm:text-sm bg-transparent outline-hidden text-slate-800 placeholder-slate-400"
+                  onFocus={() => setIsHeroSearchOpen(true)}
+                  onChange={(e) => {
+                    setSearchTitle(e.target.value);
+                    if (!isHeroSearchOpen) setIsHeroSearchOpen(true);
+                  }}
+                  placeholder={isVi ? "Vị trí tuyển dụng, tên công ty" : "Job title, company name"}
+                  className="w-full text-xs sm:text-sm text-slate-800 placeholder-slate-400 bg-transparent outline-none font-medium truncate"
                 />
+                {searchTitle && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchTitle("");
+                    }}
+                    className="p-1 mr-1 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-100 transition cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
 
-              <div className="hidden sm:block w-px h-8 bg-slate-200" />
+              {/* Vertical Divider */}
+              <div className="w-px h-7 bg-slate-200 mx-1 sm:mx-2 shrink-0" />
 
-              {/* Location Select */}
-              <div className="flex items-center gap-2 px-4 py-2 w-full sm:w-2/5">
-                <MapPin className="w-4 h-4 text-emerald-600 shrink-0" />
+              {/* Field 2: Location Select */}
+              <div className="flex items-center gap-1.5 shrink-0 px-2 cursor-pointer">
+                <MapPin className="w-4 h-4 text-slate-400 shrink-0" />
                 <select
                   value={searchLocation}
                   onChange={(e) => setSearchLocation(e.target.value)}
-                  className="w-full text-xs sm:text-sm bg-transparent outline-hidden text-slate-700 cursor-pointer"
+                  className="text-xs sm:text-sm text-slate-700 bg-transparent outline-none cursor-pointer font-medium appearance-none pr-1"
                 >
+                  <option value="Địa điểm">{isVi ? "Địa điểm" : "All Locations"}</option>
                   <option value="TP. Hồ Chí Minh">TP. Hồ Chí Minh</option>
                   <option value="Hà Nội">Hà Nội</option>
-                  <option value="Remote">{isVi ? "Làm việc từ xa" : "Remote Only"}</option>
-                  <option value="Tất cả">{isVi ? "Tất cả địa điểm" : "All Locations"}</option>
+                  <option value="Đà Nẵng">Đà Nẵng</option>
+                  <option value="Miền Bắc">Miền Bắc</option>
+                  <option value="Miền Nam">Miền Nam</option>
+                  <option value="Remote">{isVi ? "Làm việc từ xa" : "Remote"}</option>
                 </select>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0 pointer-events-none" />
               </div>
 
-              {/* Submit Button */}
+              {/* Field 3: Submit Button */}
               <button
                 type="submit"
-                className="w-full sm:w-auto px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold rounded-xl sm:rounded-full shadow-md shadow-emerald-600/25 transition flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+                className="bg-[#00b14f] hover:bg-[#009643] text-white font-bold px-6 sm:px-8 py-2.5 sm:py-3 rounded-full text-xs sm:text-sm flex items-center gap-2 shadow-md transition cursor-pointer shrink-0 ml-1"
               >
                 <Search className="w-4 h-4" />
                 <span>{isVi ? "Tìm kiếm" : "Search"}</span>
               </button>
             </form>
 
-            {/* Popular Search Tags */}
-            <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
-              <span className="text-slate-400 font-medium">{isVi ? "Từ khóa phổ biến:" : "Popular Searches:"}</span>
-              {[
-                { vi: "Thiết kế UI/UX", en: "UI/UX Design" },
-                { vi: "Lập trình React", en: "Frontend React" },
-                { vi: "Kỹ sư AI", en: "AI Engineer" },
-                { vi: "Lập trình Node.js", en: "Node.js" },
-                { vi: "Lập trình Di động Flutter", en: "Flutter Mobile" },
-              ].map((tag) => (
-                <button
-                  key={tag.en}
-                  type="button"
-                  onClick={() => router.push(`/jobs?query=${encodeURIComponent(isVi ? tag.vi : tag.en)}`)}
-                  className="px-3 py-1 bg-white hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 rounded-full border border-slate-200 text-[11px] font-medium transition cursor-pointer"
-                >
-                  {isVi ? tag.vi : tag.en}
-                </button>
-              ))}
-            </div>
+            {/* Realtime Autocomplete Dropdown with Rich Images */}
+            {isHeroSearchOpen && (
+              <div className="absolute left-0 right-0 top-full mt-3 bg-white rounded-2xl shadow-2xl border border-slate-200/90 py-1 z-30 overflow-hidden animate-in fade-in zoom-in-95 duration-150 text-left">
+                <RealtimeSearchDropdownContent
+                  query={searchTitle}
+                  onSelectJob={(jobId, title) => {
+                    setIsHeroSearchOpen(false);
+                    router.push(`/jobs?query=${encodeURIComponent(title)}&jobId=${jobId}`);
+                  }}
+                  onSelectKeyword={(kw) => {
+                    setSearchTitle(kw);
+                    setIsHeroSearchOpen(false);
+                    router.push(`/jobs?query=${encodeURIComponent(kw)}&location=${encodeURIComponent(searchLocation)}`);
+                  }}
+                  onSelectCompany={(company) => {
+                    setSearchTitle(company);
+                    setIsHeroSearchOpen(false);
+                    router.push(`/jobs?query=${encodeURIComponent(company)}`);
+                  }}
+                  onSelectCategory={(catQuery) => {
+                    setSearchTitle(catQuery);
+                    setIsHeroSearchOpen(false);
+                    router.push(`/jobs?query=${encodeURIComponent(catQuery)}`);
+                  }}
+                  onViewAll={(term) => {
+                    setIsHeroSearchOpen(false);
+                    router.push(`/jobs?query=${encodeURIComponent(term)}&location=${encodeURIComponent(searchLocation)}`);
+                  }}
+                  isVi={isVi}
+                />
+              </div>
+            )}
           </div>
 
-          {/* Right Column: Hero Visual Graphic with Organic Shapes (5 cols) */}
-          <div className="lg:col-span-5 relative flex items-center justify-center pt-4 lg:pt-0">
-            {/* Background Organic Shapes */}
-            <div className="relative w-full max-w-[300px] sm:max-w-[380px] h-[390px] sm:h-[480px]">
-              {/* Back Green Arch Shape */}
-              <div className="absolute top-6 right-0 w-56 sm:w-72 h-72 sm:h-96 rounded-t-full bg-emerald-500 -z-10 transform translate-x-2 sm:translate-x-4" />
-
-              {/* Warm Peach/Orange Crescent Accent Shape */}
-              <div className="absolute -bottom-4 -left-4 w-36 sm:w-44 h-36 sm:h-44 rounded-full bg-gradient-to-tr from-orange-500 to-amber-400 -z-10" />
-              <div className="absolute -top-4 left-4 sm:left-6 w-16 sm:w-20 h-16 sm:h-20 rounded-full bg-amber-400/80 -z-10" />
-
-              {/* Professional Character Image with Rounded Frame */}
-              <div className="w-full h-full rounded-[36px] sm:rounded-[40px] overflow-hidden border-4 border-white shadow-2xl relative bg-emerald-100">
-                <img
-                  src="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=700&auto=format&fit=crop&q=80"
-                  alt="Professional candidate"
-                  className="w-full h-full object-cover object-top"
-                />
+          {/* 2-Card Row: Left Category Sidebar & Right Feature Carousel */}
+          <div className="grid grid-cols-12 gap-5 items-stretch">
+            {/* Left Card: 6 Categories with Pagination (4 cols on lg, 12 on mobile) */}
+            <div className="col-span-12 lg:col-span-4 bg-white rounded-2xl p-4 shadow-xl border border-slate-100 flex flex-col justify-between h-[340px]">
+              <div className="space-y-1">
+                {categoryPages[categoryPage].map((cat, idx) => (
+                  <Link
+                    key={idx}
+                    href={`/jobs?query=${encodeURIComponent(cat.query)}`}
+                    className="flex items-center justify-between py-2 px-3 rounded-xl hover:bg-emerald-50/70 hover:text-[#00b14f] transition group cursor-pointer text-xs sm:text-[13px] font-semibold text-slate-700"
+                  >
+                    <span className="truncate pr-2">{cat.name}</span>
+                    <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#00b14f] group-hover:translate-x-0.5 transition shrink-0" />
+                  </Link>
+                ))}
               </div>
 
-              {/* Floating Profile Card: "Lê Quang Thành • Software Engineer" */}
-              <div className="absolute -bottom-4 right-0 sm:-bottom-5 sm:-right-6 bg-white rounded-2xl p-3 sm:p-4 shadow-xl border border-slate-100 flex items-center gap-2.5 sm:gap-3 animate-in fade-in slide-in-from-bottom duration-500 max-w-[calc(100%+16px)] sm:max-w-none">
-                <img
-                  src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80"
-                  alt="Candidate avatar"
-                  className="w-9 h-9 sm:w-11 sm:h-11 rounded-full object-cover border border-emerald-300 shrink-0"
-                />
-                <div className="min-w-0">
-                  <h3 className="font-bold text-xs text-slate-900 truncate">Lê Quang Thành</h3>
-                  <p className="text-[10px] text-slate-500 truncate">{isVi ? "Kỹ sư Phần mềm" : "Software Engineer"}</p>
-                  <span className="inline-block mt-0.5 px-2 py-0.2 rounded-full text-[9px] font-black bg-emerald-100 text-emerald-800">
-                    {isVi ? "94% Điểm AI" : "94% Match"}
-                  </span>
+              {/* Bottom Pagination: 1/5 and < > buttons */}
+              <div className="flex items-center justify-between pt-2 border-t border-slate-100 px-1">
+                <span className="text-xs font-bold text-slate-400 select-none">
+                  {categoryPage + 1}/5
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setCategoryPage((p) => (p > 0 ? p - 1 : 4))}
+                    className="w-7 h-7 rounded-full border border-slate-200 hover:border-[#00b14f] hover:text-[#00b14f] text-slate-600 flex items-center justify-center text-xs font-bold transition cursor-pointer"
+                    title={isVi ? "Trang trước" : "Previous page"}
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCategoryPage((p) => (p < 4 ? p + 1 : 0))}
+                    className="w-7 h-7 rounded-full border border-slate-200 hover:border-[#00b14f] hover:text-[#00b14f] text-slate-600 flex items-center justify-center text-xs font-bold transition cursor-pointer"
+                    title={isVi ? "Trang tiếp" : "Next page"}
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
                 </div>
-                <Link
-                  href="/jobs"
-                  className="ml-auto px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-[10px] font-bold transition shadow-xs shrink-0"
-                >
-                  {isVi ? "Tuyển" : "Hire"}
-                </Link>
               </div>
+            </div>
+
+            {/* Right Card: Hero Feature Banner Carousel (8 cols on lg, 12 on mobile) */}
+            <div className="col-span-12 lg:col-span-8 bg-white rounded-2xl shadow-xl border border-slate-100 overflow-hidden relative h-[340px] flex items-stretch group">
+              {/* Active Slide Content */}
+              {bannerSlides.map((slide, idx) => {
+                const isActive = idx === bannerSlide;
+                if (!isActive) return null;
+                return (
+                  <div key={slide.id} className="w-full h-full flex flex-col md:flex-row items-stretch justify-between relative p-4 sm:p-5.5 gap-4 animate-in fade-in duration-300">
+                    {/* Left Column: Brand Header, Headline, Positions Box & CTA */}
+                    <div className="w-full md:w-7/12 flex flex-col justify-between h-full min-w-0 pr-1">
+                      <div>
+                        {/* Brand Logo & Campaign Tag Row */}
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {slide.brandShort === "MB" && (
+                            <div className="flex items-center gap-1.5 px-2 py-0.5 bg-blue-50 border border-blue-200/80 rounded-lg">
+                              <img src="/images/companies/mbbank.png" alt="MBBank" className="h-4 w-auto object-contain" />
+                              <span className="font-black text-xs text-[#0052cc] tracking-tight">MBBank</span>
+                            </div>
+                          )}
+                          {slide.brandShort === "FPT" && (
+                            <div className="flex items-center gap-1.5 px-2 py-0.5 bg-orange-50 border border-orange-200/80 rounded-lg">
+                              <img src="/images/companies/fpt.svg" alt="FPT Software" className="h-4 w-auto object-contain" />
+                              <span className="font-black text-xs text-[#f37021] tracking-tight">FPT SOFTWARE</span>
+                            </div>
+                          )}
+                          {slide.brandShort === "Viettel" && (
+                            <div className="flex items-center gap-1.5 px-2 py-0.5 bg-red-50 border border-red-200/80 rounded-lg">
+                              <img src="/images/companies/viettel.svg" alt="Viettel" className="h-3.5 w-auto object-contain" />
+                              <span className="font-black text-xs text-[#ee0033] tracking-tight">VIETTEL</span>
+                            </div>
+                          )}
+                          <span className="text-[10px] text-slate-500 font-bold tracking-tight">{slide.brandSub}</span>
+                          <span className={`ml-auto px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide ${slide.tagColor}`}>
+                            {slide.tag}
+                          </span>
+                        </div>
+
+                        {/* Campaign Headline */}
+                        <h2 className={`text-lg sm:text-[22px] font-black ${slide.headlineColor} tracking-tight mt-2 leading-tight truncate`}>
+                          {slide.headline}
+                        </h2>
+
+                        {/* Slogans */}
+                        <p className="text-xs text-slate-700 font-semibold mt-0.5 truncate">{slide.sub1}</p>
+                        <p className="text-[11px] text-slate-500 truncate">{slide.sub2}</p>
+
+                        {/* Recruitment Positions Box */}
+                        <div className="mt-2.5 p-2 sm:p-2.5 bg-slate-50/90 border border-slate-200/90 rounded-xl space-y-1">
+                          <p className={`text-[9.5px] font-bold uppercase tracking-wider ${slide.headlineColor}`}>
+                            {slide.positionsTitle}
+                          </p>
+                          {slide.positions.map((pos, pIdx) => (
+                            <div key={pIdx} className="flex items-center gap-1.5 text-xs text-slate-700 font-medium">
+                              <span className="text-amber-500 text-xs shrink-0">⭐</span>
+                              <span className="truncate">{pos}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Bottom Footer & CTA Button */}
+                      <div className="flex items-center justify-between pt-2.5 mt-auto border-t border-slate-100">
+                        <span className="text-[10px] text-slate-400 font-medium truncate max-w-[210px]">
+                          {slide.footerNote}
+                        </span>
+                        <Link
+                          href={slide.ctaLink}
+                          className={`inline-flex items-center gap-1.5 px-4 py-1.5 text-white font-bold text-xs rounded-full shadow-md transition group cursor-pointer ${slide.ctaColor}`}
+                        >
+                          <span>{slide.ctaText}</span>
+                          <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+                        </Link>
+                      </div>
+                    </div>
+
+                    {/* Right Column: Hero Corporate Campaign Photo */}
+                    <div className="w-full md:w-5/12 h-44 md:h-full relative shrink-0 flex items-center justify-center overflow-hidden rounded-xl bg-slate-100 shadow-2xs">
+                      <img
+                        src={slide.image}
+                        alt={slide.companyName}
+                        className="w-full h-full object-cover object-center rounded-xl"
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+
+              {/* Indicator Dots on bottom right */}
+              <div className="absolute bottom-3 right-5 flex items-center gap-1.5 z-20">
+                {bannerSlides.map((_, dotIdx) => (
+                  <button
+                    key={dotIdx}
+                    onClick={() => setBannerSlide(dotIdx)}
+                    className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                      dotIdx === bannerSlide ? "w-6 bg-[#00b14f]" : "w-2 bg-slate-300 hover:bg-slate-400"
+                    }`}
+                  />
+                ))}
+              </div>
+
+              {/* Prev / Next Arrows on Banner edges */}
+              <button
+                type="button"
+                onClick={() => setBannerSlide((s) => (s > 0 ? s - 1 : bannerSlides.length - 1))}
+                className="absolute left-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/90 hover:bg-white shadow-md border border-slate-100 text-slate-600 hover:text-[#00b14f] flex items-center justify-center transition cursor-pointer z-20"
+                title={isVi ? "Banner trước" : "Previous slide"}
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setBannerSlide((s) => (s < bannerSlides.length - 1 ? s + 1 : 0))}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/90 hover:bg-white shadow-md border border-slate-100 text-slate-600 hover:text-[#00b14f] flex items-center justify-center transition cursor-pointer z-20"
+                title={isVi ? "Banner tiếp" : "Next slide"}
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
             </div>
           </div>
         </div>
       </section>
+
+      {/* 2. VIỆC LÀM NỔI BẬT (Interactive 9-Job Grid with Safety Banner, Filters & Pagination) */}
+      <FeaturedJobsSection />
 
       {/* 2. INFINITE COMPANY MARQUEE */}
       <CompanyMarquee />
@@ -487,11 +986,13 @@ export default function HomePage() {
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
-                    <img
-                      src={job.companyLogo}
-                      alt={job.company}
-                      className="w-12 h-12 rounded-2xl object-cover border border-slate-200 shadow-2xs"
-                    />
+                    <div className="w-12 h-12 rounded-2xl border border-slate-200/90 bg-white p-2 flex items-center justify-center shadow-2xs shrink-0">
+                      <img
+                        src={job.companyLogo}
+                        alt={job.company}
+                        className="w-full h-full object-contain"
+                      />
+                    </div>
                     <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200">
                       {job.matchScore}% {isVi ? "Tương thích" : "Match"}
                     </span>
@@ -549,6 +1050,114 @@ export default function HomePage() {
             <span className="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center hover:bg-slate-200 cursor-pointer">
               4
             </span>
+          </div>
+        </div>
+      </section>
+
+      {/* 4.5 AI MASCOT CAREER ASSISTANT SPOTLIGHT */}
+      <section className="py-6 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full mb-16">
+        <div className="relative rounded-3xl bg-gradient-to-br from-emerald-900 via-teal-900 to-slate-950 p-7 sm:p-11 text-white shadow-xl overflow-hidden border border-emerald-500/25">
+          {/* Background Ambient Glow */}
+          <div className="absolute -top-24 -left-24 w-96 h-96 bg-emerald-500/20 rounded-full blur-3xl pointer-events-none" />
+          <div className="absolute -bottom-24 -right-24 w-96 h-96 bg-teal-500/20 rounded-full blur-3xl pointer-events-none" />
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center relative z-10">
+            {/* Left Column: High-Resolution Mascot Avatar Photoshoot */}
+            <div className="lg:col-span-5 flex flex-col items-center justify-center relative">
+              {/* Floating Speech Bubble */}
+              <div className="mb-4 bg-white/95 backdrop-blur-md text-slate-800 text-xs sm:text-[13px] font-bold px-4 py-2 rounded-2xl shadow-lg border border-emerald-200/80 relative animate-bounce duration-1000">
+                <span>
+                  {isVi
+                    ? "👋 Chào bạn! Cần tôi giúp tạo CV hay luyện phỏng vấn ngay?"
+                    : "👋 Hello! Ready to build your CV or practice interview?"}
+                </span>
+                <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 w-3 h-3 bg-white border-b border-r border-emerald-200 rotate-45" />
+              </div>
+
+              {/* High-Resolution 3D Mascot Avatar Photo */}
+              <div className="relative group flex items-center justify-center">
+                <div className="w-48 h-48 sm:w-56 sm:h-56 lg:w-60 lg:h-60 rounded-full p-2 bg-gradient-to-tr from-emerald-400 via-teal-300 to-[#00ff73] shadow-2xl shadow-emerald-500/30 flex items-center justify-center border-4 border-white/80 group-hover:scale-105 transition-transform duration-300">
+                  <div className="w-full h-full rounded-full overflow-hidden bg-white shadow-inner flex items-center justify-center">
+                    <img
+                      src="/images/robot_avatar_portrait.webp"
+                      alt="JobMatch AI Robot Mascot Portrait"
+                      className="w-full h-full object-cover scale-105"
+                    />
+                  </div>
+                </div>
+
+                {/* Status Pill */}
+                <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap px-3 py-1 rounded-full bg-slate-900/90 border border-emerald-400/50 shadow-md flex items-center gap-2 text-xs font-bold text-white">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#00ff73] animate-pulse" />
+                  <span>JobMatch AI Avatar</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Right Column: Key Capabilities & Direct Links */}
+            <div className="lg:col-span-7 space-y-4 sm:space-y-5">
+              <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/10 backdrop-blur-md rounded-full text-xs font-bold text-emerald-300 border border-white/15">
+                <Sparkles className="w-4 h-4 text-emerald-300" />
+                <span>{isVi ? "Trợ lý AI Độc Quyền JobMatch" : "Exclusive JobMatch AI Companion"}</span>
+              </div>
+
+              <h2 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight leading-tight text-white">
+                {isVi ? (
+                  <>
+                    Đồng Hành Cùng <span className="text-[#00ff73]">Linh Vật AI</span> <br />
+                    Chinh Phục Mọi Vòng Tuyển Dụng
+                  </>
+                ) : (
+                  <>
+                    Accelerate Your Career with <br />
+                    <span className="text-[#00ff73]">JobMatch AI Mascot</span>
+                  </>
+                )}
+              </h2>
+
+              <p className="text-xs sm:text-sm text-emerald-100/90 leading-relaxed max-w-xl">
+                {isVi
+                  ? "Không chỉ tìm việc, linh vật AI JobMatch luôn đồng hành cùng bạn 24/7: Phân tích CV chuẩn ATS, chỉ ra Skill Gap so với từng JD công ty và tổ chức buổi phỏng vấn giả lập thích ứng 1-1 theo chuẩn STAR."
+                  : "More than job search, JobMatch AI Mascot accompanies you 24/7: ATS CV optimization, skill gap diagnostics against company JDs, and adaptive 1-on-1 STAR mock interviews."}
+              </p>
+
+              {/* 3 Capabilities Pills */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                <div className="p-3 bg-white/10 rounded-2xl border border-white/15">
+                  <span className="text-base">📝</span>
+                  <p className="font-bold text-xs text-white mt-1">{isVi ? "Tạo CV Chuẩn 2026" : "Smart CV Builder"}</p>
+                  <p className="text-[11px] text-emerald-200 mt-0.5">{isVi ? "Tự động phân tích & tối ưu ATS" : "Auto ATS optimization"}</p>
+                </div>
+                <div className="p-3 bg-white/10 rounded-2xl border border-white/15">
+                  <span className="text-base">🎯</span>
+                  <p className="font-bold text-xs text-white mt-1">{isVi ? "Đo Skill Gap" : "Skill Gap Analysis"}</p>
+                  <p className="text-[11px] text-emerald-200 mt-0.5">{isVi ? "So khớp năng lực với 15+ tiêu chí" : "15+ match criteria"}</p>
+                </div>
+                <div className="p-3 bg-white/10 rounded-2xl border border-white/15">
+                  <span className="text-base">🎙️</span>
+                  <p className="font-bold text-xs text-white mt-1">{isVi ? "Phỏng Vấn Thích Ứng" : "AI Mock Interview"}</p>
+                  <p className="text-[11px] text-emerald-200 mt-0.5">{isVi ? "Đánh giá STAR & phản hồi tức thì" : "Instant STAR feedback"}</p>
+                </div>
+              </div>
+
+              {/* CTA Action Buttons */}
+              <div className="flex flex-wrap items-center gap-3 pt-2">
+                <Link
+                  href="/interview"
+                  className="flex items-center gap-2 px-6 py-3 bg-[#00b14f] hover:bg-[#009643] text-white font-bold text-xs sm:text-sm rounded-2xl shadow-lg shadow-black/20 transition hover:scale-[1.02]"
+                >
+                  <Mic className="w-4 h-4" />
+                  <span>{isVi ? "Luyện phỏng vấn cùng AI" : "Practice with AI Mascot"}</span>
+                </Link>
+                <Link
+                  href="/cv"
+                  className="flex items-center gap-2 px-5 py-3 bg-white/15 hover:bg-white/25 text-white font-bold text-xs sm:text-sm rounded-2xl border border-white/20 transition"
+                >
+                  <FileText className="w-4 h-4" />
+                  <span>{isVi ? "Tạo CV chuẩn ATS" : "Build ATS Resume"}</span>
+                </Link>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -750,11 +1359,11 @@ export default function HomePage() {
           <div className="lg:col-span-7 bg-slate-50/70 p-6 sm:p-8 rounded-3xl border border-slate-200 relative overflow-hidden flex items-center justify-center min-h-[300px]">
             <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-6 relative z-10">
               {[
-                { name: isVi ? "Thiết kế Đồ họa" : "Graphic Designer", img: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100" },
-                { name: isVi ? "Thiết kế UI/UX" : "UI/UX Designer", img: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100" },
-                { name: isVi ? "Biên tập Nội dung" : "Content Writer", img: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100" },
-                { name: isVi ? "Quản lý Dự án" : "Product Manager", img: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100" },
-                { name: isVi ? "Lập trình Frontend" : "Frontend Dev", img: "https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=100" },
+                { name: isVi ? "Thiết kế Đồ họa" : "Graphic Designer", img: "/images/candidates/candidate_1.webp" },
+                { name: isVi ? "Thiết kế UI/UX" : "UI/UX Designer", img: "/images/candidates/candidate_2.webp" },
+                { name: isVi ? "Biên tập Nội dung" : "Content Writer", img: "/images/candidates/candidate_3.webp" },
+                { name: isVi ? "Quản lý Dự án" : "Product Manager", img: "/images/candidates/candidate_4.webp" },
+                { name: isVi ? "Lập trình Frontend" : "Frontend Dev", img: "/images/candidates/candidate_5.webp" },
               ].map((c, i) => (
                 <div key={i} className="flex flex-col items-center bg-white p-3 rounded-2xl border border-slate-200 shadow-2xs hover:scale-105 transition">
                   <img src={c.img} alt={c.name} className="w-12 h-12 rounded-full object-cover border-2 border-emerald-400" />
@@ -772,8 +1381,8 @@ export default function HomePage() {
           <div className="lg:col-span-5 relative flex justify-center">
             <div className="w-64 sm:w-72 h-80 sm:h-96 rounded-[36px] overflow-hidden border-4 border-white shadow-xl relative bg-emerald-200">
               <img
-                src="https://images.unsplash.com/photo-1522202176988-66273c2fd55f?w=600&auto=format&fit=crop&q=80"
-                alt="Students & Candidates"
+                src="/images/banners/career_dream.webp"
+                alt="Young Vietnamese Professionals"
                 className="w-full h-full object-cover"
               />
             </div>
@@ -816,6 +1425,176 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* 8. FLOATING AI MASCOT COMPANION & CONSULTATION CHAT WIDGET */}
+      <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end">
+        {/* Expanded Interactive AI Chat Window */}
+        {isMascotOpen && (
+          <div className="mb-3 w-[330px] sm:w-[390px] h-[520px] bg-white rounded-3xl shadow-2xl border border-emerald-300/80 flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-200">
+            {/* Chat Header */}
+            <div className="px-4 py-3 bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 text-white flex items-center justify-between shrink-0 shadow-xs">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-full bg-white p-0.5 shadow-xs overflow-hidden shrink-0 border border-white/40">
+                  <img
+                    src="/images/robot_avatar_portrait.webp"
+                    alt="AI Mascot Avatar"
+                    className="w-full h-full object-cover rounded-full"
+                  />
+                </div>
+                <div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs sm:text-sm font-black text-white block">Linh vật AI JobMatch</span>
+                    <span className="w-2 h-2 rounded-full bg-[#00ff73] animate-pulse" />
+                  </div>
+                  <span className="text-[10px] text-emerald-100 font-medium block">
+                    {isVi ? "Tư vấn việc làm & sự nghiệp 24/7" : "24/7 Career & Job Assistant"}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setIsMascotOpen(false)}
+                  className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition cursor-pointer"
+                  title="Đóng chat"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Chat Message Stream */}
+            <div className="flex-1 p-3.5 overflow-y-auto space-y-3 bg-slate-50/60 scrollbar-thin">
+              {chatMessages.map((msg) => (
+                <div
+                  key={msg.id}
+                  className={`flex items-start gap-2 ${msg.sender === "user" ? "justify-end" : "justify-start"}`}
+                >
+                  {msg.sender === "ai" && (
+                    <div className="w-7 h-7 rounded-full overflow-hidden bg-white shrink-0 border border-emerald-200 shadow-2xs mt-0.5">
+                      <img
+                        src="/images/robot_avatar_portrait.webp"
+                        alt="AI Mascot"
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                  )}
+
+                  <div className={`max-w-[82%] text-xs leading-relaxed ${
+                    msg.sender === "user"
+                      ? "bg-[#00b14f] text-white p-3 rounded-2xl rounded-tr-xs shadow-xs"
+                      : "bg-white text-slate-800 p-3 rounded-2xl rounded-tl-xs border border-slate-200/80 shadow-2xs"
+                  }`}>
+                    <p>{msg.text}</p>
+                    {msg.link && (
+                      <Link
+                        href={msg.link}
+                        onClick={() => setIsMascotOpen(false)}
+                        className="mt-2.5 inline-flex items-center gap-1 px-3 py-1 bg-emerald-50 hover:bg-emerald-100 text-[#00b14f] font-bold text-[11px] rounded-lg transition border border-emerald-200/70"
+                      >
+                        <span>{msg.linkText}</span>
+                        <ArrowRight className="w-3 h-3" />
+                      </Link>
+                    )}
+                    <span className={`block text-[9px] mt-1 text-right ${msg.sender === "user" ? "text-emerald-100" : "text-slate-400"}`}>
+                      {msg.timestamp}
+                    </span>
+                  </div>
+                </div>
+              ))}
+
+              {/* Typing indicator */}
+              {isAiTyping && (
+                <div className="flex items-center gap-2">
+                  <div className="w-7 h-7 rounded-full overflow-hidden bg-white shrink-0 border border-emerald-200 shadow-2xs">
+                    <img
+                      src="/images/robot_avatar_portrait.webp"
+                      alt="AI Mascot"
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+                  <div className="bg-white border border-slate-200 rounded-2xl px-3 py-2 shadow-2xs flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#00b14f] animate-bounce" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#00b14f] animate-bounce [animation-delay:0.2s]" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#00b14f] animate-bounce [animation-delay:0.4s]" />
+                  </div>
+                </div>
+              )}
+              <div ref={chatBottomRef} />
+            </div>
+
+            {/* Quick Suggestion Chips (Gợi ý chat) */}
+            <div className="px-3 py-2 bg-white border-t border-slate-100">
+              <span className="text-[10px] font-bold text-slate-400 block mb-1.5">
+                {isVi ? "💡 Gợi ý câu hỏi nhanh:" : "💡 Quick chat suggestions:"}
+              </span>
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+                {chatSuggestions.map((sug, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => handleSendChatMessage(sug)}
+                    className="shrink-0 px-2.5 py-1 bg-slate-100 hover:bg-emerald-50 hover:text-[#00b14f] text-slate-600 text-[10px] font-semibold rounded-full border border-slate-200/80 transition cursor-pointer"
+                  >
+                    {sug}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Chat Input Box */}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleSendChatMessage();
+              }}
+              className="p-2.5 bg-slate-50 border-t border-slate-200/80 flex items-center gap-2"
+            >
+              <input
+                type="text"
+                value={chatInput}
+                onChange={(e) => setChatInput(e.target.value)}
+                placeholder={isVi ? "Hỏi linh vật AI về việc làm, CV, phỏng vấn..." : "Ask AI about jobs, CV, interview..."}
+                className="flex-1 bg-white border border-slate-200/90 rounded-full px-3.5 py-2 text-xs text-slate-800 placeholder-slate-400 outline-none focus:border-[#00b14f] focus:ring-2 focus:ring-[#00b14f]/20 transition"
+              />
+              <button
+                type="submit"
+                disabled={!chatInput.trim()}
+                className="w-8 h-8 rounded-full bg-[#00b14f] hover:bg-[#009643] disabled:bg-slate-300 text-white flex items-center justify-center shrink-0 shadow-xs transition cursor-pointer"
+              >
+                <Send className="w-3.5 h-3.5" />
+              </button>
+            </form>
+          </div>
+        )}
+
+        {/* Floating Mascot Trigger Button with Clear Avatar */}
+        <button
+          type="button"
+          onClick={() => setIsMascotOpen(!isMascotOpen)}
+          className="group relative flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-gradient-to-tr from-emerald-500 via-teal-500 to-[#00b14f] shadow-xl shadow-emerald-600/35 hover:scale-105 active:scale-95 transition-all cursor-pointer p-0.5 border-2 border-white overflow-visible"
+          title="Trợ lý AI JobMatch"
+        >
+          <div className="w-full h-full rounded-full overflow-hidden bg-white flex items-center justify-center">
+            <img
+              src="/images/robot_avatar_portrait.webp"
+              alt="AI Mascot Avatar"
+              className="w-full h-full object-cover scale-105"
+            />
+          </div>
+
+          {/* Pulse Dot */}
+          <span className="absolute top-0 right-0 w-3.5 h-3.5 rounded-full bg-[#00ff73] border-2 border-white animate-pulse shadow-xs" />
+
+          {/* Tooltip on hover if not open */}
+          {!isMascotOpen && (
+            <span className="hidden sm:block absolute right-full mr-3 whitespace-nowrap px-3 py-1.5 bg-slate-900/90 backdrop-blur-xs text-white text-[11px] font-bold rounded-xl shadow-md opacity-0 group-hover:opacity-100 transition pointer-events-none">
+              {isVi ? "Trợ lý AI tư vấn" : "AI Career Consultant"}
+            </span>
+          )}
+        </button>
+      </div>
     </div>
   );
 }

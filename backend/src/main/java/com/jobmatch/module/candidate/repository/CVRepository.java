@@ -25,7 +25,7 @@ public interface CVRepository extends JpaRepository<CV, UUID> {
     int updateOtherStatuses(
             @Param("candidateId") UUID candidateId,
             @Param("excludeId") UUID excludeId,
-            @Param("status") String status
+            @Param("status") com.jobmatch.module.candidate.entity.CvStatus status
     );
 
     @Query(value = "SELECT COUNT(*) FROM applications WHERE cv_id = :cvId", nativeQuery = true)

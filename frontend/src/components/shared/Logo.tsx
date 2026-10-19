@@ -6,84 +6,138 @@ interface LogoProps {
   size?: "sm" | "md" | "lg";
   className?: string;
   variant?: "emerald" | "blue";
+  showTagline?: boolean;
 }
 
-export function JobMatchLogo({ size = "md", className = "", variant = "emerald" }: LogoProps) {
+export function JobMatchLogo({
+  size = "md",
+  className = "",
+  variant = "emerald",
+  showTagline = true,
+}: LogoProps) {
+  const isEmerald = variant === "emerald";
+  const greenColor = isEmerald ? "#00b14f" : "#0084ff";
+
   const dimensions = {
-    sm: { height: 30, text: "text-xl", iconW: 42, iconH: 30 },
-    md: { height: 38, text: "text-2xl sm:text-3xl", iconW: 52, iconH: 36 },
-    lg: { height: 48, text: "text-3xl sm:text-4xl", iconW: 64, iconH: 44 },
+    sm: {
+      text: "text-2xl",
+      tieW: 13,
+      tieH: 30,
+      dotR: 2.8,
+      dotY: 4,
+      knotY: 10,
+      tagline: "text-[9.5px]",
+      regTop: "-top-1",
+    },
+    md: {
+      text: "text-[28px]",
+      tieW: 15,
+      tieH: 36,
+      dotR: 3.2,
+      dotY: 4.5,
+      knotY: 12,
+      tagline: "text-[11px]",
+      regTop: "-top-1.5",
+    },
+    lg: {
+      text: "text-4xl",
+      tieW: 19,
+      tieH: 46,
+      dotR: 4,
+      dotY: 6,
+      knotY: 15,
+      tagline: "text-xs",
+      regTop: "-top-2",
+    },
   }[size];
 
-  const isEmerald = variant === "emerald";
-
   return (
-    <div className={`flex items-center gap-3 select-none ${className}`}>
-      {/* Speech Bubble with Large Prominent Necktie */}
-      <svg
-        width={dimensions.iconW}
-        height={dimensions.iconH}
-        viewBox="0 0 54 38"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        className="shrink-0 drop-shadow-xs overflow-visible"
-      >
-        {/* Main Speech Bubble */}
-        <path
-          d="M2 11C2 6.58172 5.58172 3 10 3H44C48.4183 3 52 6.58172 52 11V23C52 27.4183 48.4183 31 44 31H34L26 38L24 31H10C5.58172 31 2 27.4183 2 23V11Z"
-          fill={isEmerald ? "#009951" : "#0084FF"}
-        />
+    <div className={`flex flex-col select-none group cursor-pointer ${className}`}>
+      {/* Brand Name with Tie integrated into 'j' */}
+      <div className="flex items-center tracking-tight leading-none">
+        {/* Letter 'j' with Tie Body */}
+        <div className="relative shrink-0 flex items-center justify-center -mr-0.5">
+          <svg
+            width={dimensions.tieW}
+            height={dimensions.tieH}
+            viewBox="0 0 15 36"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+            className="shrink-0 overflow-visible"
+          >
+            {/* Dot of letter 'j' */}
+            <circle cx="7.5" cy={dimensions.dotY} r={dimensions.dotR} fill="#1e293b" />
 
-        {/* Large Prominent Necktie (Spans from top to bottom) */}
-        {/* Knot - Left Half */}
-        <path
-          d="M19.5 3H26V10H21.5L19.5 3Z"
-          fill={isEmerald ? "#007A40" : "#0066CC"}
-        />
+            {/* Tie Knot */}
+            <path
+              d="M3 11H12L10.8 15.5H4.2L3 11Z"
+              fill="#1e293b"
+            />
+            {/* Knot Highlight */}
+            <path
+              d="M3 11L7.5 12.2L12 11L7.5 10.2L3 11Z"
+              fill="#334155"
+              opacity="0.8"
+            />
 
-        {/* Knot - Right Half */}
-        <path
-          d="M26 3H32.5L30.5 10H26V3Z"
-          fill={isEmerald ? "#34D399" : "#38BDF8"}
-        />
+            {/* Tie Body - Left Facet */}
+            <path
+              d="M4.2 15.5H7.5V35L2.2 28.5L4.2 15.5Z"
+              fill="#1e293b"
+            />
 
-        {/* Knot Top Collar Shadow */}
-        <path
-          d="M19.5 3L26 5L32.5 3L26 2L19.5 3Z"
-          fill={isEmerald ? "#059669" : "#0284C7"}
-          opacity="0.6"
-        />
+            {/* Tie Body - Right Facet (Lighter for 3D depth) */}
+            <path
+              d="M7.5 15.5H10.8L12.8 28.5L7.5 35V15.5Z"
+              fill="#334155"
+            />
 
-        {/* Tie Main Body - Left Half */}
-        <path
-          d="M26 10H21.5L16.5 29L26 38V10Z"
-          fill={isEmerald ? "#008244" : "#0270D8"}
-        />
+            {/* Center Fold / Crease Highlight */}
+            <path
+              d="M7.5 15.5V35"
+              stroke="#64748b"
+              strokeWidth="0.6"
+              strokeOpacity="0.8"
+            />
+          </svg>
+        </div>
 
-        {/* Tie Main Body - Right Half */}
-        <path
-          d="M26 10H30.5L35.5 29L26 38V10Z"
-          fill={isEmerald ? "#34D399" : "#38BDF8"}
-        />
-
-        {/* Center Crease Highlight */}
-        <path
-          d="M26 10V38"
-          stroke={isEmerald ? "#A7F3D0" : "#BAE6FD"}
-          strokeWidth="0.8"
-          opacity="0.8"
-        />
-      </svg>
-
-      {/* Wordmark: "JobMatch" (No AI badge) */}
-      <div className="flex items-center tracking-tight">
+        {/* 'ob' in deep slate navy */}
         <span
-          className={`font-black ${dimensions.text} ${isEmerald ? "text-[#009951]" : "text-[#0084FF]"} leading-none tracking-tight`}
+          className={`font-black ${dimensions.text} text-[#1e293b] tracking-tight leading-none`}
           style={{ fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" }}
         >
-          JobMatch
+          ob
+        </span>
+
+        {/* 'match' in vibrant TopCV green */}
+        <span
+          className={`font-black ${dimensions.text} tracking-tight leading-none ml-0.5`}
+          style={{
+            color: greenColor,
+            fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+          }}
+        >
+          match
+        </span>
+
+        {/* Registered symbol ® */}
+        <span
+          className={`relative ${dimensions.regTop} ml-0.5 text-[9px] font-bold text-slate-400 select-none`}
+        >
+          ®
         </span>
       </div>
+
+      {/* Slogan / Tagline matching TopCV style */}
+      {showTagline && (
+        <span
+          className={`font-semibold text-slate-600 tracking-tight leading-none mt-1.5 whitespace-nowrap ${dimensions.tagline}`}
+          style={{ fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" }}
+        >
+          Tiếp lợi thế, nối thành công
+        </span>
+      )}
     </div>
   );
 }

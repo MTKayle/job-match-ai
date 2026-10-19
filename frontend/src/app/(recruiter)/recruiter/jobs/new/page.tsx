@@ -2,6 +2,10 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
+import { createJobApi, addJobRequirementApi, publishJobApi } from "@/lib/api/job";
+import { mapFrontendJobTypeToBackend, mapFrontendExperienceLevelToBackend } from "@/lib/adapters/jobAdapter";
+import { listCompaniesApi, createCompanyApi } from "@/lib/api/company";
+import { getRecruiterProfileApi, updateRecruiterProfileApi } from "@/lib/api/recruiter";
 import { createJobPosting } from "@/lib/api-mock";
 import { useAppStore } from "@/store/useAppStore";
 import { WorkplaceType, EmploymentType, ExperienceLevel } from "@/types";
@@ -66,6 +70,75 @@ export default function NewJobPostingPage() {
     if (!title || !description) return;
     setLoading(true);
 
+    try {
+      // 1. Ensure recruiter has linked company
+      let compId = recruiter.companyId;
+      if (!compId) {
+        try {
+          const profile = await getRecruiterProfileApi();
+          compId = profile.companyId;
+        } catch {
+          // Profile not yet created -> create or pick company
+          const companies = await listCompaniesApi();
+          let targetComp = companies.find(
+            (c) => c.name.toLowerCase() === (recruiter.companyName || "").toLowerCase()
+          );
+          if (!targetComp) {
+            targetComp = await createCompanyApi({
+              name: recruiter.companyName || "FPT Software & AI Hub",
+              website: recruiter.companyWebsite || "https://fptsoftware.com",
+              description: "Doanh nghiệp công nghệ tuyển dụng nhân tài AI.",
+            });
+          }
+          await updateRecruiterProfileApi({
+            companyId: targetComp.id,
+            title: "Trưởng phòng Tuyển dụng",
+          });
+          compId = targetComp.id;
+        }
+      }
+
+      // 2. Call backend createJobApi (status = DRAFT)
+      const newJob = await createJobApi({
+        title,
+        description,
+        location,
+        jobType: mapFrontendJobTypeToBackend(employmentType),
+        jobLevel: mapFrontendExperienceLevelToBackend(experienceLevel),
+        salaryMin: minSalary,
+        salaryMax: maxSalary,
+        salaryCurrency: "VND",
+        closesOn: "2026-12-31",
+      });
+
+      // 3. Add requirements
+      if (newJob?.id && skillsRequired.length > 0) {
+        await Promise.allSettled(
+          skillsRequired.map((skill) =>
+            addJobRequirementApi(newJob.id, {
+              category: "SKILL",
+              name: skill,
+              isRequired: true,
+            })
+          )
+        );
+      }
+
+      // 4. Publish job immediately
+      if (newJob?.id) {
+        await publishJobApi(newJob.id).catch(() => null);
+      }
+
+      setSuccess(true);
+      setTimeout(() => {
+        router.push("/recruiter/jobs");
+      }, 1200);
+      return;
+    } catch (err: any) {
+      console.warn("Backend create job failed, falling back to mock:", err);
+    }
+
+    // Demo / Mock fallback
     try {
       await createJobPosting({
         title,

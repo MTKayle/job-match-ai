@@ -193,13 +193,14 @@ export default function CVManagementPage() {
                   <p className="text-[10px] text-slate-500">4 Mẫu chuẩn Doanh nghiệp & ATS</p>
                 </div>
               </div>
-              <span className="text-[10px] font-bold text-[#009951] bg-white px-2 py-0.5 rounded-full border border-emerald-200 shrink-0">
-                Trang riêng
+              <span className="text-[10px] font-black text-white bg-red-600 px-2 py-0.5 rounded-full shrink-0 uppercase tracking-wider animate-pulse shadow-xs">
+                MOCK
               </span>
             </Link>
 
             {cvs.map((cv) => {
               const isSelected = selectedCv?.id === cv.id;
+              const isMockCv = cv.id.startsWith("cv-");
               return (
                 <div
                   key={cv.id}
@@ -226,12 +227,19 @@ export default function CVManagementPage() {
                       </div>
                     </div>
 
-                    {cv.isPrimary && (
-                      <span className="px-2 py-0.5 bg-amber-100 text-amber-800 text-[10px] font-bold rounded-md flex items-center gap-1 shrink-0">
-                        <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
-                        Bản chính
-                      </span>
-                    )}
+                    <div className="flex flex-col items-end gap-1 shrink-0">
+                      {isMockCv && (
+                        <span className="px-1.5 py-0.5 bg-red-600 text-white text-[9px] font-black rounded-full uppercase tracking-wider animate-pulse shadow-xs">
+                          MOCK
+                        </span>
+                      )}
+                      {cv.isPrimary && (
+                        <span className="px-2 py-0.5 bg-amber-100 text-amber-800 text-[10px] font-bold rounded-md flex items-center gap-1 shrink-0">
+                          <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
+                          Bản chính
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <div className="flex items-center justify-between mt-3 pt-2.5 border-t border-slate-100 text-xs">

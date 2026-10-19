@@ -1,6 +1,7 @@
 package com.jobmatch.module.candidate.dto;
 
 import com.jobmatch.module.candidate.entity.CV;
+import com.jobmatch.module.candidate.entity.CvStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -21,7 +22,7 @@ public class CvResponse {
     private String originalFilename;
     private String contentType;
     private Integer version;
-    private String status;
+    private CvStatus status;
     private String aiProcessingStatus;
     private Instant createdAt;
     private Instant updatedAt;

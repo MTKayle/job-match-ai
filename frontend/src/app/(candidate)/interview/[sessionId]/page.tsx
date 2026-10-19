@@ -140,10 +140,15 @@ export default function LiveInterviewSessionPage({
       {/* Session Top Bar */}
       <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <span className="text-[11px] font-bold uppercase tracking-wider text-[#009951] block">
-            Phòng Phỏng vấn Trực tiếp JobMatch
-          </span>
-          <h1 className="text-base sm:text-lg font-bold text-slate-900">
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#009951]">
+              Phòng Phỏng vấn Trực tiếp JobMatch
+            </span>
+            <span className="px-1.5 py-0.5 bg-red-600 text-white text-[9px] font-black rounded-full uppercase tracking-wider animate-pulse shadow-xs">
+              MOCK
+            </span>
+          </div>
+          <h1 className="text-base sm:text-lg font-bold text-slate-900 mt-0.5">
             {session.jobTitle} • <span className="text-slate-600 font-medium">{session.company}</span>
           </h1>
         </div>

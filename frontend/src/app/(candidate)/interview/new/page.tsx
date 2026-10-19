@@ -3,6 +3,8 @@
 import React, { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAppStore } from "@/store/useAppStore";
+import { listPublicJobsApi } from "@/lib/api/job";
+import { adaptBackendJob } from "@/lib/adapters/jobAdapter";
 import { getJobs, startInterviewSession } from "@/lib/api-mock";
 import { Job } from "@/types";
 import {
@@ -30,14 +32,34 @@ function InterviewSetupContent() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    getJobs().then((data) => {
-      setJobs(data);
-      if (preSelectedJobId && data.some((j) => j.id === preSelectedJobId)) {
-        setSelectedJobId(preSelectedJobId);
-      } else if (data.length > 0) {
-        setSelectedJobId(data[0].id);
+    const fetchJobs = async () => {
+      try {
+        const pageRes = await listPublicJobsApi({ size: 50 });
+        if (pageRes && pageRes.content && pageRes.content.length > 0) {
+          const adapted = pageRes.content.map((b) => adaptBackendJob(b));
+          setJobs(adapted);
+          if (preSelectedJobId && adapted.some((j) => j.id === preSelectedJobId)) {
+            setSelectedJobId(preSelectedJobId);
+          } else if (adapted.length > 0) {
+            setSelectedJobId(adapted[0].id);
+          }
+          return;
+        }
+      } catch {
+        // Fallback to mock
       }
-    });
+
+      getJobs().then((data) => {
+        setJobs(data);
+        if (preSelectedJobId && data.some((j) => j.id === preSelectedJobId)) {
+          setSelectedJobId(preSelectedJobId);
+        } else if (data.length > 0) {
+          setSelectedJobId(data[0].id);
+        }
+      });
+    };
+
+    fetchJobs();
   }, [preSelectedJobId]);
 
   const selectedJob = jobs.find((j) => j.id === selectedJobId);
@@ -60,9 +82,12 @@ function InterviewSetupContent() {
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-10 w-full flex-1">
       <div className="mb-8 text-center max-w-xl mx-auto">
-        <span className="inline-flex items-center gap-1 px-3 py-1 bg-emerald-50 text-emerald-800 rounded-full text-xs font-bold mb-3 border border-emerald-200/80">
+        <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-50 text-emerald-800 rounded-full text-xs font-bold mb-3 border border-emerald-200/80">
           <Sparkles className="w-3.5 h-3.5 text-[#009951]" />
-          Thiết lập phòng phỏng vấn cá nhân hóa
+          <span>Thiết lập phòng phỏng vấn cá nhân hóa</span>
+          <span className="px-1.5 py-0.5 bg-red-600 text-white text-[9px] font-black rounded-full uppercase tracking-wider animate-pulse shadow-xs">
+            MOCK
+          </span>
         </span>
         <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">
           Cấu hình Buổi Phỏng vấn Giả lập

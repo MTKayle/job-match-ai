@@ -1,0 +1,248 @@
+package com.jobmatch.module.application.service;
+
+import com.jobmatch.core.client.AiServiceClient;
+import com.jobmatch.core.exception.ConflictException;
+import com.jobmatch.core.exception.ForbiddenException;
+import com.jobmatch.core.exception.ResourceNotFoundException;
+import com.jobmatch.module.application.dto.ApplicationRequest;
+import com.jobmatch.module.application.dto.ApplicationResponse;
+import com.jobmatch.module.application.dto.ApplicationStatusHistoryResponse;
+import com.jobmatch.module.application.dto.ApplicationStatusUpdateRequest;
+import com.jobmatch.module.application.entity.Application;
+import com.jobmatch.module.application.entity.ApplicationStatus;
+import com.jobmatch.module.application.entity.ApplicationStatusHistory;
+import com.jobmatch.module.application.repository.ApplicationRepository;
+import com.jobmatch.module.application.repository.ApplicationStatusHistoryRepository;
+import com.jobmatch.module.auth.entity.User;
+import com.jobmatch.module.auth.repository.UserRepository;
+import com.jobmatch.module.candidate.entity.CV;
+import com.jobmatch.module.candidate.entity.CandidateProfile;
+import com.jobmatch.module.candidate.repository.CVRepository;
+import com.jobmatch.module.candidate.repository.CandidateProfileRepository;
+import com.jobmatch.module.notification.service.NotificationService;
+import com.jobmatch.module.recruitment.entity.Job;
+import com.jobmatch.module.recruitment.entity.JobStatus;
+import com.jobmatch.module.recruitment.entity.RecruiterProfile;
+import com.jobmatch.module.recruitment.repository.JobRepository;
+import com.jobmatch.module.recruitment.repository.RecruiterProfileRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+
+@Service
+@RequiredArgsConstructor
+public class ApplicationService {
+
+    private final ApplicationRepository applicationRepository;
+    private final ApplicationStatusHistoryRepository historyRepository;
+    private final CandidateProfileRepository candidateProfileRepository;
+    private final JobRepository jobRepository;
+    private final CVRepository cvRepository;
+    private final UserRepository userRepository;
+    private final RecruiterProfileRepository recruiterProfileRepository;
+    
+    private final AiServiceClient aiServiceClient;
+    private final NotificationService notificationService;
+
+    @Transactional
+    public ApplicationResponse apply(UUID userId, ApplicationRequest request) {
+        CandidateProfile candidate = candidateProfileRepository.findByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Candidate profile not found"));
+
+        Job job = jobRepository.findById(request.getJobId())
+                .orElseThrow(() -> new ResourceNotFoundException("Job", "id", request.getJobId()));
+
+        if (job.getJobStatus() != JobStatus.PUBLISHED) {
+            throw new ConflictException("Job is not currently published");
+        }
+
+        if (applicationRepository.existsByCandidateIdAndJobId(candidate.getId(), job.getId())) {
+            throw new ConflictException("You have already applied for this job");
+        }
+
+        CV cv = cvRepository.findById(request.getCvId())
+                .orElseThrow(() -> new ResourceNotFoundException("CV", "id", request.getCvId()));
+
+        if (!cv.getCandidate().getId().equals(candidate.getId())) {
+            throw new ForbiddenException("You don't have permission to use this CV");
+        }
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+
+        Application application = Application.builder()
+                .candidate(candidate)
+                .job(job)
+                .cv(cv)
+                .status(ApplicationStatus.APPLIED)
+                .build();
+
+        application = applicationRepository.save(application);
+
+        ApplicationStatusHistory history = ApplicationStatusHistory.builder()
+                .application(application)
+                .fromStatus(null)
+                .toStatus(ApplicationStatus.APPLIED)
+                .changedBy(user)
+                .note("Candidate submitted application")
+                .build();
+
+        historyRepository.save(history);
+
+        // Async processes
+        final UUID candidateId = candidate.getId();
+        final UUID jobId = job.getId();
+        CompletableFuture.runAsync(() -> aiServiceClient.computeMatchSync(candidateId, jobId));
+        
+        final Application savedApp = application;
+        CompletableFuture.runAsync(() -> notificationService.notifyApplicationReceived(savedApp));
+
+        return mapToResponse(application);
+    }
+
+    @Transactional
+    public ApplicationResponse updateStatus(UUID userId, UUID applicationId, ApplicationStatusUpdateRequest request) {
+        Application application = applicationRepository.findById(applicationId)
+                .orElseThrow(() -> new ResourceNotFoundException("Application", "id", applicationId));
+
+        RecruiterProfile recruiter = recruiterProfileRepository.findByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Recruiter profile not found"));
+
+        if (!application.getJob().getCompany().getId().equals(recruiter.getCompany().getId())) {
+            throw new ForbiddenException("You don't have permission to modify this application");
+        }
+
+        ApplicationStatus oldStatus = application.getStatus();
+        ApplicationStatus newStatus = request.getStatus();
+
+        if (!isValidTransition(oldStatus, newStatus)) {
+            throw new ConflictException("Invalid status transition from " + oldStatus + " to " + newStatus);
+        }
+
+        application.setStatus(newStatus);
+        application = applicationRepository.save(application);
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+
+        ApplicationStatusHistory history = ApplicationStatusHistory.builder()
+                .application(application)
+                .fromStatus(oldStatus)
+                .toStatus(newStatus)
+                .changedBy(user)
+                .note(request.getNote())
+                .build();
+
+        historyRepository.save(history);
+        
+        final Application savedApp = application;
+        CompletableFuture.runAsync(() -> notificationService.notifyStatusUpdated(savedApp, oldStatus, newStatus));
+
+        return mapToResponse(application);
+    }
+
+    @Transactional(readOnly = true)
+    public ApplicationResponse getApplication(UUID userId, UUID applicationId) {
+        Application application = applicationRepository.findById(applicationId)
+                .orElseThrow(() -> new ResourceNotFoundException("Application", "id", applicationId));
+
+        // Check ownership
+        boolean isCandidate = candidateProfileRepository.findByUserId(userId)
+                .map(p -> p.getId().equals(application.getCandidate().getId()))
+                .orElse(false);
+
+        boolean isRecruiter = false;
+        if (!isCandidate) {
+            isRecruiter = recruiterProfileRepository.findByUserId(userId)
+                    .map(r -> r.getCompany().getId().equals(application.getJob().getCompany().getId()))
+                    .orElse(false);
+        }
+
+        if (!isCandidate && !isRecruiter) {
+            throw new ForbiddenException("You don't have permission to view this application");
+        }
+
+        return mapToResponse(application);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<ApplicationResponse> listCandidateApplications(UUID userId, Pageable pageable) {
+        CandidateProfile candidate = candidateProfileRepository.findByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Candidate profile not found"));
+
+        return applicationRepository.findByCandidateId(candidate.getId(), pageable)
+                .map(this::mapToResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<ApplicationResponse> listJobApplications(UUID userId, UUID jobId, Pageable pageable) {
+        RecruiterProfile recruiter = recruiterProfileRepository.findByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Recruiter profile not found"));
+
+        Job job = jobRepository.findById(jobId)
+                .orElseThrow(() -> new ResourceNotFoundException("Job", "id", jobId));
+
+        if (!job.getCompany().getId().equals(recruiter.getCompany().getId())) {
+            throw new ForbiddenException("You don't have permission to view applications for this job");
+        }
+
+        return applicationRepository.findByJobId(jobId, pageable)
+                .map(this::mapToResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ApplicationStatusHistoryResponse> getApplicationHistory(UUID userId, UUID applicationId) {
+        // Validation uses getApplication to check ownership implicitly
+        getApplication(userId, applicationId);
+
+        return historyRepository.findByApplicationIdOrderByCreatedAtDesc(applicationId).stream()
+                .map(this::mapToHistoryResponse)
+                .toList();
+    }
+
+    private boolean isValidTransition(ApplicationStatus from, ApplicationStatus to) {
+        if (from == to) return false;
+        if (to == ApplicationStatus.REJECTED) return true; // Can reject from anywhere
+
+        return switch (from) {
+            case APPLIED -> to == ApplicationStatus.SCREENING || to == ApplicationStatus.SHORTLISTED;
+            case SCREENING -> to == ApplicationStatus.SHORTLISTED;
+            case SHORTLISTED -> to == ApplicationStatus.INTERVIEW;
+            case INTERVIEW -> to == ApplicationStatus.ACCEPTED;
+            case ACCEPTED, REJECTED -> false;
+        };
+    }
+
+    private ApplicationResponse mapToResponse(Application application) {
+        return ApplicationResponse.builder()
+                .id(application.getId())
+                .candidateId(application.getCandidate().getId())
+                .candidateName(application.getCandidate().getUser().getFullName())
+                .jobId(application.getJob().getId())
+                .jobTitle(application.getJob().getTitle())
+                .cvId(application.getCv() != null ? application.getCv().getId() : null)
+                .status(application.getStatus())
+                .createdAt(application.getCreatedAt())
+                .updatedAt(application.getUpdatedAt())
+                .build();
+    }
+
+    private ApplicationStatusHistoryResponse mapToHistoryResponse(ApplicationStatusHistory history) {
+        return ApplicationStatusHistoryResponse.builder()
+                .id(history.getId())
+                .applicationId(history.getApplication().getId())
+                .fromStatus(history.getFromStatus())
+                .toStatus(history.getToStatus())
+                .changedById(history.getChangedBy() != null ? history.getChangedBy().getId() : null)
+                .changedByName(history.getChangedBy() != null ? history.getChangedBy().getFullName() : null)
+                .note(history.getNote())
+                .createdAt(history.getCreatedAt())
+                .build();
+    }
+}

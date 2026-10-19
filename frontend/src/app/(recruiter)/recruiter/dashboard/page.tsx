@@ -3,6 +3,10 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useAppStore } from "@/store/useAppStore";
+import { listMyCompanyJobsApi } from "@/lib/api/job";
+import { listJobApplicationsApi } from "@/lib/api/application";
+import { adaptBackendJob } from "@/lib/adapters/jobAdapter";
+import { adaptBackendApplication } from "@/lib/adapters/applicationAdapter";
 import { getJobs, getApplications } from "@/lib/api-mock";
 import { Job, Application } from "@/types";
 import { formatDate } from "@/lib/utils";
@@ -24,13 +28,48 @@ export default function RecruiterDashboardPage() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [applications, setApplications] = useState<Application[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isMockData, setIsMockData] = useState(false);
 
   useEffect(() => {
-    Promise.all([getJobs(), getApplications("recruiter")]).then(([j, a]) => {
-      setJobs(j);
-      setApplications(a);
-      setLoading(false);
-    });
+    const fetchDashboardData = async () => {
+      setLoading(true);
+      try {
+        const myJobs = await listMyCompanyJobsApi();
+        if (myJobs && myJobs.length > 0) {
+          const adaptedJobs = myJobs.map((b) => adaptBackendJob(b));
+          setJobs(adaptedJobs);
+
+          const appPromises = myJobs.map(async (j) => {
+            try {
+              const res = await listJobApplicationsApi(j.id, { size: 20 });
+              return res.content.map((bApp) =>
+                adaptBackendApplication(bApp, { companyName: j.companyName })
+              );
+            } catch {
+              return [];
+            }
+          });
+
+          const nested = await Promise.all(appPromises);
+          const flat = nested.flat();
+          setApplications(flat);
+          setIsMockData(false);
+          setLoading(false);
+          return;
+        }
+      } catch {
+        // Backend unavailable -> fallback to mock
+      }
+
+      setIsMockData(true);
+      Promise.all([getJobs(), getApplications("recruiter")]).then(([j, a]) => {
+        setJobs(j);
+        setApplications(a);
+        setLoading(false);
+      });
+    };
+
+    fetchDashboardData();
   }, []);
 
   const highMatchCount = applications.filter((a) => a.matchScore >= 85).length;
@@ -40,10 +79,15 @@ export default function RecruiterDashboardPage() {
       {/* Top Welcome Banner */}
       <div className="rounded-3xl bg-gradient-to-r from-slate-900 via-slate-900 to-emerald-950 p-6 sm:p-8 text-white shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div>
-          <div className="flex items-center gap-2 mb-2">
+          <div className="flex items-center gap-2 mb-2 flex-wrap">
             <span className="px-3 py-1 bg-emerald-500/20 text-emerald-300 rounded-full text-xs font-bold border border-emerald-400/30">
               Nhà tuyển dụng: {recruiter.companyName}
             </span>
+            {isMockData && (
+              <span className="px-2 py-0.5 bg-red-600 text-white rounded-full text-[10px] font-black uppercase tracking-wider animate-pulse shadow-xs">
+                MOCK
+              </span>
+            )}
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold">
             Chào mừng trở lại, {recruiter.name}!

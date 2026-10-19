@@ -35,75 +35,522 @@ import {
   ShieldCheck,
   Clock,
   ChevronDown,
-  X
+  X,
+  LayoutGrid,
+  FileCheck
 } from "lucide-react";
 
 const COLOR_OPTIONS = [
-  { name: "Emerald Green", hex: "#009951" },
+  { name: "Emerald TopCV", hex: "#00b14f" },
   { name: "Executive Navy", hex: "#1E3A8A" },
+  { name: "Ruby Coral", hex: "#e11d48" },
   { name: "Classic Slate", hex: "#0F172A" },
-  { name: "Burgundy Wine", hex: "#881337" },
-  { name: "Royal Indigo", hex: "#4338CA" },
+  { name: "Royal Purple", hex: "#7c3aed" },
 ];
 
 interface TemplateOption {
   id: CVTemplateId;
   name: string;
-  category: "all" | "tech" | "business" | "creative" | "ats";
+  styleTitle?: string;
+  tags?: string[];
+  colorPalette?: Array<{ name: string; hex: string }>;
+  candidateName: string;
+  roleName: string;
+  category: "all" | "simple" | "professional" | "modern" | "impressive" | "harvard" | "ats";
+  styles: Array<"simple" | "professional" | "modern" | "impressive" | "harvard" | "ats">;
   tag: string;
   badge: string;
   icon: string;
   description: string;
   recommendedFor: string;
   highlights: string[];
+  demoData: CV["extractedData"];
 }
 
-const TEMPLATE_OPTIONS: TemplateOption[] = [
-  {
-    id: "it-modern",
-    name: "IT & Tech Modern",
-    category: "tech",
-    tag: "2 Cột • Kỹ thuật",
-    badge: "Phổ biến nhất",
-    icon: "💻",
-    description: "Bố cục 2 cột cân xứng với thanh kỹ năng chuyên sâu và mục dự án công nghệ nổi bật.",
-    recommendedFor: "Frontend, Backend, Fullstack, AI, DevOps",
-    highlights: ["Hiển thị thanh kỹ năng trực quan", "Khu vực Dự án công nghệ độc lập", "Tối ưu hóa từ khóa kỹ thuật"],
-  },
-  {
-    id: "executive",
-    name: "Executive Elegance",
-    category: "business",
-    tag: "Doanh nghiệp • Quản lý",
-    badge: "Chuyên gia",
-    icon: "👔",
-    description: "Phong cách chuẩn mực cổ điển, đường nét sắc sảo, tôn vinh kinh nghiệm công tác và thành tích quản lý.",
-    recommendedFor: "Project Manager, Quản lý, Tài chính, Ngân hàng",
-    highlights: ["Phông chữ Serif trang trọng", "Tập trung đo lường thành tựu kinh doanh", "Bố cục lãnh đạo uy tín"],
-  },
-  {
-    id: "creative",
-    name: "Creative Minimalist",
-    category: "creative",
-    tag: "Sáng tạo • UI/UX",
-    badge: "Thị giác ấn tượng",
-    icon: "🎨",
-    description: "Phối màu cá tính, làm nổi bật Portfolio sản phẩm và năng lực tư duy thẩm mỹ thị giác.",
-    recommendedFor: "UI/UX Designer, Graphic Design, Marketing",
-    highlights: ["Phong cách hiện đại phóng khoáng", "Nổi bật portfolio & sản phẩm", "Điểm nhấn thị giác cá tính"],
-  },
-  {
-    id: "harvard-ats",
-    name: "Harvard ATS Standard",
-    category: "ats",
-    tag: "Chuẩn ATS Quốc Tế",
-    badge: "Tỉ lệ đậu cao",
-    icon: "🏛️",
-    description: "Thiết kế tinh giản chuẩn mực Harvard Business School, tối ưu 100% cho bot lọc hồ sơ tự động.",
-    recommendedFor: "Ứng tuyển tập đoàn đa quốc gia, Du học, Fresher",
-    highlights: ["Tương thích 100% phần mềm ATS", "Bố cục 1 cột kinh điển", "Tối đa hóa từ khóa chuyên môn"],
-  },
-];
+const DEMO_DUNG: CV["extractedData"] = {
+  fullName: "Lê Quang Dũng",
+  title: "Business Development Executive",
+  avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=300&auto=format&fit=crop&q=80",
+  email: "dung.le@topcv.vn",
+  phone: "0123456789",
+  location: "Ba Đình, Hà Nội",
+  website: "linkedin.com/in/dung-le",
+  summary:
+    "Với hơn 2 năm kinh nghiệm công tác ở vị trí nhân viên phát triển kinh doanh tại các doanh nghiệp lớn trong và ngoài nước, tôi có khả năng xây dựng phát triển chiến lược kinh doanh và mở rộng mạng lưới khách hàng tiềm năng. Mục tiêu trở thành Trưởng nhóm phát triển kinh doanh trong 2 năm tới.",
+  skills: ["B2B Sales", "Đàm phán thương mại", "Phân tích thị trường", "CRM Salesforce"],
+  experience: [
+    {
+      role: "Business Development Executive",
+      company: "Công ty TNHH ABC",
+      duration: "03/2023 - 08/2023",
+      description: [
+        "Thu thập, phân tích thông tin thị trường để phát triển chiến lược kinh doanh, đóng góp vào mức tăng trưởng 18% thị phần năm 2023.",
+        "Mở rộng và duy trì hơn 50 khách hàng doanh nghiệp lớn trong ngành công nghệ.",
+        "Chủ động tìm kiếm các cơ hội bán hàng thông qua sự kiện, hội thảo, mạng xã hội.",
+      ],
+    },
+    {
+      role: "Nhân viên Kinh doanh",
+      company: "Công ty Cổ phần XYZ",
+      duration: "06/2021 - 02/2023",
+      description: [
+        "Tìm kiếm, tiếp cận đối tác khách hàng tiềm năng qua các kênh trực tiếp và telesales.",
+        "Hoàn thành 120% KPI doanh thu liên tục 3 quý.",
+      ],
+    },
+  ],
+  education: [
+    {
+      degree: "Chuyên ngành Quản trị Kinh doanh (GPA: 3.4/4.0)",
+      institution: "Trường Đại học Ngoại Thương",
+      year: "2016 - 2020",
+    },
+  ],
+  certifications: ["B2B Sales Professional Master", "TOEIC 850"],
+  languages: ["Tiếng Việt (Bản ngữ)", "Tiếng Anh (Thành thạo)"],
+};
+
+const DEMO_TRANG: CV["extractedData"] = {
+  fullName: "Nguyễn Minh Trang",
+  title: "Audit Intern",
+  avatar: "https://images.unsplash.com/photo-1580489944761-15a19d654956?w=300&auto=format&fit=crop&q=80",
+  email: "trang@topcv.vn",
+  phone: "0943 562 612",
+  location: "Thanh Xuân, Hà Nội",
+  summary:
+    "Là sinh viên năm 4 chuyên ngành Kế toán - Kiểm toán, tôi mong muốn áp dụng kiến thức học thuật vào môi trường thực tế, phát triển kỹ năng làm việc nhóm và đóng góp tích cực cho công ty. Mục tiêu đạt chứng chỉ ACCA trong 2 năm tới.",
+  skills: ["Phân tích Báo cáo tài chính", "Excel / VBA nâng cao", "MISA / FAST Software", "Tiếng Anh IELTS 7.0"],
+  experience: [
+    {
+      role: "Thực tập sinh Kiểm toán",
+      company: "Phòng Kế toán - Công ty Cổ phần VinaTech",
+      duration: "2024 - Nay",
+      description: [
+        "Hỗ trợ kiểm tra chứng từ, rà soát sổ sách kế toán thuế hàng quý.",
+        "Thực hiện đối chiếu số dư ngân hàng và kiểm kê tài sản cố định.",
+      ],
+    },
+  ],
+  education: [
+    {
+      degree: "Chuyên ngành Kế toán & Kiểm toán Quốc tế (GPA: 3.6/4.0)",
+      institution: "Đại học Ngoại Thương Hà Nội",
+      year: "2021 - 2025",
+    },
+  ],
+  certifications: ["ACCA Foundation in Accountancy", "IELTS 7.0"],
+  languages: ["Tiếng Việt (Bản ngữ)", "Tiếng Anh (IELTS 7.0)"],
+};
+
+const DEMO_NHU: CV["extractedData"] = {
+  fullName: "Nguyễn Quỳnh Như",
+  title: "Quản lý nhà hàng",
+  avatar: "https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?w=300&auto=format&fit=crop&q=80",
+  email: "quynhnhu@topcv.vn",
+  phone: "0978 123 456",
+  location: "Cầu Giấy, Hà Nội",
+  summary:
+    "Quản lý nhà hàng với hơn 5 năm kinh nghiệm trong ngành F&B. Có kỹ năng lãnh đạo đội ngũ hơn 30 nhân sự, tối ưu chi phí vận hành và phát triển dịch vụ khách hàng xuất sắc.",
+  skills: ["Quản lý vận hành F&B", "Kiểm soát chi phí (Cost Control)", "Đào tạo nhân viên", "Dịch vụ khách hàng"],
+  experience: [
+    {
+      role: "Quản lý ca / Store Manager",
+      company: "Nhà hàng Golden Gate Group",
+      duration: "05/2022 - Hiện tại",
+      description: [
+        "Chịu trách nhiệm toàn bộ vận hành ca làm việc, quản lý kho nguyên liệu và kiểm soát chi phí thực phẩm.",
+        "Đào tạo và giám sát tác phong hơn 25 nhân viên phục vụ và bếp.",
+        "Duy trì điểm đánh giá dịch vụ khách hàng đạt 4.8/5.0 sao.",
+      ],
+    },
+    {
+      role: "Trợ lý Quản lý cửa hàng",
+      company: "Chuỗi Cà phê Highlands Coffee",
+      duration: "01/2020 - 04/2022",
+      description: [
+        "Quản lý thu ngân, kiểm quỹ tiền mặt và báo cáo doanh thu hàng ngày.",
+        "Hỗ trợ xử lý phản hồi của khách hàng và duy trì vệ sinh an toàn thực phẩm.",
+      ],
+    },
+  ],
+  education: [
+    {
+      degree: "Quản trị Khách sạn & Du lịch",
+      institution: "Đại học Thương Mại",
+      year: "2017 - 2021",
+    },
+  ],
+  certifications: ["Hospitality Management Professional", "An toàn vệ sinh thực phẩm"],
+  languages: ["Tiếng Việt", "Tiếng Anh giao tiếp"],
+};
+
+const DEMO_LONG: CV["extractedData"] = {
+  fullName: "Vũ Hoàng Long",
+  title: "Data Analyst & Business Intelligence",
+  email: "hoanglong.vu@topcv.vn",
+  phone: "0912 345 678",
+  location: "Cầu Giấy, Hà Nội",
+  summary:
+    "Chuyên viên Phân tích Dữ liệu với hơn 3 năm kinh nghiệm làm việc với SQL, Python, Power BI và Tableau. Có khả năng xây dựng Data Pipeline, trích xuất insight từ dữ liệu lớn để tối ưu hóa quyết định kinh doanh.",
+  skills: ["SQL / PostgreSQL", "Python (Pandas, NumPy)", "Power BI / Tableau", "Data Modeling", "A/B Testing"],
+  experience: [
+    {
+      role: "Senior Data Analyst",
+      company: "Tập đoàn VNPAY",
+      duration: "08/2022 - Hiện tại",
+      description: [
+        "Thiết kế và duy trì 15+ dashboard BI phục vụ theo dõi doanh thu và hành vi thanh toán thời gian thực.",
+        "Phân tích phễu chuyển đổi, đề xuất giải pháp giúp tăng 18% tỉ lệ kích hoạt ví người dùng mới.",
+      ],
+    },
+    {
+      role: "Junior Data Analyst",
+      company: "Shopee Vietnam",
+      duration: "06/2021 - 07/2022",
+      description: [
+        "Viết truy vấn SQL phức tạp để trích xuất dữ liệu giao dịch hàng triệu đơn hàng mỗi ngày.",
+        "Phối hợp với đội ngũ Marketing tối ưu chi phí thu hút khách hàng (CAC).",
+      ],
+    },
+  ],
+  education: [
+    {
+      degree: "Cử nhân Hệ thống Thông tin Quản lý",
+      institution: "Đại học Kinh tế Quốc dân (NEU)",
+      year: "2017 - 2021",
+    },
+  ],
+  certifications: ["Google Data Analytics Professional Certificate", "Power BI Data Analyst Associate"],
+  languages: ["Tiếng Việt (Bản ngữ)", "Tiếng Anh (TOEIC 850)"],
+};
+
+const DEMO_NOVORESUME: CV["extractedData"] = {
+  fullName: "Phạm Hải Đăng",
+  title: "Tech Lead & Fullstack Engineer",
+  avatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=300&auto=format&fit=crop&q=80",
+  email: "haidang.pham@novoresume.com",
+  phone: "0908 765 432",
+  location: "Quận 1, TP. Hồ Chí Minh",
+  website: "github.com/haidang-dev",
+  summary:
+    "Kỹ sư Phần mềm & Trưởng nhóm Kỹ thuật với 6+ năm kinh nghiệm kiến trúc hệ thống phân tán, xử lý tải cao và phát triển ứng dụng Microservices. Đã dẫn dắt đội ngũ 12 kỹ sư chuyển đổi hạ tầng đám mây thành công.",
+  skills: ["React / Next.js", "Node.js / Go", "PostgreSQL / Redis", "Docker & Kubernetes", "AWS Cloud", "System Architecture"],
+  experience: [
+    {
+      role: "Tech Lead / Principal Engineer",
+      company: "VNG Corporation",
+      duration: "2022 - Hiện tại",
+      description: [
+        "Chịu trách nhiệm kiến trúc kỹ thuật hệ thống thanh toán phục vụ hơn 8 triệu người dùng hoạt động hàng tháng.",
+        "Giảm 42% độ trễ API thông qua caching Redis nhiều lớp và tối ưu hóa truy vấn cơ sở dữ liệu.",
+      ],
+    },
+    {
+      role: "Senior Fullstack Developer",
+      company: "FPT Software",
+      duration: "2019 - 2022",
+      description: [
+        "Phát triển nền tảng ERP cho khách hàng Nhật Bản với React và Spring Boot.",
+        "Đào tạo và kèm cặp 8 kỹ sư trẻ đạt chuẩn năng lực dự án quốc tế.",
+      ],
+    },
+  ],
+  education: [
+    {
+      degree: "Kỹ sư Khoa học Máy tính (GPA: 3.7/4.0)",
+      institution: "Đại học Bách Khoa TP.HCM",
+      year: "2015 - 2019",
+    },
+  ],
+  certifications: ["AWS Certified Solutions Architect", "CKA - Certified Kubernetes Administrator"],
+  languages: ["Tiếng Việt (Bản ngữ)", "Tiếng Anh (IELTS 7.5)"],
+};
+
+const DEMO_ZETY: CV["extractedData"] = {
+  fullName: "Hoàng Thảo My",
+  title: "Brand Marketing Lead & Growth",
+  avatar: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=300&auto=format&fit=crop&q=80",
+  email: "thaomy.hoang@zety.com",
+  phone: "0918 223 344",
+  location: "Quận 3, TP. Hồ Chí Minh",
+  summary:
+    "Chuyên gia Tiếp thị Thương hiệu với hơn 5 năm kinh nghiệm dẫn dắt các chiến dịch 360 độ từ định vị, truyền thông tích hợp đến tăng trưởng doanh số. Am hiểu sâu sắc thị trường tiêu dùng nhanh và TMĐT.",
+  skills: ["Brand Strategy", "Integrated Marketing (IMC)", "KOL & Influencer Strategy", "Performance Ads", "Budgeting", "Data Analysis"],
+  experience: [
+    {
+      role: "Assistant Brand Manager",
+      company: "Unilever Vietnam",
+      duration: "03/2022 - Hiện tại",
+      description: [
+        "Quản lý nhãn hàng chăm sóc cá nhân với ngân sách tiếp thị trên 15 tỷ VNĐ/năm.",
+        "Chiến dịch Tết 2024 đạt Top 3 Viral Campaign trên social media, tăng 28% doanh số mùa vụ.",
+      ],
+    },
+    {
+      role: "Senior Brand Executive",
+      company: "Masan Consumer Holdings",
+      duration: "06/2019 - 02/2022",
+      description: [
+        "Triển khai hoạt động Trade Marketing tại hơn 3,000 điểm bán lẻ trên toàn quốc.",
+        "Phối hợp với agency sáng tạo xây dựng TVC và chuỗi nội dung viral trên YouTube & TikTok.",
+      ],
+    },
+  ],
+  education: [
+    {
+      degree: "Cử nhân Quản trị Marketing Quốc tế",
+      institution: "Đại học Kinh tế TP.HCM (UEH)",
+      year: "2015 - 2019",
+    },
+  ],
+  certifications: ["Professional Marketer Certified (CIM)", "Meta Certified Media Planning Professional"],
+  languages: ["Tiếng Việt (Bản ngữ)", "Tiếng Anh (IELTS 7.0)"],
+};
+
+const DEMO_VIETNAMWORKS: CV["extractedData"] = {
+  fullName: "Trần Anh Khoa",
+  title: "Head of Operations & Supply Chain",
+  avatar: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=300&auto=format&fit=crop&q=80",
+  email: "anhkhoa.tran@navigos.vn",
+  phone: "0933 889 900",
+  location: "Hải Châu, Đà Nẵng",
+  summary:
+    "Nhà quản lý vận hành cao cấp với 8+ năm kinh nghiệm tái cấu trúc quy trình, tự động hóa kho bãi và tối ưu hóa chuỗi cung ứng logistics. Tiết kiệm 15 tỷ VNĐ chi phí vận hành cho các tập đoàn bán lẻ hàng đầu.",
+  skills: ["Supply Chain Optimization", "P&L Management", "Warehouse Automation", "Vendor Negotiation", "Lean Six Sigma", "ERP SAP S/4HANA"],
+  experience: [
+    {
+      role: "Operations Director",
+      company: "Shopee Express Vietnam",
+      duration: "2021 - Hiện tại",
+      description: [
+        "Chỉ đạo mạng lưới 45 trung tâm phân loại hàng hóa khu vực miền Trung và miền Nam.",
+        "Ứng dụng thuật toán tối ưu tuyến đường giao hàng giúp giảm thời gian giao trung bình từ 32h xuống 21h.",
+      ],
+    },
+    {
+      role: "Supply Chain Manager",
+      company: "VinCommerce (WinCommerce)",
+      duration: "2017 - 2021",
+      description: [
+        "Quản lý quy trình cung ứng hàng hóa cho hơn 2,500 siêu thị WinMart và WinMart+.",
+        "Duy trì tỉ lệ hàng sẵn có trên kệ (On-shelf Availability) luôn trên 98.5%.",
+      ],
+    },
+  ],
+  education: [
+    {
+      degree: "Thạc sĩ Quản trị Chuỗi cung ứng & Logistics",
+      institution: "Đại học Quốc gia Singapore (NUS)",
+      year: "2015 - 2017",
+    },
+  ],
+  certifications: ["Lean Six Sigma Black Belt (CSSBB)", "CSCP - Certified Supply Chain Professional"],
+  languages: ["Tiếng Việt", "Tiếng Anh (Lưu loát)", "Tiếng Trung (HSK 4)"],
+};
+
+const DEMO_CAKERESUME: CV["extractedData"] = {
+  fullName: "Ngô Quốc Huy",
+  title: "Senior Product Manager",
+  avatar: "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=300&auto=format&fit=crop&q=80",
+  email: "quochuy.ngo@cakeresume.com",
+  phone: "0965 112 233",
+  location: "Thủ Đức, TP. Hồ Chí Minh",
+  website: "quochuy.fyi",
+  summary:
+    "Product Manager hướng dữ liệu và lấy trải nghiệm người dùng làm trọng tâm. Có kinh nghiệm Ứng dụng AI/GenAI vào các sản phẩm Fintech và SaaS đạt hơn 2 triệu lượt tải và 4.8 sao trên Store.",
+  skills: ["Product Strategy & Roadmap", "AI Integration", "User Story Mapping", "A/B Testing", "Mixpanel / PostHog", "Figma Prototyping"],
+  experience: [
+    {
+      role: "Senior Product Manager",
+      company: "MoMo (M-Service)",
+      duration: "2022 - Hiện tại",
+      description: [
+        "Chủ trì phát triển tính năng Tiết kiệm & Đầu tư thông minh tích hợp AI gợi ý tài chính.",
+        "Tăng 34% chỉ số giữ chân người dùng (Retention Rate Day 30) sau khi tối ưu luồng onboarding.",
+      ],
+    },
+    {
+      role: "Product Owner",
+      company: "Tiki Corporation",
+      duration: "2019 - 2022",
+      description: [
+        "Phụ trách nhóm thanh toán và checkout, tối ưu tỉ lệ bỏ giỏ hàng (Cart Abandonment) giảm 18%.",
+        "Làm việc trực tiếp với đội ngũ 15 kỹ sư, thiết kế và QA theo quy trình Scrum 2 tuần/sprint.",
+      ],
+    },
+  ],
+  education: [
+    {
+      degree: "Cử nhân Khoa học Máy tính & Quản trị Kinh doanh",
+      institution: "Đại học RMIT Việt Nam",
+      year: "2015 - 2019",
+    },
+  ],
+  certifications: ["Certified Scrum Product Owner (CSPO)", "Reforge Product Strategy Certificate"],
+  languages: ["Tiếng Việt", "Tiếng Anh (IELTS 8.0)"],
+};
+
+const DEMO_CANVA: CV["extractedData"] = {
+  fullName: "Võ Mai Chi",
+  title: "Creative Art Director & Visual Storyteller",
+  avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80",
+  email: "maichi.vo@canva.design",
+  phone: "0944 556 677",
+  location: "Hoàn Kiếm, Hà Nội",
+  website: "behance.net/maichivo",
+  summary:
+    "Giám đốc Nghệ thuật với tư duy thị giác độc bản và khả năng biến ý tưởng trừu tượng thành trải nghiệm thương hiệu đáng nhớ. Từng nhận giải thưởng Vietnam Young Lions hạng mục Design.",
+  skills: ["Art Direction", "Brand Identity", "Editorial Design", "Typography", "Adobe Creative Suite", "Figma / 3D Blender"],
+  experience: [
+    {
+      role: "Creative Art Director",
+      company: "Dentsu Redder",
+      duration: "2021 - Hiện tại",
+      description: [
+        "Chỉ đạo nghệ thuật cho các chiến dịch nhận diện thương hiệu của Vinamilk, Biti's Hunter và Grab.",
+        "Dẫn dắt đội ngũ 8 designer & copywriter, thiết kế bộ nhận diện thương hiệu đoạt giải thưởng sáng tạo.",
+      ],
+    },
+    {
+      role: "Senior Graphic Designer",
+      company: "Ogilvy Vietnam",
+      duration: "2018 - 2021",
+      description: [
+        "Thiết kế Key Visual, bao bì sản phẩm và ấn phẩm truyền thông số cho các nhãn hàng quốc tế.",
+      ],
+    },
+  ],
+  education: [
+    {
+      degree: "Cử nhân Thiết kế Đồ họa & Truyền thông Thị giác",
+      institution: "Đại học Mỹ thuật Công nghiệp Hà Nội",
+      year: "2014 - 2018",
+    },
+  ],
+  certifications: ["Vietnam Young Lions Silver Winner", "UX/UI Design Specialization (CalArts)"],
+  languages: ["Tiếng Việt", "Tiếng Anh (Thành thạo)"],
+};
+
+const DEMO_TOPCV_DYNAMIC: CV["extractedData"] = {
+  fullName: "Lê Hoàng Phúc",
+  title: "Digital Marketing & Social Growth Specialist",
+  avatar: "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=300&auto=format&fit=crop&q=80",
+  email: "hoangphuc.le@topcv.vn",
+  phone: "0981 334 455",
+  location: "Đống Đa, Hà Nội",
+  summary:
+    "Sinh viên năng động tốt nghiệp loại Giỏi, sở hữu kênh TikTok 150k followers về xu hướng công nghệ. Đam mê tiếp thị số, sáng tạo nội dung đa nền tảng và nắm bắt nhanh xu hướng Gen Z.",
+  skills: ["TikTok Ads & Reels", "Content Marketing", "CapCut / Adobe Premiere", "SEO Content", "Canva Pro", "Community Management"],
+  experience: [
+    {
+      role: "Junior Growth Marketer",
+      company: "Công ty Truyền thông V-Media",
+      duration: "2023 - Hiện tại",
+      description: [
+        "Sản xuất hơn 40 video ngắn triệu views trên TikTok, kéo về 25,000 khách hàng tiềm năng cho nhãn hàng.",
+        "Quản trị fanpage cộng đồng 300,000 thành viên, tỉ lệ tương tác tự nhiên tăng trưởng 45%.",
+      ],
+    },
+    {
+      role: "Thực tập sinh Marketing",
+      company: "Agency X-Digital",
+      duration: "2022 - 2023",
+      description: [
+        "Hỗ trợ lên kế hoạch nội dung tuần, viết bài chuẩn SEO và theo dõi số liệu phân tích Meta Business.",
+      ],
+    },
+  ],
+  education: [
+    {
+      degree: "Cử nhân Marketing & Truyền thông Đa phương tiện (GPA: 3.65/4.0)",
+      institution: "Học viện Báo chí và Tuyên truyền",
+      year: "2020 - 2024",
+    },
+  ],
+  certifications: ["Google Digital Garage Marketing", "HubSpot Inbound Marketing Certified"],
+  languages: ["Tiếng Việt (Bản ngữ)", "Tiếng Anh (IELTS 6.5)"],
+};
+
+const DEMO_STANFORD: CV["extractedData"] = {
+  fullName: "Bùi Tuấn Kiệt",
+  title: "Senior Investment Analyst & Corporate Valuation",
+  avatar: "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=300&auto=format&fit=crop&q=80",
+  email: "tuankiet.bui@stanford.alumni",
+  phone: "0915 667 788",
+  location: "Quận 1, TP. Hồ Chí Minh",
+  website: "linkedin.com/in/tuankiet-finance",
+  summary:
+    "Chuyên viên Phân tích Đầu tư tài chính với nền tảng định lượng vững chắc. Đã tham gia thẩm định và thực hiện giao dịch M&A với tổng giá trị hơn 120 triệu USD trong lĩnh vực năng lượng tái tạo và công nghệ.",
+  skills: ["Financial Modeling (DCF/LBO)", "M&A Due Diligence", "Corporate Valuation", "Capital IQ / Bloomberg", "Equity Research", "Python for Finance"],
+  experience: [
+    {
+      role: "Senior Investment Analyst",
+      company: "SSI Securities Corporation",
+      duration: "2021 - Hiện tại",
+      description: [
+        "Xây dựng mô hình tài chính định giá phức tạp cho các thương vụ niêm yết (IPO) và phát hành trái phiếu.",
+        "Soạn thảo báo cáo phân tích ngành bán lẻ và năng lượng phục vụ hơn 50 quỹ đầu tư tổ chức trong nước và quốc tế.",
+      ],
+    },
+    {
+      role: "Corporate Finance Associate",
+      company: "KPMG Vietnam",
+      duration: "2018 - 2021",
+      description: [
+        "Thực hiện rà soát đặc biệt về tài chính (Financial Due Diligence) cho các quỹ Private Equity.",
+      ],
+    },
+  ],
+  education: [
+    {
+      degree: "Cử nhân Tài chính & Ngân hàng Quốc tế (Thủ khoa tốt nghiệp)",
+      institution: "Đại học Ngoại Thương Hà Nội (FTU)",
+      year: "2014 - 2018",
+    },
+  ],
+  certifications: ["CFA Charterholder (Level 3 Passed)", "Financial Modeling & Valuation Analyst (FMVA)"],
+  languages: ["Tiếng Việt (Bản ngữ)", "Tiếng Anh (IELTS 8.0)"],
+};
+
+const DEMO_ENHANCV: CV["extractedData"] = {
+  fullName: "Đặng Phương Linh",
+  title: "HR Business Partner (HRBP) & Culture Lead",
+  avatar: "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=300&auto=format&fit=crop&q=80",
+  email: "phuonglinh.dang@enhancv.com",
+  phone: "0972 998 877",
+  location: "Cầu Giấy, Hà Nội",
+  summary:
+    "Đối tác Nhân sự Chiến lược (HRBP) với 6+ năm kinh nghiệm đồng hành cùng ban điều hành xây dựng văn hóa doanh nghiệp minh bạch, triển khai hệ thống OKRs và thu hút nhân tài công nghệ cấp cao.",
+  skills: ["HR Strategic Partnering", "OKRs / KPIs Implementation", "Talent Acquisition", "Employee Engagement", "Leadership Coaching", "Labor Law"],
+  experience: [
+    {
+      role: "Senior HR Business Partner",
+      company: "FPT Software",
+      duration: "2021 - Hiện tại",
+      description: [
+        "Đồng hành cùng 3 đơn vị kinh doanh với quy mô 450 kỹ sư phần mềm, giảm 15% tỉ lệ nghỉ việc tự nguyện.",
+        "Thiết kế chương trình phát triển năng lực lãnh đạo trẻ (Young Leadership Track) cho công ty.",
+      ],
+    },
+    {
+      role: "Talent Acquisition Lead",
+      company: "Viettel Group",
+      duration: "2018 - 2021",
+      description: [
+        "Xây dựng thương hiệu nhà tuyển dụng trên LinkedIn, tuyển dụng thành công hơn 120 vị trí Senior & Manager.",
+      ],
+    },
+  ],
+  education: [
+    {
+      degree: "Cử nhân Quản trị Nhân lực",
+      institution: "Đại học Kinh tế Quốc dân (NEU)",
+      year: "2014 - 2018",
+    },
+  ],
+  certifications: ["SHRM Senior Certified Professional (SHRM-SCP)", "Certified Agile HR Practitioner"],
+  languages: ["Tiếng Việt", "Tiếng Anh (IELTS 7.5)"],
+};
 
 const DEFAULT_DEMO_CV: CV["extractedData"] = {
   fullName: "Lê Quang Thành",
@@ -175,6 +622,380 @@ const DEFAULT_DEMO_CV: CV["extractedData"] = {
   ],
 };
 
+const TEMPLATE_OPTIONS: TemplateOption[] = [
+  {
+    id: "simple-dung",
+    name: "Mẫu CV Đơn giản 01 - Tiêu Chuẩn",
+    styleTitle: "Tiêu chuẩn (Kinh doanh)",
+    tags: ["ATS", "Đơn giản", "Chuyên nghiệp"],
+    candidateName: "Lê Quang Dũng",
+    roleName: "Business Development Executive",
+    category: "simple",
+    styles: ["simple", "ats"],
+    tag: "Đơn giản • Dễ đọc",
+    badge: "Chuẩn TopCV",
+    icon: "📄",
+    description: "Tuyển chọn thiết kế tinh giản chuẩn 2026, tối ưu tính dễ đọc và phân tách đề mục rõ ràng.",
+    recommendedFor: "Kinh doanh, Sales, Văn phòng, Hành chính",
+    highlights: ["Bố cục 1 cột tối ưu", "Thông tin liên hệ trực quan", "Thang đo thành tựu rõ ràng"],
+    demoData: DEMO_DUNG,
+  },
+  {
+    id: "simple-trang",
+    name: "Mẫu CV Đơn giản 02 - Tinh Tế",
+    styleTitle: "Tiêu chuẩn (ít kinh nghiệm)",
+    tags: ["ATS", "Đơn giản", "Chuyên nghiệp"],
+    colorPalette: [
+      { name: "Xám Bạc", hex: "#e2e8f0" },
+      { name: "Be Sáng", hex: "#f5ece3" },
+      { name: "Xanh Mint", hex: "#ccfbf1" },
+      { name: "Xanh Pastel", hex: "#bae6fd" },
+      { name: "Hồng Cam", hex: "#fde2d4" },
+    ],
+    candidateName: "Nguyễn Minh Trang",
+    roleName: "Audit Intern",
+    category: "simple",
+    styles: ["simple", "ats"],
+    tag: "Đơn giản • Tinh tế",
+    badge: "Sinh viên & Fresher",
+    icon: "✨",
+    description: "Bố cục căn giữa trang nhã, làm nổi bật mục tiêu nghề nghiệp, học vấn và hoạt động ngoại khóa.",
+    recommendedFor: "Sinh viên mới ra trường, Thực tập sinh, Kế toán, Kiểm toán",
+    highlights: ["Avatar tròn thanh lịch", "Nổi bật hoạt động ngoại khóa", "Phù hợp hồ sơ chưa nhiều kinh nghiệm"],
+    demoData: DEMO_TRANG,
+  },
+  {
+    id: "professional-nhu",
+    name: "Mẫu CV Chuyên nghiệp - Quản Lý",
+    styleTitle: "Thanh lịch",
+    tags: ["ATS", "Đơn giản", "Hiện đại"],
+    colorPalette: [
+      { name: "Đỏ Ruby", hex: "#b91c1c" },
+      { name: "Xanh Indigo", hex: "#4f658d" },
+      { name: "Xanh Rêu", hex: "#4b7a5a" },
+      { name: "Vàng Cam", hex: "#d97706" },
+    ],
+    candidateName: "Nguyễn Quỳnh Như",
+    roleName: "Quản lý nhà hàng",
+    category: "professional",
+    styles: ["professional", "simple"],
+    tag: "Chuyên nghiệp • Quản lý",
+    badge: "Được dùng nhiều nhất",
+    icon: "🏆",
+    description: "Cột đôi với vệt màu phân cách sang trọng, làm nổi bật quá trình công tác và năng lực lãnh đạo.",
+    recommendedFor: "Quản lý nhà hàng, Khách sạn, Bán lẻ, Giám sát vận hành",
+    highlights: ["Phân tách học vấn & chứng chỉ", "Cột kinh nghiệm chi tiết", "Điểm nhấn màu thanh lịch"],
+    demoData: DEMO_NHU,
+  },
+  {
+    id: "it-modern",
+    name: "Mẫu CV Hiện đại IT & Tech",
+    styleTitle: "Hiện đại IT & Tech",
+    tags: ["Hiện đại", "Công nghệ", "Chuyên nghiệp"],
+    candidateName: "Lê Quang Thành",
+    roleName: "Kỹ sư Kỹ thuật Phần mềm",
+    category: "modern",
+    styles: ["modern", "professional"],
+    tag: "Hiện đại • Công nghệ",
+    badge: "Phổ biến IT",
+    icon: "💻",
+    description: "Bố cục 2 cột cân xứng với thanh kỹ năng chuyên sâu và mục dự án công nghệ nổi bật.",
+    recommendedFor: "Frontend, Backend, Fullstack, AI, DevOps",
+    highlights: ["Hiển thị thanh kỹ năng trực quan", "Khu vực Dự án công nghệ độc lập", "Tối ưu hóa từ khóa kỹ thuật"],
+    demoData: DEFAULT_DEMO_CV,
+  },
+  {
+    id: "executive",
+    name: "Mẫu CV Doanh nghiệp Lãnh đạo",
+    styleTitle: "Doanh nghiệp & Lãnh đạo",
+    tags: ["Chuyên nghiệp", "Lãnh đạo", "Executive"],
+    candidateName: "Trần Bảo Nam",
+    roleName: "Giám đốc Phát triển Dự án",
+    category: "professional",
+    styles: ["professional"],
+    tag: "Lãnh đạo • Quản lý",
+    badge: "Chuyên gia",
+    icon: "👔",
+    description: "Phong cách chuẩn mực cổ điển, đường nét sắc sảo, tôn vinh kinh nghiệm công tác và thành tích quản lý.",
+    recommendedFor: "Project Manager, Quản lý cấp cao, Tài chính, Ngân hàng",
+    highlights: ["Phông chữ Serif trang trọng", "Tập trung đo lường thành tựu kinh doanh", "Bố cục lãnh đạo uy tín"],
+    demoData: DEFAULT_DEMO_CV,
+  },
+  {
+    id: "creative",
+    name: "Mẫu CV Ấn tượng Sáng tạo",
+    styleTitle: "Ấn tượng & Sáng tạo",
+    tags: ["Ấn tượng", "Sáng tạo", "Portfolio"],
+    candidateName: "Đỗ Thùy Linh",
+    roleName: "Senior UI/UX Designer",
+    category: "impressive",
+    styles: ["impressive", "modern"],
+    tag: "Ấn tượng • Sáng tạo",
+    badge: "Thị giác ấn tượng",
+    icon: "🎨",
+    description: "Phối màu cá tính, làm nổi bật Portfolio sản phẩm và năng lực tư duy thẩm mỹ thị giác.",
+    recommendedFor: "UI/UX Designer, Graphic Design, Marketing Sáng tạo",
+    highlights: ["Phong cách hiện đại phóng khoáng", "Nổi bật portfolio & sản phẩm", "Điểm nhấn thị giác cá tính"],
+    demoData: DEFAULT_DEMO_CV,
+  },
+  {
+    id: "harvard-ats",
+    name: "Mẫu CV Harvard Chuẩn ATS",
+    styleTitle: "Harvard Chuẩn ATS",
+    tags: ["ATS", "Harvard", "Quốc tế"],
+    candidateName: "Vũ Hoàng Long",
+    roleName: "Chuyên viên Phân tích Dữ liệu",
+    category: "harvard",
+    styles: ["harvard", "ats", "simple"],
+    tag: "Chuẩn ATS Quốc Tế",
+    badge: "Tỉ lệ đậu cao",
+    icon: "🏛️",
+    description: "Thiết kế tinh giản chuẩn mực Harvard Business School, tối ưu 100% cho bot lọc hồ sơ tự động.",
+    recommendedFor: "Ứng tuyển tập đoàn đa quốc gia, Du học, Fresher",
+    highlights: ["Tương thích 100% phần mềm ATS", "Bố cục 1 cột kinh điển", "Tối đa hóa từ khóa chuyên môn"],
+    demoData: DEMO_LONG,
+  },
+  {
+    id: "novoresume-compact",
+    name: "Mẫu CV Novorésumé Chuẩn Quốc Tế",
+    styleTitle: "Novorésumé Hiện Đại",
+    tags: ["Novorésumé", "Quốc tế", "2 Cột"],
+    colorPalette: [
+      { name: "Emerald Pro", hex: "#00b14f" },
+      { name: "Ocean Blue", hex: "#0284c7" },
+      { name: "Slate Dark", hex: "#334155" },
+      { name: "Violet", hex: "#7c3aed" },
+    ],
+    candidateName: "Phạm Hải Đăng",
+    roleName: "Tech Lead & Fullstack Engineer",
+    category: "modern",
+    styles: ["modern", "professional", "ats", "simple"],
+    tag: "Chuẩn Quốc Tế • 2 Cột",
+    badge: "Chuẩn Novorésumé",
+    icon: "🌐",
+    description: "Lấy cảm hứng từ nền tảng Novorésumé Đan Mạch, bố cục 2 cột cân đối 35/65 với thanh đo kỹ năng chuyên môn.",
+    recommendedFor: "Kỹ sư phần mềm, Công ty Đa quốc gia, Tech Lead",
+    highlights: ["Sidebar kỹ năng đánh giá trực quan", "Chuẩn mực tuyển dụng Châu Âu", "Tối ưu hóa không gian A4"],
+    demoData: DEMO_NOVORESUME,
+  },
+  {
+    id: "zety-cascade",
+    name: "Mẫu CV Zety Cascade Sang Trọng",
+    styleTitle: "Zety Sang Trọng (Cascade)",
+    tags: ["Zety", "Sang trọng", "Timeline"],
+    colorPalette: [
+      { name: "Executive Navy", hex: "#1e3a8a" },
+      { name: "Burgundy Red", hex: "#991b1b" },
+      { name: "Forest Green", hex: "#166534" },
+      { name: "Anthracite", hex: "#1e293b" },
+    ],
+    candidateName: "Hoàng Thảo My",
+    roleName: "Brand Marketing Lead & Growth",
+    category: "professional",
+    styles: ["professional", "modern", "simple"],
+    tag: "Zety Sang Trọng • Timeline",
+    badge: "Top Toàn Cầu",
+    icon: "⭐",
+    description: "Cảm hứng từ mẫu Cascade trứ danh của Zety với thanh bên màu nhấn tương phản cao và dòng thời gian công tác chi tiết.",
+    recommendedFor: "Brand Marketing, Sales B2B, Quan hệ công chúng, Quản lý",
+    highlights: ["Cột bên tương phản cao", "Thanh đo tiến độ kỹ năng", "Dòng thời gian sự nghiệp nổi bật"],
+    demoData: DEMO_ZETY,
+  },
+  {
+    id: "vietnamworks-senior",
+    name: "Mẫu CV VietnamWorks Chuyên Gia",
+    styleTitle: "VietnamWorks Chuyên Gia",
+    tags: ["VietnamWorks", "Senior", "Thành tựu"],
+    colorPalette: [
+      { name: "Corporate Slate", hex: "#0f172a" },
+      { name: "Deep Navy", hex: "#1e3a8a" },
+      { name: "Ruby", hex: "#b91c1c" },
+      { name: "Emerald", hex: "#00b14f" },
+    ],
+    candidateName: "Trần Anh Khoa",
+    roleName: "Head of Operations & Supply Chain",
+    category: "professional",
+    styles: ["professional", "simple"],
+    tag: "Chuyên Gia • KPI Cao Cấp",
+    badge: "Navigos Search",
+    icon: "💼",
+    description: "Mẫu hồ sơ chuẩn mực dành cho chuyên viên cấp cao và lãnh đạo theo khuyến nghị của VietnamWorks & Navigos Group.",
+    recommendedFor: "Giám đốc vận hành, Trưởng phòng, Quản lý cấp cao, Logistics",
+    highlights: ["Khung số liệu KPI & Thành tựu nổi bật", "Định vị cấp bậc lãnh đạo", "Bố cục doanh nghiệp chuẩn mực"],
+    demoData: DEMO_VIETNAMWORKS,
+  },
+  {
+    id: "cakeresume-product",
+    name: "Mẫu CV CakeResume Product & Tech",
+    styleTitle: "CakeResume Product & Tech",
+    tags: ["CakeResume", "Sản phẩm", "Tech"],
+    colorPalette: [
+      { name: "Tech Blue", hex: "#2563eb" },
+      { name: "Cyber Teal", hex: "#0d9488" },
+      { name: "Indigo", hex: "#4f46e5" },
+      { name: "Dark Carbon", hex: "#18181b" },
+    ],
+    candidateName: "Ngô Quốc Huy",
+    roleName: "Senior Product Manager",
+    category: "modern",
+    styles: ["modern", "simple", "ats"],
+    tag: "Dạng Thẻ Module • Tech",
+    badge: "CakeResume Style",
+    icon: "🍰",
+    description: "Thiết kế thẻ module độc đáo từ CakeResume, phân tách rõ ràng tech stack và dự án công nghệ thực chiến.",
+    recommendedFor: "Product Manager, Product Owner, UI/UX, Fullstack Dev",
+    highlights: ["Thẻ module khối hộp hiện đại", "Huy hiệu kỹ năng & công nghệ", "Tập trung sản phẩm & tác động"],
+    demoData: DEMO_CAKERESUME,
+  },
+  {
+    id: "canva-editorial",
+    name: "Mẫu CV Canva Sáng Tạo & Editorial",
+    styleTitle: "Canva Sáng Tạo & Editorial",
+    tags: ["Canva", "Nghệ thuật", "Editorial"],
+    colorPalette: [
+      { name: "Purple Chic", hex: "#7c3aed" },
+      { name: "Rose Gold", hex: "#e11d48" },
+      { name: "Warm Amber", hex: "#d97706" },
+      { name: "Sage Green", hex: "#059669" },
+    ],
+    candidateName: "Võ Mai Chi",
+    roleName: "Creative Art Director",
+    category: "impressive",
+    styles: ["impressive", "modern"],
+    tag: "Canva Editorial • Tạp Chí",
+    badge: "Thẩm mỹ cao",
+    icon: "✨",
+    description: "Phong cách tạp chí thời thượng từ thư viện thiết kế Canva, phông chữ có chân sang trọng dành riêng cho khối ngành sáng tạo.",
+    recommendedFor: "Art Director, Brand Designer, Content Creator, Fashion",
+    highlights: ["Phông chữ Serif nghệ thuật", "Khung châm ngôn sáng tạo", "Tỉ lệ thị giác thẩm mỹ tinh tế"],
+    demoData: DEMO_CANVA,
+  },
+  {
+    id: "topcv-dynamic",
+    name: "Mẫu CV TopCV Năng Động (Fresher)",
+    styleTitle: "TopCV Năng Động (Fresher)",
+    tags: ["TopCV", "Năng động", "Gen Z"],
+    colorPalette: [
+      { name: "Vibrant Orange", hex: "#ea580c" },
+      { name: "Emerald", hex: "#00b14f" },
+      { name: "Sky Blue", hex: "#0284c7" },
+      { name: "Pink Fuchsia", hex: "#db2777" },
+    ],
+    candidateName: "Lê Hoàng Phúc",
+    roleName: "Digital Marketing & Growth",
+    category: "simple",
+    styles: ["simple", "modern", "ats"],
+    tag: "Năng Động • Gen Z",
+    badge: "Chuẩn TopCV",
+    icon: "🚀",
+    description: "Mẫu CV Năng Động được yêu thích nhất trên TopCV dành cho sinh viên mới ra trường và nhân sự trẻ tuổi bứt phá.",
+    recommendedFor: "Sinh viên mới tốt nghiệp, Thực tập sinh, Gen Z Marketer",
+    highlights: ["Avatar viền tròn nổi bật", "Ưu tiên hoạt động & dự án", "Màu sắc tươi trẻ năng động"],
+    demoData: DEMO_TOPCV_DYNAMIC,
+  },
+  {
+    id: "stanford-classic",
+    name: "Mẫu CV Stanford Chuẩn Ivy League",
+    styleTitle: "Stanford Chuẩn Ivy League",
+    tags: ["Stanford", "Chuẩn ATS", "Tài chính"],
+    colorPalette: [
+      { name: "Stanford Cardinal", hex: "#8c1515" },
+      { name: "Ivy Navy", hex: "#1e3a8a" },
+      { name: "Oxford Green", hex: "#166534" },
+      { name: "Classic Black", hex: "#111827" },
+    ],
+    candidateName: "Bùi Tuấn Kiệt",
+    roleName: "Senior Investment Analyst",
+    category: "harvard",
+    styles: ["harvard", "ats", "simple", "professional"],
+    tag: "Ivy League • 1 Cột ATS",
+    badge: "Chuẩn Stanford",
+    icon: "🏛️",
+    description: "Mẫu CV 1 cột theo chuẩn Career Development Center của Đại học Stanford, tối đa hóa tỉ lệ đậu phỏng vấn vòng hồ sơ.",
+    recommendedFor: "Tài chính, Ngân hàng, Tư vấn chiến lược, Quỹ đầu tư, Du học",
+    highlights: ["Tương thích 100% phần mềm ATS", "Phông chữ học thuật trang trọng", "Bố cục 1 cột chuẩn mực"],
+    demoData: DEMO_STANFORD,
+  },
+  {
+    id: "enhancv-impact",
+    name: "Mẫu CV Enhancv Điểm Nhấn (Impact)",
+    styleTitle: "Enhancv Điểm Nhấn (Impact)",
+    tags: ["Enhancv", "Điểm nhấn", "Hiện đại"],
+    colorPalette: [
+      { name: "Mint Emerald", hex: "#059669" },
+      { name: "Teal Cyan", hex: "#0891b2" },
+      { name: "Indigo Modern", hex: "#4338ca" },
+      { name: "Coral Flame", hex: "#ea580c" },
+    ],
+    candidateName: "Đặng Phương Linh",
+    roleName: "HR Business Partner (HRBP)",
+    category: "impressive",
+    styles: ["impressive", "professional", "modern"],
+    tag: "Enhancv Điểm Nhấn • Triết Lý",
+    badge: "Enhancv Global",
+    icon: "💡",
+    description: "Cảm hứng từ Enhancv, kết hợp khối triết lý làm việc và hộp năng lực cốt lõi giúp ứng viên ghi điểm trong 3 giây đầu tiên.",
+    recommendedFor: "HRBP, Chuyên gia Nhân sự, Quản lý dự án, Giảng viên",
+    highlights: ["Khung triết lý làm việc (Philosophy)", "Năng lực cốt lõi trực quan", "Điểm nhấn thị giác tạo ấn tượng"],
+    demoData: DEMO_ENHANCV,
+  },
+];
+
+const STYLE_TABS = [
+  { id: "all", label: "Tất cả", icon: LayoutGrid },
+  { id: "simple", label: "Đơn giản", icon: CheckCircle2 },
+  { id: "professional", label: "Chuyên nghiệp", icon: Briefcase },
+  { id: "modern", label: "Hiện đại", icon: Sparkles },
+  { id: "impressive", label: "Ấn tượng", icon: Palette },
+  { id: "harvard", label: "Harvard", icon: GraduationCap },
+  { id: "ats", label: "ATS", icon: FileCheck },
+];
+
+const STYLE_METADATA: Record<string, { name: string; highlight: string; description: string; count: number }> = {
+  all: {
+    name: "Tất cả phong cách",
+    highlight: "Đa dạng phong cách",
+    description: "Tuyển chọn các mẫu CV tiếng Việt chuẩn mực 2026, được tối ưu cho từng ngành nghề và mục tiêu ứng tuyển.",
+    count: 21,
+  },
+  simple: {
+    name: "Đơn giản",
+    highlight: "Đơn giản",
+    description: "Tuyển chọn 21 mẫu CV tiếng Việt có thiết kế đơn giản, ưu tiên tính dễ đọc và dễ sử dụng. Dành cho ứng viên muốn tập trung vào khả năng truyền tải thông tin một cách đầy đủ và rõ ràng – hơn là những chi tiết trang trí cầu kỳ.",
+    count: 21,
+  },
+  professional: {
+    name: "Chuyên nghiệp",
+    highlight: "Chuyên nghiệp",
+    description: "Bộ sưu tập mẫu CV trang trọng, lịch thiệp, phù hợp cho chuyên viên giàu kinh nghiệm, quản lý và cấp lãnh đạo doanh nghiệp.",
+    count: 18,
+  },
+  modern: {
+    name: "Hiện đại",
+    highlight: "Hiện đại",
+    description: "Thiết kế đột phá với bố cục thông minh, hỗ trợ tối ưu hiển thị danh mục kỹ năng và dự án thực chiến.",
+    count: 15,
+  },
+  impressive: {
+    name: "Ấn tượng",
+    highlight: "Ấn tượng",
+    description: "Dành riêng cho khối ngành sáng tạo, nghệ thuật số và truyền thông, giúp tạo dấu ấn thị giác độc bản trong mắt nhà tuyển dụng.",
+    count: 12,
+  },
+  harvard: {
+    name: "Harvard",
+    highlight: "Harvard",
+    description: "Chuẩn mực kinh điển của Đại học Harvard, định dạng 1 cột truyền thống tối ưu cho các công ty đa quốc gia và học bổng du học.",
+    count: 9,
+  },
+  ats: {
+    name: "ATS",
+    highlight: "Chuẩn ATS",
+    description: "Được kiểm nghiệm tương thích 100% với hệ thống quét tự động ATS (Applicant Tracking System), đảm bảo tỉ lệ qua vòng lọc tối đa.",
+    count: 14,
+  },
+};
+
 function CVBuilderContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -182,21 +1003,28 @@ function CVBuilderContent() {
 
   const urlTemplate = searchParams.get("template") as CVTemplateId | null;
   const urlCvId = searchParams.get("id");
+  const urlStyle = searchParams.get("style") as "all" | "simple" | "professional" | "modern" | "impressive" | "harvard" | "ats" | null;
 
   // View mode: 'gallery' to browse templates, 'editor' to edit CV
   const [viewMode, setViewMode] = useState<"gallery" | "editor">(
     urlTemplate || urlCvId ? "editor" : "gallery"
   );
 
-  const [selectedCategory, setSelectedCategory] = useState<"all" | "tech" | "business" | "creative" | "ats">("all");
-  const [selectedTemplate, setSelectedTemplate] = useState<CVTemplateId>(urlTemplate || "it-modern");
-  const [accentColor, setAccentColor] = useState<string>("#009951");
+  const [selectedCategory, setSelectedCategory] = useState<"all" | "simple" | "professional" | "modern" | "impressive" | "harvard" | "ats">(
+    urlStyle || "simple"
+  );
+  const [selectedTemplate, setSelectedTemplate] = useState<CVTemplateId>(urlTemplate || "simple-dung");
+  const [accentColor, setAccentColor] = useState<string>("#00b14f");
+  const [cardColors, setCardColors] = useState<Record<string, string>>({});
+  const [lang, setLang] = useState<"vi" | "en">("vi");
+  const [showLangDropdown, setShowLangDropdown] = useState(false);
+
   const [activeTab, setActiveTab] = useState<"personal" | "summary" | "experience" | "education" | "skills" | "projects">("personal");
   const [mobileView, setMobileView] = useState<"form" | "preview">("form");
 
   // CV Data State
   const [cvTitle, setCvTitle] = useState("CV Kỹ Sư Phần Mềm - " + candidate.name);
-  const [formData, setFormData] = useState<CV["extractedData"]>(DEFAULT_DEMO_CV);
+  const [formData, setFormData] = useState<CV["extractedData"]>(DEMO_DUNG);
 
   // Zoom modal state for gallery
   const [previewModalTemplate, setPreviewModalTemplate] = useState<TemplateOption | null>(null);
@@ -239,13 +1067,18 @@ function CVBuilderContent() {
   }, [urlCvId, urlTemplate, cvs, candidate]);
 
   // Filter templates
-  const filteredTemplates = TEMPLATE_OPTIONS.filter(
-    (t) => selectedCategory === "all" || t.category === selectedCategory
-  );
+  const filteredTemplates = TEMPLATE_OPTIONS.filter((t) => {
+    if (selectedCategory === "all") return true;
+    return t.styles.includes(selectedCategory as any);
+  });
 
   // Handlers
-  const handleSelectTemplateAndEdit = (tplId: CVTemplateId) => {
+  const handleSelectTemplateAndEdit = (tplId: CVTemplateId, customDemoData?: CV["extractedData"]) => {
     setSelectedTemplate(tplId);
+    if (customDemoData && (!cvs || cvs.length === 0)) {
+      setFormData(customDemoData);
+      setCvTitle(`${customDemoData.title || "CV"} - ${customDemoData.fullName || candidate.name}`);
+    }
     setViewMode("editor");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -389,206 +1222,225 @@ function CVBuilderContent() {
     window.print();
   };
 
+  const activeMeta = STYLE_METADATA[selectedCategory] || STYLE_METADATA.simple;
+
   return (
-    <div className="w-full min-h-screen bg-slate-50 flex flex-col">
+    <div className="w-full min-h-screen bg-[#f8faf9] flex flex-col">
       {/* ------------------------------------------------------------- */}
       {/* 1. MÀN HÌNH THƯ VIỆN MẪU CV (GALLERY MODE) */}
       {/* ------------------------------------------------------------- */}
       {viewMode === "gallery" && (
-        <div className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full">
-          {/* Breadcrumb */}
-          <div className="flex items-center gap-2 text-xs text-slate-500 mb-6">
-            <Link href="/" className="hover:text-emerald-700">Trang chủ</Link>
-            <ChevronRight className="w-3.5 h-3.5" />
-            <Link href="/cv" className="hover:text-emerald-700">Quản lý CV</Link>
-            <ChevronRight className="w-3.5 h-3.5" />
-            <span className="text-emerald-800 font-semibold">Kho Mẫu CV & Tạo CV Chuyên Nghiệp</span>
+        <div className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 w-full">
+          {/* Breadcrumb matching user's screenshot */}
+          <div className="flex items-center gap-1.5 text-xs text-slate-500 mb-4">
+            <Link href="/" className="hover:text-[#00b14f] transition">
+              Trang chủ
+            </Link>
+            <span>›</span>
+            <span
+              onClick={() => setSelectedCategory("all")}
+              className="hover:text-[#00b14f] transition cursor-pointer"
+            >
+              Mẫu CV theo style
+            </span>
+            <span>›</span>
+            <span className="text-slate-800 font-medium truncate">
+              Mẫu CV xin việc tiếng Việt {activeMeta.name} chuẩn 2026
+            </span>
           </div>
 
-          {/* Hero Banner Header */}
-          <div className="bg-gradient-to-br from-emerald-900 via-[#005a30] to-emerald-950 rounded-2xl p-6 sm:p-10 text-white shadow-xl relative overflow-hidden mb-10">
-            {/* Background geometric accents */}
-            <div className="absolute top-0 right-0 w-96 h-96 bg-white/5 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20" />
-            <div className="absolute bottom-0 right-1/4 w-64 h-64 bg-emerald-400/10 rounded-full blur-2xl pointer-events-none" />
-
-            <div className="relative z-10 max-w-3xl">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 text-xs font-semibold mb-4 backdrop-blur-md">
-                <Sparkles className="w-3.5 h-3.5 text-emerald-300" />
-                <span>Tiêu chuẩn Doanh nghiệp Quốc tế & 100% Vượt qua ATS</span>
-              </div>
-              <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black tracking-tight leading-tight">
-                Kho Mẫu CV Chuyên Nghiệp & Studio Tạo CV Thông Minh
+          {/* Hero Header with Big Title & Cute 3D AI Robot Mascot */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-8 pt-1">
+            <div className="max-w-3xl">
+              <h1 className="text-2xl sm:text-3xl lg:text-[34px] font-black text-slate-900 tracking-tight leading-tight">
+                Mẫu CV xin việc tiếng Việt{" "}
+                <span className="text-[#00b14f]">{activeMeta.highlight}</span> chuẩn 2026
               </h1>
-              <p className="mt-4 text-emerald-100/90 text-sm sm:text-base leading-relaxed">
-                Khám phá bộ sưu tập mẫu CV đỉnh cao được thiết kế riêng cho từng ngành nghề. Tùy biến màu sắc trực tiếp, điền dữ liệu nhanh chóng và xuất file PDF sắc nét hoàn toàn miễn phí.
+              <p className="mt-3 text-xs sm:text-sm text-slate-600 leading-relaxed max-w-2xl font-normal">
+                {activeMeta.description}
               </p>
+            </div>
 
-              {/* Quick USP Highlights */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 mt-8 pt-6 border-t border-white/10 text-xs">
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span className="text-emerald-100 font-medium">Chuẩn ATS 100%</span>
+            {/* Mascot Image on the right with Rich Hover Interaction */}
+            <div className="shrink-0 flex items-center justify-start md:justify-end">
+              <div className="relative group cursor-pointer">
+                {/* Luminous ambient aura on hover */}
+                <div className="absolute -inset-3 bg-gradient-to-r from-emerald-400/30 to-teal-400/30 rounded-full blur-xl opacity-0 group-hover:opacity-100 transition-all duration-500 scale-90 group-hover:scale-110 pointer-events-none" />
+
+                {/* Interactive Mascot Speech Bubble on Hover */}
+                <div className="absolute -top-7 right-0 md:-left-8 whitespace-nowrap px-3.5 py-1.5 bg-white/95 backdrop-blur-md rounded-2xl border border-emerald-300 shadow-lg flex items-center gap-1.5 text-xs font-bold text-slate-800 opacity-0 group-hover:opacity-100 translate-y-2 group-hover:translate-y-0 transition-all duration-300 pointer-events-none z-20">
+                  <span className="text-emerald-600">✨</span>
+                  <span>Cùng mình tạo CV điểm 10 chuẩn ATS nhé!</span>
+                  <span className="w-2 h-2 bg-white border-r border-b border-emerald-300 absolute -bottom-1 right-8 rotate-45" />
                 </div>
-                <div className="flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
-                  <span className="text-emerald-100 font-medium">AI Viết tóm tắt</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Download className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span className="text-emerald-100 font-medium">Xuất PDF miễn phí</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Palette className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span className="text-emerald-100 font-medium">Tùy biến 5 tông màu</span>
+
+                <img
+                  src="/images/robot_mascot.png"
+                  alt="JobMatch AI Mascot"
+                  className="w-28 h-28 sm:w-36 sm:h-36 object-contain drop-shadow-md select-none transition-all duration-300 group-hover:scale-110 group-hover:-translate-y-2 group-hover:rotate-2 group-hover:drop-shadow-xl"
+                />
+
+                {/* Subtitle pulse badge */}
+                <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap px-2.5 py-0.5 rounded-full bg-white/90 border border-emerald-200/90 shadow-2xs text-[10px] font-bold text-emerald-800 flex items-center gap-1 group-hover:border-emerald-400 transition">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  <span>AI CV Designer</span>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Controls Bar: Category Filter + Color Theme Selector */}
-          <div className="bg-white rounded-xl p-4 shadow-sm border border-slate-200/80 flex flex-col md:flex-row items-center justify-between gap-4 mb-8">
-            {/* Category tabs */}
-            <div className="flex items-center gap-1.5 overflow-x-auto w-full md:w-auto pb-1 md:pb-0 scrollbar-none">
-              {[
-                { id: "all", label: "Tất cả mẫu (4)" },
-                { id: "tech", label: "Công nghệ & IT" },
-                { id: "business", label: "Doanh nghiệp & Quản lý" },
-                { id: "creative", label: "Sáng tạo & UI/UX" },
-                { id: "ats", label: "Chuẩn ATS Quốc Tế" },
-              ].map((tab) => (
-                <button
-                  key={tab.id}
-                  onClick={() => setSelectedCategory(tab.id as any)}
-                  className={`px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
-                    selectedCategory === tab.id
-                      ? "bg-[#009951] text-white shadow-sm shadow-emerald-600/30"
-                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Global Accent Color Switcher */}
-            <div className="flex items-center gap-3 w-full md:w-auto justify-end border-t md:border-t-0 pt-3 md:pt-0 border-slate-100">
-              <span className="text-xs font-semibold text-slate-600 flex items-center gap-1.5 shrink-0">
-                <Palette className="w-4 h-4 text-[#009951]" />
-                <span>Xem thử màu:</span>
-              </span>
-              <div className="flex items-center gap-1.5">
-                {COLOR_OPTIONS.map((c) => (
+          {/* Filter Bar: Style Pills on Left & Language Dropdown on Right */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 mb-8">
+            {/* Style Pill Buttons */}
+            <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
+              {STYLE_TABS.map((tab) => {
+                const Icon = tab.icon;
+                const isActive = selectedCategory === tab.id;
+                return (
                   <button
-                    key={c.hex}
+                    key={tab.id}
                     type="button"
-                    onClick={() => setAccentColor(c.hex)}
-                    title={c.name}
-                    className={`w-7 h-7 rounded-full border-2 transition-all cursor-pointer flex items-center justify-center ${
-                      accentColor === c.hex
-                        ? "border-slate-800 scale-110 shadow-md ring-2 ring-emerald-400"
-                        : "border-white hover:scale-105 shadow-sm"
+                    onClick={() => setSelectedCategory(tab.id as any)}
+                    className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                      isActive
+                        ? "bg-[#00b14f] text-white shadow-md shadow-[#00b14f]/25"
+                        : "bg-white text-slate-700 hover:text-slate-900 hover:bg-slate-50 border border-slate-200/90 shadow-2xs"
                     }`}
-                    style={{ backgroundColor: c.hex }}
                   >
-                    {accentColor === c.hex && <Check className="w-3.5 h-3.5 text-white" />}
+                    <Icon className={`w-3.5 h-3.5 transition-colors ${isActive ? "text-white" : "text-[#00b14f]"}`} />
+                    <span>{tab.label}</span>
                   </button>
-                ))}
-              </div>
+                );
+              })}
+            </div>
+
+            {/* Language Selector Dropdown */}
+            <div className="relative self-end sm:self-auto shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowLangDropdown(!showLangDropdown)}
+                className="flex items-center gap-2 px-3.5 py-2 rounded-full bg-white border border-slate-200/90 hover:border-[#00b14f] text-xs font-bold text-slate-700 shadow-2xs transition cursor-pointer"
+              >
+                <span className="w-4 h-4 rounded-full bg-red-600 flex items-center justify-center text-amber-300 text-[10px] leading-none shrink-0">
+                  ★
+                </span>
+                <span>{lang === "vi" ? "Tiếng Việt" : "English"}</span>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+              </button>
+
+              {showLangDropdown && (
+                <div className="absolute right-0 mt-1.5 w-36 bg-white rounded-xl shadow-xl border border-slate-100 py-1.5 z-30 animate-in fade-in slide-in-from-top-1 duration-150">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLang("vi");
+                      setShowLangDropdown(false);
+                    }}
+                    className="w-full text-left px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-emerald-50 hover:text-[#00b14f] flex items-center gap-2 transition cursor-pointer"
+                  >
+                    <span className="w-3.5 h-3.5 rounded-full bg-red-600 flex items-center justify-center text-amber-300 text-[8px] leading-none">
+                      ★
+                    </span>
+                    <span>Tiếng Việt</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLang("en");
+                      setShowLangDropdown(false);
+                    }}
+                    className="w-full text-left px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-emerald-50 hover:text-[#00b14f] flex items-center gap-2 transition cursor-pointer"
+                  >
+                    <span>🇬🇧</span>
+                    <span>English</span>
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Template Gallery Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+          {/* Template Gallery Grid - 3 Columns on Desktop matching TopCV */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-7 lg:gap-8">
             {filteredTemplates.map((template) => {
-              const isSelected = selectedTemplate === template.id;
-
+              const templateColor = cardColors[template.id] || accentColor;
               return (
                 <div
                   key={template.id}
-                  className={`bg-white rounded-2xl border-2 transition-all duration-300 flex flex-col overflow-hidden group shadow-sm hover:shadow-xl hover:-translate-y-1.5 ${
-                    isSelected ? "border-[#009951] ring-2 ring-emerald-500/20" : "border-slate-200 hover:border-emerald-300"
-                  }`}
+                  className="rounded-[24px] p-4 bg-[#f0f4f8] border-2 border-transparent hover:border-[#00b14f] hover:bg-[#edf9f0] hover:-translate-y-1 hover:shadow-lg transition-all duration-300 flex flex-col group relative"
                 >
-                  {/* Visual Scaled A4 Preview Box */}
-                  <div className="relative h-[380px] bg-slate-100 overflow-hidden flex justify-center border-b border-slate-100 group/preview">
-                    {/* Live rendered scaled CV */}
-                    <div className="w-[660px] transform scale-[0.44] origin-top pt-3 pointer-events-none select-none transition-transform duration-300 group-hover/preview:scale-[0.45]">
+                  {/* Visual A4 Mount Box: Uniform 475px height across ALL templates */}
+                  <div
+                    onClick={() => setPreviewModalTemplate(template)}
+                    className="relative w-full h-[475px] bg-white rounded-xl shadow-xs border border-slate-200/80 p-4 sm:p-5 flex flex-col justify-start overflow-hidden select-none cursor-pointer"
+                  >
+                    {/* Live rendered CV with full width and dynamic accent color */}
+                    <div className="w-full flex-1 flex flex-col justify-start pointer-events-none">
                       <CVRenderView
-                        data={DEFAULT_DEMO_CV}
+                        data={template.demoData}
                         templateId={template.id}
-                        accentColor={accentColor}
+                        accentColor={templateColor}
+                        isCardPreview={true}
                       />
                     </div>
 
-                    {/* Badge on top corner */}
-                    <div className="absolute top-3 left-3 z-10">
-                      <span className="px-2.5 py-1 bg-white/95 backdrop-blur-md text-emerald-800 text-[10px] font-extrabold rounded-full shadow-sm border border-emerald-100 flex items-center gap-1">
-                        <span>{template.icon}</span>
-                        <span>{template.badge}</span>
-                      </span>
-                    </div>
+                    {/* Elegant Bottom Gradient Fade */}
+                    <div className="absolute bottom-0 left-0 right-0 h-28 bg-gradient-to-t from-white via-white/85 to-transparent pointer-events-none rounded-b-xl" />
 
-                    {/* Hover action overlay */}
-                    <div className="absolute inset-0 bg-slate-900/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-3 p-4 backdrop-blur-[2px]">
+                    {/* Hover Action: Centered wide "Dùng mẫu" button slides up smoothly matching user's screenshot */}
+                    <div className="absolute bottom-6 inset-x-0 flex justify-center z-20 pointer-events-none group-hover:pointer-events-auto">
                       <button
-                        onClick={() => handleSelectTemplateAndEdit(template.id)}
-                        className="w-full max-w-[200px] py-2.5 px-4 bg-[#009951] hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-lg flex items-center justify-center gap-2 cursor-pointer transition transform hover:scale-105"
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleSelectTemplateAndEdit(template.id, template.demoData);
+                        }}
+                        className="w-[84%] py-3 px-6 bg-[#00b14f] hover:bg-[#009643] text-white rounded-lg text-lg font-bold shadow-lg shadow-emerald-950/25 flex items-center justify-center cursor-pointer transition-all duration-300 ease-out transform opacity-0 translate-y-4 group-hover:opacity-100 group-hover:translate-y-0 active:scale-95"
                       >
-                        <Sparkles className="w-4 h-4 text-emerald-200" />
-                        <span>Dùng mẫu này</span>
-                      </button>
-
-                      <button
-                        onClick={() => setPreviewModalTemplate(template)}
-                        className="w-full max-w-[200px] py-2 px-4 bg-white/90 hover:bg-white text-slate-800 rounded-xl text-xs font-bold shadow-md flex items-center justify-center gap-2 cursor-pointer transition hover:bg-white"
-                      >
-                        <Eye className="w-4 h-4 text-slate-600" />
-                        <span>Xem trước phóng to</span>
+                        <span>Dùng mẫu</span>
                       </button>
                     </div>
                   </div>
 
-                  {/* Template Info Content */}
-                  <div className="p-5 flex-1 flex flex-col justify-between">
-                    <div>
-                      <div className="flex items-center justify-between gap-2 mb-1.5">
-                        <h3 className="font-black text-slate-900 text-base group-hover:text-[#009951] transition">
-                          {template.name}
-                        </h3>
-                        <span className="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md shrink-0">
-                          {template.tag}
-                        </span>
-                      </div>
+                  {/* Card Bottom Meta (matching user's screenshot) */}
+                  {/* 1. Color Swatch Dots */}
+                  <div className="flex items-center gap-2 mt-3.5 px-1">
+                    {(template.colorPalette || COLOR_OPTIONS).map((c) => {
+                      const isSelected = templateColor.toLowerCase() === c.hex.toLowerCase();
+                      return (
+                        <button
+                          key={c.hex}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setCardColors((prev) => ({ ...prev, [template.id]: c.hex }));
+                          }}
+                          title={c.name}
+                          className={`w-5 h-5 rounded-full transition-all cursor-pointer border border-black/10 ${
+                            isSelected
+                              ? "ring-2 ring-slate-900 ring-offset-1 scale-110 shadow-xs"
+                              : "opacity-75 hover:opacity-100 hover:scale-110"
+                          }`}
+                          style={{ backgroundColor: c.hex }}
+                        />
+                      );
+                    })}
+                  </div>
 
-                      <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed mb-3">
-                        {template.description}
-                      </p>
+                  {/* 2. Style Title (e.g. Tiêu chuẩn (ít kinh nghiệm), Thanh lịch) */}
+                  <h3 className="font-bold text-slate-900 text-2xl mt-2.5 mb-2 px-1 truncate">
+                    {template.styleTitle || template.name}
+                  </h3>
 
-                      {/* Highlights */}
-                      <div className="space-y-1.5 mb-4">
-                        {template.highlights.map((h, i) => (
-                          <div key={i} className="flex items-center gap-1.5 text-[11px] text-slate-500">
-                            <Check className="w-3 h-3 text-[#009951] shrink-0" />
-                            <span className="truncate">{h}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Bottom action */}
-                    <div className="pt-3 border-t border-slate-100">
-                      <div className="text-[10px] text-slate-400 font-medium mb-2.5">
-                        <span className="font-semibold text-slate-600">Phù hợp:</span> {template.recommendedFor}
-                      </div>
-
-                      <button
-                        onClick={() => handleSelectTemplateAndEdit(template.id)}
-                        className="w-full py-2.5 px-3 bg-emerald-50 hover:bg-[#009951] text-[#009951] hover:text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer group/btn"
+                  {/* 3. Style Tags Pills */}
+                  <div className="flex flex-wrap items-center gap-1.5 px-1">
+                    {(template.tags || ["ATS", "Đơn giản", "Chuyên nghiệp"]).map((t, idx) => (
+                      <span
+                        key={idx}
+                        className="px-3.5 py-1 bg-slate-200/80 text-slate-700 text-xs font-medium rounded-full"
                       >
-                        <span>Tạo CV với mẫu này</span>
-                        <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover/btn:translate-x-1" />
-                      </button>
-                    </div>
+                        {t}
+                      </span>
+                    ))}
                   </div>
                 </div>
               );
@@ -596,23 +1448,29 @@ function CVBuilderContent() {
           </div>
 
           {/* Quick FAQ / Guide Section */}
-          <div className="mt-14 bg-white rounded-2xl p-6 sm:p-8 border border-slate-200">
-            <h2 className="text-lg font-bold text-slate-900 mb-4 flex items-center gap-2">
-              <ShieldCheck className="w-5 h-5 text-[#009951]" />
-              <span>Tại sao nên sử dụng Trình tạo CV của JobMatch AI?</span>
+          <div className="mt-14 bg-white rounded-2xl p-6 sm:p-8 border border-slate-200/90 shadow-2xs">
+            <h2 className="text-base sm:text-lg font-bold text-slate-900 mb-4 flex items-center gap-2">
+              <ShieldCheck className="w-5 h-5 text-[#00b14f]" />
+              <span>Tại sao nên sử dụng Mẫu CV chuẩn 2026 của JobMatch AI?</span>
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-xs text-slate-600">
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                <h4 className="font-bold text-slate-900 mb-1 text-sm">1. Chuẩn ATS Quốc Tế</h4>
-                <p>Mã nguồn HTML và CSS của mẫu được xây dựng tinh gọn, đảm bảo không bị lỗi font hay mất dữ liệu khi các hệ thống lọc tự động của nhà tuyển dụng quét qua.</p>
+                <h4 className="font-bold text-slate-900 mb-1 text-sm">1. Chuẩn ATS Quốc Tế 100%</h4>
+                <p className="leading-relaxed">
+                  Cấu trúc chuẩn hóa phân tầng rõ ràng, đảm bảo không bị lỗi font hay mất dữ liệu khi các hệ thống bot tuyển dụng tự động quét qua.
+                </p>
               </div>
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                <h4 className="font-bold text-slate-900 mb-1 text-sm">2. AI Gợi Ý Tối Ưu</h4>
-                <p>Tích hợp công nghệ AI phân tích từ khóa và gợi ý câu từ chuyên nghiệp, nâng cấp phần tóm tắt sự nghiệp để gây ấn tượng mạnh trong 6 giây đầu tiên.</p>
+                <h4 className="font-bold text-slate-900 mb-1 text-sm">2. AI Gợi Ý Tối Ưu Nội Dung</h4>
+                <p className="leading-relaxed">
+                  Tích hợp AI phân tích từ khóa và gợi ý câu từ chuyên nghiệp, nâng cấp phần tóm tắt sự nghiệp để gây ấn tượng mạnh trong 6 giây đầu tiên.
+                </p>
               </div>
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                <h4 className="font-bold text-slate-900 mb-1 text-sm">3. Đồng Bộ Hệ Sinh Thái</h4>
-                <p>CV được lưu trực tiếp vào tài khoản ứng viên, cho phép nộp đơn 1-Click vào các vị trí tuyển dụng hot và kích hoạt ngay buổi Phỏng vấn giả lập AI.</p>
+                <h4 className="font-bold text-slate-900 mb-1 text-sm">3. Đồng Bộ Hệ Sinh Thái Ứng Tuyển</h4>
+                <p className="leading-relaxed">
+                  CV được lưu trực tiếp vào tài khoản ứng viên, cho phép nộp đơn 1-Click vào các vị trí việc làm hot và kích hoạt ngay buổi Phỏng vấn giả lập AI.
+                </p>
               </div>
             </div>
           </div>
@@ -651,6 +1509,9 @@ function CVBuilderContent() {
                   />
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-[#009951] border border-emerald-200 shrink-0 hidden lg:inline">
                     {TEMPLATE_OPTIONS.find((t) => t.id === selectedTemplate)?.name}
+                  </span>
+                  <span className="px-1.5 py-0.5 bg-red-600 text-white text-[9px] font-black rounded-full uppercase tracking-wider animate-pulse shadow-xs shrink-0">
+                    MOCK
                   </span>
                 </div>
               </div>
@@ -1349,9 +2210,9 @@ function CVBuilderContent() {
             <div className="p-6 bg-slate-200 overflow-y-auto flex justify-center flex-1">
               <div className="w-full max-w-[640px] shadow-xl">
                 <CVRenderView
-                  data={DEFAULT_DEMO_CV}
+                  data={previewModalTemplate.demoData || DEFAULT_DEMO_CV}
                   templateId={previewModalTemplate.id}
-                  accentColor={accentColor}
+                  accentColor={cardColors[previewModalTemplate.id] || accentColor}
                 />
               </div>
             </div>
@@ -1364,13 +2225,20 @@ function CVBuilderContent() {
                   {COLOR_OPTIONS.map((c) => (
                     <button
                       key={c.hex}
-                      onClick={() => setAccentColor(c.hex)}
+                      onClick={() => {
+                        setAccentColor(c.hex);
+                        setCardColors((prev) => ({ ...prev, [previewModalTemplate.id]: c.hex }));
+                      }}
                       className={`w-6 h-6 rounded-full border transition cursor-pointer flex items-center justify-center ${
-                        accentColor === c.hex ? "ring-2 ring-emerald-500 scale-110" : ""
+                        (cardColors[previewModalTemplate.id] || accentColor) === c.hex
+                          ? "ring-2 ring-emerald-500 scale-110"
+                          : ""
                       }`}
                       style={{ backgroundColor: c.hex }}
                     >
-                      {accentColor === c.hex && <Check className="w-3.5 h-3.5 text-white" />}
+                      {(cardColors[previewModalTemplate.id] || accentColor) === c.hex && (
+                        <Check className="w-3.5 h-3.5 text-white" />
+                      )}
                     </button>
                   ))}
                 </div>
@@ -1388,10 +2256,11 @@ function CVBuilderContent() {
                   type="button"
                   onClick={() => {
                     const tId = previewModalTemplate.id;
+                    const demoD = previewModalTemplate.demoData;
                     setPreviewModalTemplate(null);
-                    handleSelectTemplateAndEdit(tId);
+                    handleSelectTemplateAndEdit(tId, demoD);
                   }}
-                  className="px-5 py-2 bg-[#009951] hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-500/25 transition cursor-pointer flex items-center gap-2"
+                  className="px-5 py-2 bg-[#00b14f] hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-500/25 transition cursor-pointer flex items-center gap-2"
                 >
                   <Sparkles className="w-4 h-4 text-emerald-200" />
                   <span>Dùng mẫu này để tạo CV</span>

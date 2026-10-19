@@ -86,7 +86,11 @@ export default function InterviewReportPage({
       <div className="rounded-3xl bg-gradient-to-r from-emerald-800 via-teal-800 to-emerald-950 p-6 sm:p-8 text-white shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div>
           <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-white/15 backdrop-blur-md rounded-full text-xs font-bold text-emerald-300 mb-3 border border-white/20">
-            <Award className="w-3.5 h-3.5" /> Báo cáo Đánh giá Phỏng vấn Cá nhân hóa
+            <Award className="w-3.5 h-3.5" />
+            <span>Báo cáo Đánh giá Phỏng vấn Cá nhân hóa</span>
+            <span className="px-1.5 py-0.5 bg-red-600 text-white text-[9px] font-black rounded-full uppercase tracking-wider animate-pulse shadow-xs">
+              MOCK
+            </span>
           </span>
           <h1 className="text-2xl sm:text-3xl font-bold">{session.jobTitle}</h1>
           <p className="text-xs sm:text-sm text-emerald-100/90 mt-1">
