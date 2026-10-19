@@ -31,7 +31,13 @@ import {
   FileUp,
   FileEdit,
   Feather,
-  ArrowRight
+  ArrowRight,
+  TrendingUp,
+  Code2,
+  Calculator,
+  Megaphone,
+  FolderOpen,
+  FileSignature
 } from "lucide-react";
 import { JobMatchLogo } from "@/components/shared/Logo";
 import { RealtimeSearch } from "@/components/shared/RealtimeSearch";
@@ -56,6 +62,76 @@ export function FlagEN({ className = "w-4 h-3" }: { className?: string }) {
       <path d="M0,0 L60,40 M60,0 L0,40" stroke="#C8102E" strokeWidth="3.5" />
       <path d="M30,0 V40 M0,20 H60" stroke="#FFFFFF" strokeWidth="10" />
       <path d="M30,0 V40 M0,20 H60" stroke="#C8102E" strokeWidth="6" />
+    </svg>
+  );
+}
+
+export function TopCVIconSearch({ className = "w-4 h-4 shrink-0" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="11" cy="11" r="7" stroke="#00b14f" />
+      <path d="m20 20-4.35-4.35" stroke="#334155" />
+    </svg>
+  );
+}
+
+export function TopCVIconSaved({ className = "w-4 h-4 shrink-0" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="4.5" y="3" width="15" height="3.2" rx="1.6" fill="#00b14f" />
+      <path d="M6.5 6.5v13.5l5.5-3.5 5.5 3.5V6.5" stroke="#334155" strokeWidth="2.2" />
+    </svg>
+  );
+}
+
+export function TopCVIconApplied({ className = "w-4 h-4 shrink-0" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h7" stroke="#334155" strokeWidth="2.2" />
+      <path d="M14 2v5h5" stroke="#334155" strokeWidth="2.2" />
+      <path d="M8 12h5" stroke="#94a3b8" strokeWidth="2" />
+      <path d="M8 16h3" stroke="#94a3b8" strokeWidth="2" />
+      <circle cx="17.5" cy="17.5" r="4.5" fill="#00b14f" />
+      <path d="m15.5 17.5 1.3 1.3 2.5-2.6" stroke="#ffffff" strokeWidth="1.8" />
+    </svg>
+  );
+}
+
+export function TopCVIconMatched({ className = "w-4 h-4 shrink-0" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="10" width="4.5" height="11" rx="2" fill="#00b14f" />
+      <path
+        d="M7.5 14h8.2a2 2 0 0 0 1.95-1.55l1.35-4.5A2 2 0 0 0 17.1 5.5H12V3a2 2 0 0 0-2-2L7.5 10v11"
+        stroke="#334155"
+        strokeWidth="2.2"
+      />
+    </svg>
+  );
+}
+
+export function TopCVIconCompany({ className = "w-4 h-4 shrink-0" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="4" y="3" width="8" height="18" rx="2" stroke="#334155" strokeWidth="2.2" />
+      <circle cx="8" cy="7" r="1" fill="#334155" />
+      <circle cx="8" cy="11" r="1" fill="#334155" />
+      <circle cx="8" cy="15" r="1" fill="#334155" />
+      <rect x="13" y="7" width="7" height="14" rx="2" fill="#00b14f" />
+      <circle cx="16.5" cy="11" r="1" fill="#ffffff" />
+      <circle cx="16.5" cy="15" r="1" fill="#ffffff" />
+    </svg>
+  );
+}
+
+export function TopCVIconCompanyPro({ className = "w-4 h-4 shrink-0" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" strokeLinecap="round" strokeLinejoin="round">
+      <path d="m5 4 .5 1.1 1.2.2-.9.9.2 1.2-1-.6-1 .6.2-1.2-.9-.9 1.2-.2z" fill="#f59e0b" />
+      <path d="m12 2 .7 1.4 1.5.2-1.1 1.1.3 1.5-1.4-.8-1.4.8.3-1.5-1.1-1.1 1.5-.2z" fill="#f59e0b" />
+      <path d="m19 4 .5 1.1 1.2.2-.9.9.2 1.2-1-.6-1 .6.2-1.2-.9-.9 1.2-.2z" fill="#f59e0b" />
+      <rect x="4" y="10" width="6" height="11" rx="1.5" stroke="#334155" strokeWidth="2.2" />
+      <rect x="12" y="8" width="6" height="13" rx="1.5" fill="#00b14f" />
     </svg>
   );
 }
@@ -281,7 +357,7 @@ export function Navbar() {
                                     onClick={() => setActiveDropdown(null)}
                                     className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:text-[#00b14f] hover:bg-emerald-50/60 transition group"
                                   >
-                                    <StyleIcon className="w-4 h-4 text-slate-600 group-hover:text-[#00b14f] shrink-0" />
+                                    <StyleIcon className="w-4 h-4 text-[#00b14f] shrink-0" />
                                     <span>{styleItem.label}</span>
                                   </Link>
                                 );
@@ -301,21 +377,24 @@ export function Navbar() {
                             </Link>
                             <div className="space-y-0.5">
                               {[
-                                { label: isVi ? "Nhân viên kinh doanh" : "Sales Executive", role: "sales" },
-                                { label: isVi ? "Lập trình viên" : "Software Developer", role: "developer" },
-                                { label: isVi ? "Nhân viên kế toán" : "Accountant", role: "accountant" },
-                                { label: isVi ? "Chuyên viên marketing" : "Marketing Specialist", role: "marketing" },
-                              ].map((roleItem) => (
-                                <Link
-                                  key={roleItem.role}
-                                  href={`/cv/builder?role=${roleItem.role}`}
-                                  onClick={() => setActiveDropdown(null)}
-                                  className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:text-[#00b14f] hover:bg-emerald-50/60 transition group"
-                                >
-                                  <Briefcase className="w-4 h-4 text-slate-600 group-hover:text-[#00b14f] shrink-0" />
-                                  <span>{roleItem.label}</span>
-                                </Link>
-                              ))}
+                                { label: isVi ? "Nhân viên kinh doanh" : "Sales Executive", role: "sales", icon: TrendingUp },
+                                { label: isVi ? "Lập trình viên" : "Software Developer", role: "developer", icon: Code2 },
+                                { label: isVi ? "Nhân viên kế toán" : "Accountant", role: "accountant", icon: Calculator },
+                                { label: isVi ? "Chuyên viên marketing" : "Marketing Specialist", role: "marketing", icon: Megaphone },
+                              ].map((roleItem) => {
+                                const RoleIcon = roleItem.icon;
+                                return (
+                                  <Link
+                                    key={roleItem.role}
+                                    href={`/cv/builder?role=${roleItem.role}`}
+                                    onClick={() => setActiveDropdown(null)}
+                                    className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:text-[#00b14f] hover:bg-emerald-50/60 transition group"
+                                  >
+                                    <RoleIcon className="w-4 h-4 text-[#00b14f] shrink-0" />
+                                    <span>{roleItem.label}</span>
+                                  </Link>
+                                );
+                              })}
                             </div>
                           </div>
                         </div>
@@ -369,7 +448,7 @@ export function Navbar() {
                               className="flex items-center gap-3 p-1.5 rounded-xl text-xs font-semibold text-slate-800 hover:text-[#00b14f] hover:bg-emerald-50/60 transition group"
                             >
                               <div className="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-200/80 flex items-center justify-center shrink-0 group-hover:scale-105 group-hover:bg-emerald-100 transition">
-                                <Feather className="w-4 h-4 text-[#00b14f]" />
+                                <FolderOpen className="w-4 h-4 text-[#00b14f]" />
                               </div>
                               <span>{isVi ? "Quản lý Cover Letter" : "Cover Letter Management"}</span>
                             </Link>
@@ -381,7 +460,7 @@ export function Navbar() {
                               className="flex items-center gap-3 p-1.5 rounded-xl text-xs font-semibold text-slate-800 hover:text-[#00b14f] hover:bg-emerald-50/60 transition group"
                             >
                               <div className="w-8 h-8 rounded-lg bg-[#00b14f] text-white flex items-center justify-center shrink-0 shadow-xs group-hover:scale-105 group-hover:bg-[#009643] transition">
-                                <Feather className="w-4 h-4 text-white" />
+                                <FileSignature className="w-4 h-4 text-white" />
                               </div>
                               <span>{isVi ? "Mẫu Cover Letter" : "Cover Letter Templates"}</span>
                             </Link>
@@ -853,34 +932,34 @@ export function Navbar() {
                   <Link
                     href="/jobs"
                     onClick={() => setActiveDropdown(null)}
-                    className="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-emerald-50 text-emerald-700 font-bold text-xs hover:bg-emerald-100/70 transition group"
+                    className="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-emerald-50 text-xs transition group"
                   >
-                    <Search className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>{isVi ? "Tìm việc làm" : "Search Jobs"}</span>
+                    <TopCVIconSearch className="w-4 h-4 shrink-0" />
+                    <span className="text-[#00b14f] font-bold">{isVi ? "Tìm việc làm" : "Search Jobs"}</span>
                   </Link>
                   <Link
                     href="/jobs?filter=saved"
                     onClick={() => setActiveDropdown(null)}
-                    className="flex items-center gap-3 px-3 py-2 rounded-xl text-slate-700 hover:text-emerald-700 hover:bg-slate-50 text-xs font-semibold transition group"
+                    className="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-emerald-50 text-xs transition group"
                   >
-                    <Bookmark className="w-4 h-4 text-slate-400 group-hover:text-emerald-600 shrink-0" />
-                    <span>{isVi ? "Việc làm đã lưu" : "Saved Jobs"}</span>
+                    <TopCVIconSaved className="w-4 h-4 shrink-0" />
+                    <span className="text-slate-800 font-semibold group-hover:text-[#00b14f] transition">{isVi ? "Việc làm đã lưu" : "Saved Jobs"}</span>
                   </Link>
                   <Link
                     href="/applications"
                     onClick={() => setActiveDropdown(null)}
-                    className="flex items-center gap-3 px-3 py-2 rounded-xl text-slate-700 hover:text-emerald-700 hover:bg-slate-50 text-xs font-semibold transition group"
+                    className="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-emerald-50 text-xs transition group"
                   >
-                    <Send className="w-4 h-4 text-slate-400 group-hover:text-emerald-600 shrink-0" />
-                    <span>{isVi ? "Việc làm đã ứng tuyển" : "Applied Jobs"}</span>
+                    <TopCVIconApplied className="w-4 h-4 shrink-0" />
+                    <span className="text-slate-800 font-semibold group-hover:text-[#00b14f] transition">{isVi ? "Việc làm đã ứng tuyển" : "Applied Jobs"}</span>
                   </Link>
                   <Link
                     href="/jobs?filter=matched"
                     onClick={() => setActiveDropdown(null)}
-                    className="flex items-center gap-3 px-3 py-2 rounded-xl text-slate-700 hover:text-emerald-700 hover:bg-slate-50 text-xs font-semibold transition group"
+                    className="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-emerald-50 text-xs transition group"
                   >
-                    <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
-                    <span>{isVi ? "Việc làm phù hợp (AI Match)" : "AI Matched Jobs"}</span>
+                    <TopCVIconMatched className="w-4 h-4 shrink-0" />
+                    <span className="text-slate-800 font-semibold group-hover:text-[#00b14f] transition">{isVi ? "Việc làm phù hợp" : "Recommended Jobs"}</span>
                   </Link>
                 </div>
               </div>
@@ -893,22 +972,22 @@ export function Navbar() {
                   <Link
                     href="/jobs"
                     onClick={() => setActiveDropdown(null)}
-                    className="flex items-center gap-3 px-3 py-2 rounded-xl text-slate-700 hover:text-emerald-700 hover:bg-slate-50 text-xs font-semibold transition group"
+                    className="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-emerald-50 text-xs transition group"
                   >
-                    <Building2 className="w-4 h-4 text-slate-400 group-hover:text-emerald-600 shrink-0" />
-                    <span>{isVi ? "Danh sách công ty" : "Company Directory"}</span>
+                    <TopCVIconCompany className="w-4 h-4 shrink-0" />
+                    <span className="text-slate-800 font-semibold group-hover:text-[#00b14f] transition">{isVi ? "Danh sách công ty" : "Company Directory"}</span>
                   </Link>
                   <Link
                     href="/jobs"
                     onClick={() => setActiveDropdown(null)}
-                    className="flex items-center justify-between px-3 py-2 rounded-xl text-slate-700 hover:text-emerald-700 hover:bg-slate-50 text-xs font-semibold transition group"
+                    className="flex items-center justify-between px-3 py-2 rounded-xl hover:bg-emerald-50 text-xs transition group"
                   >
                     <div className="flex items-center gap-3">
-                      <Star className="w-4 h-4 text-amber-500 shrink-0" />
-                      <span>{isVi ? "Top công ty tuyển dụng" : "Top Companies"}</span>
+                      <TopCVIconCompanyPro className="w-4 h-4 shrink-0" />
+                      <span className="text-slate-800 font-semibold group-hover:text-[#00b14f] transition">{isVi ? "Công ty" : "Companies"}</span>
                     </div>
-                    <span className="px-1.5 py-0.2 bg-amber-400 text-amber-950 font-black text-[9px] rounded-md tracking-wider">
-                      PRO
+                    <span className="px-2 py-0.5 bg-gradient-to-r from-amber-400 to-amber-500 text-amber-950 font-black text-[10px] rounded-full shadow-xs leading-none">
+                      Pro
                     </span>
                   </Link>
                 </div>

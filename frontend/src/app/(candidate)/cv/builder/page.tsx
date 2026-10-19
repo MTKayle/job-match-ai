@@ -1291,7 +1291,7 @@ function CVBuilderContent() {
                         : "bg-white text-slate-700 hover:text-slate-900 hover:bg-slate-50 border border-slate-200/90 shadow-2xs"
                     }`}
                   >
-                    <Icon className={`w-3.5 h-3.5 ${isActive ? "text-white" : "text-slate-500"}`} />
+                    <Icon className={`w-3.5 h-3.5 transition-colors ${isActive ? "text-white" : "text-[#00b14f]"}`} />
                     <span>{tab.label}</span>
                   </button>
                 );
