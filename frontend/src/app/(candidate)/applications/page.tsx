@@ -178,6 +178,48 @@ export default function ApplicationsPage() {
                   </div>
                 </div>
 
+                {/* Application Progress Stepper */}
+                <div className="mt-5 pt-4 border-t border-slate-100">
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-500 mb-2">
+                    <span className="text-slate-700 font-bold">Tiến trình xét duyệt:</span>
+                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${badge.className}`}>
+                      {badge.label}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-2">
+                    {[
+                      { label: "1. Đã nộp", done: true, current: app.status === "Applied" },
+                      { label: "2. Sàng lọc", done: app.status !== "Applied", current: app.status === "Screening" },
+                      { label: "3. Phỏng vấn", done: app.status === "Interview" || app.status === "Offered", current: app.status === "Interview" },
+                      { label: app.status === "Rejected" ? "4. Chưa phù hợp" : "4. Nhận việc", done: app.status === "Offered" || app.status === "Rejected", current: app.status === "Offered" || app.status === "Rejected" },
+                    ].map((step, idx) => (
+                      <div key={idx} className="flex flex-col items-center text-center">
+                        <div
+                          className={`w-full h-1.5 rounded-full mb-1.5 transition-all ${
+                            step.current
+                              ? "bg-emerald-600 ring-2 ring-emerald-200"
+                              : step.done
+                              ? "bg-emerald-500"
+                              : "bg-slate-200"
+                          }`}
+                        />
+                        <span
+                          className={`text-[11px] truncate w-full ${
+                            step.current
+                              ? "text-emerald-700 font-bold"
+                              : step.done
+                              ? "text-slate-700 font-semibold"
+                              : "text-slate-400"
+                          }`}
+                        >
+                          {step.label}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
                 {app.notes && (
                   <div className="mt-4 pt-3 border-t border-slate-100 flex items-start gap-2 text-xs bg-slate-50 p-3 rounded-xl">
                     <span className="font-semibold text-slate-700 shrink-0">Phản hồi từ Nhà tuyển dụng:</span>

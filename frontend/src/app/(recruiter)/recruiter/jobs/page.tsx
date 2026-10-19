@@ -106,7 +106,7 @@ export default function RecruiterJobsPage() {
 
         <Link
           href="/recruiter/jobs/new"
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#009951] hover:bg-[#008244] text-white font-bold text-xs rounded-xl shadow-md shadow-emerald-500/20 transition"
+          className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs rounded-lg shadow-xs hover:shadow transition"
         >
           <Plus className="w-4 h-4" />
           <span>Đăng tin tuyển dụng mới</span>
@@ -115,13 +115,13 @@ export default function RecruiterJobsPage() {
 
       {/* Search Input */}
       <div className="relative max-w-md">
-        <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
+        <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5 pointer-events-none" />
         <input
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Tìm kiếm tin tuyển dụng theo chức danh..."
-          className="w-full pl-10 pr-4 py-2 text-xs bg-white rounded-xl border border-slate-200 focus:border-[#009951] outline-hidden"
+          className="w-full pl-9 pr-4 py-2 text-xs bg-white rounded-lg border border-slate-200 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none"
         />
       </div>
 
@@ -226,9 +226,9 @@ export default function RecruiterJobsPage() {
 
                 <Link
                   href={`/recruiter/applicants?jobId=${job.id}`}
-                  className="flex items-center gap-1.5 px-4 py-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-xs rounded-xl border border-emerald-200 transition"
+                  className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold text-xs rounded-lg border border-emerald-200/80 transition"
                 >
-                  <Layers className="w-4 h-4 text-[#009951]" />
+                  <Layers className="w-4 h-4 text-emerald-600" />
                   <span>Xếp hạng ứng viên</span>
                 </Link>
               </div>

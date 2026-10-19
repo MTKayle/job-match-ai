@@ -79,7 +79,7 @@ export function MatchScoreCard({ jobId, jobTitle, match }: MatchScoreCardProps) 
         {/* AI LLM Rationale Box */}
         <div className="bg-emerald-50/40 rounded-2xl p-4 border border-emerald-100">
           <div className="flex items-center gap-2 text-xs font-bold text-slate-800 mb-1.5">
-            <Sparkles className="w-4 h-4 text-[#009951]" />
+            <Sparkles className="w-4 h-4 text-emerald-600" />
             <span>Đánh giá chuyên sâu từ JobMatch</span>
           </div>
           <p className="text-xs text-slate-600 leading-relaxed">{match.explanation}</p>
@@ -133,7 +133,7 @@ export function MatchScoreCard({ jobId, jobTitle, match }: MatchScoreCardProps) 
           >
             <BookOpen className="w-4 h-4" />
             <span>Luyện phỏng vấn thông minh cho vị trí này</span>
-            <span className="px-1.5 py-0.5 bg-red-600 text-white text-[9px] font-black rounded-full uppercase tracking-wider animate-pulse shadow-xs">
+            <span className="px-1.5 py-0.5 bg-red-50 text-red-600 border border-red-200 text-[9px] font-bold rounded-full uppercase tracking-wider">
               MOCK
             </span>
             <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition ml-auto sm:ml-0" />

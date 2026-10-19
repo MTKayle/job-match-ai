@@ -130,7 +130,7 @@ export function RealtimeSearch({ className = "", isMobile = false, onSelect }: R
           }
           className={`w-full pl-9 pr-8 py-2 bg-white text-xs sm:text-sm text-slate-900 placeholder-slate-400 rounded-xl border transition-all duration-200 shadow-2xs ${
             isOpen
-              ? "border-[#009951] ring-2 ring-[#009951]/20 bg-white"
+              ? "border-emerald-600 ring-2 ring-emerald-600/20 bg-white"
               : "border-slate-200 hover:border-slate-300"
           }`}
         />
@@ -164,7 +164,7 @@ export function RealtimeSearch({ className = "", isMobile = false, onSelect }: R
               {/* Header gợi ý */}
               <div className="px-3.5 py-1 text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center justify-between border-b border-slate-100 pb-2">
                 <span>{isVi ? "Gợi ý việc làm theo thời gian thực" : "Live Job Suggestions"}</span>
-                <span className="text-[#009951] font-semibold text-[10px]">
+                <span className="text-emerald-700 font-semibold text-[10px]">
                   {filteredJobs.length} {isVi ? "kết quả" : "results"}
                 </span>
               </div>
@@ -179,13 +179,13 @@ export function RealtimeSearch({ className = "", isMobile = false, onSelect }: R
                       className="p-3 hover:bg-emerald-50/50 transition cursor-pointer flex items-start gap-2.5 group"
                     >
                       {/* Logo công ty */}
-                      <div className="w-8 h-8 rounded-lg bg-slate-100 border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center p-1 mt-0.5 group-hover:border-[#009951]/40 transition">
+                      <div className="w-8 h-8 rounded-lg bg-slate-100 border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center p-1 mt-0.5 group-hover:border-emerald-500/40 transition">
                         <img src={job.companyLogo} alt={job.company} className="w-full h-full object-contain" />
                       </div>
 
                       {/* Thông tin việc làm */}
                       <div className="flex-1 min-w-0">
-                        <p className="text-xs font-bold text-slate-900 group-hover:text-[#009951] transition line-clamp-1">
+                        <p className="text-xs font-bold text-slate-900 group-hover:text-emerald-700 transition line-clamp-1">
                           {job.title}
                         </p>
                         <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-500 truncate">
@@ -197,7 +197,7 @@ export function RealtimeSearch({ className = "", isMobile = false, onSelect }: R
                           </span>
                         </div>
                         <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
-                          <span className="px-2 py-0.5 bg-emerald-50 text-[#009951] rounded-md text-[10px] font-bold">
+                          <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 rounded-md text-[10px] font-bold">
                             {formatSalary(job.minSalary, job.maxSalary, job.currency)}
                           </span>
                           <span className="px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded text-[10px] font-medium">
@@ -206,7 +206,7 @@ export function RealtimeSearch({ className = "", isMobile = false, onSelect }: R
                         </div>
                       </div>
 
-                      <ArrowRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-[#009951] group-hover:translate-x-0.5 transition shrink-0 mt-1" />
+                      <ArrowRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-emerald-700 group-hover:translate-x-0.5 transition shrink-0 mt-1" />
                     </div>
                   ))}
                 </div>
@@ -228,7 +228,7 @@ export function RealtimeSearch({ className = "", isMobile = false, onSelect }: R
               {matchingSkills.length > 0 && (
                 <div className="p-3 bg-slate-50/70 border-t border-slate-100">
                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1">
-                    <Tag className="w-3 h-3 text-[#009951]" />
+                    <Tag className="w-3 h-3 text-emerald-600" />
                     <span>{isVi ? "Kỹ năng & Chức danh liên quan:" : "Matching Skills:"}</span>
                   </p>
                   <div className="flex flex-wrap gap-1.5">
@@ -237,7 +237,7 @@ export function RealtimeSearch({ className = "", isMobile = false, onSelect }: R
                         key={idx}
                         type="button"
                         onClick={() => handleSearchSubmit(skill)}
-                        className="px-2.5 py-1 bg-white hover:bg-emerald-50 text-slate-700 hover:text-[#009951] border border-slate-200 hover:border-emerald-200 rounded-lg text-xs font-medium transition cursor-pointer shadow-2xs"
+                        className="px-2.5 py-1 bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border border-slate-200 hover:border-emerald-200 rounded-lg text-xs font-medium transition cursor-pointer shadow-2xs"
                       >
                         #{skill}
                       </button>
@@ -251,7 +251,7 @@ export function RealtimeSearch({ className = "", isMobile = false, onSelect }: R
                 <button
                   type="button"
                   onClick={() => handleSearchSubmit(query)}
-                  className="w-full py-2 px-3 bg-[#009951] hover:bg-[#008043] text-white text-xs font-bold rounded-xl transition flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+                  className="w-full py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition flex items-center justify-center gap-2 cursor-pointer shadow-xs"
                 >
                   <span>
                     {isVi ? `Xem tất cả việc làm cho "${query}"` : `View all results for "${query}"`}
@@ -264,7 +264,7 @@ export function RealtimeSearch({ className = "", isMobile = false, onSelect }: R
             /* Khi chưa gõ: Hiển thị từ khóa thịnh hành & việc làm nổi bật */
             <div>
               <div className="px-3.5 py-1 text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5 border-b border-slate-100 pb-2">
-                <TrendingUp className="w-3.5 h-3.5 text-[#009951]" />
+                <TrendingUp className="w-3.5 h-3.5 text-emerald-600" />
                 <span>{isVi ? "Từ khóa tìm kiếm phổ biến" : "Popular Searches"}</span>
               </div>
 
@@ -278,7 +278,7 @@ export function RealtimeSearch({ className = "", isMobile = false, onSelect }: R
                       setQuery(kw);
                       handleSearchSubmit(kw);
                     }}
-                    className="px-2.5 py-1 bg-slate-50 hover:bg-emerald-50 text-slate-700 hover:text-[#009951] border border-slate-200/80 hover:border-emerald-300 rounded-lg text-xs font-medium transition cursor-pointer flex items-center gap-1"
+                    className="px-2.5 py-1 bg-slate-50 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border border-slate-200/80 hover:border-emerald-300 rounded-lg text-xs font-medium transition cursor-pointer flex items-center gap-1"
                   >
                     <Search className="w-3 h-3 text-slate-400" />
                     <span>{kw}</span>
@@ -303,7 +303,7 @@ export function RealtimeSearch({ className = "", isMobile = false, onSelect }: R
                         <p className="text-xs font-bold text-slate-800 truncate">{j.title}</p>
                         <p className="text-[10px] text-slate-500 mt-0.5">{j.company}</p>
                       </div>
-                      <span className="text-[10px] font-bold text-[#009951] bg-emerald-50 px-2 py-0.5 rounded shrink-0">
+                      <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded shrink-0">
                         {formatSalary(j.minSalary, j.maxSalary, j.currency)}
                       </span>
                     </div>
