@@ -59,6 +59,7 @@ function JobsPageContent() {
 
   // Detail View Tab
   const [activeTab, setActiveTab] = useState<"desc" | "match" | "gap">("desc");
+  const [isMockData, setIsMockData] = useState(false);
 
   // Apply Modal state
   const [isApplyModalOpen, setIsApplyModalOpen] = useState(false);
@@ -97,6 +98,7 @@ function JobsPageContent() {
         }
 
         setJobs(filtered);
+        setIsMockData(false);
         if (filtered.length > 0) {
           if (jobIdParam) {
             const target = filtered.find((j) => j.id === jobIdParam);
@@ -113,6 +115,8 @@ function JobsPageContent() {
     } catch {
       // Backend unavailable or empty -> fallback to mock
     }
+
+    setIsMockData(true);
 
     const data = await getJobs({
       query: searchQuery || queryParam,
@@ -375,12 +379,17 @@ function JobsPageContent() {
         {/* Left Column: Job Cards List (5 cols) */}
         <div className={`lg:col-span-5 space-y-3 ${mobileView === "detail" ? "hidden lg:block" : "block"}`}>
           <div className="flex items-center justify-between px-1 mb-1">
-            <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+            <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5 flex-wrap">
               <span>Tìm thấy</span>
               <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 font-extrabold text-[11px]">
                 {jobs.length}
               </span>
               <span>việc làm phù hợp</span>
+              {isMockData && (
+                <span className="px-1.5 py-0.5 bg-red-600 text-white rounded-full text-[9px] font-black uppercase tracking-wider animate-pulse shadow-xs">
+                  MOCK
+                </span>
+              )}
             </span>
             <span className="text-[11px] text-slate-400 flex items-center gap-1">
               <Sparkles className="w-3 h-3 text-[#009951]" />

@@ -58,9 +58,12 @@ export default function InterviewHubPage() {
       {/* Hero Banner */}
       <div className="rounded-3xl bg-gradient-to-r from-emerald-800 via-teal-800 to-emerald-950 p-8 sm:p-10 text-white shadow-xl relative overflow-hidden mb-10">
         <div className="relative z-10 max-w-2xl">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-white/15 backdrop-blur-md rounded-full text-xs font-bold text-emerald-300 mb-4 border border-white/20">
+          <span className="inline-flex items-center gap-2 px-3 py-1 bg-white/15 backdrop-blur-md rounded-full text-xs font-bold text-emerald-300 mb-4 border border-white/20">
             <Sparkles className="w-4 h-4 text-emerald-300" />
-            Giả lập phỏng vấn thích ứng thông minh
+            <span>Giả lập phỏng vấn thích ứng thông minh</span>
+            <span className="px-2 py-0.5 bg-red-600 text-white text-[10px] font-black rounded-full uppercase tracking-wider animate-pulse shadow-sm">
+              MOCK
+            </span>
           </span>
           <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight">
             Luyện phỏng vấn cùng AI thích ứng theo năng lực

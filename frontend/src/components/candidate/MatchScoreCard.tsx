@@ -133,7 +133,10 @@ export function MatchScoreCard({ jobId, jobTitle, match }: MatchScoreCardProps) 
           >
             <BookOpen className="w-4 h-4" />
             <span>Luyện phỏng vấn thông minh cho vị trí này</span>
-            <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition" />
+            <span className="px-1.5 py-0.5 bg-red-600 text-white text-[9px] font-black rounded-full uppercase tracking-wider animate-pulse shadow-xs">
+              MOCK
+            </span>
+            <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition ml-auto sm:ml-0" />
           </Link>
           <p className="text-[11px] text-center text-slate-500 mt-2">
             Câu hỏi phỏng vấn sẽ được sinh thích ứng dựa trên hồ sơ và các kỹ năng cần bổ sung của bạn.

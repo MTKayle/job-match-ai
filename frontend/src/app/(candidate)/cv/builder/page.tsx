@@ -415,6 +415,9 @@ function CVBuilderContent() {
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 text-xs font-semibold mb-4 backdrop-blur-md">
                 <Sparkles className="w-3.5 h-3.5 text-emerald-300" />
                 <span>Tiêu chuẩn Doanh nghiệp Quốc tế & 100% Vượt qua ATS</span>
+                <span className="px-2 py-0.5 bg-red-600 text-white text-[10px] font-black rounded-full uppercase tracking-wider animate-pulse shadow-xs">
+                  MOCK
+                </span>
               </div>
               <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black tracking-tight leading-tight">
                 Kho Mẫu CV Chuyên Nghiệp & Studio Tạo CV Thông Minh
@@ -651,6 +654,9 @@ function CVBuilderContent() {
                   />
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-[#009951] border border-emerald-200 shrink-0 hidden lg:inline">
                     {TEMPLATE_OPTIONS.find((t) => t.id === selectedTemplate)?.name}
+                  </span>
+                  <span className="px-1.5 py-0.5 bg-red-600 text-white text-[9px] font-black rounded-full uppercase tracking-wider animate-pulse shadow-xs shrink-0">
+                    MOCK
                   </span>
                 </div>
               </div>

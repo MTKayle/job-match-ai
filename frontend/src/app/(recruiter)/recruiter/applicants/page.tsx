@@ -34,6 +34,7 @@ function ApplicantsRankingContent() {
   const [applications, setApplications] = useState<Application[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isMockData, setIsMockData] = useState(false);
 
   const [selectedJobFilter, setSelectedJobFilter] = useState<string>(filterJobId || "all");
   const [minScoreFilter, setMinScoreFilter] = useState<number>(0);
@@ -84,6 +85,7 @@ function ApplicantsRankingContent() {
 
           if (flatApps.length > 0) {
             setApplications(flatApps);
+            setIsMockData(false);
             setLoading(false);
             return;
           }
@@ -92,6 +94,7 @@ function ApplicantsRankingContent() {
         // Backend unavailable -> fallback to mock
       }
 
+      setIsMockData(true);
       Promise.all([getApplications("recruiter"), getJobs()]).then(([apps, jList]) => {
         setApplications(apps);
         setJobs(jList);
@@ -151,6 +154,11 @@ function ApplicantsRankingContent() {
         <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
           <Layers className="w-6 h-6 text-[#009951]" />
           <span>Sàng lọc & Xếp hạng Ứng viên Thông minh</span>
+          {isMockData && (
+            <span className="px-2 py-0.5 bg-red-600 text-white rounded-full text-[10px] font-black uppercase tracking-wider animate-pulse shadow-xs">
+              MOCK
+            </span>
+          )}
         </h1>
         <p className="text-xs text-slate-500 mt-1">
           Hệ thống tự động so khớp CV với yêu cầu Job Description bằng Semantic Matching và xếp hạng từ cao xuống thấp

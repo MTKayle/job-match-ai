@@ -82,9 +82,12 @@ function InterviewSetupContent() {
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-10 w-full flex-1">
       <div className="mb-8 text-center max-w-xl mx-auto">
-        <span className="inline-flex items-center gap-1 px-3 py-1 bg-emerald-50 text-emerald-800 rounded-full text-xs font-bold mb-3 border border-emerald-200/80">
+        <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-50 text-emerald-800 rounded-full text-xs font-bold mb-3 border border-emerald-200/80">
           <Sparkles className="w-3.5 h-3.5 text-[#009951]" />
-          Thiết lập phòng phỏng vấn cá nhân hóa
+          <span>Thiết lập phòng phỏng vấn cá nhân hóa</span>
+          <span className="px-1.5 py-0.5 bg-red-600 text-white text-[9px] font-black rounded-full uppercase tracking-wider animate-pulse shadow-xs">
+            MOCK
+          </span>
         </span>
         <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">
           Cấu hình Buổi Phỏng vấn Giả lập

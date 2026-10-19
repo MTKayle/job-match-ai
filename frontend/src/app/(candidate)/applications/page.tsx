@@ -22,6 +22,7 @@ import {
 export default function ApplicationsPage() {
   const [applications, setApplications] = useState<Application[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isMockData, setIsMockData] = useState(false);
 
   useEffect(() => {
     const fetchApps = async () => {
@@ -31,6 +32,7 @@ export default function ApplicationsPage() {
         if (pageRes && pageRes.content && pageRes.content.length > 0) {
           const adapted = pageRes.content.map((bApp) => adaptBackendApplication(bApp));
           setApplications(adapted);
+          setIsMockData(false);
           setLoading(false);
           return;
         }
@@ -38,6 +40,7 @@ export default function ApplicationsPage() {
         // Fallback to mock
       }
 
+      setIsMockData(true);
       const mockData = await getApplications("candidate");
       setApplications(mockData);
       setLoading(false);
@@ -87,6 +90,11 @@ export default function ApplicationsPage() {
         <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
           <Send className="w-6 h-6 text-[#009951]" />
           <span>Theo dõi Đơn ứng tuyển</span>
+          {isMockData && (
+            <span className="px-2 py-0.5 bg-red-600 text-white rounded-full text-[10px] font-black uppercase tracking-wider animate-pulse shadow-xs">
+              MOCK
+            </span>
+          )}
         </h1>
         <p className="text-xs text-slate-500 mt-1">
           Theo dõi tiến độ xử lý hồ sơ từ nhà tuyển dụng và nhận thông báo phỏng vấn

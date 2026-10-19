@@ -70,18 +70,26 @@ export function Navbar() {
 
   const isVi = language === "vi";
 
-  const candidateNav = [
+  interface NavItem {
+    href: string;
+    label: string;
+    icon: any;
+    badge?: string;
+    badgeColor?: "red" | "emerald";
+  }
+
+  const candidateNav: NavItem[] = [
     { href: "/jobs", label: isVi ? "Việc làm" : "Jobs", icon: Briefcase },
-    { href: "/cv/builder", label: isVi ? "Mẫu & Tạo CV" : "CV Builder", icon: LayoutTemplate, badge: isVi ? "Mới" : "New" },
+    { href: "/cv/builder", label: isVi ? "Mẫu & Tạo CV" : "CV Builder", icon: LayoutTemplate, badge: "MOCK", badgeColor: "red" },
     { href: "/cv", label: isVi ? "Quản lý CV" : "My CVs", icon: FileText },
-    { href: "/interview", label: isVi ? "Phỏng vấn AI" : "AI Interview", icon: MessageSquareCode, badge: isVi ? "Thích ứng" : "Adaptive" },
+    { href: "/interview", label: isVi ? "Phỏng vấn AI" : "AI Interview", icon: MessageSquareCode, badge: "MOCK", badgeColor: "red" },
     { href: "/applications", label: isVi ? "Đã ứng tuyển" : "Applications", icon: Send },
   ];
 
-  const recruiterNav = [
+  const recruiterNav: NavItem[] = [
     { href: "/recruiter/dashboard", label: isVi ? "Tổng quan" : "Dashboard", icon: LayoutDashboard },
     { href: "/recruiter/jobs", label: isVi ? "Tin tuyển dụng" : "Job Postings", icon: Briefcase },
-    { href: "/recruiter/applicants", label: isVi ? "Xếp hạng ứng viên" : "Applicants Rank", icon: Layers, badge: isVi ? "So khớp AI" : "AI Match" },
+    { href: "/recruiter/applicants", label: isVi ? "Xếp hạng ứng viên" : "Applicants Rank", icon: Layers, badge: isVi ? "So khớp AI" : "AI Match", badgeColor: "emerald" },
     { href: "/recruiter/jobs/new", label: isVi ? "Đăng tin mới" : "Post Job", icon: Building2 },
   ];
 
@@ -138,7 +146,9 @@ export function Navbar() {
                   <div className="relative flex items-center justify-center">
                     <Icon className={`w-5 h-5 mb-0.5 ${isActive ? "text-[#009951]" : "text-slate-500 group-hover:text-[#009951]"}`} />
                     {item.badge && (
-                      <span className="absolute -top-2 -right-4 px-1.5 py-0.5 bg-[#009951] text-white rounded-full text-[8.5px] font-black shadow-xs whitespace-nowrap leading-none tracking-tight pointer-events-none">
+                      <span className={`absolute -top-2 -right-4 px-1.5 py-0.5 text-white rounded-full text-[8.5px] font-black shadow-xs whitespace-nowrap leading-none tracking-tight pointer-events-none ${
+                        item.badgeColor === "red" ? "bg-red-600 animate-pulse ring-2 ring-red-200" : "bg-[#009951]"
+                      }`}>
                         {item.badge}
                       </span>
                     )}
@@ -223,9 +233,14 @@ export function Navbar() {
                   {showNotifications && (
                     <div className="absolute right-0 mt-2 w-[calc(100vw-32px)] sm:w-96 max-w-sm bg-white rounded-2xl shadow-xl border border-slate-200 py-2 z-50 animate-in fade-in zoom-in-95">
                       <div className="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between">
-                        <span className="font-bold text-xs sm:text-sm text-slate-900">
-                          {isVi ? "Thông báo mới" : "Notifications"}
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-bold text-xs sm:text-sm text-slate-900">
+                            {isVi ? "Thông báo mới" : "Notifications"}
+                          </span>
+                          <span className="px-1.5 py-0.5 bg-red-600 text-white rounded-full text-[9px] font-black tracking-wider uppercase animate-pulse">
+                            MOCK
+                          </span>
+                        </div>
                         <span className="text-[11px] text-[#009951] font-semibold hover:underline cursor-pointer">
                           {isVi ? "Đánh dấu đã đọc" : "Mark all read"}
                         </span>
@@ -480,7 +495,11 @@ export function Navbar() {
                       <span>{item.label}</span>
                     </div>
                     {item.badge && (
-                      <span className="px-2 py-0.5 bg-emerald-100 text-[#009951] text-[10px] font-extrabold rounded-full">
+                      <span className={`px-2 py-0.5 text-[10px] font-extrabold rounded-full ${
+                        item.badgeColor === "red"
+                          ? "bg-red-600 text-white animate-pulse"
+                          : "bg-emerald-100 text-[#009951]"
+                      }`}>
                         {item.badge}
                       </span>
                     )}

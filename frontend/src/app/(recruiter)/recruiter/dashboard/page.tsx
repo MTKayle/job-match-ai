@@ -28,6 +28,7 @@ export default function RecruiterDashboardPage() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [applications, setApplications] = useState<Application[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isMockData, setIsMockData] = useState(false);
 
   useEffect(() => {
     const fetchDashboardData = async () => {
@@ -52,6 +53,7 @@ export default function RecruiterDashboardPage() {
           const nested = await Promise.all(appPromises);
           const flat = nested.flat();
           setApplications(flat);
+          setIsMockData(false);
           setLoading(false);
           return;
         }
@@ -59,6 +61,7 @@ export default function RecruiterDashboardPage() {
         // Backend unavailable -> fallback to mock
       }
 
+      setIsMockData(true);
       Promise.all([getJobs(), getApplications("recruiter")]).then(([j, a]) => {
         setJobs(j);
         setApplications(a);
@@ -76,10 +79,15 @@ export default function RecruiterDashboardPage() {
       {/* Top Welcome Banner */}
       <div className="rounded-3xl bg-gradient-to-r from-slate-900 via-slate-900 to-emerald-950 p-6 sm:p-8 text-white shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div>
-          <div className="flex items-center gap-2 mb-2">
+          <div className="flex items-center gap-2 mb-2 flex-wrap">
             <span className="px-3 py-1 bg-emerald-500/20 text-emerald-300 rounded-full text-xs font-bold border border-emerald-400/30">
               Nhà tuyển dụng: {recruiter.companyName}
             </span>
+            {isMockData && (
+              <span className="px-2 py-0.5 bg-red-600 text-white rounded-full text-[10px] font-black uppercase tracking-wider animate-pulse shadow-xs">
+                MOCK
+              </span>
+            )}
           </div>
           <h1 className="text-2xl sm:text-3xl font-bold">
             Chào mừng trở lại, {recruiter.name}!
