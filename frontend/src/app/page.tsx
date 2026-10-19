@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAppStore } from "@/store/useAppStore";
 import { CompanyMarquee } from "@/components/shared/CompanyMarquee";
+import { FeaturedJobsSection } from "@/components/home/FeaturedJobsSection";
 import {
   Search,
   MapPin,
@@ -50,9 +51,6 @@ export default function HomePage() {
   // TopCV Hero State
   const [categoryPage, setCategoryPage] = useState(0);
   const [bannerSlide, setBannerSlide] = useState(0);
-  const [officeTab, setOfficeTab] = useState<"office" | "general">("office");
-  const [regionFilter, setRegionFilter] = useState("all");
-  const [showHint, setShowHint] = useState(true);
 
   React.useEffect(() => {
     const timer = setInterval(() => {
@@ -135,7 +133,7 @@ export default function HomePage() {
       ctaText: isVi ? "Ứng tuyển ngay" : "Apply Now",
       ctaColor: "bg-[#0052cc] hover:bg-[#0040a8] shadow-[#0052cc]/25",
       ctaLink: "/jobs?query=MBBank",
-      image: "/images/mbbank_banner.jpg",
+      image: "/images/banners/mbbank_hero.webp",
       badgeColor: "#0052cc",
     },
     {
@@ -159,32 +157,32 @@ export default function HomePage() {
       ctaText: isVi ? "Nộp hồ sơ FPT" : "Apply to FPT",
       ctaColor: "bg-[#f37021] hover:bg-[#d95e16] shadow-[#f37021]/25",
       ctaLink: "/jobs?query=FPT",
-      image: "/images/fpt_banner.jpg",
+      image: "/images/banners/fpt_hero.webp",
       badgeColor: "#f37021",
     },
     {
       id: 2,
-      companyName: "FinCareer by JobMatch",
-      brandShort: "Fin",
-      brandSub: "PARTNERSHIP",
-      tag: isVi ? "CƠ HỘI ĐỘT PHÁ THU NHẬP" : "BREAKTHROUGH INCOME PROGRAM",
-      tagColor: "bg-[#00b14f] text-white",
-      headline: isVi ? "Đã Đến Lúc Nâng Tầm Thu Nhập" : "Time To Elevate Your Income",
-      headlineColor: "text-[#00b14f]",
-      sub1: isVi ? "Mở ra hàng ngàn cơ hội cùng FinCareer & Hệ sinh thái JobMatch" : "Unlock thousands of opportunities with FinCareer & JobMatch",
-      sub2: isVi ? "Kết nối trực tiếp Hội đồng tuyển dụng các tập đoàn đa quốc gia" : "Direct connection to Multinational Recruitment Boards",
-      positionsTitle: isVi ? "ĐẶC QUYỀN DÀNH RIÊNG CHO ỨNG VIÊN:" : "EXCLUSIVE CANDIDATE PRIVILEGES:",
+      companyName: "Tập Đoàn Viettel",
+      brandShort: "Viettel",
+      brandSub: "TIÊN PHONG SỐ",
+      tag: isVi ? "VIETTEL DIGITAL 2026" : "VIETTEL DIGITAL 2026",
+      tagColor: "bg-[#ee0033] text-white",
+      headline: isVi ? "Tuyển Dụng Nhân Tài Công Nghệ & Viễn Thông" : "Recruiting Tech & Telecom Talents",
+      headlineColor: "text-[#ee0033]",
+      sub1: isVi ? "Môi trường làm việc số 1 Việt Nam • Kiến tạo giải pháp toàn cầu" : "Top 1 Workplace in Vietnam • Building Global Digital Solutions",
+      sub2: isVi ? "Đãi ngộ đến 50M+ • Thưởng dự án đột phá & Bảo hiểm quốc tế" : "Compensation up to 50M+ • Project Bonuses & Global Health Care",
+      positionsTitle: isVi ? "VỊ TRÍ CÔNG NGHỆ TRỌNG ĐIỂM:" : "KEY STRATEGIC ROLES:",
       positions: [
-        isVi ? "Phỏng vấn 1-1 trực tiếp cùng Lãnh đạo cấp cao" : "1-on-1 interview with Senior Executives",
-        isVi ? "Cố vấn sự nghiệp và thương lượng mức lương tối ưu" : "Career mentorship & compensation advisory",
-        isVi ? "Tiếp cận danh sách việc làm kín (Hidden Jobs 50M+)" : "Access to executive hidden jobs pool (50M+)",
+        isVi ? "Chuyên viên Giải pháp Cloud & An ninh mạng SOC L2" : "Cloud Solutions & SOC L2 Specialist",
+        isVi ? "Kỹ sư Trí tuệ Nhân tạo & Xử lý Dữ liệu lớn (Big Data / AI)" : "AI & Big Data Platform Engineer",
+        isVi ? "Chuyên viên Phát triển Sản phẩm Số (Digital Product Owner)" : "Digital Product Development Specialist",
       ],
-      footerNote: "fincareer.jobmatch.vn • Đối tác tuyển dụng độc quyền",
-      ctaText: isVi ? "Khám phá ngay" : "Explore Now",
-      ctaColor: "bg-[#00b14f] hover:bg-[#009643] shadow-[#00b14f]/25",
-      ctaLink: "/jobs?query=FinCareer",
-      image: "/images/topcv_banner.jpg",
-      badgeColor: "#00b14f",
+      footerNote: "tuyendung.viettel.vn • Hotline Tuyển dụng Viettel",
+      ctaText: isVi ? "Gia nhập Viettel" : "Apply to Viettel",
+      ctaColor: "bg-[#ee0033] hover:bg-[#c4002a] shadow-[#ee0033]/25",
+      ctaLink: "/jobs?query=Viettel",
+      image: "/images/banners/viettel_hero.webp",
+      badgeColor: "#ee0033",
     },
   ];
 
@@ -542,21 +540,21 @@ export default function HomePage() {
                         {/* Brand Logo & Campaign Tag Row */}
                         <div className="flex items-center gap-2 flex-wrap">
                           {slide.brandShort === "MB" && (
-                            <div className="flex items-center gap-1.5 px-2 py-0.5 bg-blue-50 border border-blue-200 rounded-lg">
-                              <span className="w-4 h-4 rounded-full bg-red-600 text-white flex items-center justify-center font-black text-[9px] leading-none">★</span>
-                              <span className="font-black text-xs text-[#0052cc] tracking-tight">MB</span>
+                            <div className="flex items-center gap-1.5 px-2 py-0.5 bg-blue-50 border border-blue-200/80 rounded-lg">
+                              <img src="/images/companies/mbbank.png" alt="MBBank" className="h-4 w-auto object-contain" />
+                              <span className="font-black text-xs text-[#0052cc] tracking-tight">MBBank</span>
                             </div>
                           )}
                           {slide.brandShort === "FPT" && (
-                            <div className="flex items-center gap-1.5 px-2 py-0.5 bg-orange-50 border border-orange-200 rounded-lg">
-                              <span className="w-2.5 h-2.5 rounded-full bg-[#f37021]" />
+                            <div className="flex items-center gap-1.5 px-2 py-0.5 bg-orange-50 border border-orange-200/80 rounded-lg">
+                              <img src="/images/companies/fpt.svg" alt="FPT Software" className="h-4 w-auto object-contain" />
                               <span className="font-black text-xs text-[#f37021] tracking-tight">FPT SOFTWARE</span>
                             </div>
                           )}
-                          {slide.brandShort === "Fin" && (
-                            <div className="flex items-center gap-1.5 px-2 py-0.5 bg-emerald-50 border border-emerald-200 rounded-lg">
-                              <span className="w-2.5 h-2.5 rounded-full bg-[#00b14f]" />
-                              <span className="font-black text-xs text-[#00b14f] tracking-tight">FinCareer</span>
+                          {slide.brandShort === "Viettel" && (
+                            <div className="flex items-center gap-1.5 px-2 py-0.5 bg-red-50 border border-red-200/80 rounded-lg">
+                              <img src="/images/companies/viettel.svg" alt="Viettel" className="h-3.5 w-auto object-contain" />
+                              <span className="font-black text-xs text-[#ee0033] tracking-tight">VIETTEL</span>
                             </div>
                           )}
                           <span className="text-[10px] text-slate-500 font-bold tracking-tight">{slide.brandSub}</span>
@@ -650,126 +648,8 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 2. VIỆC LÀM NỔI BẬT (Matching TopCV Section Right Below Hero) */}
-      <section className="pt-8 pb-4 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full">
-        {/* Title & Office/General Tabs */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200/80">
-          <div className="flex items-center gap-4 flex-wrap">
-            <h2 className="text-xl sm:text-2xl font-black text-[#00b14f] tracking-tight">
-              {isVi ? "Việc làm nổi bật" : "Featured Jobs"}
-            </h2>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setOfficeTab("office")}
-                className={`px-4 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
-                  officeTab === "office"
-                    ? "bg-[#00b14f] text-white shadow-xs"
-                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                }`}
-              >
-                {isVi ? "Việc văn phòng" : "Office Jobs"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setOfficeTab("general")}
-                className={`px-4 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
-                  officeTab === "general"
-                    ? "bg-[#00b14f] text-white shadow-xs"
-                    : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                }`}
-              >
-                {isVi ? "Việc phổ thông" : "General Jobs"}
-              </button>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <Link
-              href="/jobs"
-              className="text-xs font-bold text-slate-600 hover:text-[#00b14f] transition flex items-center gap-1"
-            >
-              <span>{isVi ? "Xem tất cả" : "View All"}</span>
-            </Link>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                className="w-7 h-7 rounded-full border border-slate-200 text-slate-600 hover:text-[#00b14f] hover:border-[#00b14f] flex items-center justify-center text-xs transition cursor-pointer"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                className="w-7 h-7 rounded-full border border-slate-200 text-slate-600 hover:text-[#00b14f] hover:border-[#00b14f] flex items-center justify-center text-xs transition cursor-pointer"
-              >
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Filter Toolbar: Location dropdown & Quick filter chips */}
-        <div className="flex items-center gap-2 pt-3 pb-3 overflow-x-auto no-scrollbar">
-          {/* Location dropdown */}
-          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700 shrink-0">
-            <span className="text-slate-400">{isVi ? "Lọc theo:" : "Filter:"}</span>
-            <span className="font-semibold">{isVi ? "Địa điểm" : "Location"}</span>
-            <ChevronDown className="w-3 h-3 text-slate-400" />
-          </div>
-
-          <button className="w-6 h-6 rounded-full border border-slate-200 flex items-center justify-center text-slate-400 hover:text-slate-700 shrink-0">
-            <ChevronLeft className="w-3 h-3" />
-          </button>
-
-          {/* Region Filter Chips */}
-          {[
-            { id: "all", label: isVi ? "Ngẫu Nhiên" : "Random" },
-            { id: "hanoi", label: "Hà Nội" },
-            { id: "hcm", label: isVi ? "Thành phố Hồ Chí Minh" : "Ho Chi Minh City" },
-            { id: "north", label: isVi ? "Miền Bắc" : "Northern Region" },
-            { id: "south", label: isVi ? "Miền Nam" : "Southern Region" },
-          ].map((chip) => (
-            <button
-              key={chip.id}
-              type="button"
-              onClick={() => setRegionFilter(chip.id)}
-              className={`px-3 py-1 rounded-full text-xs font-medium transition shrink-0 cursor-pointer ${
-                regionFilter === chip.id
-                  ? "bg-[#00b14f] text-white font-bold shadow-2xs"
-                  : "bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-[#00b14f]"
-              }`}
-            >
-              {chip.label}
-            </button>
-          ))}
-
-          <button className="w-6 h-6 rounded-full border border-slate-200 flex items-center justify-center text-slate-400 hover:text-slate-700 shrink-0">
-            <ChevronRight className="w-3 h-3" />
-          </button>
-        </div>
-
-        {/* Sky-Blue Alert / Hint Banner */}
-        {showHint && (
-          <div className="my-2 p-2.5 px-4 rounded-xl bg-sky-50 border border-sky-200/80 flex items-center justify-between text-xs text-sky-800">
-            <div className="flex items-center gap-2">
-              <Lightbulb className="w-4 h-4 text-sky-600 shrink-0" />
-              <span>
-                {isVi
-                  ? "Gợi ý: Di chuột vào tiêu đề việc làm để xem thêm thông tin chi tiết"
-                  : "Tip: Hover on job title to view expanded insights and details"}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowHint(false)}
-              className="text-sky-500 hover:text-sky-800 p-0.5 rounded cursor-pointer transition"
-              title={isVi ? "Đóng gợi ý" : "Dismiss"}
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
-      </section>
+      {/* 2. VIỆC LÀM NỔI BẬT (Interactive 9-Job Grid with Safety Banner, Filters & Pagination) */}
+      <FeaturedJobsSection />
 
       {/* 2. INFINITE COMPANY MARQUEE */}
       <CompanyMarquee />

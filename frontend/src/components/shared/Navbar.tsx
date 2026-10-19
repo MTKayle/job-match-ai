@@ -167,8 +167,8 @@ export function Navbar() {
 
   const candidateNav: NavItem[] = [
     { href: "/jobs", label: isVi ? "Việc làm" : "Jobs", icon: Briefcase, hasDropdown: true, dropdownKey: "jobs" },
-    { href: "/cv/builder", label: isVi ? "Tạo CV" : "Create CV", icon: LayoutTemplate, badge: "MOCK", badgeColor: "red", hasDropdown: true, dropdownKey: "cv" },
-    { href: "/interview", label: isVi ? "Phỏng vấn AI" : "AI Interview", icon: MessageSquareCode, badge: "MOCK", badgeColor: "red", hasDropdown: true, dropdownKey: "interview" },
+    { href: "/cv/builder", label: isVi ? "Tạo CV" : "Create CV", icon: LayoutTemplate, hasDropdown: true, dropdownKey: "cv" },
+    { href: "/interview", label: isVi ? "Phỏng vấn AI" : "AI Interview", icon: MessageSquareCode, hasDropdown: true, dropdownKey: "interview" },
     { href: "/applications", label: isVi ? "Đã ứng tuyển" : "Applications", icon: Send },
   ];
 
@@ -491,7 +491,7 @@ export function Navbar() {
                           <div>
                             <div className="flex items-center gap-1.5">
                               <p className="font-bold text-slate-900 group-hover:text-emerald-700">Giả lập Phỏng vấn AI</p>
-                              <span className="px-1.5 py-0.2 bg-red-50 text-red-600 border border-red-200 text-[9px] font-bold rounded-md">MOCK</span>
+                              <span className="px-1.5 py-0.2 bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-bold rounded-md">AI</span>
                             </div>
                             <p className="text-[11px] text-slate-500 mt-0.5">Phỏng vấn thoại & bộ câu hỏi thích ứng theo hồ sơ</p>
                           </div>
@@ -591,9 +591,6 @@ export function Navbar() {
                         <div className="flex items-center gap-1.5">
                           <span className="font-bold text-xs sm:text-sm text-slate-900">
                             {isVi ? "Thông báo mới" : "Notifications"}
-                          </span>
-                          <span className="px-1.5 py-0.5 bg-red-50 text-red-600 border border-red-200 rounded-md text-[9px] font-bold tracking-wider uppercase">
-                            MOCK
                           </span>
                         </div>
                         <span className="text-[11px] text-emerald-700 font-semibold hover:underline cursor-pointer">
