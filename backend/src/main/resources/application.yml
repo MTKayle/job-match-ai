@@ -3,7 +3,7 @@ spring:
     name: jobmatch-core
 
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/jobmatch}
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/jobmatch}
     username: ${DB_USERNAME:jobmatch}
     password: ${DB_PASSWORD:jobmatch}
     driver-class-name: org.postgresql.Driver

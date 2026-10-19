@@ -1,37 +1,94 @@
-# IDEs
+# ==========================================
+# Local Rules & AI Agent Configuration
+# ==========================================
+.clinerules
+.agents/
+AGENTS.md
+CLAUDE.md
+
+# ==========================================
+# Environment Variables & Secrets
+# ==========================================
+.env
+.env.*
+*.env
+!.env.example
+frontend/.env.local
+frontend/.env*.local
+
+# ==========================================
+# IDEs & Editor Configuration
+# ==========================================
 .idea/
 .vscode/
 *.swp
+*.swo
 *.iml
+*.sublime-project
+*.sublime-workspace
 
-# Node
+# ==========================================
+# Node / Next.js / Frontend
+# ==========================================
 node_modules/
-dist/
+*/node_modules/
 .next/
-*.log
+*/.next/
+dist/
+build/
+out/
+.turbo/
+*.tsbuildinfo
+next-env.d.ts
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
 
-# Java
+# ==========================================
+# Java / Spring Boot
+# ==========================================
 target/
+*/target/
+backend/target/
 *.class
 *.jar
 *.war
 .mvn/
 
-# Python
+# ==========================================
+# Uploads & User Generated Storage
+# ==========================================
+uploads/
+*/uploads/
+backend/uploads/
+postgres_data/
+
+# ==========================================
+# Python / FastAPI / AI Service
+# ==========================================
 __pycache__/
+*/__pycache__/
 *.pyc
 *.pyo
+*.pyd
 venv/
-.env
+.venv/
+*/venv/
+*/.venv/
+ai-service/venv/
+ai-service/.venv/
 .pytest_cache/
+*/.pytest_cache/
 .coverage
+htmlcov/
+*.egg-info/
 ai-service/alembic/versions/*_schema_v*.pyc
 
-# OS
+# ==========================================
+# Logs & OS System Files
+# ==========================================
+*.log
 .DS_Store
 Thumbs.db
-
-# Project specific
-backend/target/
-ai-service/venv/
-ai-service/.pytest_cache/
+desktop.ini
