@@ -105,9 +105,9 @@ export function Navbar() {
   ];
 
   return (
-    <header className="bg-[#F9FBFA]/90 backdrop-blur-md border-b border-emerald-950/5 sticky top-0 z-40">
+    <header className="bg-[#F9FBFA]/90 backdrop-blur-md border-b border-emerald-950/5 sticky top-0 z-40 pt-2 sm:pt-2.5 pb-1">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
+        <div className="flex items-center justify-between h-16 sm:h-[68px]">
           {/* Logo & Search Bar */}
           <div className="flex items-center gap-6">
             <Link href="/" className="hover:opacity-90 transition">
@@ -121,7 +121,7 @@ export function Navbar() {
           </div>
 
           {/* Navigation Links */}
-          <nav className="hidden md:flex items-center gap-0.5 lg:gap-1.5">
+          <nav className="hidden md:flex items-center gap-0.5 lg:gap-1.5 pt-1">
             {navLinks.map((item) => {
               const Icon = item.icon;
               const isActive = pathname === item.href || pathname.startsWith(item.href + "/");
@@ -129,7 +129,7 @@ export function Navbar() {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`flex flex-col items-center justify-center px-2.5 lg:px-3 py-1 rounded-lg text-xs font-medium transition relative group ${
+                  className={`flex flex-col items-center justify-center px-2.5 lg:px-3 pt-2 pb-1.5 rounded-xl text-xs font-medium transition relative group ${
                     isActive
                       ? "text-[#009951] bg-emerald-50/90 font-bold"
                       : "text-slate-600 hover:text-emerald-900 hover:bg-emerald-50/50"
@@ -138,7 +138,7 @@ export function Navbar() {
                   <div className="relative flex items-center justify-center">
                     <Icon className={`w-5 h-5 mb-0.5 ${isActive ? "text-[#009951]" : "text-slate-500 group-hover:text-[#009951]"}`} />
                     {item.badge && (
-                      <span className="absolute -top-1.5 -right-4 px-1.5 py-0.2 bg-[#009951] text-white rounded-full text-[8px] font-black shadow-2xs whitespace-nowrap leading-tight">
+                      <span className="absolute -top-2 -right-4 px-1.5 py-0.5 bg-[#009951] text-white rounded-full text-[8.5px] font-black shadow-xs whitespace-nowrap leading-none tracking-tight pointer-events-none">
                         {item.badge}
                       </span>
                     )}

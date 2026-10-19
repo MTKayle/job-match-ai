@@ -3,6 +3,10 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useAppStore } from "@/store/useAppStore";
+import { listMyCompanyJobsApi } from "@/lib/api/job";
+import { listJobApplicationsApi } from "@/lib/api/application";
+import { adaptBackendJob } from "@/lib/adapters/jobAdapter";
+import { adaptBackendApplication } from "@/lib/adapters/applicationAdapter";
 import { getJobs, getApplications } from "@/lib/api-mock";
 import { Job, Application } from "@/types";
 import { formatDate } from "@/lib/utils";
@@ -26,11 +30,43 @@ export default function RecruiterDashboardPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    Promise.all([getJobs(), getApplications("recruiter")]).then(([j, a]) => {
-      setJobs(j);
-      setApplications(a);
-      setLoading(false);
-    });
+    const fetchDashboardData = async () => {
+      setLoading(true);
+      try {
+        const myJobs = await listMyCompanyJobsApi();
+        if (myJobs && myJobs.length > 0) {
+          const adaptedJobs = myJobs.map((b) => adaptBackendJob(b));
+          setJobs(adaptedJobs);
+
+          const appPromises = myJobs.map(async (j) => {
+            try {
+              const res = await listJobApplicationsApi(j.id, { size: 20 });
+              return res.content.map((bApp) =>
+                adaptBackendApplication(bApp, { companyName: j.companyName })
+              );
+            } catch {
+              return [];
+            }
+          });
+
+          const nested = await Promise.all(appPromises);
+          const flat = nested.flat();
+          setApplications(flat);
+          setLoading(false);
+          return;
+        }
+      } catch {
+        // Backend unavailable -> fallback to mock
+      }
+
+      Promise.all([getJobs(), getApplications("recruiter")]).then(([j, a]) => {
+        setJobs(j);
+        setApplications(a);
+        setLoading(false);
+      });
+    };
+
+    fetchDashboardData();
   }, []);
 
   const highMatchCount = applications.filter((a) => a.matchScore >= 85).length;

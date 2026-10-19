@@ -189,6 +189,7 @@ export interface RecruiterUser {
   name: string;
   email: string;
   avatar: string;
+  companyId?: string;
   companyName: string;
   companyLogo: string;
   companyWebsite: string;

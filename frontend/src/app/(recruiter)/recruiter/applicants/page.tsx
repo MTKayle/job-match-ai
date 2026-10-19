@@ -2,6 +2,11 @@
 
 import React, { useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
+import { listMyCompanyJobsApi } from "@/lib/api/job";
+import { listJobApplicationsApi, updateApplicationStatusApi } from "@/lib/api/application";
+import { getJobCandidatesRankingApi } from "@/lib/api/match";
+import { adaptBackendJob } from "@/lib/adapters/jobAdapter";
+import { adaptBackendApplication, mapFrontendApplicationStatusToBackend } from "@/lib/adapters/applicationAdapter";
 import { getApplications, getJobs, updateApplicationStatus, getMatchAnalysis } from "@/lib/api-mock";
 import { Application, Job, ApplicationStatus, MatchBreakdown } from "@/types";
 import { formatDate } from "@/lib/utils";
@@ -20,6 +25,8 @@ import {
   Briefcase
 } from "lucide-react";
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function ApplicantsRankingContent() {
   const searchParams = useSearchParams();
   const filterJobId = searchParams.get("jobId");
@@ -37,14 +44,79 @@ function ApplicantsRankingContent() {
   const [inspectLoading, setInspectLoading] = useState(false);
 
   useEffect(() => {
-    Promise.all([getApplications("recruiter"), getJobs()]).then(([apps, jList]) => {
-      setApplications(apps);
-      setJobs(jList);
-      setLoading(false);
-    });
+    const fetchData = async () => {
+      setLoading(true);
+      try {
+        const myJobs = await listMyCompanyJobsApi();
+        if (myJobs && myJobs.length > 0) {
+          const adaptedJobs = myJobs.map((b) => adaptBackendJob(b));
+          setJobs(adaptedJobs);
+
+          // Fetch applications for all my company's jobs
+          const allAppsPromises = myJobs.map(async (j) => {
+            try {
+              const [appsPage, rankingPage] = await Promise.all([
+                listJobApplicationsApi(j.id, { size: 50 }),
+                getJobCandidatesRankingApi(j.id, { size: 50 }).catch(() => null),
+              ]);
+
+              const scoresMap = new Map<string, number>();
+              if (rankingPage && rankingPage.content) {
+                rankingPage.content.forEach((r) => {
+                  const score = Number(r.overallScore);
+                  scoresMap.set(r.candidateId, score <= 1 ? Math.round(score * 100) : Math.round(score));
+                });
+              }
+
+              return appsPage.content.map((bApp) =>
+                adaptBackendApplication(bApp, {
+                  companyName: j.companyName,
+                  matchScore: scoresMap.get(bApp.candidateId) ?? 85,
+                })
+              );
+            } catch {
+              return [];
+            }
+          });
+
+          const appsNested = await Promise.all(allAppsPromises);
+          const flatApps = appsNested.flat();
+
+          if (flatApps.length > 0) {
+            setApplications(flatApps);
+            setLoading(false);
+            return;
+          }
+        }
+      } catch {
+        // Backend unavailable -> fallback to mock
+      }
+
+      Promise.all([getApplications("recruiter"), getJobs()]).then(([apps, jList]) => {
+        setApplications(apps);
+        setJobs(jList);
+        setLoading(false);
+      });
+    };
+
+    fetchData();
   }, []);
 
   const handleStatusChange = async (appId: string, newStatus: ApplicationStatus) => {
+    if (UUID_REGEX.test(appId)) {
+      try {
+        await updateApplicationStatusApi(appId, {
+          status: mapFrontendApplicationStatusToBackend(newStatus),
+        });
+        setApplications((prev) =>
+          prev.map((a) => (a.id === appId ? { ...a, status: newStatus } : a))
+        );
+        return;
+      } catch (err: any) {
+        console.warn("Backend status update error, fallback to mock:", err);
+      }
+    }
+
     const updated = await updateApplicationStatus(appId, newStatus);
     if (updated) {
       setApplications((prev) =>

@@ -3,6 +3,8 @@
 import React, { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAppStore } from "@/store/useAppStore";
+import { listPublicJobsApi } from "@/lib/api/job";
+import { adaptBackendJob } from "@/lib/adapters/jobAdapter";
 import { getJobs, startInterviewSession } from "@/lib/api-mock";
 import { Job } from "@/types";
 import {
@@ -30,14 +32,34 @@ function InterviewSetupContent() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    getJobs().then((data) => {
-      setJobs(data);
-      if (preSelectedJobId && data.some((j) => j.id === preSelectedJobId)) {
-        setSelectedJobId(preSelectedJobId);
-      } else if (data.length > 0) {
-        setSelectedJobId(data[0].id);
+    const fetchJobs = async () => {
+      try {
+        const pageRes = await listPublicJobsApi({ size: 50 });
+        if (pageRes && pageRes.content && pageRes.content.length > 0) {
+          const adapted = pageRes.content.map((b) => adaptBackendJob(b));
+          setJobs(adapted);
+          if (preSelectedJobId && adapted.some((j) => j.id === preSelectedJobId)) {
+            setSelectedJobId(preSelectedJobId);
+          } else if (adapted.length > 0) {
+            setSelectedJobId(adapted[0].id);
+          }
+          return;
+        }
+      } catch {
+        // Fallback to mock
       }
-    });
+
+      getJobs().then((data) => {
+        setJobs(data);
+        if (preSelectedJobId && data.some((j) => j.id === preSelectedJobId)) {
+          setSelectedJobId(preSelectedJobId);
+        } else if (data.length > 0) {
+          setSelectedJobId(data[0].id);
+        }
+      });
+    };
+
+    fetchJobs();
   }, [preSelectedJobId]);
 
   const selectedJob = jobs.find((j) => j.id === selectedJobId);

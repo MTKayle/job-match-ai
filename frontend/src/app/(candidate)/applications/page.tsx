@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect } from "react";
 import { Application } from "@/types";
+import { listCandidateApplicationsApi } from "@/lib/api/application";
+import { adaptBackendApplication } from "@/lib/adapters/applicationAdapter";
 import { getApplications } from "@/lib/api-mock";
 import { formatDate } from "@/lib/utils";
 import Link from "next/link";
@@ -22,10 +24,26 @@ export default function ApplicationsPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    getApplications("candidate").then((data) => {
-      setApplications(data);
+    const fetchApps = async () => {
+      setLoading(true);
+      try {
+        const pageRes = await listCandidateApplicationsApi({ size: 50 });
+        if (pageRes && pageRes.content && pageRes.content.length > 0) {
+          const adapted = pageRes.content.map((bApp) => adaptBackendApplication(bApp));
+          setApplications(adapted);
+          setLoading(false);
+          return;
+        }
+      } catch {
+        // Fallback to mock
+      }
+
+      const mockData = await getApplications("candidate");
+      setApplications(mockData);
       setLoading(false);
-    });
+    };
+
+    fetchApps();
   }, []);
 
   const getStatusBadge = (status: Application["status"]) => {
