@@ -303,16 +303,27 @@ export default function InterviewHubPage() {
             </div>
           </div>
 
-          {/* Mascot Image on the right (Same Robot Mascot in Interviewer Action) */}
+          {/* Mascot Image on the right with Rich Hover Interaction */}
           <div className="shrink-0 flex items-center justify-start md:justify-end">
-            <div className="relative group">
+            <div className="relative group cursor-pointer">
+              {/* Luminous aura on hover */}
+              <div className="absolute -inset-3 bg-gradient-to-r from-emerald-400/30 to-teal-400/30 rounded-full blur-xl opacity-0 group-hover:opacity-100 transition-all duration-500 scale-90 group-hover:scale-110 pointer-events-none" />
+
+              {/* Interactive Speech Bubble on Hover */}
+              <div className="absolute -top-7 right-0 md:-left-8 whitespace-nowrap px-3.5 py-1.5 bg-white/95 backdrop-blur-md rounded-2xl border border-emerald-300 shadow-lg flex items-center gap-1.5 text-xs font-bold text-slate-800 opacity-0 group-hover:opacity-100 translate-y-2 group-hover:translate-y-0 transition-all duration-300 pointer-events-none z-20">
+                <span className="text-emerald-600">🎙️</span>
+                <span>Sẵn sàng phỏng vấn 1-1 cùng mình chưa nào?</span>
+                <span className="w-2 h-2 bg-white border-r border-b border-emerald-300 absolute -bottom-1 right-8 rotate-45" />
+              </div>
+
               <img
                 src="/images/robot_interview_mascot.webp"
                 alt="JobMatch AI Interview Specialist Mascot"
-                className="w-32 h-32 sm:w-40 sm:h-40 lg:w-44 lg:h-44 object-contain drop-shadow-md select-none pointer-events-none group-hover:scale-105 transition-transform duration-300"
+                className="w-32 h-32 sm:w-40 sm:h-40 lg:w-44 lg:h-44 object-contain drop-shadow-md select-none transition-all duration-300 group-hover:scale-110 group-hover:-translate-y-2 group-hover:-rotate-2 group-hover:drop-shadow-xl"
               />
+
               {/* Online pulse status badge */}
-              <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap px-2.5 py-0.5 rounded-full bg-white/95 border border-emerald-200 shadow-xs flex items-center gap-1.5 text-[10px] font-bold text-slate-700">
+              <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap px-2.5 py-0.5 rounded-full bg-white/95 border border-emerald-200 shadow-xs flex items-center gap-1.5 text-[10px] font-bold text-slate-700 group-hover:border-emerald-400 transition">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                 <span>AI Interviewer sẵn sàng</span>
               </div>

@@ -617,82 +617,90 @@ export function FeaturedJobsSection() {
   const [showHint, setShowHint] = useState(true);
   const [activeSlide, setActiveSlide] = useState(0);
 
-  // 4 Feature Banner Slides with Real Professional Photographs
+  // 4 Cohesive Feature Banner Slides with Harmonious Modern Palettes & Real Photographs
   const safetySlides = useMemo(() => [
     {
       id: 0,
       badge: isVi ? "XÁC THỰC 100% • DOANH NGHIỆP UY TÍN" : "100% VERIFIED ENTERPRISES",
-      badgeColor: "bg-emerald-600 text-white",
+      badgeColor: "bg-emerald-100 text-emerald-800 border-emerald-300",
+      dotColor: "bg-[#00b14f]",
       title: isVi
         ? "Tìm Việc An Toàn & Bảo Mật Tuyệt Đối Cùng JobMatch AI"
         : "Safe & Secure Job Search with JobMatch AI",
       desc: isVi
-        ? "100% doanh nghiệp được kiểm duyệt pháp lý, mã hóa bảo vệ thông tin ứng viên và cảnh báo tin tuyển dụng rủi ro bằng AI."
+        ? "100% doanh nghiệp được kiểm duyệt pháp lý nghiêm ngặt, bảo mật thông tin ứng viên đa lớp và tự động cảnh báo tin tuyển dụng rủi ro bằng AI."
         : "100% verified legal business licenses, candidate privacy protection, and real-time AI scam detection.",
       btnText: isVi ? "Tìm việc an toàn ngay" : "Explore Verified Jobs",
       btnLink: "/jobs?query=verified",
-      btnColor: "bg-[#00b14f] hover:bg-[#009643]",
+      btnColor: "bg-[#00b14f] hover:bg-[#009643] text-white shadow-emerald-500/20",
       image: "/images/banners/banner_safe_verified.webp",
       imageAlt: "Tìm việc an toàn xác thực 100%",
-      themeGradient: "from-emerald-950 via-teal-900 to-emerald-900",
-      accentBorder: "border-emerald-500/40",
+      imageTag: isVi ? "Pháp lý xác thực 100%" : "100% Verified License",
+      themeGradient: "from-emerald-500/10 via-teal-500/5 to-white",
+      accentBorder: "border-emerald-200/90",
       tagIcon: "🛡️",
     },
     {
       id: 1,
       badge: isVi ? "10,000+ CƠ HỘI • TẬP ĐOÀN HÀNG ĐẦU" : "10,000+ TOP ENTERPRISE JOBS",
-      badgeColor: "bg-blue-600 text-white",
+      badgeColor: "bg-blue-100 text-blue-800 border-blue-300",
+      dotColor: "bg-blue-600",
       title: isVi
-        ? "Gia Nhập Các Tập Đoàn Công Nghệ & Doanh Nghiệp Hàng Đầu"
+        ? "Gia Nhập Các Tập Đoàn Công Nghệ & Tài Chính Hàng Đầu"
         : "Direct Access to FPT, Viettel, VNG, MBBank & Shopee",
       desc: isVi
-        ? "Gia nhập các doanh nghiệp công nghệ & tài chính số 1 Việt Nam với chế độ đãi ngộ cạnh tranh, thưởng dự án và lộ trình thăng tiến rõ ràng."
+        ? "Kết nối trực tiếp tới FPT, Viettel, VNG, MBBank & Shopee với chế độ đãi ngộ cạnh tranh, thưởng dự án hấp dẫn và lộ trình thăng tiến rõ ràng."
         : "Join leading tech and digital banking corporations in Vietnam with top tier compensation and clear career paths.",
       btnText: isVi ? "Khám phá việc làm tập đoàn" : "Browse Enterprise Roles",
       btnLink: "/jobs",
-      btnColor: "bg-blue-600 hover:bg-blue-700",
+      btnColor: "bg-blue-600 hover:bg-blue-700 text-white shadow-blue-500/20",
       image: "/images/banners/banner_top_enterprise.webp",
       imageAlt: "Đội ngũ nhân sự tập đoàn công nghệ hàng đầu",
-      themeGradient: "from-blue-950 via-indigo-900 to-slate-900",
-      accentBorder: "border-blue-500/40",
+      imageTag: isVi ? "Top Doanh nghiệp Việt Nam" : "Top Enterprise Tier",
+      themeGradient: "from-blue-500/10 via-indigo-500/5 to-white",
+      accentBorder: "border-blue-200/90",
       tagIcon: "🏢",
     },
     {
       id: 2,
       badge: isVi ? "TĂNG 300% CƠ HỘI • CHUẨN ATS 2026" : "300% HIGHER RESPONSE • ATS 2026",
-      badgeColor: "bg-amber-600 text-white",
+      badgeColor: "bg-amber-100 text-amber-900 border-amber-300",
+      dotColor: "bg-amber-600",
       title: isVi
         ? "Tạo CV Chuẩn ATS 2026 Tự Động So Khớp Năng Lực"
         : "Build ATS 2026 CV & Automated AI Matching Score",
       desc: isVi
-        ? "Hệ thống AI tự động phân tích từ khóa theo từng JD tuyển dụng, phát hiện điểm thiếu hụt (Skill Gap) và tối ưu hóa điểm số CV."
+        ? "Hệ thống AI tự động phân tích từ khóa theo từng JD tuyển dụng, phát hiện điểm thiếu hụt kỹ năng và tối ưu hóa điểm số CV tăng 300% cơ hội trúng tuyển."
         : "AI automatically matches keywords against job descriptions, detects skill gaps, and elevates candidate visibility.",
       btnText: isVi ? "Tạo CV chuẩn ATS ngay" : "Create Free ATS CV",
       btnLink: "/cv",
-      btnColor: "bg-amber-600 hover:bg-amber-700",
+      btnColor: "bg-amber-600 hover:bg-amber-700 text-white shadow-amber-500/20",
       image: "/images/banners/banner_smart_cv.webp",
       imageAlt: "Tạo CV chuẩn ATS và ứng tuyển thành công",
-      themeGradient: "from-amber-950 via-orange-900 to-slate-900",
-      accentBorder: "border-amber-500/40",
+      imageTag: isVi ? "Tối ưu hóa điểm ATS" : "ATS Score Optimized",
+      themeGradient: "from-amber-500/10 via-orange-500/5 to-white",
+      accentBorder: "border-amber-200/90",
       tagIcon: "📝",
     },
     {
       id: 3,
       badge: isVi ? "PHỎNG VẤN THÍCH ỨNG • CHUẨN STAR" : "ADAPTIVE INTERVIEW • STAR METHOD",
-      badgeColor: "bg-purple-600 text-white",
+      badgeColor: "bg-violet-100 text-violet-800 border-violet-300",
+      dotColor: "bg-violet-600",
       title: isVi
         ? "Luyện Phỏng Vấn Giả Lập 1-1 Cùng Linh Vật AI Thích Ứng"
         : "Practice 1-on-1 Adaptive AI Mock Interview",
       desc: isVi
-        ? "Tự tin bước vào phỏng vấn thật với các câu hỏi tương tác theo thời gian thực, chấm điểm chuẩn STAR và gợi ý câu trả lời mẫu hoàn hảo."
+        ? "Tự tin bước vào phỏng vấn thật với các câu hỏi tương tác thích ứng theo thời gian thực, chấm điểm chuẩn STAR và nhận gợi ý câu trả lời hoàn hảo."
         : "Ace real-world interviews with adaptive interactive questions, multidimensional STAR scoring, and sample answers.",
       btnText: isVi ? "Luyện phỏng vấn ngay" : "Start Mock Interview",
       btnLink: "/interview",
-      btnColor: "bg-purple-600 hover:bg-purple-700",
+      btnColor: "bg-violet-600 hover:bg-violet-700 text-white shadow-violet-500/20",
       image: "/images/banners/banner_ai_interview.webp",
       imageAlt: "Luyện phỏng vấn thích ứng cùng AI",
-      themeGradient: "from-purple-950 via-fuchsia-900 to-slate-900",
-      accentBorder: "border-purple-500/40",
+      imageTag: isVi ? "Chấm điểm chuẩn STAR 1-1" : "STAR Method 1-on-1",
+      themeGradient: "from-violet-500/10 via-purple-500/5 to-white",
+      accentBorder: "border-violet-200/90",
       tagIcon: "🎙️",
     },
   ], [isVi]);
@@ -829,84 +837,103 @@ export function FeaturedJobsSection() {
 
   return (
     <section className="pt-6 pb-12 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full">
-      {/* ============================================================ */}
-      {/* 1. ROTATING FEATURE BANNER WITH REAL PROFESSIONAL PHOTOS     */}
-      {/* ============================================================ */}
-      <div className="relative mb-8 overflow-hidden rounded-3xl shadow-md border transition-all duration-300">
+      {/* 1. ROTATING FEATURE BANNER WITH REAL PROFESSIONAL PHOTOS */}
+      <div className="relative mb-8 overflow-hidden rounded-3xl shadow-sm border transition-all duration-300">
         {/* Active Slide Content */}
         {safetySlides.map((slide, idx) => {
           if (idx !== activeSlide) return null;
           return (
             <div
               key={slide.id}
-              className={`relative overflow-hidden bg-gradient-to-r ${slide.themeGradient} border ${slide.accentBorder} p-5 sm:p-7 text-white animate-in fade-in duration-500`}
+              className={`relative overflow-hidden bg-gradient-to-r ${slide.themeGradient} border ${slide.accentBorder} p-6 sm:p-8 animate-in fade-in duration-500`}
             >
-              {/* Background ambient glow */}
-              <div className="absolute -top-16 -right-16 w-64 h-64 rounded-full bg-white/10 blur-3xl pointer-events-none" />
-              <div className="absolute -bottom-16 -left-16 w-64 h-64 rounded-full bg-black/20 blur-2xl pointer-events-none" />
+              {/* Subtle ambient decorative lights */}
+              <div className="absolute -top-16 -right-16 w-64 h-64 rounded-full bg-white/60 blur-3xl pointer-events-none" />
+              <div className="absolute -bottom-16 -left-16 w-64 h-64 rounded-full bg-emerald-500/5 blur-2xl pointer-events-none" />
 
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-5 sm:gap-6 items-center relative z-10">
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center relative z-10">
                 {/* Left Column: Text Info, Badges & CTA */}
                 <div className="md:col-span-7 flex flex-col justify-between space-y-3.5">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black shadow-xs ${slide.badgeColor}`}>
+                    <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border shadow-2xs ${slide.badgeColor}`}>
                       <span>{slide.tagIcon}</span>
                       <span>{slide.badge}</span>
                     </span>
-                    <span className="text-[11px] font-semibold text-white/70">
+                    <span className="text-[11px] font-semibold text-slate-500 flex items-center gap-1">
+                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
                       JobMatch Verified
                     </span>
                   </div>
 
-                  <h3 className="text-lg sm:text-2xl font-black text-white tracking-tight leading-snug">
+                  <h3 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight leading-snug">
                     {slide.title}
                   </h3>
 
-                  <p className="text-xs sm:text-sm text-white/85 leading-relaxed font-normal max-w-xl">
+                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed font-normal max-w-xl">
                     {slide.desc}
                   </p>
 
-                  {/* CTA and Dots Row */}
+                  {/* CTA and Slide Controls Row */}
                   <div className="pt-2 flex flex-wrap items-center justify-between gap-4">
                     <Link
                       href={slide.btnLink}
-                      className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-white text-xs sm:text-sm font-bold shadow-md hover:scale-[1.02] transition-all cursor-pointer group ${slide.btnColor}`}
+                      className={`inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-white text-xs sm:text-sm font-bold shadow-md hover:scale-[1.02] transition-all cursor-pointer group ${slide.btnColor}`}
                     >
                       <span>{slide.btnText}</span>
                       <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
                     </Link>
 
-                    {/* Pagination Indicator Dots */}
-                    <div className="flex items-center gap-1.5 bg-black/25 backdrop-blur-md px-3 py-1.5 rounded-full border border-white/15">
-                      {safetySlides.map((s, dIdx) => (
-                        <button
-                          key={s.id}
-                          type="button"
-                          onClick={() => setActiveSlide(dIdx)}
-                          className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                            dIdx === activeSlide ? "w-6 bg-white shadow-xs" : "w-2 bg-white/40 hover:bg-white/70"
-                          }`}
-                          title={`Chuyển đến slide ${dIdx + 1}`}
-                        />
-                      ))}
+                    {/* Integrated Slide Navigation (Arrows + Dots in a unified bar - No text overlap!) */}
+                    <div className="flex items-center gap-2 bg-white/95 backdrop-blur-md px-3 py-1.5 rounded-full border border-slate-200/90 shadow-2xs">
+                      <button
+                        type="button"
+                        onClick={() => setActiveSlide((p) => (p > 0 ? p - 1 : safetySlides.length - 1))}
+                        className="w-6 h-6 rounded-full hover:bg-slate-100 text-slate-600 hover:text-slate-900 flex items-center justify-center transition cursor-pointer"
+                        title="Slide trước"
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                      </button>
+
+                      <div className="flex items-center gap-1.5 px-1">
+                        {safetySlides.map((s, dIdx) => (
+                          <button
+                            key={s.id}
+                            type="button"
+                            onClick={() => setActiveSlide(dIdx)}
+                            className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                              dIdx === activeSlide ? `w-6 ${slide.dotColor} shadow-2xs` : "w-2 bg-slate-300 hover:bg-slate-400"
+                            }`}
+                            title={`Chuyển đến slide ${dIdx + 1}`}
+                          />
+                        ))}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setActiveSlide((p) => (p < safetySlides.length - 1 ? p + 1 : 0))}
+                        className="w-6 h-6 rounded-full hover:bg-slate-100 text-slate-600 hover:text-slate-900 flex items-center justify-center transition cursor-pointer"
+                        title="Slide kế tiếp"
+                      >
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
                 </div>
 
                 {/* Right Column: Real Professional Photograph */}
                 <div className="md:col-span-5 relative flex items-center justify-center">
-                  <div className="w-full h-44 sm:h-56 rounded-2xl overflow-hidden shadow-2xl border-2 border-white/20 relative group">
+                  <div className="w-full h-48 sm:h-60 rounded-2xl overflow-hidden shadow-lg border border-slate-200/90 relative group bg-white">
                     <img
                       src={slide.image}
                       alt={slide.imageAlt}
                       className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent pointer-events-none" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-slate-900/35 via-transparent to-transparent pointer-events-none" />
                     
                     {/* Floating verified watermark pill */}
-                    <div className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-full bg-slate-900/80 backdrop-blur-md border border-white/20 text-[10px] font-bold text-white flex items-center gap-1 shadow-md">
-                      <CheckCircle2 className="w-3 h-3 text-[#00ff73]" />
-                      <span>{isVi ? "Doanh nghiệp xác thực" : "Verified Enterprise"}</span>
+                    <div className="absolute bottom-3 right-3 px-3 py-1 rounded-full bg-white/95 backdrop-blur-md border border-slate-200/80 text-[11px] font-bold text-slate-800 flex items-center gap-1.5 shadow-md">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>{slide.imageTag || (isVi ? "Doanh nghiệp xác thực" : "Verified")}</span>
                     </div>
                   </div>
                 </div>
@@ -914,24 +941,6 @@ export function FeaturedJobsSection() {
             </div>
           );
         })}
-
-        {/* Previous / Next Arrow Controls */}
-        <button
-          type="button"
-          onClick={() => setActiveSlide((p) => (p > 0 ? p - 1 : safetySlides.length - 1))}
-          className="absolute left-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/30 hover:bg-black/50 text-white backdrop-blur-md flex items-center justify-center transition cursor-pointer z-20 border border-white/20"
-          title="Slide trước"
-        >
-          <ChevronLeft className="w-4 h-4" />
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveSlide((p) => (p < safetySlides.length - 1 ? p + 1 : 0))}
-          className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/30 hover:bg-black/50 text-white backdrop-blur-md flex items-center justify-center transition cursor-pointer z-20 border border-white/20"
-          title="Slide tiếp"
-        >
-          <ChevronRight className="w-4 h-4" />
-        </button>
       </div>
 
       {/* ============================================================ */}
