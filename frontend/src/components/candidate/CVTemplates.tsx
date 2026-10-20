@@ -13,7 +13,14 @@ import {
   Layers,
   Star,
   CheckCircle2,
-  FolderGit2
+  FolderGit2,
+  Calendar,
+  ExternalLink,
+  Sparkles,
+  BookOpen,
+  HeartHandshake,
+  User,
+  Code2
 } from "lucide-react";
 
 export type CVTemplateId =
@@ -605,88 +612,188 @@ function HarvardATSTemplate({
     <div
       className={
         isCardPreview
-          ? "w-full text-black font-sans"
-          : "w-full bg-white text-black p-8 font-sans shadow-lg rounded-xl border border-slate-200 print:shadow-none print:border-none print:rounded-none"
+          ? "w-full text-slate-900 font-sans"
+          : "w-full bg-white text-slate-900 p-8 sm:p-10 font-sans shadow-xl rounded-md border border-slate-200/90 print:shadow-none print:border-none print:p-0"
       }
     >
       {/* Header */}
       <div
-        className={`w-full text-center ${isCardPreview ? "pb-2" : "pb-3"} border-b-2`}
+        className={`w-full text-center ${isCardPreview ? "pb-2 mb-2" : "pb-4 mb-4"} border-b-2`}
         style={{ borderColor: accentColor }}
       >
-        <h1 className={`${isCardPreview ? "text-base" : "text-2xl"} font-bold tracking-normal uppercase`}>
+        <h1 className={`${isCardPreview ? "text-base font-bold" : "text-3xl font-extrabold"} tracking-tight uppercase text-slate-950`}>
           {data.fullName}
         </h1>
-        <p className={`${isCardPreview ? "text-[9.5px]" : "text-xs"} mt-0.5 text-slate-600`}>
-          {data.location} | {data.phone} | {data.email}
+        <p className={`${isCardPreview ? "text-[9px]" : "text-xs sm:text-[13px]"} mt-1 text-slate-600 font-medium`}>
+          {[data.location, data.phone, data.email, data.website].filter(Boolean).join("  |  ")}
         </p>
-        <p
-          className={`${isCardPreview ? "text-[9.5px]" : "text-xs"} italic font-semibold mt-0.5`}
-          style={{ color: accentColor }}
-        >
-          {data.title}
-        </p>
+        {data.title && (
+          <p
+            className={`${isCardPreview ? "text-[9.5px]" : "text-xs sm:text-sm"} uppercase tracking-wider font-bold mt-1`}
+            style={{ color: accentColor }}
+          >
+            {data.title}
+          </p>
+        )}
       </div>
 
-      <div className={`w-full ${isCardPreview ? "space-y-3 mt-3" : "space-y-4 mt-4"} text-xs`}>
+      <div className={`w-full ${isCardPreview ? "space-y-3" : "space-y-5"}`}>
         {/* Tóm tắt */}
-        <div className="w-full">
-          <h2
-            className="font-bold uppercase tracking-wider pb-0.5 mb-1 border-b-2 text-[10px]"
-            style={{ borderColor: accentColor, color: accentColor }}
-          >
-            Mục tiêu nghề nghiệp (Professional Summary)
-          </h2>
-          <p className="text-[9.5px] text-justify leading-relaxed text-slate-700">{data.summary}</p>
-        </div>
+        {data.summary && (
+          <div className="w-full">
+            <h2
+              className={`font-black uppercase tracking-wider pb-0.5 mb-1.5 border-b-2 ${
+                isCardPreview ? "text-[10px]" : "text-xs sm:text-[14px]"
+              }`}
+              style={{ borderColor: accentColor, color: accentColor }}
+            >
+              Mục tiêu nghề nghiệp (Professional Summary)
+            </h2>
+            <p className={`${isCardPreview ? "text-[9px]" : "text-xs sm:text-[13px]"} text-justify leading-relaxed text-slate-700`}>
+              {data.summary}
+            </p>
+          </div>
+        )}
 
         {/* Học vấn */}
-        <div className="w-full">
-          <h2
-            className="font-bold uppercase tracking-wider pb-0.5 mb-1 border-b-2 text-[10px]"
-            style={{ borderColor: accentColor, color: accentColor }}
-          >
-            Học vấn (Education)
-          </h2>
-          {data.education?.map((e, i) => (
-            <div key={i} className="w-full mb-1">
-              <div className="flex justify-between font-bold text-[9.5px]">
-                <span>{e.institution}</span>
-                <span>{e.year}</span>
-              </div>
-              <div className="flex justify-between text-[9px] italic text-slate-600">
-                <span>{e.degree}</span>
-                {e.gpa && <span>GPA: {e.gpa}</span>}
-              </div>
+        {data.education && data.education.length > 0 && (
+          <div className="w-full">
+            <h2
+              className={`font-black uppercase tracking-wider pb-0.5 mb-1.5 border-b-2 ${
+                isCardPreview ? "text-[10px]" : "text-xs sm:text-[14px]"
+              }`}
+              style={{ borderColor: accentColor, color: accentColor }}
+            >
+              Học vấn (Education)
+            </h2>
+            <div className="space-y-2">
+              {data.education.map((e, i) => (
+                <div key={i} className="w-full">
+                  <div className={`flex justify-between items-baseline font-bold ${isCardPreview ? "text-[9.5px]" : "text-xs sm:text-[14px]"} text-slate-900`}>
+                    <span>{e.institution}</span>
+                    <span className="text-slate-600 font-semibold text-xs">{e.year}</span>
+                  </div>
+                  <div className={`flex justify-between items-baseline ${isCardPreview ? "text-[8.5px]" : "text-xs sm:text-[13px]"} text-slate-700`}>
+                    <span>{e.degree}</span>
+                    {e.gpa && <span className="font-semibold text-slate-600">GPA: {e.gpa}</span>}
+                  </div>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
+          </div>
+        )}
 
         {/* Kinh nghiệm */}
-        <div className="w-full">
-          <h2
-            className="font-bold uppercase tracking-wider pb-0.5 mb-1 border-b-2 text-[10px]"
-            style={{ borderColor: accentColor, color: accentColor }}
-          >
-            Kinh nghiệm làm việc (Professional Experience)
-          </h2>
-          {data.experience?.map((exp, i) => (
-            <div key={i} className="w-full mb-1.5">
-              <div className="flex justify-between font-bold text-[9.5px]">
-                <span>{exp.company}</span>
-                <span>{exp.duration}</span>
-              </div>
-              <p className="italic text-[9px] font-semibold mb-0.5" style={{ color: accentColor }}>
-                {exp.role}
-              </p>
-              <ul className="list-disc pl-3.5 space-y-0.5 text-[9px] text-slate-700">
-                {exp.description?.map((desc, idx) => (
-                  <li key={idx}>{desc}</li>
-                ))}
-              </ul>
+        {data.experience && data.experience.length > 0 && (
+          <div className="w-full">
+            <h2
+              className={`font-black uppercase tracking-wider pb-0.5 mb-1.5 border-b-2 ${
+                isCardPreview ? "text-[10px]" : "text-xs sm:text-[14px]"
+              }`}
+              style={{ borderColor: accentColor, color: accentColor }}
+            >
+              Kinh nghiệm làm việc (Professional Experience)
+            </h2>
+            <div className="space-y-3">
+              {data.experience.map((exp, i) => (
+                <div key={i} className="w-full">
+                  <div className={`flex justify-between items-baseline font-bold ${isCardPreview ? "text-[9.5px]" : "text-xs sm:text-[14px]"} text-slate-900`}>
+                    <span>{exp.company}</span>
+                    <span className="text-slate-600 font-semibold text-xs">{exp.duration}</span>
+                  </div>
+                  <p className={`font-bold mb-1 ${isCardPreview ? "text-[9px]" : "text-xs sm:text-[13px]"}`} style={{ color: accentColor }}>
+                    {exp.role}
+                  </p>
+                  {Array.isArray(exp.description) ? (
+                    <ul className={`list-disc pl-4 space-y-0.5 text-slate-700 leading-relaxed ${isCardPreview ? "text-[8.5px]" : "text-xs sm:text-[13px]"}`}>
+                      {exp.description.map((desc, idx) => (
+                        <li key={idx}>{desc}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className={`text-slate-700 leading-relaxed ${isCardPreview ? "text-[8.5px]" : "text-xs sm:text-[13px]"}`}>{exp.description}</p>
+                  )}
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
+          </div>
+        )}
+
+        {/* Kỹ năng */}
+        {data.skills && data.skills.length > 0 && (
+          <div className="w-full">
+            <h2
+              className={`font-black uppercase tracking-wider pb-0.5 mb-1.5 border-b-2 ${
+                isCardPreview ? "text-[10px]" : "text-xs sm:text-[14px]"
+              }`}
+              style={{ borderColor: accentColor, color: accentColor }}
+            >
+              Kỹ năng & Chuyên môn (Skills)
+            </h2>
+            <div className="flex flex-wrap gap-1.5">
+              {data.skills.map((skill, i) => (
+                <span
+                  key={i}
+                  className={`font-semibold rounded border ${
+                    isCardPreview
+                      ? "px-1.5 py-0.5 text-[8.5px] bg-slate-100 border-slate-200"
+                      : "px-2.5 py-1 text-xs bg-slate-50 border-slate-200 text-slate-800"
+                  }`}
+                >
+                  {skill}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Dự án */}
+        {data.projects && data.projects.length > 0 && (
+          <div className="w-full">
+            <h2
+              className={`font-black uppercase tracking-wider pb-0.5 mb-1.5 border-b-2 ${
+                isCardPreview ? "text-[10px]" : "text-xs sm:text-[14px]"
+              }`}
+              style={{ borderColor: accentColor, color: accentColor }}
+            >
+              Dự án tiêu biểu (Key Projects)
+            </h2>
+            <div className="space-y-2">
+              {data.projects.map((proj, i) => (
+                <div key={i} className={`p-2.5 rounded bg-slate-50/60 border border-slate-200/70 ${isCardPreview ? "text-[8.5px]" : "text-xs sm:text-[13px]"}`}>
+                  <div className="flex justify-between items-baseline font-bold text-slate-900">
+                    <span>{proj.name}</span>
+                    {proj.role && <span className="text-xs font-semibold" style={{ color: accentColor }}>{proj.role}</span>}
+                  </div>
+                  {proj.tech && <p className="text-[11px] text-slate-500 font-medium">Công nghệ: {proj.tech}</p>}
+                  <p className="text-slate-700 leading-relaxed mt-0.5">{proj.description}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Chứng chỉ & Ngoại ngữ */}
+        {((data.certifications && data.certifications.length > 0) || (data.languages && data.languages.length > 0)) && (
+          <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            {data.certifications && data.certifications.length > 0 && (
+              <div>
+                <h3 className={`font-bold uppercase tracking-wider pb-0.5 mb-1 border-b ${isCardPreview ? "text-[9px]" : "text-xs font-bold"}`} style={{ borderColor: accentColor, color: accentColor }}>
+                  Chứng chỉ (Certifications)
+                </h3>
+                <p className={`${isCardPreview ? "text-[8.5px]" : "text-xs text-slate-700"}`}>{data.certifications.join(" • ")}</p>
+              </div>
+            )}
+            {data.languages && data.languages.length > 0 && (
+              <div>
+                <h3 className={`font-bold uppercase tracking-wider pb-0.5 mb-1 border-b ${isCardPreview ? "text-[9px]" : "text-xs font-bold"}`} style={{ borderColor: accentColor, color: accentColor }}>
+                  Ngoại ngữ (Languages)
+                </h3>
+                <p className={`${isCardPreview ? "text-[8.5px]" : "text-xs text-slate-700"}`}>{data.languages.join(" • ")}</p>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -713,152 +820,257 @@ function SimpleDungTemplate({
       className={
         isCardPreview
           ? "w-full text-slate-800 font-sans"
-          : "w-full bg-white text-slate-800 shadow-md rounded-lg overflow-hidden font-sans border border-slate-200 p-7"
+          : "w-full bg-white text-slate-800 shadow-xl rounded-md overflow-hidden font-sans border border-slate-200/90 p-8 sm:p-10 md:p-12 print:shadow-none print:border-none print:p-0"
       }
     >
       {/* Top Header: Photo on left, Name & Table Info on right */}
       <div
-        className={`w-full flex items-start ${isCardPreview ? "gap-3 pb-3" : "gap-5 pb-5"} border-b-2`}
+        className={`w-full flex items-start ${isCardPreview ? "gap-3 pb-3 mb-3" : "gap-6 pb-6 mb-6"} border-b-2`}
         style={{ borderColor: accentColor }}
       >
         <img
           src={avatarUrl}
           alt={data.fullName || "Lê Quang Dũng"}
           className={`${
-            isCardPreview ? "w-16 h-20" : "w-24 h-28"
-          } object-cover rounded border-2 shadow-2xs shrink-0`}
+            isCardPreview ? "w-16 h-20" : "w-28 h-36"
+          } object-cover rounded-xl border-2 shadow-md shrink-0`}
           style={{ borderColor: accentColor }}
         />
         <div className="flex-1 min-w-0">
           <h1
             className={`${
-              isCardPreview ? "text-base font-black" : "text-xl sm:text-2xl font-black"
+              isCardPreview ? "text-base font-black" : "text-3xl sm:text-4xl font-black"
             } text-slate-900 tracking-tight leading-tight`}
           >
             {data.fullName || "Lê Quang Dũng"}
           </h1>
           <p
             className={`${
-              isCardPreview ? "text-[11px] font-bold mt-0.5 mb-1.5" : "text-xs sm:text-sm font-bold mt-0.5 mb-2"
-            } uppercase tracking-wide`}
+              isCardPreview ? "text-[11px] font-bold mt-0.5 mb-2" : "text-sm sm:text-base font-bold mt-1 mb-3"
+            } uppercase tracking-wider`}
             style={{ color: accentColor }}
           >
             {data.title || "Business Development Executive"}
           </p>
           <div
-            className={`w-full grid grid-cols-2 ${
-              isCardPreview ? "gap-x-2 gap-y-0.5 text-[9.5px]" : "gap-x-4 gap-y-1 text-[11px]"
+            className={`w-full grid grid-cols-1 sm:grid-cols-2 ${
+              isCardPreview ? "gap-x-2 gap-y-0.5 text-[9.5px]" : "gap-x-4 gap-y-2 text-xs sm:text-[13px]"
             } text-slate-700`}
           >
-            <div>
-              <span className="font-semibold text-slate-500">Ngày sinh: </span>04/12/1998
-            </div>
-            <div>
-              <span className="font-semibold text-slate-500">Giới tính: </span>Nam
-            </div>
-            <div>
-              <span className="font-semibold text-slate-500">Điện thoại: </span>
-              {data.phone || "0123456789"}
-            </div>
-            <div>
-              <span className="font-semibold text-slate-500">Email: </span>
-              {data.email || "dung.le@topcv.vn"}
-            </div>
-            <div>
-              <span className="font-semibold text-slate-500">Website: </span>linkedin.com/in/dung-le
-            </div>
-            <div>
-              <span className="font-semibold text-slate-500">Địa chỉ: </span>
-              {data.location || "Ba Đình, Hà Nội"}
-            </div>
+            {data.phone && (
+              <div className="flex items-center gap-2">
+                <Phone className={isCardPreview ? "w-3 h-3" : "w-4 h-4"} style={{ color: accentColor }} />
+                <span>{data.phone}</span>
+              </div>
+            )}
+            {data.email && (
+              <div className="flex items-center gap-2">
+                <Mail className={isCardPreview ? "w-3 h-3" : "w-4 h-4"} style={{ color: accentColor }} />
+                <span className="truncate">{data.email}</span>
+              </div>
+            )}
+            {data.location && (
+              <div className="flex items-center gap-2">
+                <MapPin className={isCardPreview ? "w-3 h-3" : "w-4 h-4"} style={{ color: accentColor }} />
+                <span>{data.location}</span>
+              </div>
+            )}
+            {data.website && (
+              <div className="flex items-center gap-2">
+                <Globe className={isCardPreview ? "w-3 h-3" : "w-4 h-4"} style={{ color: accentColor }} />
+                <span className="truncate">{data.website}</span>
+              </div>
+            )}
           </div>
         </div>
       </div>
 
       {/* Sections */}
-      <div className={`w-full ${isCardPreview ? "space-y-3 mt-3" : "space-y-4 mt-4"} text-xs`}>
+      <div className={`w-full ${isCardPreview ? "space-y-3" : "space-y-6"}`}>
         {/* Mục tiêu nghề nghiệp */}
-        <div className="w-full">
-          <h2
-            className={`${
-              isCardPreview ? "text-[10px]" : "text-[11.5px]"
-            } font-black uppercase tracking-wider pb-1 mb-1 border-b-2`}
-            style={{ borderColor: accentColor, color: accentColor }}
-          >
-            Mục tiêu nghề nghiệp
-          </h2>
-          <p
-            className={`${
-              isCardPreview ? "text-[9.5px]" : "text-[11px]"
-            } text-slate-700 leading-relaxed text-justify`}
-          >
-            {data.summary ||
-              "Với hơn 2 năm kinh nghiệm công tác ở vị trí nhân viên phát triển kinh doanh tại các doanh nghiệp lớn trong và ngoài nước, tôi có khả năng xây dựng phát triển chiến lược kinh doanh và mở rộng mạng lưới khách hàng tiềm năng. Mục tiêu trở thành Trưởng nhóm phát triển kinh doanh trong 2 năm tới."}
-          </p>
-        </div>
-
-        {/* Học vấn */}
-        <div className="w-full">
-          <h2
-            className={`${
-              isCardPreview ? "text-[10px]" : "text-[11.5px]"
-            } font-black uppercase tracking-wider pb-1 mb-1 border-b-2`}
-            style={{ borderColor: accentColor, color: accentColor }}
-          >
-            Học vấn
-          </h2>
-          {data.education && data.education.length > 0 ? (
-            data.education.map((edu, i) => (
-              <div
-                key={i}
-                className={`w-full grid grid-cols-12 gap-2 ${isCardPreview ? "text-[9.5px]" : "text-[11px]"} mb-1.5`}
-              >
-                <div className="col-span-3 font-semibold text-slate-500">{edu.year}</div>
-                <div className="col-span-9">
-                  <p className="font-bold text-slate-900">{edu.institution}</p>
-                  <p className="text-slate-700">{edu.degree}</p>
-                  {edu.gpa && <p className="text-slate-500">GPA: {edu.gpa}</p>}
-                </div>
-              </div>
-            ))
-          ) : (
-            <div className={`w-full grid grid-cols-12 gap-2 ${isCardPreview ? "text-[9.5px]" : "text-[11px]"}`}>
-              <div className="col-span-3 font-semibold text-slate-500">2016 - 2020</div>
-              <div className="col-span-9">
-                <p className="font-bold text-slate-900">Trường Đại học Ngoại Thương</p>
-                <p className="text-slate-700">Chuyên ngành: Quản trị Kinh doanh</p>
-                <p className="text-slate-500">Tốt nghiệp loại Giỏi - GPA: 3.4/4.0</p>
-              </div>
-            </div>
-          )}
-        </div>
+        {data.summary && (
+          <div className="w-full">
+            <h2
+              className={`${
+                isCardPreview ? "text-[10.5px]" : "text-[15px]"
+              } font-extrabold uppercase tracking-wider pb-1 mb-2 border-l-4 pl-3`}
+              style={{ borderLeftColor: accentColor, color: accentColor }}
+            >
+              Mục tiêu nghề nghiệp
+            </h2>
+            <p
+              className={`${
+                isCardPreview ? "text-[9.5px]" : "text-[13px] sm:text-sm"
+              } text-slate-700 leading-relaxed text-justify`}
+            >
+              {data.summary}
+            </p>
+          </div>
+        )}
 
         {/* Kinh nghiệm làm việc */}
-        <div className="w-full">
-          <h2
-            className={`${
-              isCardPreview ? "text-[10px]" : "text-[11.5px]"
-            } font-black uppercase tracking-wider pb-1 mb-1 border-b-2`}
-            style={{ borderColor: accentColor, color: accentColor }}
-          >
-            Kinh nghiệm làm việc
-          </h2>
-          <div className={`w-full grid grid-cols-12 gap-2 ${isCardPreview ? "text-[9.5px]" : "text-[11px]"} mb-1.5`}>
-            <div className="col-span-3 font-semibold text-slate-500">03/2023 - 08/2023</div>
-            <div className="col-span-9">
-              <p className="font-bold text-slate-900">Công ty TNHH ABC</p>
-              <p className="font-semibold mb-0.5" style={{ color: accentColor }}>
-                Business Development Executive
-              </p>
-              <p className="text-slate-600 leading-relaxed">
-                • Thu thập, phân tích thông tin thị trường để phát triển chiến lược kinh doanh mới.
-              </p>
-              <p className="text-slate-600 leading-relaxed">
-                • Duy trì và chăm sóc tệp hơn 50 đối tác doanh nghiệp lớn trong ngành.
-              </p>
+        {data.experience && data.experience.length > 0 && (
+          <div className="w-full">
+            <h2
+              className={`${
+                isCardPreview ? "text-[10.5px]" : "text-[15px]"
+              } font-extrabold uppercase tracking-wider pb-1 mb-3 border-l-4 pl-3`}
+              style={{ borderLeftColor: accentColor, color: accentColor }}
+            >
+              Kinh nghiệm làm việc
+            </h2>
+            <div className="space-y-4">
+              {data.experience.map((exp, i) => (
+                <div key={i} className={`w-full ${isCardPreview ? "text-[9.5px]" : "text-[13px]"}`}>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className={`font-black text-slate-900 ${isCardPreview ? "text-[10.5px]" : "text-[14px]"}`}>
+                      {exp.company}
+                    </p>
+                    <span className="text-slate-500 font-semibold text-xs shrink-0">
+                      {exp.duration}
+                    </span>
+                  </div>
+                  <p className="font-bold mb-1" style={{ color: accentColor }}>
+                    {exp.role}
+                  </p>
+                  {Array.isArray(exp.description) ? (
+                    <ul className="space-y-1 text-slate-700">
+                      {exp.description.map((b, idx) => (
+                        <li key={idx} className="flex items-start gap-2 leading-relaxed">
+                          <span className="w-1.5 h-1.5 rounded-full mt-2 shrink-0" style={{ backgroundColor: accentColor }} />
+                          <span>{b}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-slate-700 leading-relaxed">{exp.description}</p>
+                  )}
+                </div>
+              ))}
             </div>
           </div>
-        </div>
+        )}
+
+        {/* Học vấn */}
+        {data.education && data.education.length > 0 && (
+          <div className="w-full">
+            <h2
+              className={`${
+                isCardPreview ? "text-[10.5px]" : "text-[15px]"
+              } font-extrabold uppercase tracking-wider pb-1 mb-3 border-l-4 pl-3`}
+              style={{ borderLeftColor: accentColor, color: accentColor }}
+            >
+              Học vấn
+            </h2>
+            <div className="space-y-3">
+              {data.education.map((edu, i) => (
+                <div key={i} className={`w-full ${isCardPreview ? "text-[9.5px]" : "text-[13px]"}`}>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className={`font-black text-slate-900 ${isCardPreview ? "text-[10.5px]" : "text-[14px]"}`}>
+                      {edu.institution}
+                    </p>
+                    <span className="text-slate-500 font-semibold text-xs shrink-0">
+                      {edu.year}
+                    </span>
+                  </div>
+                  <p className="text-slate-700 mt-0.5">{edu.degree}</p>
+                  {edu.gpa && (
+                    <span className="inline-block mt-1 font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded text-[11px]">
+                      GPA: {edu.gpa}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Kỹ năng chuyên môn */}
+        {data.skills && data.skills.length > 0 && (
+          <div className="w-full">
+            <h2
+              className={`${
+                isCardPreview ? "text-[10.5px]" : "text-[15px]"
+              } font-extrabold uppercase tracking-wider pb-1 mb-2.5 border-l-4 pl-3`}
+              style={{ borderLeftColor: accentColor, color: accentColor }}
+            >
+              Kỹ năng chuyên môn
+            </h2>
+            <div className="flex flex-wrap gap-2">
+              {data.skills.map((skill, i) => (
+                <span
+                  key={i}
+                  className={`font-semibold rounded-lg border ${
+                    isCardPreview
+                      ? "px-2 py-0.5 text-[9px] bg-slate-100 border-slate-200"
+                      : "px-3 py-1 text-xs sm:text-[13px] bg-slate-50 border-slate-200"
+                  } text-slate-800`}
+                >
+                  {skill}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Dự án */}
+        {data.projects && data.projects.length > 0 && (
+          <div className="w-full">
+            <h2
+              className={`${
+                isCardPreview ? "text-[10.5px]" : "text-[15px]"
+              } font-extrabold uppercase tracking-wider pb-1 mb-3 border-l-4 pl-3`}
+              style={{ borderLeftColor: accentColor, color: accentColor }}
+            >
+              Dự án tiêu biểu
+            </h2>
+            <div className="space-y-3">
+              {data.projects.map((proj, i) => (
+                <div key={i} className={`p-3 rounded-lg bg-slate-50/70 border border-slate-200/80 ${isCardPreview ? "text-[9.5px]" : "text-[13px]"}`}>
+                  <p className={`font-black text-slate-900 ${isCardPreview ? "text-[10.5px]" : "text-[14px]"}`}>{proj.name}</p>
+                  {proj.tech && <p className="text-xs text-slate-500 font-medium">Công nghệ: {proj.tech}</p>}
+                  <p className="text-slate-700 leading-relaxed mt-1">{proj.description}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Chứng chỉ & Ngoại ngữ */}
+        {((data.certifications && data.certifications.length > 0) || (data.languages && data.languages.length > 0)) && (
+          <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+            {data.certifications && data.certifications.length > 0 && (
+              <div>
+                <h3 className={`font-black uppercase tracking-wider pb-1 mb-2 border-b-2 flex items-center gap-1.5 ${isCardPreview ? "text-[10px]" : "text-xs sm:text-[13px]"}`} style={{ borderColor: accentColor, color: accentColor }}>
+                  <Award className="w-4 h-4 shrink-0" /> Chứng chỉ
+                </h3>
+                <div className="space-y-1">
+                  {data.certifications.map((c, i) => (
+                    <div key={i} className={`flex items-center gap-2 ${isCardPreview ? "text-[9px]" : "text-[12.5px]"} text-slate-700`}>
+                      <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: accentColor }} />
+                      <span className="font-semibold">{c}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            {data.languages && data.languages.length > 0 && (
+              <div>
+                <h3 className={`font-black uppercase tracking-wider pb-1 mb-2 border-b-2 flex items-center gap-1.5 ${isCardPreview ? "text-[10px]" : "text-xs sm:text-[13px]"}`} style={{ borderColor: accentColor, color: accentColor }}>
+                  <Globe className="w-4 h-4 shrink-0" /> Ngoại ngữ
+                </h3>
+                <div className="space-y-1">
+                  {data.languages.map((l, i) => (
+                    <div key={i} className={`flex items-center gap-2 ${isCardPreview ? "text-[9px]" : "text-[12.5px]"} text-slate-700`}>
+                      <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: accentColor }} />
+                      <span className="font-semibold">{l}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -869,7 +1081,7 @@ function SimpleDungTemplate({
 // -------------------------------------------------------------
 function SimpleTrangTemplate({
   data,
-  accentColor = "#00b14f",
+  accentColor = "#1e3a8a",
   isCardPreview,
 }: {
   data: CV["extractedData"];
@@ -885,133 +1097,332 @@ function SimpleTrangTemplate({
       className={
         isCardPreview
           ? "w-full text-slate-800 font-sans"
-          : "w-full bg-white text-slate-800 shadow-md rounded-lg overflow-hidden font-sans border border-slate-200 p-7"
+          : "w-full bg-white text-slate-800 shadow-xl rounded-md overflow-hidden font-sans border border-slate-200/90 p-8 sm:p-10 md:p-12 print:shadow-none print:border-none print:p-0"
       }
     >
       {/* Centered Top Header */}
       <div
-        className={`w-full flex flex-col items-center text-center ${isCardPreview ? "pb-2.5" : "pb-4"} border-b-2`}
+        className={`w-full flex flex-col items-center text-center ${isCardPreview ? "pb-2.5 mb-2.5" : "pb-6 mb-6"} border-b-2`}
         style={{ borderColor: accentColor }}
       >
-        <img
-          src={avatarUrl}
-          alt={data.fullName || "Nguyễn Minh Trang"}
-          className={`${
-            isCardPreview ? "w-14 h-14" : "w-20 h-20"
-          } rounded-full object-cover border-2 shadow-xs mb-1.5 shrink-0`}
-          style={{ borderColor: accentColor }}
-        />
+        <div className="relative mb-2">
+          <img
+            src={avatarUrl}
+            alt={data.fullName || "Nguyễn Minh Trang"}
+            className={`${
+              isCardPreview ? "w-16 h-16 border-2" : "w-28 h-28 border-4"
+            } rounded-full object-cover shadow-md shrink-0`}
+            style={{ borderColor: accentColor }}
+          />
+        </div>
         <h1
           className={`${
-            isCardPreview ? "text-base font-black" : "text-xl sm:text-2xl font-black"
-          } text-slate-900 tracking-tight`}
+            isCardPreview ? "text-base font-black" : "text-3xl sm:text-4xl font-black"
+          } text-slate-900 tracking-tight uppercase`}
         >
           {data.fullName || "Nguyễn Minh Trang"}
         </h1>
         <p
           className={`${
-            isCardPreview ? "text-[10.5px] font-bold" : "text-xs sm:text-sm font-bold"
-          } uppercase tracking-wide mt-0.5`}
+            isCardPreview ? "text-[11px] font-bold" : "text-sm sm:text-base font-bold"
+          } uppercase tracking-widest mt-1`}
           style={{ color: accentColor }}
         >
           {data.title || "Audit Intern"}
         </p>
+
+        {/* Contact Badges */}
         <div
-          className={`w-full flex flex-wrap items-center justify-center gap-x-2.5 gap-y-0.5 ${
-            isCardPreview ? "text-[9.5px]" : "text-[11px]"
-          } text-slate-600 mt-1.5`}
+          className={`w-full flex flex-wrap items-center justify-center gap-2 ${
+            isCardPreview ? "text-[9px] mt-1.5" : "text-xs sm:text-[13px] mt-3"
+          } text-slate-600`}
         >
-          <span>📅 06/10/2003</span>
-          <span style={{ color: accentColor }}>•</span>
-          <span>📞 {data.phone || "0943 562 612"}</span>
-          <span style={{ color: accentColor }}>•</span>
-          <span>✉️ {data.email || "trang@topcv.vn"}</span>
-          <span style={{ color: accentColor }}>•</span>
-          <span>📍 {data.location || "Thanh Xuân, Hà Nội"}</span>
+          {data.phone && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-slate-50 border border-slate-200/70 rounded-full font-medium">
+              <Phone className={isCardPreview ? "w-2.5 h-2.5" : "w-3.5 h-3.5"} style={{ color: accentColor }} />
+              {data.phone}
+            </span>
+          )}
+          {data.email && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-slate-50 border border-slate-200/70 rounded-full font-medium">
+              <Mail className={isCardPreview ? "w-2.5 h-2.5" : "w-3.5 h-3.5"} style={{ color: accentColor }} />
+              {data.email}
+            </span>
+          )}
+          {data.location && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-slate-50 border border-slate-200/70 rounded-full font-medium">
+              <MapPin className={isCardPreview ? "w-2.5 h-2.5" : "w-3.5 h-3.5"} style={{ color: accentColor }} />
+              {data.location}
+            </span>
+          )}
+          {data.website && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-slate-50 border border-slate-200/70 rounded-full font-medium">
+              <Globe className={isCardPreview ? "w-2.5 h-2.5" : "w-3.5 h-3.5"} style={{ color: accentColor }} />
+              {data.website}
+            </span>
+          )}
         </div>
       </div>
 
-      {/* Sections */}
-      <div className={`w-full ${isCardPreview ? "space-y-3 mt-3" : "space-y-4 mt-4"} text-xs`}>
+      {/* Sections Body */}
+      <div className={`w-full ${isCardPreview ? "space-y-3" : "space-y-6"}`}>
         {/* Mục tiêu nghề nghiệp */}
-        <div className="w-full">
-          <h2
-            className={`text-center ${
-              isCardPreview ? "text-[10px]" : "text-[11.5px]"
-            } font-black uppercase tracking-wider pb-0.5 mb-1 border-b-2`}
-            style={{ borderColor: accentColor, color: accentColor }}
-          >
-            Mục tiêu nghề nghiệp
-          </h2>
-          <p
-            className={`${
-              isCardPreview ? "text-[9.5px]" : "text-[11px]"
-            } text-slate-700 leading-relaxed text-justify`}
-          >
-            {data.summary ||
-              "Là sinh viên năm 4 chuyên ngành Kế toán - Kiểm toán, tôi mong muốn áp dụng kiến thức học thuật vào môi trường thực tế, phát triển kỹ năng làm việc nhóm và đóng góp tích cực cho công ty..."}
-          </p>
-        </div>
+        {data.summary && (
+          <div className="w-full">
+            <div className="flex items-center gap-3 mb-2.5">
+              <div className="h-0.5 flex-1 bg-slate-200" />
+              <h2
+                className={`${
+                  isCardPreview ? "text-[10.5px]" : "text-sm sm:text-[15px]"
+                } font-black uppercase tracking-wider px-3 py-1 rounded-md`}
+                style={{ color: accentColor, backgroundColor: `${accentColor}15` }}
+              >
+                Mục tiêu nghề nghiệp
+              </h2>
+              <div className="h-0.5 flex-1 bg-slate-200" />
+            </div>
+            <div
+              className={`p-3.5 sm:p-4 rounded-xl bg-slate-50 border-l-4 ${
+                isCardPreview ? "text-[9.5px]" : "text-[13px] sm:text-sm"
+              } text-slate-700 leading-relaxed text-justify`}
+              style={{ borderLeftColor: accentColor }}
+            >
+              {data.summary}
+            </div>
+          </div>
+        )}
 
         {/* Học vấn */}
-        <div className="w-full">
-          <h2
-            className={`text-center ${
-              isCardPreview ? "text-[10px]" : "text-[11.5px]"
-            } font-black uppercase tracking-wider pb-0.5 mb-1 border-b-2`}
-            style={{ borderColor: accentColor, color: accentColor }}
-          >
-            Học vấn
-          </h2>
-          <div className={`w-full grid grid-cols-12 gap-2 ${isCardPreview ? "text-[9.5px]" : "text-[11px]"}`}>
-            <div className="col-span-3 font-semibold text-slate-500">2021 - 2025</div>
-            <div className="col-span-9">
-              <p className="font-bold text-slate-900">Đại học Ngoại Thương Hà Nội</p>
-              <p className="text-slate-700">Chuyên ngành: Kế toán & Kiểm toán Quốc tế</p>
-              <p className="font-semibold text-slate-500">Xếp loại: Giỏi • GPA: 3.6/4.0</p>
+        {data.education && data.education.length > 0 && (
+          <div className="w-full">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="h-0.5 flex-1 bg-slate-200" />
+              <h2
+                className={`${
+                  isCardPreview ? "text-[10.5px]" : "text-sm sm:text-[15px]"
+                } font-black uppercase tracking-wider px-3 py-1 rounded-md`}
+                style={{ color: accentColor, backgroundColor: `${accentColor}15` }}
+              >
+                Học vấn & Bằng cấp
+              </h2>
+              <div className="h-0.5 flex-1 bg-slate-200" />
+            </div>
+            <div className="space-y-3">
+              {data.education.map((edu, i) => (
+                <div
+                  key={i}
+                  className={`grid grid-cols-12 gap-3 items-baseline ${
+                    isCardPreview ? "text-[9.5px]" : "text-[13px]"
+                  }`}
+                >
+                  <div className="col-span-3">
+                    <span
+                      className={`inline-block font-bold text-slate-600 bg-slate-100 ${
+                        isCardPreview ? "px-1.5 py-0.5 text-[8.5px]" : "px-2.5 py-1 text-xs"
+                      } rounded-md`}
+                    >
+                      {edu.year}
+                    </span>
+                  </div>
+                  <div className="col-span-9">
+                    <p className={`font-black text-slate-900 ${isCardPreview ? "text-[10.5px]" : "text-[14px]"}`}>
+                      {edu.institution}
+                    </p>
+                    <p className="font-semibold text-slate-700 mt-0.5">{edu.degree}</p>
+                    {edu.gpa && (
+                      <span className="inline-block mt-1 font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded text-[11px]">
+                        GPA: {edu.gpa}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
-        </div>
-
-        {/* Hoạt động */}
-        <div className="w-full">
-          <h2
-            className={`text-center ${
-              isCardPreview ? "text-[10px]" : "text-[11.5px]"
-            } font-black uppercase tracking-wider pb-0.5 mb-1 border-b-2`}
-            style={{ borderColor: accentColor, color: accentColor }}
-          >
-            Hoạt động ngoại khóa
-          </h2>
-          <div className={`w-full grid grid-cols-12 gap-2 ${isCardPreview ? "text-[9.5px]" : "text-[11px]"}`}>
-            <div className="col-span-3 font-semibold text-slate-500">2022 - 2024</div>
-            <div className="col-span-9">
-              <p className="font-bold text-slate-900">CLB Kế toán - Kiểm toán trẻ T-Club</p>
-              <p className="text-slate-600">
-                Thành viên Ban Chuyên môn, phụ trách tổ chức hội thảo nghề nghiệp kiểm toán viên.
-              </p>
-            </div>
-          </div>
-        </div>
+        )}
 
         {/* Kinh nghiệm làm việc */}
-        <div className="w-full">
-          <h2
-            className={`text-center ${
-              isCardPreview ? "text-[10px]" : "text-[11.5px]"
-            } font-black uppercase tracking-wider pb-0.5 mb-1 border-b-2`}
-            style={{ borderColor: accentColor, color: accentColor }}
-          >
-            Kinh nghiệm làm việc
-          </h2>
-          <div className={`w-full grid grid-cols-12 gap-2 ${isCardPreview ? "text-[9.5px]" : "text-[11px]"}`}>
-            <div className="col-span-3 font-semibold text-slate-500">2024 - Nay</div>
-            <div className="col-span-9">
-              <p className="font-bold text-slate-900">Phòng Kế toán - Công ty Cổ phần VinaTech</p>
-              <p className="text-slate-600">Hỗ trợ kiểm tra chứng từ, rà soát sổ sách kế toán thuế hàng quý.</p>
+        {data.experience && data.experience.length > 0 && (
+          <div className="w-full">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="h-0.5 flex-1 bg-slate-200" />
+              <h2
+                className={`${
+                  isCardPreview ? "text-[10.5px]" : "text-sm sm:text-[15px]"
+                } font-black uppercase tracking-wider px-3 py-1 rounded-md`}
+                style={{ color: accentColor, backgroundColor: `${accentColor}15` }}
+              >
+                Kinh nghiệm làm việc & Thực tập
+              </h2>
+              <div className="h-0.5 flex-1 bg-slate-200" />
+            </div>
+            <div className="space-y-4">
+              {data.experience.map((exp, i) => (
+                <div
+                  key={i}
+                  className={`grid grid-cols-12 gap-3 ${
+                    isCardPreview ? "text-[9.5px]" : "text-[13px]"
+                  }`}
+                >
+                  <div className="col-span-3">
+                    <span
+                      className={`inline-block font-bold text-slate-600 bg-slate-100 ${
+                        isCardPreview ? "px-1.5 py-0.5 text-[8.5px]" : "px-2.5 py-1 text-xs"
+                      } rounded-md`}
+                    >
+                      {exp.duration}
+                    </span>
+                  </div>
+                  <div className="col-span-9">
+                    <p className={`font-black text-slate-900 ${isCardPreview ? "text-[10.5px]" : "text-[14px]"}`}>
+                      {exp.company}
+                    </p>
+                    <p className="font-bold mb-1" style={{ color: accentColor }}>
+                      {exp.role}
+                    </p>
+                    {Array.isArray(exp.description) ? (
+                      <ul className="space-y-1 text-slate-700">
+                        {exp.description.map((bullet, idx) => (
+                          <li key={idx} className="flex items-start gap-2 leading-relaxed">
+                            <span className="w-1.5 h-1.5 rounded-full mt-2 shrink-0" style={{ backgroundColor: accentColor }} />
+                            <span>{bullet}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-slate-700 leading-relaxed">{exp.description}</p>
+                    )}
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
-        </div>
+        )}
+
+        {/* Kỹ năng chuyên môn */}
+        {data.skills && data.skills.length > 0 && (
+          <div className="w-full">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="h-0.5 flex-1 bg-slate-200" />
+              <h2
+                className={`${
+                  isCardPreview ? "text-[10.5px]" : "text-sm sm:text-[15px]"
+                } font-black uppercase tracking-wider px-3 py-1 rounded-md`}
+                style={{ color: accentColor, backgroundColor: `${accentColor}15` }}
+              >
+                Kỹ năng chuyên môn
+              </h2>
+              <div className="h-0.5 flex-1 bg-slate-200" />
+            </div>
+            <div className="flex flex-wrap gap-2 justify-center">
+              {data.skills.map((skill, i) => (
+                <span
+                  key={i}
+                  className={`font-semibold rounded-lg border transition-all ${
+                    isCardPreview
+                      ? "px-2 py-0.5 text-[9px] bg-slate-100 border-slate-200"
+                      : "px-3 py-1.5 text-xs sm:text-[13px] bg-slate-50/80 border-slate-200 shadow-2xs hover:border-slate-300"
+                  } text-slate-800`}
+                >
+                  {skill}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Hoạt động & Dự án (Projects) */}
+        {data.projects && data.projects.length > 0 && (
+          <div className="w-full">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="h-0.5 flex-1 bg-slate-200" />
+              <h2
+                className={`${
+                  isCardPreview ? "text-[10.5px]" : "text-sm sm:text-[15px]"
+                } font-black uppercase tracking-wider px-3 py-1 rounded-md`}
+                style={{ color: accentColor, backgroundColor: `${accentColor}15` }}
+              >
+                Dự án & Hoạt động tiêu biểu
+              </h2>
+              <div className="h-0.5 flex-1 bg-slate-200" />
+            </div>
+            <div className="space-y-3">
+              {data.projects.map((proj, i) => (
+                <div
+                  key={i}
+                  className={`p-3.5 rounded-xl bg-slate-50/70 border border-slate-200/80 ${
+                    isCardPreview ? "text-[9.5px]" : "text-[13px]"
+                  }`}
+                >
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className={`font-black text-slate-900 ${isCardPreview ? "text-[10.5px]" : "text-[14px]"}`}>
+                      {proj.name}
+                    </p>
+                    {proj.role && (
+                      <span className="font-bold text-xs" style={{ color: accentColor }}>
+                        {proj.role}
+                      </span>
+                    )}
+                  </div>
+                  {proj.tech && (
+                    <p className="text-xs font-medium text-slate-500 mt-0.5">
+                      Công nghệ / Vai trò: {proj.tech}
+                    </p>
+                  )}
+                  <p className="text-slate-700 leading-relaxed mt-1.5 text-justify">
+                    {proj.description}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Chứng chỉ & Ngoại ngữ */}
+        {((data.certifications && data.certifications.length > 0) || (data.languages && data.languages.length > 0)) && (
+          <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+            {data.certifications && data.certifications.length > 0 && (
+              <div>
+                <h3
+                  className={`font-black uppercase tracking-wider pb-1 mb-2 border-b-2 flex items-center gap-1.5 ${
+                    isCardPreview ? "text-[10px]" : "text-xs sm:text-[13px]"
+                  }`}
+                  style={{ borderColor: accentColor, color: accentColor }}
+                >
+                  <Award className="w-4 h-4 shrink-0" /> Chứng chỉ
+                </h3>
+                <div className="space-y-1.5">
+                  {data.certifications.map((c, i) => (
+                    <div key={i} className={`flex items-center gap-2 ${isCardPreview ? "text-[9px]" : "text-[12.5px]"} text-slate-700`}>
+                      <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: accentColor }} />
+                      <span className="font-semibold">{c}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            {data.languages && data.languages.length > 0 && (
+              <div>
+                <h3
+                  className={`font-black uppercase tracking-wider pb-1 mb-2 border-b-2 flex items-center gap-1.5 ${
+                    isCardPreview ? "text-[10px]" : "text-xs sm:text-[13px]"
+                  }`}
+                  style={{ borderColor: accentColor, color: accentColor }}
+                >
+                  <Globe className="w-4 h-4 shrink-0" /> Ngoại ngữ
+                </h3>
+                <div className="space-y-1.5">
+                  {data.languages.map((l, i) => (
+                    <div key={i} className={`flex items-center gap-2 ${isCardPreview ? "text-[9px]" : "text-[12.5px]"} text-slate-700`}>
+                      <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: accentColor }} />
+                      <span className="font-semibold">{l}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -1039,146 +1450,181 @@ function ProfessionalNhuTemplate({
       className={
         isCardPreview
           ? "w-full text-slate-800 font-sans"
-          : "w-full bg-white text-slate-800 shadow-md rounded-lg overflow-hidden font-sans border border-slate-200 p-6"
+          : "w-full bg-white text-slate-800 shadow-xl rounded-md overflow-hidden font-sans border border-slate-200/90 p-8 sm:p-10 print:shadow-none print:border-none print:p-0"
       }
     >
       {/* 2-Column Header */}
       <div
-        className={`w-full grid grid-cols-12 ${isCardPreview ? "gap-3 pb-3" : "gap-5 pb-4"} border-b-2`}
+        className={`w-full grid grid-cols-12 ${isCardPreview ? "gap-3 pb-3 mb-3" : "gap-6 pb-6 mb-6"} border-b-2`}
         style={{ borderColor: barColor }}
       >
         {/* Left Column: Photo & Contact */}
-        <div className={`col-span-4 pr-1.5 border-r border-slate-200 ${isCardPreview ? "space-y-2" : "space-y-3"}`}>
+        <div className={`col-span-4 pr-3 border-r border-slate-200 ${isCardPreview ? "space-y-2" : "space-y-4"}`}>
           <img
             src={avatarUrl}
             alt={data.fullName || "Nguyễn Quỳnh Như"}
             className={`${
-              isCardPreview ? "w-16 h-20" : "w-24 h-28"
-            } object-cover rounded border-2 shadow-2xs`}
+              isCardPreview ? "w-16 h-20" : "w-28 h-36"
+            } object-cover rounded-xl border-2 shadow-md`}
             style={{ borderColor: barColor }}
           />
           <div>
             <h3
               className={`${
-                isCardPreview ? "text-[9px]" : "text-[10px]"
-              } font-black uppercase tracking-wider pb-0.5 mb-1 border-b-2`}
+                isCardPreview ? "text-[9px]" : "text-xs font-black"
+              } uppercase tracking-wider pb-1 mb-2 border-b-2`}
               style={{ borderColor: barColor, color: barColor }}
             >
-              Thông tin cá nhân
+              Thông tin liên hệ
             </h3>
-            <div className={`space-y-0.5 ${isCardPreview ? "text-[9px]" : "text-[10.5px]"} text-slate-600`}>
-              <p>📞 {data.phone || "0978 123 456"}</p>
-              <p className="truncate">✉️ {data.email || "quynhnhu@topcv.vn"}</p>
-              <p>📍 {data.location || "Cầu Giấy, HN"}</p>
+            <div className={`space-y-1.5 ${isCardPreview ? "text-[9px]" : "text-xs sm:text-[13px]"} text-slate-700`}>
+              {data.phone && (
+                <div className="flex items-center gap-2">
+                  <Phone className={isCardPreview ? "w-3 h-3" : "w-4 h-4"} style={{ color: barColor }} />
+                  <span>{data.phone}</span>
+                </div>
+              )}
+              {data.email && (
+                <div className="flex items-center gap-2">
+                  <Mail className={isCardPreview ? "w-3 h-3" : "w-4 h-4"} style={{ color: barColor }} />
+                  <span className="truncate">{data.email}</span>
+                </div>
+              )}
+              {data.location && (
+                <div className="flex items-center gap-2">
+                  <MapPin className={isCardPreview ? "w-3 h-3" : "w-4 h-4"} style={{ color: barColor }} />
+                  <span>{data.location}</span>
+                </div>
+              )}
             </div>
           </div>
         </div>
 
-        {/* Right Column: Name, Title & 2 sub-columns */}
-        <div className={`col-span-8 pl-1 ${isCardPreview ? "space-y-2" : "space-y-3"}`}>
+        {/* Right Column: Name, Title & Summary */}
+        <div className={`col-span-8 pl-3 flex flex-col justify-between ${isCardPreview ? "space-y-2" : "space-y-4"}`}>
           <div>
             <h1
               className={`${
-                isCardPreview ? "text-base font-black" : "text-xl sm:text-2xl font-black"
+                isCardPreview ? "text-base font-black" : "text-3xl sm:text-4xl font-black"
               } text-slate-900 tracking-tight leading-tight`}
             >
               {data.fullName || "Nguyễn Quỳnh Như"}
             </h1>
             <p
               className={`${
-                isCardPreview ? "text-[10.5px] font-bold" : "text-xs sm:text-sm font-bold"
-              } uppercase mt-0.5`}
+                isCardPreview ? "text-[10.5px] font-bold mt-0.5 mb-2" : "text-sm sm:text-base font-bold mt-1 mb-3"
+              } uppercase tracking-wider`}
               style={{ color: barColor }}
             >
               {data.title || "Quản lý nhà hàng"}
             </p>
-            <p
-              className={`${
-                isCardPreview ? "text-[9.5px]" : "text-[10.5px]"
-              } text-slate-600 leading-relaxed mt-1 text-justify`}
-            >
-              {data.summary ||
-                "Quản lý nhà hàng với hơn 5 năm kinh nghiệm trong ngành F&B. Có kỹ năng lãnh đạo đội ngũ hơn 30 nhân sự, tối ưu chi phí vận hành và phát triển dịch vụ khách hàng."}
-            </p>
+            {data.summary && (
+              <p
+                className={`${
+                  isCardPreview ? "text-[9.5px]" : "text-[13px] sm:text-sm"
+                } text-slate-700 leading-relaxed text-justify bg-slate-50 p-3 sm:p-4 rounded-xl border-l-4`}
+                style={{ borderLeftColor: barColor }}
+              >
+                {data.summary}
+              </p>
+            )}
           </div>
 
-          <div className="w-full grid grid-cols-2 gap-2 pt-0.5">
-            <div>
-              <h3
-                className={`${
-                  isCardPreview ? "text-[9px]" : "text-[10px]"
-                } font-black uppercase tracking-wider pb-0.5 mb-0.5 border-b-2`}
-                style={{ borderColor: barColor, color: barColor }}
-              >
-                Học vấn
-              </h3>
-              <p className={`font-bold ${isCardPreview ? "text-[9.5px]" : "text-[11px]"} text-slate-900`}>
-                ĐH Thương Mại
-              </p>
-              <p className={`${isCardPreview ? "text-[9px]" : "text-[10px]"} text-slate-600`}>Quản trị KS & Du lịch</p>
-            </div>
-            <div>
-              <h3
-                className={`${
-                  isCardPreview ? "text-[9px]" : "text-[10px]"
-                } font-black uppercase tracking-wider pb-0.5 mb-0.5 border-b-2`}
-                style={{ borderColor: barColor, color: barColor }}
-              >
-                Chứng chỉ
-              </h3>
-              <p className={`font-bold ${isCardPreview ? "text-[9.5px]" : "text-[11px]"} text-slate-900 truncate`}>
-                Hospitality Mgmt
-              </p>
-              <p className={`${isCardPreview ? "text-[9px]" : "text-[10px]"} text-slate-600`}>F&B Quốc tế</p>
-            </div>
+          {/* Education & Certs highlights in Header Right */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            {data.education && data.education.length > 0 && (
+              <div>
+                <h4 className={`font-black uppercase tracking-wider pb-0.5 mb-1 border-b ${isCardPreview ? "text-[9px]" : "text-xs"}`} style={{ borderColor: barColor, color: barColor }}>
+                  Học vấn
+                </h4>
+                <p className={`font-bold ${isCardPreview ? "text-[9.5px]" : "text-[13px]"} text-slate-900`}>{data.education[0].institution}</p>
+                <p className={`${isCardPreview ? "text-[8.5px]" : "text-xs"} text-slate-600`}>{data.education[0].degree}</p>
+              </div>
+            )}
+            {data.skills && data.skills.length > 0 && (
+              <div>
+                <h4 className={`font-black uppercase tracking-wider pb-0.5 mb-1 border-b ${isCardPreview ? "text-[9px]" : "text-xs"}`} style={{ borderColor: barColor, color: barColor }}>
+                  Kỹ năng cốt lõi
+                </h4>
+                <p className={`${isCardPreview ? "text-[8.5px]" : "text-xs font-semibold"} text-slate-700`}>{data.skills.slice(0, 3).join(" • ")}</p>
+              </div>
+            )}
           </div>
         </div>
       </div>
 
-      {/* Full-width Experience Section */}
-      <div className={`w-full ${isCardPreview ? "mt-3" : "mt-4"}`}>
-        <h3
-          className={`${
-            isCardPreview ? "text-[10px]" : "text-[11px]"
-          } font-black uppercase tracking-wider pb-0.5 mb-1.5 border-b-2 flex items-center justify-between`}
-          style={{ borderColor: barColor, color: barColor }}
-        >
-          <span>Kinh nghiệm làm việc</span>
-        </h3>
-        <div className={`w-full space-y-2 ${isCardPreview ? "text-[9.5px]" : "text-[11px]"}`}>
-          <div>
-            <div className="flex justify-between items-baseline">
-              <span className="font-bold text-slate-900">Nhà hàng Golden Gate Group</span>
-              <span className={`${isCardPreview ? "text-[9px]" : "text-[10px]"} text-slate-500 font-semibold`}>
-                05/2022 - Nay
-              </span>
-            </div>
-            <p className="font-semibold text-[9.5px]" style={{ color: barColor }}>
-              Quản lý ca / Store Manager
-            </p>
-            <ul className="list-disc pl-3.5 space-y-0.5 text-slate-600 text-[9px] mt-0.5">
-              <li>Chịu trách nhiệm toàn bộ vận hành ca làm việc, quản lý kho nguyên liệu và chi phí.</li>
-              <li>Đào tạo và giám sát tác phong hơn 25 nhân viên phục vụ và bếp.</li>
-              <li>Duy trì điểm đánh giá dịch vụ khách hàng đạt 4.8/5.0 sao.</li>
-            </ul>
-          </div>
-          <div>
-            <div className="flex justify-between items-baseline">
-              <span className="font-bold text-slate-900">Chuỗi Cà phê Highlands Coffee</span>
-              <span className={`${isCardPreview ? "text-[9px]" : "text-[10px]"} text-slate-500 font-semibold`}>
-                01/2020 - 04/2022
-              </span>
-            </div>
-            <p className="font-semibold text-[9.5px]" style={{ color: barColor }}>
-              Trợ lý Quản lý cửa hàng
-            </p>
-            <ul className="list-disc pl-3.5 space-y-0.5 text-slate-600 text-[9px] mt-0.5">
-              <li>Quản lý thu ngân, kiểm quỹ tiền mặt và báo cáo doanh thu hàng ngày.</li>
-              <li>Hỗ trợ xử lý phản hồi của khách hàng và duy trì vệ sinh an toàn thực phẩm.</li>
-            </ul>
+      {/* Experience Section */}
+      {data.experience && data.experience.length > 0 && (
+        <div className={`w-full ${isCardPreview ? "mt-3" : "mt-5"}`}>
+          <h3
+            className={`${
+              isCardPreview ? "text-[10px]" : "text-[15px]"
+            } font-black uppercase tracking-wider pb-1 mb-3 border-b-2 flex items-center justify-between`}
+            style={{ borderColor: barColor, color: barColor }}
+          >
+            <span>Kinh nghiệm làm việc & Quản lý</span>
+          </h3>
+          <div className={`w-full space-y-4 ${isCardPreview ? "text-[9.5px]" : "text-[13px]"}`}>
+            {data.experience.map((exp, i) => (
+              <div key={i} className="space-y-1">
+                <div className="flex justify-between items-baseline gap-2">
+                  <span className={`font-black text-slate-900 ${isCardPreview ? "text-[10.5px]" : "text-[14px]"}`}>{exp.company}</span>
+                  <span className={`${isCardPreview ? "text-[9px]" : "text-xs"} text-slate-500 font-semibold`}>
+                    {exp.duration}
+                  </span>
+                </div>
+                <p className="font-bold" style={{ color: barColor }}>
+                  {exp.role}
+                </p>
+                {Array.isArray(exp.description) ? (
+                  <ul className="list-disc pl-4 space-y-1 text-slate-700 leading-relaxed">
+                    {exp.description.map((b, idx) => (
+                      <li key={idx}>{b}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-slate-700 leading-relaxed">{exp.description}</p>
+                )}
+              </div>
+            ))}
           </div>
         </div>
-      </div>
+      )}
+
+      {/* Skills & Certifications Bottom Bar */}
+      {((data.skills && data.skills.length > 3) || (data.certifications && data.certifications.length > 0)) && (
+        <div className={`w-full grid grid-cols-1 sm:grid-cols-2 gap-4 ${isCardPreview ? "mt-3" : "mt-6"} pt-4 border-t border-slate-200`}>
+          {data.skills && data.skills.length > 3 && (
+            <div>
+              <h4 className={`font-black uppercase tracking-wider pb-1 mb-2 border-b-2 ${isCardPreview ? "text-[9px]" : "text-xs font-bold"}`} style={{ borderColor: barColor, color: barColor }}>
+                Tất cả kỹ năng
+              </h4>
+              <div className="flex flex-wrap gap-1.5">
+                {data.skills.map((s, idx) => (
+                  <span key={idx} className={`px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-medium ${isCardPreview ? "text-[8.5px]" : "text-xs"}`}>
+                    {s}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+          {data.certifications && data.certifications.length > 0 && (
+            <div>
+              <h4 className={`font-black uppercase tracking-wider pb-1 mb-2 border-b-2 ${isCardPreview ? "text-[9px]" : "text-xs font-bold"}`} style={{ borderColor: barColor, color: barColor }}>
+                Chứng chỉ chuyên ngành
+              </h4>
+              <div className="space-y-1">
+                {data.certifications.map((c, idx) => (
+                  <div key={idx} className={`flex items-center gap-2 text-slate-700 ${isCardPreview ? "text-[8.5px]" : "text-xs"}`}>
+                    <Award className="w-3.5 h-3.5 shrink-0" style={{ color: barColor }} />
+                    <span className="font-semibold">{c}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
