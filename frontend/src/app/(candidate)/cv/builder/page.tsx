@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, Suspense } from "react";
+import React, { useState, useEffect, Suspense, useRef } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CV } from "@/types";
@@ -37,7 +37,9 @@ import {
   ChevronDown,
   X,
   LayoutGrid,
-  FileCheck
+  FileCheck,
+  Upload,
+  Camera
 } from "lucide-react";
 
 const COLOR_OPTIONS = [
@@ -628,6 +630,13 @@ const TEMPLATE_OPTIONS: TemplateOption[] = [
     name: "Mẫu CV Đơn giản 01 - Tiêu Chuẩn",
     styleTitle: "Tiêu chuẩn (Kinh doanh)",
     tags: ["ATS", "Đơn giản", "Chuyên nghiệp"],
+    colorPalette: [
+      { name: "Emerald TopCV", hex: "#00b14f" },
+      { name: "Executive Navy", hex: "#1e3a8a" },
+      { name: "Graphite Slate", hex: "#0f172a" },
+      { name: "Crimson Red", hex: "#dc2626" },
+      { name: "Royal Indigo", hex: "#4338ca" },
+    ],
     candidateName: "Lê Quang Dũng",
     roleName: "Business Development Executive",
     category: "simple",
@@ -646,11 +655,11 @@ const TEMPLATE_OPTIONS: TemplateOption[] = [
     styleTitle: "Tiêu chuẩn (ít kinh nghiệm)",
     tags: ["ATS", "Đơn giản", "Chuyên nghiệp"],
     colorPalette: [
-      { name: "Xám Bạc", hex: "#e2e8f0" },
-      { name: "Be Sáng", hex: "#f5ece3" },
-      { name: "Xanh Mint", hex: "#ccfbf1" },
-      { name: "Xanh Pastel", hex: "#bae6fd" },
-      { name: "Hồng Cam", hex: "#fde2d4" },
+      { name: "Executive Navy", hex: "#1e3a8a" },
+      { name: "Emerald TopCV", hex: "#00b14f" },
+      { name: "Bordeaux Ruby", hex: "#9f1239" },
+      { name: "Classic Charcoal", hex: "#334155" },
+      { name: "Royal Amber", hex: "#b45309" },
     ],
     candidateName: "Nguyễn Minh Trang",
     roleName: "Audit Intern",
@@ -1025,6 +1034,7 @@ function CVBuilderContent() {
   // CV Data State
   const [cvTitle, setCvTitle] = useState("CV Kỹ Sư Phần Mềm - " + candidate.name);
   const [formData, setFormData] = useState<CV["extractedData"]>(DEMO_DUNG);
+  const [toastMessage, setToastMessage] = useState<string>("");
 
   // Zoom modal state for gallery
   const [previewModalTemplate, setPreviewModalTemplate] = useState<TemplateOption | null>(null);
@@ -1036,6 +1046,54 @@ function CVBuilderContent() {
   // Skill input helper
   const [newSkill, setNewSkill] = useState("");
   const [newCert, setNewCert] = useState("");
+
+  // Canvas zoom & expansion controls
+  const [previewZoom, setPreviewZoom] = useState<number>(100);
+  const [isExpandedPreview, setIsExpandedPreview] = useState<boolean>(false);
+
+  // Avatar upload ref & URL input toggle
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
+  const [showAvatarUrlInput, setShowAvatarUrlInput] = useState<boolean>(false);
+
+  // Handle local image file upload and convert to Data URL
+  const handleAvatarFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (file.size > 5 * 1024 * 1024) {
+      setToastMessage("Kích thước ảnh vượt quá 5MB. Vui lòng chọn ảnh nhỏ hơn.");
+      setSaveSuccess(true);
+      setTimeout(() => setSaveSuccess(false), 3000);
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const base64 = event.target?.result as string;
+      if (base64) {
+        setFormData((prev) => ({ ...prev, avatar: base64 }));
+        setToastMessage("Đã tải ảnh đại diện lên thành công!");
+        setSaveSuccess(true);
+        setTimeout(() => setSaveSuccess(false), 3000);
+      }
+    };
+    reader.readAsDataURL(file);
+    // Reset file input so user can pick the same file again if desired
+    e.target.value = "";
+  };
+
+  // Lock window scroll in editor mode so only internal panels scroll
+  useEffect(() => {
+    if (viewMode === "editor") {
+      document.body.style.overflow = "hidden";
+      window.scrollTo(0, 0);
+    } else {
+      document.body.style.overflow = "";
+    }
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [viewMode]);
 
   // Sync with URL params if an existing CV is passed
   useEffect(() => {
@@ -1061,7 +1119,15 @@ function CVBuilderContent() {
         setViewMode("editor");
       }
     } else if (urlTemplate) {
+      const targetTpl = TEMPLATE_OPTIONS.find((t) => t.id === urlTemplate);
       setSelectedTemplate(urlTemplate);
+      if (targetTpl?.demoData) {
+        setFormData(targetTpl.demoData);
+        setCvTitle(`CV ${targetTpl.roleName} - ${targetTpl.demoData.fullName || candidate.name}`);
+      }
+      if (targetTpl?.colorPalette && targetTpl.colorPalette.length > 0) {
+        setAccentColor(targetTpl.colorPalette[0].hex);
+      }
       setViewMode("editor");
     }
   }, [urlCvId, urlTemplate, cvs, candidate]);
@@ -1072,20 +1138,52 @@ function CVBuilderContent() {
     return t.styles.includes(selectedCategory as any);
   });
 
-  // Handlers
-  const handleSelectTemplateAndEdit = (tplId: CVTemplateId, customDemoData?: CV["extractedData"]) => {
+  // Directly use the selected template and go straight to editor
+  const handleDirectUseTemplate = (template: TemplateOption) => {
+    const tplId = template.id;
+    const chosenColor = cardColors[tplId] || template.colorPalette?.[0]?.hex || COLOR_OPTIONS[0].hex;
     setSelectedTemplate(tplId);
-    if (customDemoData && (!cvs || cvs.length === 0)) {
-      setFormData(customDemoData);
-      setCvTitle(`${customDemoData.title || "CV"} - ${customDemoData.fullName || candidate.name}`);
-    }
+    setAccentColor(chosenColor);
+    setCardColors((prev) => ({ ...prev, [tplId]: chosenColor }));
+
+    // Load exact template's demo content so the editor displays that exact role & layout
+    const templateData = template.demoData || DEFAULT_DEMO_CV;
+    setFormData({
+      ...templateData,
+    });
+    setCvTitle(`CV ${template.demoData?.title || template.roleName} - ${candidate.name}`);
+
+    // Go straight into editor
     setViewMode("editor");
     window.scrollTo({ top: 0, behavior: "smooth" });
+    setToastMessage(`Đã mở mẫu "${template.styleTitle || template.name}"! Bạn có thể chỉnh sửa nội dung bên dưới.`);
+    setSaveSuccess(true);
+    setTimeout(() => setSaveSuccess(false), 3500);
+  };
+
+  const handleSelectTemplateAndEdit = (tplId: CVTemplateId, customDemoData?: CV["extractedData"]) => {
+    const tpl = TEMPLATE_OPTIONS.find((t) => t.id === tplId);
+    if (tpl) {
+      handleDirectUseTemplate(tpl);
+    } else {
+      setSelectedTemplate(tplId);
+      if (customDemoData) {
+        setFormData(customDemoData);
+        setCvTitle(`${customDemoData.title || "CV"} - ${customDemoData.fullName || candidate.name}`);
+      }
+      setViewMode("editor");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   };
 
   const handleFillDemo = () => {
-    setFormData(DEFAULT_DEMO_CV);
-    setCvTitle("CV Kỹ Sư Phần Mềm - " + candidate.name);
+    const currentTpl = TEMPLATE_OPTIONS.find((t) => t.id === selectedTemplate);
+    const demoDataToUse = currentTpl?.demoData || DEFAULT_DEMO_CV;
+    setFormData(demoDataToUse);
+    setCvTitle(`CV ${currentTpl?.roleName || "Chuyên Nghiệp"} - ${demoDataToUse.fullName || candidate.name}`);
+    setToastMessage(`Đã nạp lại dữ liệu mẫu của "${currentTpl?.name || "Mẫu hiện tại"}"`);
+    setSaveSuccess(true);
+    setTimeout(() => setSaveSuccess(false), 3000);
   };
 
   const handleAIOptimizeSummary = () => {
@@ -1139,22 +1237,31 @@ function CVBuilderContent() {
     setFormData((prev) => ({
       ...prev,
       experience: [
-        ...prev.experience,
+        ...(prev.experience || []),
         {
           role: "Vị trí công việc mới",
-          company: "Tên công ty",
+          company: "Tên công ty / Doanh nghiệp",
           duration: "2024 - Hiện tại",
-          description: ["Mô tả trách nhiệm và thành tựu công việc."],
+          description: [
+            "Mô tả trách nhiệm công việc chính.",
+            "Thành tựu hoặc kết quả nổi bật đạt được.",
+          ],
         },
       ],
     }));
+    setToastMessage("Đã thêm một vị trí kinh nghiệm mới!");
+    setSaveSuccess(true);
+    setTimeout(() => setSaveSuccess(false), 2500);
   };
 
   const handleRemoveExperience = (idx: number) => {
     setFormData((prev) => ({
       ...prev,
-      experience: prev.experience.filter((_, i) => i !== idx),
+      experience: (prev.experience || []).filter((_, i) => i !== idx),
     }));
+    setToastMessage("Đã xóa vị trí kinh nghiệm.");
+    setSaveSuccess(true);
+    setTimeout(() => setSaveSuccess(false), 2000);
   };
 
   const handleAddEducation = () => {
@@ -1219,13 +1326,94 @@ function CVBuilderContent() {
   };
 
   const handlePrintPDF = () => {
+    const originalTitle = document.title;
+    // Set meaningful filename for browser "Save as PDF" dialog
+    const cleanFileName = (cvTitle || "CV_JobMatch").replace(/[\\/:\*\?"<>\|]/g, "_");
+    document.title = cleanFileName;
+
+    // Trigger print
     window.print();
+
+    // Restore title after print dialog closes
+    setTimeout(() => {
+      document.title = originalTitle;
+    }, 1500);
   };
 
   const activeMeta = STYLE_METADATA[selectedCategory] || STYLE_METADATA.simple;
 
   return (
-    <div className="w-full min-h-screen bg-[#f8faf9] flex flex-col">
+    <div className="w-full min-h-screen bg-[#f8faf9] flex flex-col cv-builder-main">
+      {/* Explicit Print Stylesheet for 100% Guaranteed CV-Only PDF Export */}
+      <style
+        dangerouslySetInnerHTML={{
+          __html: `
+            @media print {
+              @page {
+                size: A4 portrait;
+                margin: 6mm 6mm;
+              }
+              *, *::before, *::after {
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+              }
+              html, body {
+                background: #ffffff !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                height: auto !important;
+                overflow: visible !important;
+              }
+              nav, header, footer, aside, button, input, textarea, select,
+              .no-print, .cv-studio-topbar, .cv-editor-sidebar, .cv-preview-status-bar,
+              .fixed, .sticky {
+                display: none !important;
+                visibility: hidden !important;
+                height: 0 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+              }
+              body > *:not(main) {
+                display: none !important;
+              }
+              main {
+                display: block !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                background: transparent !important;
+                overflow: visible !important;
+              }
+              .cv-preview-column {
+                display: block !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                border: none !important;
+                background: transparent !important;
+                position: static !important;
+                box-shadow: none !important;
+              }
+              #cv-print-area {
+                display: block !important;
+                visibility: visible !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                margin: 0 auto !important;
+                padding: 0 !important;
+                box-shadow: none !important;
+                border: none !important;
+                border-radius: 0 !important;
+                background: #ffffff !important;
+                position: static !important;
+              }
+              #cv-print-area * {
+                visibility: visible !important;
+              }
+            }
+          `,
+        }}
+      />
       {/* ------------------------------------------------------------- */}
       {/* 1. MÀN HÌNH THƯ VIỆN MẪU CV (GALLERY MODE) */}
       {/* ------------------------------------------------------------- */}
@@ -1392,7 +1580,7 @@ function CVBuilderContent() {
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          handleSelectTemplateAndEdit(template.id, template.demoData);
+                          handleDirectUseTemplate(template);
                         }}
                         className="w-[84%] py-3 px-6 bg-[#00b14f] hover:bg-[#009643] text-white rounded-lg text-lg font-bold shadow-lg shadow-emerald-950/25 flex items-center justify-center cursor-pointer transition-all duration-300 ease-out transform opacity-0 translate-y-4 group-hover:opacity-100 group-hover:translate-y-0 active:scale-95"
                       >
@@ -1481,10 +1669,10 @@ function CVBuilderContent() {
       {/* 2. MÀN HÌNH SOẠN THẢO CV STUDIO (EDITOR MODE) */}
       {/* ------------------------------------------------------------- */}
       {viewMode === "editor" && (
-        <div className="flex-1 flex flex-col w-full">
-          {/* Top Sticky Action Bar */}
-          <header className="sticky top-16 z-30 bg-white border-b border-slate-200 shadow-xs px-4 sm:px-6 py-2.5">
-            <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-3">
+        <div className="flex flex-col w-full h-[calc(100vh-64px)] overflow-hidden bg-slate-100/70">
+          {/* Top Fixed Action Bar */}
+          <header className="shrink-0 bg-white border-b border-slate-200/90 shadow-2xs px-4 sm:px-6 py-2.5 z-30 no-print cv-studio-topbar">
+            <div className="max-w-[1720px] mx-auto flex flex-col md:flex-row items-center justify-between gap-3">
               {/* Left: Back to Gallery + Title */}
               <div className="flex items-center gap-3 w-full md:w-auto">
                 <button
@@ -1508,10 +1696,10 @@ function CVBuilderContent() {
                     placeholder="Đặt tên cho CV..."
                   />
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-[#009951] border border-emerald-200 shrink-0 hidden lg:inline">
-                    {TEMPLATE_OPTIONS.find((t) => t.id === selectedTemplate)?.name}
+                    {TEMPLATE_OPTIONS.find((t) => t.id === selectedTemplate)?.styleTitle || TEMPLATE_OPTIONS.find((t) => t.id === selectedTemplate)?.name}
                   </span>
-                  <span className="px-1.5 py-0.5 bg-red-600 text-white text-[9px] font-black rounded-full uppercase tracking-wider animate-pulse shadow-xs shrink-0">
-                    MOCK
+                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 shrink-0 hidden md:inline">
+                    <Sparkles className="w-3 h-3 text-[#00b14f]" /> Studio Editor
                   </span>
                 </div>
               </div>
@@ -1522,34 +1710,48 @@ function CVBuilderContent() {
                 <div className="relative">
                   <select
                     value={selectedTemplate}
-                    onChange={(e) => setSelectedTemplate(e.target.value as CVTemplateId)}
+                    onChange={(e) => {
+                      const newTplId = e.target.value as CVTemplateId;
+                      setSelectedTemplate(newTplId);
+                      const tpl = TEMPLATE_OPTIONS.find((t) => t.id === newTplId);
+                      if (tpl?.colorPalette && tpl.colorPalette.length > 0) {
+                        const newColor = cardColors[newTplId] || tpl.colorPalette[0].hex;
+                        setAccentColor(newColor);
+                      }
+                    }}
                     aria-label="Chọn mẫu CV"
                     className="text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg px-2.5 py-1.5 cursor-pointer focus:outline-none focus:ring-1 focus:ring-emerald-500"
                   >
                     {TEMPLATE_OPTIONS.map((t) => (
                       <option key={t.id} value={t.id}>
-                        {t.name}
+                        {t.styleTitle || t.name}
                       </option>
                     ))}
                   </select>
                 </div>
 
-                {/* Color swatches */}
+                {/* Color swatches based on active template */}
                 <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200">
-                  {COLOR_OPTIONS.map((c) => (
-                    <button
-                      key={c.hex}
-                      type="button"
-                      onClick={() => setAccentColor(c.hex)}
-                      title={c.name}
-                      className={`w-5 h-5 rounded-full transition cursor-pointer flex items-center justify-center ${
-                        accentColor === c.hex ? "ring-2 ring-emerald-500 scale-110" : "hover:scale-105"
-                      }`}
-                      style={{ backgroundColor: c.hex }}
-                    >
-                      {accentColor === c.hex && <Check className="w-3 h-3 text-white" />}
-                    </button>
-                  ))}
+                  {((TEMPLATE_OPTIONS.find((t) => t.id === selectedTemplate)?.colorPalette) || COLOR_OPTIONS).map((c) => {
+                    const isSelected = accentColor.toLowerCase() === c.hex.toLowerCase();
+                    return (
+                      <button
+                        key={c.hex}
+                        type="button"
+                        onClick={() => {
+                          setAccentColor(c.hex);
+                          setCardColors((prev) => ({ ...prev, [selectedTemplate]: c.hex }));
+                        }}
+                        title={c.name}
+                        className={`w-5 h-5 rounded-full transition cursor-pointer flex items-center justify-center ${
+                          isSelected ? "ring-2 ring-emerald-500 scale-110 shadow-xs" : "hover:scale-105 opacity-80 hover:opacity-100"
+                        }`}
+                        style={{ backgroundColor: c.hex }}
+                      >
+                        {isSelected && <Check className="w-3 h-3 text-white stroke-[3]" />}
+                      </button>
+                    );
+                  })}
                 </div>
 
                 {/* Demo Autofill */}
@@ -1557,7 +1759,7 @@ function CVBuilderContent() {
                   type="button"
                   onClick={handleFillDemo}
                   className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition cursor-pointer flex items-center gap-1"
-                  title="Điền tự động dữ liệu mẫu chuẩn"
+                  title="Điền dữ liệu mẫu của template hiện tại"
                 >
                   <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
                   <span className="hidden sm:inline">Dữ liệu mẫu</span>
@@ -1586,7 +1788,7 @@ function CVBuilderContent() {
             </div>
 
             {/* Mobile View Toggle Bar */}
-            <div className="flex lg:hidden items-center justify-center gap-2 mt-2 pt-2 border-t border-slate-100">
+            <div className="flex lg:hidden items-center justify-center gap-2 mt-2 pt-2 border-t border-slate-100 no-print">
               <button
                 type="button"
                 onClick={() => setMobileView("form")}
@@ -1613,7 +1815,7 @@ function CVBuilderContent() {
             <div className="fixed bottom-6 right-6 z-50 bg-emerald-900 text-white px-5 py-3 rounded-xl shadow-2xl flex items-center gap-3 border border-emerald-700 animate-in fade-in slide-in-from-bottom-4 duration-300">
               <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
               <div>
-                <p className="text-xs font-bold">Đã lưu CV thành công vào danh sách quản lý!</p>
+                <p className="text-xs font-bold">{toastMessage || "Đã lưu CV thành công vào danh sách quản lý!"}</p>
                 <div className="flex items-center gap-3 mt-1 text-[11px] text-emerald-200">
                   <Link href="/cv" className="underline font-semibold hover:text-white">
                     Xem tại Quản lý CV
@@ -1627,46 +1829,50 @@ function CVBuilderContent() {
             </div>
           )}
 
-          {/* Main Studio Area: Form + Live Preview */}
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 w-full flex-1">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              {/* --------------------------------------------------- */}
-              {/* Left Column: Form Editor (5 cols on lg) */}
-              {/* --------------------------------------------------- */}
-              <div
-                className={`lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden ${
-                  mobileView === "preview" ? "hidden lg:block" : "block"
-                }`}
-              >
-                {/* Form Navigation Tabs */}
-                <div className="flex items-center overflow-x-auto bg-slate-50 border-b border-slate-200 p-1.5 scrollbar-none gap-1">
-                  {[
-                    { id: "personal", label: "Cá nhân", icon: User },
-                    { id: "summary", label: "Mục tiêu", icon: Sparkles },
-                    { id: "experience", label: "Kinh nghiệm", icon: Briefcase },
-                    { id: "education", label: "Học vấn", icon: GraduationCap },
-                    { id: "skills", label: "Kỹ năng", icon: Layers },
-                    { id: "projects", label: "Dự án", icon: FolderGit2 },
-                  ].map((tab) => {
-                    const Icon = tab.icon;
-                    const isActive = activeTab === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => setActiveTab(tab.id as any)}
-                        className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold transition whitespace-nowrap cursor-pointer ${
-                          isActive
-                            ? "bg-white text-[#009951] shadow-xs"
-                            : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
-                        }`}
-                      >
-                        <Icon className="w-3.5 h-3.5" />
-                        <span>{tab.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
+          {/* Main Studio Area: Cockpit 2-Panels (Form Editor + Live A4 Canvas) */}
+          <div className="flex-1 min-h-0 w-full max-w-[1720px] mx-auto p-3 sm:p-4 flex gap-4 overflow-hidden">
+            {/* --------------------------------------------------- */}
+            {/* Left Column: Form Editor (Pinned Tabs + Scrollable Fields) */}
+            {/* --------------------------------------------------- */}
+            <div
+              className={`${
+                isExpandedPreview ? "hidden" : "w-full lg:w-[480px] xl:w-[520px] shrink-0"
+              } bg-white rounded-2xl border border-slate-200/90 shadow-xs flex flex-col h-full overflow-hidden no-print cv-editor-sidebar ${
+                mobileView === "preview" ? "hidden lg:flex" : "flex"
+              }`}
+            >
+              {/* Form Navigation Tabs - PERMANENTLY PINNED AT TOP OF FORM */}
+              <div className="shrink-0 flex items-center overflow-x-auto bg-slate-50 border-b border-slate-200 p-1.5 scrollbar-none gap-1">
+                {[
+                  { id: "personal", label: "Cá nhân", icon: User },
+                  { id: "summary", label: "Mục tiêu", icon: Sparkles },
+                  { id: "experience", label: "Kinh nghiệm", icon: Briefcase },
+                  { id: "education", label: "Học vấn", icon: GraduationCap },
+                  { id: "skills", label: "Kỹ năng", icon: Layers },
+                  { id: "projects", label: "Dự án", icon: FolderGit2 },
+                ].map((tab) => {
+                  const Icon = tab.icon;
+                  const isActive = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setActiveTab(tab.id as any)}
+                      className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold transition whitespace-nowrap cursor-pointer ${
+                        isActive
+                          ? "bg-white text-[#009951] shadow-xs"
+                          : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      <span>{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Form Scrollable Body - ONLY THE FORM FIELDS SCROLL */}
+              <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4">
 
                 {/* Tab 1: Thông tin cá nhân */}
                 {activeTab === "personal" && (
@@ -1754,17 +1960,91 @@ function CVBuilderContent() {
                         </div>
                       </div>
 
+                      {/* Avatar Upload Feature */}
                       <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                          Link ảnh đại diện (Avatar URL)
+                        <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                          Ảnh đại diện CV (Profile Avatar)
                         </label>
-                        <input
-                          type="text"
-                          value={formData.avatar || ""}
-                          onChange={(e) => setFormData({ ...formData, avatar: e.target.value })}
-                          placeholder="https://images.unsplash.com/..."
-                          className="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                        />
+                        <div className="flex items-center gap-3.5 p-3 bg-slate-50 border border-slate-200 rounded-xl">
+                          {/* Image preview */}
+                          <div className="relative group shrink-0">
+                            <div className="w-16 h-16 rounded-xl overflow-hidden border-2 border-emerald-500/50 shadow-xs bg-white flex items-center justify-center">
+                              {formData.avatar ? (
+                                <img
+                                  src={formData.avatar}
+                                  alt="Avatar"
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <User className="w-8 h-8 text-slate-300" />
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => avatarInputRef.current?.click()}
+                              className="absolute inset-0 bg-black/40 text-white rounded-xl flex items-center justify-center opacity-0 group-hover:opacity-100 transition cursor-pointer"
+                              title="Đổi ảnh đại diện"
+                            >
+                              <Camera className="w-5 h-5" />
+                            </button>
+                          </div>
+
+                          {/* Action Buttons */}
+                          <div className="flex-1 min-w-0">
+                            <input
+                              type="file"
+                              ref={avatarInputRef}
+                              accept="image/*"
+                              onChange={handleAvatarFileUpload}
+                              className="hidden"
+                            />
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <button
+                                type="button"
+                                onClick={() => avatarInputRef.current?.click()}
+                                className="px-3 py-1.5 bg-[#009951] hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-2xs transition cursor-pointer flex items-center gap-1.5"
+                              >
+                                <Upload className="w-3.5 h-3.5" />
+                                <span>Tải ảnh từ máy</span>
+                              </button>
+
+                              {formData.avatar && (
+                                <button
+                                  type="button"
+                                  onClick={() => setFormData((prev) => ({ ...prev, avatar: "" }))}
+                                  className="px-2.5 py-1.5 bg-white border border-slate-300 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 text-slate-600 text-xs font-semibold rounded-lg transition cursor-pointer flex items-center gap-1"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <span>Xóa</span>
+                                </button>
+                              )}
+                            </div>
+
+                            <p className="text-[11px] text-slate-400 mt-1">
+                              Hỗ trợ ảnh JPG, PNG, WebP (tối đa 5MB)
+                            </p>
+
+                            <button
+                              type="button"
+                              onClick={() => setShowAvatarUrlInput((v) => !v)}
+                              className="text-[11px] text-[#009951] hover:underline mt-1 font-semibold cursor-pointer block"
+                            >
+                              {showAvatarUrlInput ? "Ẩn liên kết URL" : "Hoặc dán link ảnh trực tuyến"}
+                            </button>
+                          </div>
+                        </div>
+
+                        {showAvatarUrlInput && (
+                          <div className="mt-2 animate-in fade-in duration-200">
+                            <input
+                              type="text"
+                              value={formData.avatar || ""}
+                              onChange={(e) => setFormData({ ...formData, avatar: e.target.value })}
+                              placeholder="https://images.unsplash.com/photo-..."
+                              className="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500 bg-white"
+                            />
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -1807,11 +2087,11 @@ function CVBuilderContent() {
 
                 {/* Tab 3: Kinh nghiệm làm việc */}
                 {activeTab === "experience" && (
-                  <div className="p-5 space-y-4">
+                  <div className="space-y-4">
                     <div className="flex items-center justify-between">
                       <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
                         <Briefcase className="w-4 h-4 text-[#009951]" />
-                        <span>Kinh nghiệm công tác</span>
+                        <span>Kinh nghiệm công tác ({formData.experience?.length || 0})</span>
                       </h3>
                       <button
                         type="button"
@@ -1819,12 +2099,29 @@ function CVBuilderContent() {
                         className="px-2.5 py-1 bg-[#009951] text-white rounded-lg text-xs font-bold hover:bg-emerald-700 transition cursor-pointer flex items-center gap-1"
                       >
                         <Plus className="w-3.5 h-3.5" />
-                        <span>Thêm</span>
+                        <span>Thêm vị trí</span>
                       </button>
                     </div>
 
+                    {/* Empty state */}
+                    {(!formData.experience || formData.experience.length === 0) && (
+                      <div className="text-center py-8 px-4 border-2 border-dashed border-slate-200 rounded-xl bg-slate-50/50">
+                        <Briefcase className="w-8 h-8 text-slate-400 mx-auto mb-2" />
+                        <p className="text-xs font-semibold text-slate-600 mb-1">Chưa có kinh nghiệm làm việc nào</p>
+                        <p className="text-[11px] text-slate-400 mb-3">Thêm các vị trí thực tập, part-time hoặc full-time đã từng làm</p>
+                        <button
+                          type="button"
+                          onClick={handleAddExperience}
+                          className="px-3 py-1.5 bg-[#009951] text-white rounded-lg text-xs font-bold hover:bg-emerald-700 transition cursor-pointer inline-flex items-center gap-1.5"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Thêm vị trí kinh nghiệm</span>
+                        </button>
+                      </div>
+                    )}
+
                     <div className="space-y-4">
-                      {formData.experience.map((exp, idx) => (
+                      {(formData.experience || []).map((exp, idx) => (
                         <div key={idx} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 space-y-2.5 relative">
                           <button
                             type="button"
@@ -1837,26 +2134,26 @@ function CVBuilderContent() {
 
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pr-6">
                             <div>
-                              <label className="block text-[11px] font-semibold text-slate-600 mb-0.5">Chức danh</label>
+                              <label className="block text-[11px] font-semibold text-slate-600 mb-0.5">Chức danh / Vị trí</label>
                               <input
                                 type="text"
                                 value={exp.role}
                                 onChange={(e) => {
-                                  const updated = [...formData.experience];
-                                  updated[idx].role = e.target.value;
+                                  const updated = [...(formData.experience || [])];
+                                  updated[idx] = { ...updated[idx], role: e.target.value };
                                   setFormData({ ...formData, experience: updated });
                                 }}
                                 className="w-full text-xs px-2.5 py-1.5 bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-emerald-500"
                               />
                             </div>
                             <div>
-                              <label className="block text-[11px] font-semibold text-slate-600 mb-0.5">Công ty</label>
+                              <label className="block text-[11px] font-semibold text-slate-600 mb-0.5">Công ty / Doanh nghiệp</label>
                               <input
                                 type="text"
                                 value={exp.company}
                                 onChange={(e) => {
-                                  const updated = [...formData.experience];
-                                  updated[idx].company = e.target.value;
+                                  const updated = [...(formData.experience || [])];
+                                  updated[idx] = { ...updated[idx], company: e.target.value };
                                   setFormData({ ...formData, experience: updated });
                                 }}
                                 className="w-full text-xs px-2.5 py-1.5 bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-emerald-500"
@@ -1865,13 +2162,13 @@ function CVBuilderContent() {
                           </div>
 
                           <div>
-                            <label className="block text-[11px] font-semibold text-slate-600 mb-0.5">Thời gian</label>
+                            <label className="block text-[11px] font-semibold text-slate-600 mb-0.5">Thời gian làm việc</label>
                             <input
                               type="text"
                               value={exp.duration}
                               onChange={(e) => {
-                                const updated = [...formData.experience];
-                                updated[idx].duration = e.target.value;
+                                const updated = [...(formData.experience || [])];
+                                updated[idx] = { ...updated[idx], duration: e.target.value };
                                 setFormData({ ...formData, experience: updated });
                               }}
                               placeholder="06/2023 - Hiện tại"
@@ -1880,17 +2177,24 @@ function CVBuilderContent() {
                           </div>
 
                           <div>
-                            <label className="block text-[11px] font-semibold text-slate-600 mb-0.5">Mô tả đóng góp & thành tựu (mỗi dòng 1 gạch đầu dòng)</label>
+                            <label className="block text-[11px] font-semibold text-slate-600 mb-0.5">
+                              Mô tả đóng góp & thành tựu (nhấn Enter xuống dòng để tạo từng ý)
+                            </label>
                             <textarea
-                              rows={3}
-                              value={exp.description.join("\n")}
+                              rows={4}
+                              value={Array.isArray(exp.description) ? exp.description.join("\n") : (exp.description || "")}
                               onChange={(e) => {
-                                const updated = [...formData.experience];
-                                updated[idx].description = e.target.value.split("\n").filter((l) => l.trim() !== "");
+                                const lines = e.target.value.split("\n");
+                                const updated = [...(formData.experience || [])];
+                                updated[idx] = { ...updated[idx], description: lines };
                                 setFormData({ ...formData, experience: updated });
                               }}
-                              className="w-full text-xs p-2.5 bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-emerald-500 leading-relaxed"
+                              placeholder="• Chịu trách nhiệm thực hiện...&#10;• Đạt kết quả tăng trưởng...&#10;• Xây dựng và tối ưu..."
+                              className="w-full text-xs p-2.5 bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-emerald-500 leading-relaxed font-sans"
                             />
+                            <p className="text-[10.5px] text-slate-400 mt-1">
+                              Mỗi dòng được hiển thị thành 1 gạch đầu dòng chuyên nghiệp trên CV.
+                            </p>
                           </div>
                         </div>
                       ))}
@@ -2145,35 +2449,85 @@ function CVBuilderContent() {
                   </div>
                 )}
               </div>
+            </div>
 
-              {/* --------------------------------------------------- */}
-              {/* Right Column: Live A4 Preview Studio (7 cols on lg) */}
-              {/* --------------------------------------------------- */}
-              <div
-                className={`lg:col-span-7 bg-slate-200/70 p-4 sm:p-6 rounded-2xl border border-slate-300/80 sticky top-32 max-h-[calc(100vh-140px)] overflow-y-auto ${
-                  mobileView === "form" ? "hidden lg:block" : "block"
-                }`}
-              >
-                {/* Preview Header status */}
-                <div className="flex items-center justify-between mb-4 text-xs">
-                  <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                    <span className="font-bold text-slate-700">Khổ chuẩn A4 • Cập nhật trực tiếp</span>
-                  </div>
-                  <div className="text-[11px] text-slate-500 hidden sm:block">
-                    Tỷ lệ in 100% không vỡ nét
-                  </div>
+            {/* --------------------------------------------------- */}
+            {/* Right Column: Live A4 Preview Studio Canvas */}
+            {/* --------------------------------------------------- */}
+            <div
+              className={`flex-1 min-h-0 h-full bg-slate-200/70 rounded-2xl border border-slate-300/80 flex flex-col overflow-hidden shadow-inner cv-preview-column print:bg-white print:p-0 print:m-0 print:border-none print:shadow-none print:overflow-visible print:max-h-none print:static print:w-full ${
+                mobileView === "form" ? "hidden lg:flex" : "flex"
+              }`}
+            >
+              {/* Preview Header status with Zoom & Expand controls */}
+              <div className="shrink-0 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs no-print cv-preview-status-bar">
+                <div className="flex items-center gap-2">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+                  <span className="font-bold text-slate-800 text-xs sm:text-sm">Khổ chuẩn A4 • Cập nhật trực tiếp</span>
                 </div>
 
-                {/* The A4 Canvas Sheet */}
-                <div className="flex justify-center">
-                  <div className="w-full max-w-[700px] shadow-2xl transition-all">
-                    <CVRenderView
-                      data={formData}
-                      templateId={selectedTemplate}
-                      accentColor={accentColor}
-                    />
+                {/* Zoom Controls & Expand View */}
+                <div className="flex items-center gap-2">
+                  {/* Zoom buttons */}
+                  <div className="flex items-center gap-1 bg-slate-100 border border-slate-200 rounded-lg p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewZoom((z) => Math.max(75, z - 10))}
+                      className="p-1 hover:bg-white rounded text-slate-600 transition cursor-pointer"
+                      title="Thu nhỏ"
+                    >
+                      <ZoomOut className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewZoom(100)}
+                      className="px-2 py-0.5 text-xs font-bold text-slate-700 hover:bg-white rounded transition cursor-pointer"
+                      title="Khôi phục kích thước 100%"
+                    >
+                      {previewZoom}%
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewZoom((z) => Math.min(130, z + 10))}
+                      className="p-1 hover:bg-white rounded text-slate-600 transition cursor-pointer"
+                      title="Phóng to"
+                    >
+                      <ZoomIn className="w-3.5 h-3.5" />
+                    </button>
                   </div>
+
+                  {/* Toggle Expand / Split */}
+                  <button
+                    type="button"
+                    onClick={() => setIsExpandedPreview((v) => !v)}
+                    className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
+                      isExpandedPreview
+                        ? "bg-[#009951] text-white border-emerald-700 shadow-2xs"
+                        : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                    }`}
+                    title={isExpandedPreview ? "Quay lại chế độ chia đôi" : "Mở rộng toàn màn hình bản in A4"}
+                  >
+                    <Maximize2 className="w-3.5 h-3.5" />
+                    <span>{isExpandedPreview ? "Hiện form" : "Mở rộng A4"}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* The A4 Canvas Sheet Scroll Container */}
+              <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 lg:p-8 flex justify-center items-start print:block print:w-full print:p-0 print:overflow-visible">
+                <div
+                  id="cv-print-area"
+                  style={{
+                    transform: previewZoom !== 100 ? `scale(${previewZoom / 100})` : undefined,
+                    transformOrigin: "top center",
+                  }}
+                  className="w-full max-w-[820px] transition-transform duration-200 print:transform-none shadow-2xl shadow-slate-900/15 rounded-md print:shadow-none print:max-w-none print:w-full print:m-0 print:p-0 bg-white"
+                >
+                  <CVRenderView
+                    data={formData}
+                    templateId={selectedTemplate}
+                    accentColor={accentColor}
+                  />
                 </div>
               </div>
             </div>
@@ -2255,10 +2609,11 @@ function CVBuilderContent() {
                 <button
                   type="button"
                   onClick={() => {
-                    const tId = previewModalTemplate.id;
-                    const demoD = previewModalTemplate.demoData;
+                    const tpl = previewModalTemplate;
                     setPreviewModalTemplate(null);
-                    handleSelectTemplateAndEdit(tId, demoD);
+                    if (tpl) {
+                      handleDirectUseTemplate(tpl);
+                    }
                   }}
                   className="px-5 py-2 bg-[#00b14f] hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-500/25 transition cursor-pointer flex items-center gap-2"
                 >
