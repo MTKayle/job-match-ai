@@ -326,7 +326,7 @@ JobMatchAI/
 - [x] **Clean up legacy AI service modules:** Review the `ai-service/` directory for any remaining business-domain modules, services, or dependencies now that the core logic has been migrated to the Java `backend/`.
 - [x] **Validate Alembic versioning:** Ensure the existing Alembic migration files in `ai-service/alembic/versions/` correctly reflect the current state and are synchronized with the architectural changes (i.e., excluding business-domain tables managed by Flyway).
 
-- [ ] **P2-1** `ai-service/alembic/versions/0004_embeddings.py`:
+- [x] **P2-1** `ai-service/alembic/versions/0004_embeddings.py`:
   - `candidate_embeddings` table (id, candidate_id FK, section, source_text, embedding vector(768), model_name, created_at)
   - `job_embeddings` table (id, job_id FK, section, source_text, embedding vector(768), model_name, created_at)
   - `recommendation_results` table (id, candidate_id FK, job_id FK, score, match_type, created_at)

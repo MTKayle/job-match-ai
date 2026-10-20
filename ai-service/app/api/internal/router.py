@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
 from app.core.internal_auth import verify_internal_key
+from fastapi import APIRouter, Depends
 
 internal_router = APIRouter(
     prefix="/internal",
