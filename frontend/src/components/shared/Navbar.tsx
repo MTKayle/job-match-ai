@@ -37,10 +37,13 @@ import {
   Calculator,
   Megaphone,
   FolderOpen,
-  FileSignature
+  FileSignature,
+  UserCog,
+  ArrowLeftRight
 } from "lucide-react";
 import { JobMatchLogo } from "@/components/shared/Logo";
 import { RealtimeSearch } from "@/components/shared/RealtimeSearch";
+import { AccountSettingsModal } from "@/components/candidate/AccountSettingsModal";
 
 export function FlagVN({ className = "w-4 h-3" }: { className?: string }) {
   return (
@@ -151,6 +154,7 @@ export function Navbar() {
   const [showLangMenu, setShowLangMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [showAccountModal, setShowAccountModal] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const isVi = language === "vi";
@@ -663,60 +667,93 @@ export function Navbar() {
                         </span>
                       </div>
 
-                      <div className="py-1 text-xs">
+                      <div className="py-1.5 text-xs space-y-0.5">
+                        {/* Profile & Account Settings Page */}
                         <Link
-                          href={currentRole === "candidate" ? "/cv" : "/recruiter/dashboard"}
-                          className="block px-4 py-2 text-slate-700 hover:bg-emerald-50 hover:text-emerald-900"
+                          href="/profile"
+                          className="px-3.5 py-2 mx-1 rounded-xl text-slate-700 hover:bg-emerald-50 hover:text-emerald-950 flex items-center gap-2.5 cursor-pointer transition font-medium group"
                           onClick={() => setShowUserMenu(false)}
                         >
-                          {currentRole === "candidate"
-                            ? isVi
-                              ? "Hồ sơ & CV của tôi"
-                              : "My Profile & CVs"
-                            : isVi
-                            ? "Bảng điều khiển tuyển dụng"
-                            : "Recruiter Dashboard"}
-                        </Link>
-                        <Link
-                          href="/interview"
-                          className="block px-4 py-2 text-slate-700 hover:bg-emerald-50 hover:text-emerald-900"
-                          onClick={() => setShowUserMenu(false)}
-                        >
-                          {isVi ? "Giả lập phỏng vấn AI" : "AI Adaptive Interview"}
+                          <div className="p-1.5 rounded-lg bg-emerald-50 text-[#009951] group-hover:bg-[#009951] group-hover:text-white transition shrink-0">
+                            <UserCog className="w-3.5 h-3.5" />
+                          </div>
+                          <span>{isVi ? "Thông tin tài khoản" : "Account Settings"}</span>
                         </Link>
 
-                        <div className="border-t border-slate-100 mt-1 pt-1">
+                        <Link
+                          href={currentRole === "candidate" ? "/cv" : "/recruiter/dashboard"}
+                          className="px-3.5 py-2 mx-1 rounded-xl text-slate-700 hover:bg-emerald-50 hover:text-emerald-950 flex items-center gap-2.5 cursor-pointer transition font-medium group"
+                          onClick={() => setShowUserMenu(false)}
+                        >
+                          <div className="p-1.5 rounded-lg bg-slate-100 text-slate-600 group-hover:bg-[#009951] group-hover:text-white transition shrink-0">
+                            {currentRole === "candidate" ? (
+                              <FileText className="w-3.5 h-3.5" />
+                            ) : (
+                              <LayoutDashboard className="w-3.5 h-3.5" />
+                            )}
+                          </div>
+                          <span>
+                            {currentRole === "candidate"
+                              ? isVi
+                                ? "Hồ sơ & CV của tôi"
+                                : "My Profile & CVs"
+                              : isVi
+                              ? "Bảng điều khiển tuyển dụng"
+                              : "Recruiter Dashboard"}
+                          </span>
+                        </Link>
+
+                        <Link
+                          href="/interview"
+                          className="px-3.5 py-2 mx-1 rounded-xl text-slate-700 hover:bg-emerald-50 hover:text-emerald-950 flex items-center gap-2.5 cursor-pointer transition font-medium group"
+                          onClick={() => setShowUserMenu(false)}
+                        >
+                          <div className="p-1.5 rounded-lg bg-slate-100 text-slate-600 group-hover:bg-[#009951] group-hover:text-white transition shrink-0">
+                            <MessageSquareCode className="w-3.5 h-3.5" />
+                          </div>
+                          <span>{isVi ? "Giả lập phỏng vấn AI" : "AI Adaptive Interview"}</span>
+                        </Link>
+
+                        <div className="border-t border-slate-100 my-1.5 pt-1.5">
+                          {/* Role Switch */}
                           <button
                             onClick={() => {
                               const { setRole } = useAppStore.getState();
                               setRole(currentRole === "candidate" ? "recruiter" : "candidate");
                               setShowUserMenu(false);
                             }}
-                            className="w-full text-left px-4 py-2 text-emerald-700 hover:bg-emerald-50 font-semibold flex items-center justify-between cursor-pointer"
+                            className="w-[calc(100%-8px)] text-left px-3.5 py-2 mx-1 rounded-xl text-emerald-800 hover:bg-emerald-50 font-semibold flex items-center justify-between cursor-pointer transition group"
                           >
-                            <span>
-                              {currentRole === "candidate"
-                                ? isVi
-                                  ? "Chuyển sang Nhà tuyển dụng"
-                                  : "Switch to Recruiter"
-                                : isVi
-                                ? "Chuyển sang Ứng viên"
-                                : "Switch to Candidate"}
+                            <span className="flex items-center gap-2.5">
+                              <div className="p-1.5 rounded-lg bg-emerald-100 text-[#009951] group-hover:rotate-180 transition-all duration-300 shrink-0">
+                                <ArrowLeftRight className="w-3.5 h-3.5" />
+                              </div>
+                              <span>
+                                {currentRole === "candidate"
+                                  ? isVi
+                                    ? "Chuyển sang Tuyển dụng"
+                                    : "Switch to Recruiter"
+                                  : isVi
+                                  ? "Chuyển sang Ứng viên"
+                                  : "Switch to Candidate"}
+                              </span>
                             </span>
-                            <span className="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded font-bold">
-                              {isVi ? "Đổi vai trò" : "Switch"}
+                            <span className="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded-md font-bold">
+                              {isVi ? "Đổi" : "Switch"}
                             </span>
                           </button>
 
-                          {/* Prominent Log Out Button */}
+                          {/* Log Out */}
                           <button
                             onClick={() => {
                               logout();
                               setShowUserMenu(false);
                             }}
-                            className="w-full text-left px-4 py-2 text-red-600 hover:bg-red-50 font-semibold flex items-center gap-2 cursor-pointer transition"
+                            className="w-[calc(100%-8px)] text-left px-3.5 py-2 mx-1 rounded-xl text-red-600 hover:bg-red-50 font-semibold flex items-center gap-2.5 cursor-pointer transition group"
                           >
-                            <LogOut className="w-4 h-4 text-red-500" />
+                            <div className="p-1.5 rounded-lg bg-red-100 text-red-600 group-hover:bg-red-600 group-hover:text-white transition shrink-0">
+                              <LogOut className="w-3.5 h-3.5" />
+                            </div>
                             <span>{isVi ? "Đăng xuất" : "Log out"}</span>
                           </button>
                         </div>
@@ -1056,6 +1093,11 @@ export function Navbar() {
         </div>
       )}
 
+      {/* Account Settings Modal */}
+      <AccountSettingsModal
+        isOpen={showAccountModal}
+        onClose={() => setShowAccountModal(false)}
+      />
     </header>
   );
 }

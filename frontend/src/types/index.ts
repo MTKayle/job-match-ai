@@ -59,6 +59,9 @@ export interface CV {
   fileSize: string;
   uploadedAt: string;
   isPrimary: boolean;
+  pdfUrl?: string;
+  templateId?: string;
+  source?: "upload" | "builder";
   extractedData: {
     fullName: string;
     email: string;
@@ -176,6 +179,7 @@ export interface CandidateUser {
   id: string;
   name: string;
   email: string;
+  phone?: string;
   avatar: string;
   title: string;
   bio: string;
