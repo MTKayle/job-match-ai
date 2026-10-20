@@ -46,6 +46,9 @@ spring:
       properties:
         enable.idempotence: true
         spring.json.add.type.headers: false
+        max.block.ms: 1500
+        delivery.timeout.ms: 3000
+        request.timeout.ms: 1000
 
 app:
   jwt:

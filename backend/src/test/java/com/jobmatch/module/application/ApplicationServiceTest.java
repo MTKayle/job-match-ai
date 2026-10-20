@@ -53,6 +53,7 @@ class ApplicationServiceTest {
     @Mock private RecruiterProfileRepository recruiterProfileRepository;
     @Mock private AiServiceClient aiServiceClient;
     @Mock private NotificationService notificationService;
+    @Mock private com.jobmatch.core.event.EventPublisher eventPublisher;
 
     @InjectMocks
     private ApplicationService applicationService;

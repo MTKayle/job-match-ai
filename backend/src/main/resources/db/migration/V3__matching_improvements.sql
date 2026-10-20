@@ -3,14 +3,25 @@
 -- =============================================================
 
 -- 1. Create Enums for precise typing
-CREATE TYPE job_status AS ENUM ('DRAFT', 'PUBLISHED', 'CLOSED', 'ARCHIVED');
-CREATE TYPE cv_status AS ENUM ('UPLOADED', 'ACTIVE', 'ARCHIVED', 'PARSING', 'PARSED', 'FAILED');
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'job_status') THEN
+        CREATE TYPE job_status AS ENUM ('DRAFT', 'PUBLISHED', 'CLOSED', 'ARCHIVED');
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'cv_status') THEN
+        CREATE TYPE cv_status AS ENUM ('UPLOADED', 'ACTIVE', 'ARCHIVED', 'PARSING', 'PARSED', 'FAILED');
+    END IF;
+END $$;
 
 -- Convert jobs.job_status from VARCHAR to ENUM
+ALTER TABLE jobs ALTER COLUMN job_status DROP DEFAULT;
 ALTER TABLE jobs ALTER COLUMN job_status TYPE job_status USING job_status::job_status;
+ALTER TABLE jobs ALTER COLUMN job_status SET DEFAULT 'DRAFT'::job_status;
 
 -- Convert cvs.status from VARCHAR to ENUM
+ALTER TABLE cvs ALTER COLUMN status DROP DEFAULT;
 ALTER TABLE cvs ALTER COLUMN status TYPE cv_status USING status::cv_status;
+ALTER TABLE cvs ALTER COLUMN status SET DEFAULT 'UPLOADED'::cv_status;
 
 -- 2. Skills Table (Global skills normalization)
 CREATE TABLE skills (

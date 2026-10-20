@@ -16,7 +16,8 @@ Hệ thống sử dụng kết hợp REST API và Apache Kafka, trong đó mỗi
 
 **Kafka (Event-driven / Asynchronous Processing):**
 Được sử dụng cho các nghiệp vụ xử lý nền, có độ trễ cao hoặc cần tách rời giữa các service.
-- `CV_UPLOADED` / `CV_UPDATED`: Trigger trích xuất CV, sinh candidate embedding và refresh các Job recommendations liên quan cho Candidate này.
+- `CV_UPLOADED`: Trigger trích xuất file PDF CV, auto-fill profile và sinh initial candidate embedding.
+- `CANDIDATE_PROFILE_UPDATED`: Trigger cập nhật candidate embedding khi profile (skills, experiences...) thay đổi và refresh các Job recommendations liên quan cho Candidate này.
 - `JOB_PUBLISHED` / `JOB_UPDATED`: Trigger trích xuất JD, sinh job embedding và refresh recommendation bằng cách tìm Top-K Candidate phù hợp.
 - `APPLICATION_CREATED` / `STATUS_CHANGED`: Trigger background matching và các xử lý Notification.
 
@@ -63,9 +64,9 @@ Hệ thống phân tách Matching thành 3 loại với mục đích và chi ph�
    - Quét `pgvector` tìm Top-K Candidates. Lọc qua Business Rules -> Tính Fast Match -> Cập nhật bảng `recommendation_results`.
 
 **Hướng 2: Candidate-centric (Khi Candidate thay đổi)**
-1. **Ứng viên Upload/Update CV:** Java đẩy event `CV_UPLOADED` hoặc `CV_UPDATED`.
+1. **Ứng viên Upload CV hoặc Cập nhật Profile:** Java đẩy event `CV_UPLOADED` (khi upload file PDF mới) hoặc `CANDIDATE_PROFILE_UPDATED` (khi sửa profile/skills/experiences).
 2. **Python AI xử lý:** 
-   - Trích xuất CV, sinh Candidate Embedding.
+   - Trích xuất thông tin, cập nhật Candidate Embedding.
    - Quét `pgvector` tìm Top-K Jobs. Tính Fast Match -> Cập nhật bảng `recommendation_results`.
 
 **Trải nghiệm người dùng:** Candidate truy cập Homepage, Java query trực tiếp `recommendation_results` trả về danh sách Jobs chưa tới 10ms. Không cần gọi AI realtime.

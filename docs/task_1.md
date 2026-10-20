@@ -244,24 +244,24 @@ JobMatchAI/
   - Tạo các Event DTOs trong `com.jobmatch.core.event`:
     * `BaseEvent`: `eventId` (UUID), `eventType` (String), `timestamp` (Instant).
     * `CvUploadedEvent`: `cvId`, `candidateId`, `objectKey`, `originalFilename`.
-    * `CvUpdatedEvent`: `candidateId`, `headline`, `summary`, `skills`, `totalExperienceMonths`.
+    * `CandidateProfileUpdatedEvent`: `candidateId`, `headline`, `summary`, `skills`, `totalExperienceMonths`.
     * `JobPublishedEvent`: `jobId`, `companyId`, `title`, `description`, `requiredSkills`, `minExperienceYears`, `location`.
     * `JobUpdatedEvent`: `jobId`, `title`, `description`, `requiredSkills`, `minExperienceYears`, `location`.
     * `ApplicationCreatedEvent`: `applicationId`, `candidateId`, `jobId`, `cvId`, `matchScore`, `status`, `appliedAt`.
     * `ApplicationStatusChangedEvent`: `applicationId`, `candidateId`, `jobId`, `oldStatus`, `newStatus`, `changedBy`, `note`, `changedAt`.
   - Tạo `EventPublisher` service để đẩy các events bất đồng bộ, log cảnh báo khi Kafka chưa sẵn sàng mà không làm crash luồng chính của user.
 
-- [ ] **J5-3** Refactoring Services (Publish Kafka Events):
-  - `CandidateService`: Gửi `CvUploadedEvent` khi upload CV; gửi `CvUpdatedEvent` khi cập nhật profile/skills/experiences.
+- [x] **J5-3** Refactoring Services (Publish Kafka Events):
+  - `CandidateService`: Gửi `CvUploadedEvent` khi upload CV; gửi `CandidateProfileUpdatedEvent` khi cập nhật profile/skills/experiences.
   - `RecruitmentService`: Gửi `JobPublishedEvent` khi chuyển DRAFT -> PUBLISHED; gửi `JobUpdatedEvent` khi sửa JD của job đang PUBLISHED.
   - `ApplicationService`: Gửi `ApplicationCreatedEvent` khi ứng viên nộp đơn; gửi `ApplicationStatusChangedEvent` khi cập nhật trạng thái đơn (thay thế CompletableFuture.runAsync cũ).
 
-- [ ] **J5-4** Cấu hình Môi trường & Chịu lỗi (Kafka Config & Fallback):
+- [x] **J5-4** Cấu hình Môi trường & Chịu lỗi (Kafka Config & Fallback):
   - Bổ sung cấu hình Kafka broker trong `application.yml` (`spring.kafka.bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}`).
   - Thêm service Kafka (KRaft mode không cần Zookeeper) vào `docker-compose.yml`.
   - Cơ chế Graceful: Khi Kafka broker offline ở local dev, ứng dụng ghi log warning và tiếp tục hoàn tất transaction của database mà không ném lỗi 500 ra client.
 
-- [ ] **J5-5** Tests: Mock KafkaTemplate và viết test suite cho EventPublisher và các service phát sự kiện.
+- [x] **J5-5** Tests: Mock KafkaTemplate và viết test suite cho EventPublisher và các service phát sự kiện.
 
 ---
 
@@ -346,7 +346,8 @@ JobMatchAI/
 ### 8.4 Kafka Event Consumers (Asynchronous Background Engine)
 
 - [ ] **P4-1** Kafka consumer lắng nghe topic `jobmatch.cv-events`:
-  - `CV_UPLOADED` / `CV_UPDATED`: Trích xuất văn bản CV, sinh candidate embeddings, quét 2-way recommendation refresh cho candidate.
+  - `CV_UPLOADED`: Trích xuất văn bản CV, auto-fill profile, sinh candidate embeddings.
+  - `CANDIDATE_PROFILE_UPDATED`: Cập nhật candidate embeddings khi sửa profile/skills/exp, quét 2-way recommendation refresh cho candidate.
 - [ ] **P4-2** Kafka consumer lắng nghe topic `jobmatch.job-events`:
   - `JOB_PUBLISHED` / `JOB_UPDATED`: Trích xuất JD, sinh job embeddings, quét 2-way recommendation refresh cho job.
 - [ ] **P4-3** Kafka consumer lắng nghe topic `jobmatch.application-events`:

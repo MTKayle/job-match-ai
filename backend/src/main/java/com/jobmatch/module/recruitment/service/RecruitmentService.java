@@ -1,6 +1,9 @@
 package com.jobmatch.module.recruitment.service;
 
 import com.jobmatch.core.client.AiServiceClient;
+import com.jobmatch.core.event.EventPublisher;
+import com.jobmatch.core.event.JobPublishedEvent;
+import com.jobmatch.core.event.JobUpdatedEvent;
 import com.jobmatch.core.exception.ConflictException;
 import com.jobmatch.core.exception.ForbiddenException;
 import com.jobmatch.core.exception.ResourceNotFoundException;
@@ -47,6 +50,7 @@ public class RecruitmentService {
     private final SkillRepository skillRepository;
     private final UserRepository userRepository;
     private final AiServiceClient aiServiceClient;
+    private final EventPublisher eventPublisher;
 
     // ==========================================
     // COMPANY
@@ -198,12 +202,31 @@ public class RecruitmentService {
         job.setClosesOn(request.getClosesOn());
 
         job = jobRepository.save(job);
+
+        // J5-3: Publish JobUpdatedEvent if job is already PUBLISHED (AI needs to re-embed)
+        if (job.getJobStatus() == JobStatus.PUBLISHED) {
+            List<String> requiredSkillNames = jobRequirementRepository
+                    .findByJobIdOrderByCategoryAscNameAsc(job.getId())
+                    .stream()
+                    .map(r -> r.getName())
+                    .toList();
+
+            JobUpdatedEvent event = JobUpdatedEvent.builder()
+                    .jobId(job.getId())
+                    .title(job.getTitle())
+                    .description(job.getDescription())
+                    .requiredSkills(requiredSkillNames)
+                    .location(job.getLocation())
+                    .build();
+            eventPublisher.publishJobUpdated(event);
+        }
+
         return JobResponse.fromEntity(job);
     }
 
     /**
      * Publish a job: DRAFT → PUBLISHED.
-     * Triggers AI JD processing after transition.
+     * Triggers AI JD processing after transition via Kafka event.
      */
     @Transactional
     public JobResponse publishJob(UUID userId, UUID jobId) {
@@ -221,8 +244,22 @@ public class RecruitmentService {
         job = jobRepository.save(job);
         log.info("Published job: {}", jobId);
 
-        // Async trigger — non-blocking
-        aiServiceClient.processJd(jobId, job.getDescription());
+        // J5-3: Publish JobPublishedEvent — replaces direct aiServiceClient.processJd call
+        List<String> requiredSkillNames = jobRequirementRepository
+                .findByJobIdOrderByCategoryAscNameAsc(job.getId())
+                .stream()
+                .map(r -> r.getName())
+                .toList();
+
+        JobPublishedEvent event = JobPublishedEvent.builder()
+                .jobId(job.getId())
+                .companyId(job.getCompany().getId())
+                .title(job.getTitle())
+                .description(job.getDescription())
+                .requiredSkills(requiredSkillNames)
+                .location(job.getLocation())
+                .build();
+        eventPublisher.publishJobPublished(event);
 
         return JobResponse.fromEntity(job);
     }

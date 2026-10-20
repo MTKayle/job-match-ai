@@ -5,6 +5,7 @@ import com.jobmatch.core.client.dto.*;
 import com.jobmatch.module.application.dto.MatchResultResponse;
 import com.jobmatch.module.recruitment.dto.JobResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
@@ -42,6 +43,7 @@ public class AiServiceClient {
     private final RestClient restClient;
     private final String internalKey;
 
+    @Autowired
     public AiServiceClient(
             @Value("${app.ai-service.base-url}") String baseUrl,
             @Value("${app.ai-service.internal-key}") String internalKey,

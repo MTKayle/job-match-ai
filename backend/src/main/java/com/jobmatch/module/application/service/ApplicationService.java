@@ -1,6 +1,9 @@
 package com.jobmatch.module.application.service;
 
 import com.jobmatch.core.client.AiServiceClient;
+import com.jobmatch.core.event.ApplicationCreatedEvent;
+import com.jobmatch.core.event.ApplicationStatusChangedEvent;
+import com.jobmatch.core.event.EventPublisher;
 import com.jobmatch.core.exception.ConflictException;
 import com.jobmatch.core.exception.ForbiddenException;
 import com.jobmatch.core.exception.ResourceNotFoundException;
@@ -33,7 +36,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 
 @Service
 @RequiredArgsConstructor
@@ -49,6 +51,7 @@ public class ApplicationService {
     
     private final AiServiceClient aiServiceClient;
     private final NotificationService notificationService;
+    private final EventPublisher eventPublisher;
 
     @Transactional
     public ApplicationResponse apply(UUID userId, ApplicationRequest request) {
@@ -95,13 +98,16 @@ public class ApplicationService {
 
         historyRepository.save(history);
 
-        // Async processes
-        final UUID candidateId = candidate.getId();
-        final UUID jobId = job.getId();
-        CompletableFuture.runAsync(() -> aiServiceClient.computeDeepMatch(candidateId, jobId));
-        
-        final Application savedApp = application;
-        CompletableFuture.runAsync(() -> notificationService.notifyApplicationReceived(savedApp));
+        // J5-3: Publish ApplicationCreatedEvent — replaces CompletableFuture.runAsync
+        ApplicationCreatedEvent event = ApplicationCreatedEvent.builder()
+                .applicationId(application.getId())
+                .candidateId(candidate.getId())
+                .jobId(job.getId())
+                .cvId(cv.getId())
+                .status(ApplicationStatus.APPLIED.name())
+                .appliedAt(application.getCreatedAt() != null ? application.getCreatedAt().toInstant() : java.time.Instant.now())
+                .build();
+        eventPublisher.publishApplicationCreated(event);
 
         return mapToResponse(application);
     }
@@ -140,9 +146,19 @@ public class ApplicationService {
                 .build();
 
         historyRepository.save(history);
-        
-        final Application savedApp = application;
-        CompletableFuture.runAsync(() -> notificationService.notifyStatusUpdated(savedApp, oldStatus, newStatus));
+
+        // J5-3: Publish ApplicationStatusChangedEvent — replaces CompletableFuture.runAsync
+        ApplicationStatusChangedEvent event = ApplicationStatusChangedEvent.builder()
+                .applicationId(application.getId())
+                .candidateId(application.getCandidate().getId())
+                .jobId(application.getJob().getId())
+                .oldStatus(oldStatus.name())
+                .newStatus(newStatus.name())
+                .changedBy(userId)
+                .note(request.getNote())
+                .changedAt(java.time.Instant.now())
+                .build();
+        eventPublisher.publishApplicationStatusChanged(event);
 
         return mapToResponse(application);
     }

@@ -79,6 +79,9 @@ class CandidateServiceTest {
     @Mock
     private com.jobmatch.core.client.AiServiceClient aiServiceClient;
 
+    @Mock
+    private com.jobmatch.core.event.EventPublisher eventPublisher;
+
     @InjectMocks
     private CandidateService candidateService;
 
@@ -165,7 +168,6 @@ class CandidateServiceTest {
                 .build();
 
         when(cvRepository.save(any(CV.class))).thenReturn(savedCv);
-        when(aiServiceClient.processCv(any(), any(), any())).thenReturn(java.util.concurrent.CompletableFuture.completedFuture(null));
 
         CvResponse response = candidateService.uploadCv(userId, file);
 
@@ -174,6 +176,7 @@ class CandidateServiceTest {
         assertThat(response.getVersion()).isEqualTo(1);
         verify(storageService).store(file, candidateId);
         verify(cvRepository).save(any(CV.class));
+        verify(eventPublisher).publishCvUploaded(any(com.jobmatch.core.event.CvUploadedEvent.class));
     }
 
     @Test

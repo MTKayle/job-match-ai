@@ -66,14 +66,14 @@ class EventPublisherTest {
     }
 
     @Test
-    @DisplayName("publishCvUpdated sends message to jobmatch.cv-events with candidateId key")
-    void publishCvUpdated_success() {
+    @DisplayName("publishCandidateProfileUpdated sends message to jobmatch.cv-events with candidateId key")
+    void publishCandidateProfileUpdated_success() {
         UUID candidateId = UUID.randomUUID();
 
-        when(kafkaTemplate.send(eq(KafkaTopics.CV_EVENTS), eq(candidateId.toString()), any(CvUpdatedEvent.class)))
+        when(kafkaTemplate.send(eq(KafkaTopics.CV_EVENTS), eq(candidateId.toString()), any(CandidateProfileUpdatedEvent.class)))
                 .thenReturn(mockSuccessFuture(KafkaTopics.CV_EVENTS, 1, 101L));
 
-        CvUpdatedEvent event = CvUpdatedEvent.builder()
+        CandidateProfileUpdatedEvent event = CandidateProfileUpdatedEvent.builder()
                 .candidateId(candidateId)
                 .headline("Senior Java Engineer")
                 .summary("5+ years experience with Spring & Cloud")
@@ -81,7 +81,7 @@ class EventPublisherTest {
                 .totalExperienceMonths(60)
                 .build();
 
-        CompletableFuture<SendResult<String, Object>> future = eventPublisher.publishCvUpdated(event);
+        CompletableFuture<SendResult<String, Object>> future = eventPublisher.publishCandidateProfileUpdated(event);
 
         assertThat(future).isCompleted();
         verify(kafkaTemplate).send(eq(KafkaTopics.CV_EVENTS), eq(candidateId.toString()), eq(event));

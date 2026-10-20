@@ -24,9 +24,9 @@ import java.util.UUID;
 @AllArgsConstructor
 @EqualsAndHashCode(callSuper = true)
 @ToString(callSuper = true)
-public class CvUpdatedEvent extends BaseEvent {
+public class CandidateProfileUpdatedEvent extends BaseEvent {
 
-    public static final String EVENT_TYPE = "CV_UPDATED";
+    public static final String EVENT_TYPE = "CANDIDATE_PROFILE_UPDATED";
 
     @JsonProperty("candidate_id")
     @JsonAlias({"candidateId", "candidate_id"})

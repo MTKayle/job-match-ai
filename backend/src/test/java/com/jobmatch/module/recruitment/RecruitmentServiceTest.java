@@ -39,12 +39,9 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
-import java.util.concurrent.CompletableFuture;
 
 @ExtendWith(MockitoExtension.class)
 class RecruitmentServiceTest {
@@ -56,6 +53,7 @@ class RecruitmentServiceTest {
     @Mock private SkillRepository skillRepository;
     @Mock private UserRepository userRepository;
     @Mock private AiServiceClient aiServiceClient;
+    @Mock private com.jobmatch.core.event.EventPublisher eventPublisher;
 
     @InjectMocks
     private RecruitmentService recruitmentService;
@@ -185,12 +183,11 @@ class RecruitmentServiceTest {
         when(recruiterProfileRepository.findByUserId(userId)).thenReturn(Optional.of(recruiter));
         when(jobRepository.findByIdAndCompanyId(jobId, company.getId())).thenReturn(Optional.of(job));
         when(jobRepository.save(any(Job.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(aiServiceClient.processJd(any(), any())).thenReturn(CompletableFuture.completedFuture(null));
 
         JobResponse response = recruitmentService.publishJob(userId, jobId);
 
         assertThat(response.getJobStatus()).isEqualTo(JobStatus.PUBLISHED);
-        verify(aiServiceClient).processJd(eq(jobId), any(String.class));
+        verify(eventPublisher).publishJobPublished(any(com.jobmatch.core.event.JobPublishedEvent.class));
     }
 
     @Test
@@ -207,7 +204,7 @@ class RecruitmentServiceTest {
                 .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("Only DRAFT");
 
-        verify(aiServiceClient, never()).processJd(any(), any());
+        verify(eventPublisher, never()).publishJobPublished(any());
     }
 
     @Test
