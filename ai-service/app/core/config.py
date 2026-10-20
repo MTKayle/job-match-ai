@@ -14,6 +14,9 @@ class Settings(BaseSettings):
     ai_internal_key: str = "dev-internal-key-change-in-prod"
     java_core_url: str = "http://localhost:8080"
     gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
+    gemini_embedding_model: str = "text-embedding-004"
+    gemini_timeout_seconds: float = 30.0
     jwt_secret_key: str = "default-secret-key-at-least-32-characters-long"
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 15

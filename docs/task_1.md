@@ -335,9 +335,9 @@ JobMatchAI/
 
 ### 8.3 AI Logic Implementation
 
-- [ ] **P3-1** Implement `GeminiAIProvider(AIProvider)` trong `ai-service/app/integrations/gemini.py`
+- [x] **P3-1** Implement `GeminiAIProvider(AIProvider)` trong `ai-service/app/integrations/gemini.py`
 - [ ] **P3-2** `app/ai/cv_extractor.py`: PDF text extraction + LLM parse → CVExtractedData
-- [ ] **P3-3** `app/ai/embedding_service.py`: generate + store embeddings per section
+- [x] **P3-3** `app/ai/embedding_service.py`: generate + store embeddings per section
 - [ ] **P3-4** `app/ai/jd_extractor.py`: JD text → JDExtractedData
 - [ ] **P3-5** `app/ai/match_calculator.py`: cosine similarity + deterministic Fast Match + LLM Deep Match
 - [ ] **P3-6** `app/ai/explanation_generator.py`: LLM generate explanation + skill gap advice
