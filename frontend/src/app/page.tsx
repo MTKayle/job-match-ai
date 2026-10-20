@@ -7,6 +7,7 @@ import { useAppStore } from "@/store/useAppStore";
 import { CompanyMarquee } from "@/components/shared/CompanyMarquee";
 import { FeaturedJobsSection } from "@/components/home/FeaturedJobsSection";
 import { RealtimeSearchDropdownContent } from "@/components/shared/RealtimeSearch";
+import CategoryDetailPanel from "@/components/home/CategoryDetailPanel";
 import {
   Search,
   MapPin,
@@ -197,13 +198,15 @@ export default function HomePage() {
   // TopCV Hero State
   const [categoryPage, setCategoryPage] = useState(0);
   const [bannerSlide, setBannerSlide] = useState(0);
+  const [hoveredCategory, setHoveredCategory] = useState<{ query: string; name: string } | null>(null);
 
   React.useEffect(() => {
+    if (hoveredCategory) return;
     const timer = setInterval(() => {
       setBannerSlide((prev) => (prev + 1) % 3);
     }, 6000);
     return () => clearInterval(timer);
-  }, []);
+  }, [hoveredCategory]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -692,21 +695,39 @@ export default function HomePage() {
             )}
           </div>
 
-          {/* 2-Card Row: Left Category Sidebar & Right Feature Carousel */}
-          <div className="grid grid-cols-12 gap-5 items-stretch">
+          {/* 2-Card Row: Left Category Sidebar & Right Feature Carousel / Subcategory Detail */}
+          <div 
+            className="grid grid-cols-12 gap-5 items-stretch"
+            onMouseLeave={() => setHoveredCategory(null)}
+          >
             {/* Left Card: 6 Categories with Pagination (4 cols on lg, 12 on mobile) */}
             <div className="col-span-12 lg:col-span-4 bg-white rounded-2xl p-4 shadow-xl border border-slate-100 flex flex-col justify-between h-[340px]">
               <div className="space-y-1">
-                {categoryPages[categoryPage].map((cat, idx) => (
-                  <Link
-                    key={idx}
-                    href={`/jobs?query=${encodeURIComponent(cat.query)}`}
-                    className="flex items-center justify-between py-2 px-3 rounded-xl hover:bg-emerald-50/70 hover:text-[#00b14f] transition group cursor-pointer text-xs sm:text-[13px] font-semibold text-slate-700"
-                  >
-                    <span className="truncate pr-2">{cat.name}</span>
-                    <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#00b14f] group-hover:translate-x-0.5 transition shrink-0" />
-                  </Link>
-                ))}
+                {categoryPages[categoryPage].map((cat, idx) => {
+                  const isHovered = hoveredCategory?.query === cat.query;
+                  return (
+                    <Link
+                      key={idx}
+                      href={`/jobs?query=${encodeURIComponent(cat.query)}`}
+                      onMouseEnter={() => setHoveredCategory({ query: cat.query, name: cat.name })}
+                      title={cat.name}
+                      className={`flex items-center justify-between py-2 px-3 rounded-xl transition group cursor-pointer text-xs sm:text-[13px] font-semibold ${
+                        isHovered
+                          ? "bg-emerald-50 text-[#00b14f]"
+                          : "hover:bg-emerald-50/70 hover:text-[#00b14f] text-slate-700"
+                      }`}
+                    >
+                      <span className="truncate pr-2">{cat.name}</span>
+                      <ChevronRight
+                        className={`w-4 h-4 transition shrink-0 ${
+                          isHovered
+                            ? "text-[#00b14f] translate-x-0.5"
+                            : "text-slate-400 group-hover:text-[#00b14f] group-hover:translate-x-0.5"
+                        }`}
+                      />
+                    </Link>
+                  );
+                })}
               </div>
 
               {/* Bottom Pagination: 1/5 and < > buttons */}
@@ -717,7 +738,10 @@ export default function HomePage() {
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => setCategoryPage((p) => (p > 0 ? p - 1 : 4))}
+                    onClick={() => {
+                      setHoveredCategory(null);
+                      setCategoryPage((p) => (p > 0 ? p - 1 : 4));
+                    }}
                     className="w-7 h-7 rounded-full border border-slate-200 hover:border-[#00b14f] hover:text-[#00b14f] text-slate-600 flex items-center justify-center text-xs font-bold transition cursor-pointer"
                     title={isVi ? "Trang trước" : "Previous page"}
                   >
@@ -725,7 +749,10 @@ export default function HomePage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setCategoryPage((p) => (p < 4 ? p + 1 : 0))}
+                    onClick={() => {
+                      setHoveredCategory(null);
+                      setCategoryPage((p) => (p < 4 ? p + 1 : 0));
+                    }}
                     className="w-7 h-7 rounded-full border border-slate-200 hover:border-[#00b14f] hover:text-[#00b14f] text-slate-600 flex items-center justify-center text-xs font-bold transition cursor-pointer"
                     title={isVi ? "Trang tiếp" : "Next page"}
                   >
@@ -735,123 +762,136 @@ export default function HomePage() {
               </div>
             </div>
 
-            {/* Right Card: Hero Feature Banner Carousel (8 cols on lg, 12 on mobile) */}
+            {/* Right Card: Hero Feature Banner Carousel OR CategoryDetailPanel on Hover */}
             <div className="col-span-12 lg:col-span-8 bg-white rounded-2xl shadow-xl border border-slate-100 overflow-hidden relative h-[340px] flex items-stretch group">
-              {/* Active Slide Content */}
-              {bannerSlides.map((slide, idx) => {
-                const isActive = idx === bannerSlide;
-                if (!isActive) return null;
-                return (
-                  <div key={slide.id} className="w-full h-full flex flex-col md:flex-row items-stretch justify-between relative p-4 sm:p-5.5 gap-4 animate-in fade-in duration-300">
-                    {/* Left Column: Brand Header, Headline, Positions Box & CTA */}
-                    <div className="w-full md:w-7/12 flex flex-col justify-between h-full min-w-0 pr-1">
-                      <div>
-                        {/* Brand Logo & Campaign Tag Row */}
-                        <div className="flex items-center gap-2 flex-wrap">
-                          {slide.brandShort === "MB" && (
-                            <div className="flex items-center gap-1.5 px-2 py-0.5 bg-blue-50 border border-blue-200/80 rounded-lg">
-                              <img src="/images/companies/mbbank.png" alt="MBBank" className="h-4 w-auto object-contain" />
-                              <span className="font-black text-xs text-[#0052cc] tracking-tight">MBBank</span>
+              {hoveredCategory ? (
+                <CategoryDetailPanel
+                  categoryKey={hoveredCategory.query}
+                  categoryName={hoveredCategory.name}
+                  isVi={isVi}
+                  onSelectKeyword={(kw) => {
+                    router.push(`/jobs?query=${encodeURIComponent(kw)}`);
+                  }}
+                />
+              ) : (
+                <>
+                  {/* Active Slide Content */}
+                  {bannerSlides.map((slide, idx) => {
+                    const isActive = idx === bannerSlide;
+                    if (!isActive) return null;
+                    return (
+                      <div key={slide.id} className="w-full h-full flex flex-col md:flex-row items-stretch justify-between relative p-4 sm:p-5.5 gap-4 animate-in fade-in duration-300">
+                        {/* Left Column: Brand Header, Headline, Positions Box & CTA */}
+                        <div className="w-full md:w-7/12 flex flex-col justify-between h-full min-w-0 pr-1">
+                          <div>
+                            {/* Brand Logo & Campaign Tag Row */}
+                            <div className="flex items-center gap-2 flex-wrap">
+                              {slide.brandShort === "MB" && (
+                                <div className="flex items-center gap-1.5 px-2 py-0.5 bg-blue-50 border border-blue-200/80 rounded-lg">
+                                  <img src="/images/companies/mbbank.png" alt="MBBank" className="h-4 w-auto object-contain" />
+                                  <span className="font-black text-xs text-[#0052cc] tracking-tight">MBBank</span>
+                                </div>
+                              )}
+                              {slide.brandShort === "FPT" && (
+                                <div className="flex items-center gap-1.5 px-2 py-0.5 bg-orange-50 border border-orange-200/80 rounded-lg">
+                                  <img src="/images/companies/fpt.svg" alt="FPT Software" className="h-4 w-auto object-contain" />
+                                  <span className="font-black text-xs text-[#f37021] tracking-tight">FPT SOFTWARE</span>
+                                </div>
+                              )}
+                              {slide.brandShort === "Viettel" && (
+                                <div className="flex items-center gap-1.5 px-2 py-0.5 bg-red-50 border border-red-200/80 rounded-lg">
+                                  <img src="/images/companies/viettel.svg" alt="Viettel" className="h-3.5 w-auto object-contain" />
+                                  <span className="font-black text-xs text-[#ee0033] tracking-tight">VIETTEL</span>
+                                </div>
+                              )}
+                              <span className="text-[10px] text-slate-500 font-bold tracking-tight">{slide.brandSub}</span>
+                              <span className={`ml-auto px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide ${slide.tagColor}`}>
+                                {slide.tag}
+                              </span>
                             </div>
-                          )}
-                          {slide.brandShort === "FPT" && (
-                            <div className="flex items-center gap-1.5 px-2 py-0.5 bg-orange-50 border border-orange-200/80 rounded-lg">
-                              <img src="/images/companies/fpt.svg" alt="FPT Software" className="h-4 w-auto object-contain" />
-                              <span className="font-black text-xs text-[#f37021] tracking-tight">FPT SOFTWARE</span>
+
+                            {/* Campaign Headline */}
+                            <h2 className={`text-lg sm:text-[22px] font-black ${slide.headlineColor} tracking-tight mt-2 leading-tight truncate`}>
+                              {slide.headline}
+                            </h2>
+
+                            {/* Slogans */}
+                            <p className="text-xs text-slate-700 font-semibold mt-0.5 truncate">{slide.sub1}</p>
+                            <p className="text-[11px] text-slate-500 truncate">{slide.sub2}</p>
+
+                            {/* Recruitment Positions Box */}
+                            <div className="mt-2.5 p-2 sm:p-2.5 bg-slate-50/90 border border-slate-200/90 rounded-xl space-y-1">
+                              <p className={`text-[9.5px] font-bold uppercase tracking-wider ${slide.headlineColor}`}>
+                                {slide.positionsTitle}
+                              </p>
+                              {slide.positions.map((pos, pIdx) => (
+                                <div key={pIdx} className="flex items-center gap-1.5 text-xs text-slate-700 font-medium">
+                                  <span className="text-amber-500 text-xs shrink-0">⭐</span>
+                                  <span className="truncate">{pos}</span>
+                                </div>
+                              ))}
                             </div>
-                          )}
-                          {slide.brandShort === "Viettel" && (
-                            <div className="flex items-center gap-1.5 px-2 py-0.5 bg-red-50 border border-red-200/80 rounded-lg">
-                              <img src="/images/companies/viettel.svg" alt="Viettel" className="h-3.5 w-auto object-contain" />
-                              <span className="font-black text-xs text-[#ee0033] tracking-tight">VIETTEL</span>
-                            </div>
-                          )}
-                          <span className="text-[10px] text-slate-500 font-bold tracking-tight">{slide.brandSub}</span>
-                          <span className={`ml-auto px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wide ${slide.tagColor}`}>
-                            {slide.tag}
-                          </span>
+                          </div>
+
+                          {/* Bottom Footer & CTA Button */}
+                          <div className="flex items-center justify-between pt-2.5 mt-auto border-t border-slate-100">
+                            <span className="text-[10px] text-slate-400 font-medium truncate max-w-[210px]">
+                              {slide.footerNote}
+                            </span>
+                            <Link
+                              href={slide.ctaLink}
+                              className={`inline-flex items-center gap-1.5 px-4 py-1.5 text-white font-bold text-xs rounded-full shadow-md transition group cursor-pointer ${slide.ctaColor}`}
+                            >
+                              <span>{slide.ctaText}</span>
+                              <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+                            </Link>
+                          </div>
                         </div>
 
-                        {/* Campaign Headline */}
-                        <h2 className={`text-lg sm:text-[22px] font-black ${slide.headlineColor} tracking-tight mt-2 leading-tight truncate`}>
-                          {slide.headline}
-                        </h2>
-
-                        {/* Slogans */}
-                        <p className="text-xs text-slate-700 font-semibold mt-0.5 truncate">{slide.sub1}</p>
-                        <p className="text-[11px] text-slate-500 truncate">{slide.sub2}</p>
-
-                        {/* Recruitment Positions Box */}
-                        <div className="mt-2.5 p-2 sm:p-2.5 bg-slate-50/90 border border-slate-200/90 rounded-xl space-y-1">
-                          <p className={`text-[9.5px] font-bold uppercase tracking-wider ${slide.headlineColor}`}>
-                            {slide.positionsTitle}
-                          </p>
-                          {slide.positions.map((pos, pIdx) => (
-                            <div key={pIdx} className="flex items-center gap-1.5 text-xs text-slate-700 font-medium">
-                              <span className="text-amber-500 text-xs shrink-0">⭐</span>
-                              <span className="truncate">{pos}</span>
-                            </div>
-                          ))}
+                        {/* Right Column: Hero Corporate Campaign Photo */}
+                        <div className="w-full md:w-5/12 h-44 md:h-full relative shrink-0 flex items-center justify-center overflow-hidden rounded-xl bg-slate-100 shadow-2xs">
+                          <img
+                            src={slide.image}
+                            alt={slide.companyName}
+                            className="w-full h-full object-cover object-center rounded-xl"
+                          />
                         </div>
                       </div>
+                    );
+                  })}
 
-                      {/* Bottom Footer & CTA Button */}
-                      <div className="flex items-center justify-between pt-2.5 mt-auto border-t border-slate-100">
-                        <span className="text-[10px] text-slate-400 font-medium truncate max-w-[210px]">
-                          {slide.footerNote}
-                        </span>
-                        <Link
-                          href={slide.ctaLink}
-                          className={`inline-flex items-center gap-1.5 px-4 py-1.5 text-white font-bold text-xs rounded-full shadow-md transition group cursor-pointer ${slide.ctaColor}`}
-                        >
-                          <span>{slide.ctaText}</span>
-                          <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
-                        </Link>
-                      </div>
-                    </div>
-
-                    {/* Right Column: Hero Corporate Campaign Photo */}
-                    <div className="w-full md:w-5/12 h-44 md:h-full relative shrink-0 flex items-center justify-center overflow-hidden rounded-xl bg-slate-100 shadow-2xs">
-                      <img
-                        src={slide.image}
-                        alt={slide.companyName}
-                        className="w-full h-full object-cover object-center rounded-xl"
+                  {/* Indicator Dots on bottom right */}
+                  <div className="absolute bottom-3 right-5 flex items-center gap-1.5 z-20">
+                    {bannerSlides.map((_, dotIdx) => (
+                      <button
+                        key={dotIdx}
+                        onClick={() => setBannerSlide(dotIdx)}
+                        className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                          dotIdx === bannerSlide ? "w-6 bg-[#00b14f]" : "w-2 bg-slate-300 hover:bg-slate-400"
+                        }`}
                       />
-                    </div>
+                    ))}
                   </div>
-                );
-              })}
 
-              {/* Indicator Dots on bottom right */}
-              <div className="absolute bottom-3 right-5 flex items-center gap-1.5 z-20">
-                {bannerSlides.map((_, dotIdx) => (
+                  {/* Prev / Next Arrows on Banner edges */}
                   <button
-                    key={dotIdx}
-                    onClick={() => setBannerSlide(dotIdx)}
-                    className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                      dotIdx === bannerSlide ? "w-6 bg-[#00b14f]" : "w-2 bg-slate-300 hover:bg-slate-400"
-                    }`}
-                  />
-                ))}
-              </div>
-
-              {/* Prev / Next Arrows on Banner edges */}
-              <button
-                type="button"
-                onClick={() => setBannerSlide((s) => (s > 0 ? s - 1 : bannerSlides.length - 1))}
-                className="absolute left-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/90 hover:bg-white shadow-md border border-slate-100 text-slate-600 hover:text-[#00b14f] flex items-center justify-center transition cursor-pointer z-20"
-                title={isVi ? "Banner trước" : "Previous slide"}
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setBannerSlide((s) => (s < bannerSlides.length - 1 ? s + 1 : 0))}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/90 hover:bg-white shadow-md border border-slate-100 text-slate-600 hover:text-[#00b14f] flex items-center justify-center transition cursor-pointer z-20"
-                title={isVi ? "Banner tiếp" : "Next slide"}
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
+                    type="button"
+                    onClick={() => setBannerSlide((s) => (s > 0 ? s - 1 : bannerSlides.length - 1))}
+                    className="absolute left-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/90 hover:bg-white shadow-md border border-slate-100 text-slate-600 hover:text-[#00b14f] flex items-center justify-center transition cursor-pointer z-20"
+                    title={isVi ? "Banner trước" : "Previous slide"}
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBannerSlide((s) => (s < bannerSlides.length - 1 ? s + 1 : 0))}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/90 hover:bg-white shadow-md border border-slate-100 text-slate-600 hover:text-[#00b14f] flex items-center justify-center transition cursor-pointer z-20"
+                    title={isVi ? "Banner tiếp" : "Next slide"}
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </div>
