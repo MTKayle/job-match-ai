@@ -304,16 +304,16 @@ export default function InterviewHubPage() {
           </div>
 
           {/* Mascot Image on the right with Rich Hover Interaction */}
-          <div className="shrink-0 flex items-center justify-start md:justify-end">
+          <div className="shrink-0 flex items-center justify-center md:justify-end">
             <div className="relative group cursor-pointer">
               {/* Luminous aura on hover */}
               <div className="absolute -inset-3 bg-gradient-to-r from-emerald-400/30 to-teal-400/30 rounded-full blur-xl opacity-0 group-hover:opacity-100 transition-all duration-500 scale-90 group-hover:scale-110 pointer-events-none" />
 
-              {/* Interactive Speech Bubble on Hover */}
-              <div className="absolute -top-7 right-0 md:-left-8 whitespace-nowrap px-3.5 py-1.5 bg-white/95 backdrop-blur-md rounded-2xl border border-emerald-300 shadow-lg flex items-center gap-1.5 text-xs font-bold text-slate-800 opacity-0 group-hover:opacity-100 translate-y-2 group-hover:translate-y-0 transition-all duration-300 pointer-events-none z-20">
-                <span className="text-emerald-600">🎙️</span>
+              {/* Interactive Speech Bubble on Hover - auto-sized, no text overflow */}
+              <div className="absolute -top-10 left-1/2 -translate-x-1/2 md:translate-x-0 md:left-auto md:right-0 w-max max-w-[calc(100vw-2.5rem)] px-4 py-2 bg-white/95 backdrop-blur-md rounded-2xl border border-emerald-300 shadow-xl flex items-center gap-2 text-xs font-bold text-slate-800 opacity-0 group-hover:opacity-100 translate-y-1.5 group-hover:translate-y-0 transition-all duration-300 pointer-events-none z-20 whitespace-nowrap">
+                <span className="text-emerald-600 text-sm shrink-0">🎙️</span>
                 <span>Sẵn sàng phỏng vấn 1-1 cùng mình chưa nào?</span>
-                <span className="w-2 h-2 bg-white border-r border-b border-emerald-300 absolute -bottom-1 right-8 rotate-45" />
+                <span className="w-2.5 h-2.5 bg-white border-r border-b border-emerald-300 absolute -bottom-1.5 left-1/2 -translate-x-1/2 md:left-auto md:right-14 md:translate-x-0 rotate-45" />
               </div>
 
               <img

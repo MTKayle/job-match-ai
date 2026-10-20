@@ -1101,7 +1101,7 @@ export default function HomePage() {
             {/* Left Column: High-Resolution Mascot Avatar Photoshoot */}
             <div className="lg:col-span-5 flex flex-col items-center justify-center relative">
               {/* Floating Speech Bubble */}
-              <div className="mb-4 bg-white/95 backdrop-blur-md text-slate-800 text-xs sm:text-[13px] font-bold px-4 py-2 rounded-2xl shadow-lg border border-emerald-200/80 relative animate-bounce duration-1000">
+              <div className="mb-4 bg-white/95 backdrop-blur-md text-slate-800 text-xs sm:text-[13px] font-bold px-4 py-2 rounded-2xl shadow-lg border border-emerald-200/80 relative animate-bounce duration-1000 text-center max-w-[90vw] sm:max-w-md">
                 <span>
                   {isVi
                     ? "👋 Chào bạn! Cần tôi giúp tạo CV hay luyện phỏng vấn ngay?"
