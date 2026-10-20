@@ -104,17 +104,17 @@ export default function HomePage() {
 
   const chatSuggestions = isVi
     ? [
-        "🔍 Tìm việc Frontend lương > 30 triệu",
-        "📝 Đánh giá & tối ưu CV chuẩn ATS",
-        "🎙️ Luyện phỏng vấn AI vị trí IT",
-        "💼 Doanh nghiệp đang tuyển gấp",
-      ]
+      "🔍 Tìm việc Frontend lương > 30 triệu",
+      "📝 Đánh giá & tối ưu CV chuẩn ATS",
+      "🎙️ Luyện phỏng vấn AI vị trí IT",
+      "💼 Doanh nghiệp đang tuyển gấp",
+    ]
     : [
-        "🔍 Find Frontend jobs > $1,500",
-        "📝 Optimize my ATS resume",
-        "🎙️ Practice AI mock interview",
-        "💼 Top hiring enterprises",
-      ];
+      "🔍 Find Frontend jobs > $1,500",
+      "📝 Optimize my ATS resume",
+      "🎙️ Practice AI mock interview",
+      "💼 Top hiring enterprises",
+    ];
 
   const handleSendChatMessage = (textToSend?: string) => {
     const text = (textToSend || chatInput).trim();
@@ -696,7 +696,7 @@ export default function HomePage() {
           </div>
 
           {/* 2-Card Row: Left Category Sidebar & Right Feature Carousel / Subcategory Detail */}
-          <div 
+          <div
             className="grid grid-cols-12 gap-5 items-stretch"
             onMouseLeave={() => setHoveredCategory(null)}
           >
@@ -711,19 +711,17 @@ export default function HomePage() {
                       href={`/jobs?query=${encodeURIComponent(cat.query)}`}
                       onMouseEnter={() => setHoveredCategory({ query: cat.query, name: cat.name })}
                       title={cat.name}
-                      className={`flex items-center justify-between py-2 px-3 rounded-xl transition group cursor-pointer text-xs sm:text-[13px] font-semibold ${
-                        isHovered
+                      className={`flex items-center justify-between py-2 px-3 rounded-xl transition group cursor-pointer text-xs sm:text-[13px] font-semibold ${isHovered
                           ? "bg-emerald-50 text-[#00b14f]"
                           : "hover:bg-emerald-50/70 hover:text-[#00b14f] text-slate-700"
-                      }`}
+                        }`}
                     >
                       <span className="truncate pr-2">{cat.name}</span>
                       <ChevronRight
-                        className={`w-4 h-4 transition shrink-0 ${
-                          isHovered
+                        className={`w-4 h-4 transition shrink-0 ${isHovered
                             ? "text-[#00b14f] translate-x-0.5"
                             : "text-slate-400 group-hover:text-[#00b14f] group-hover:translate-x-0.5"
-                        }`}
+                          }`}
                       />
                     </Link>
                   );
@@ -866,9 +864,8 @@ export default function HomePage() {
                       <button
                         key={dotIdx}
                         onClick={() => setBannerSlide(dotIdx)}
-                        className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                          dotIdx === bannerSlide ? "w-6 bg-[#00b14f]" : "w-2 bg-slate-300 hover:bg-slate-400"
-                        }`}
+                        className={`h-1.5 rounded-full transition-all cursor-pointer ${dotIdx === bannerSlide ? "w-6 bg-[#00b14f]" : "w-2 bg-slate-300 hover:bg-slate-400"
+                          }`}
                       />
                     ))}
                   </div>
@@ -940,7 +937,7 @@ export default function HomePage() {
                   />
                   {/* Subtle Gradient Shadow for Readability */}
                   <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/20 to-transparent opacity-85 group-hover:opacity-65 transition-opacity" />
-                  
+
                   {/* Top-Left Category Pill Tag */}
                   <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-white/95 text-slate-900 backdrop-blur-xs shadow-2xs">
                     {cat.tag}
@@ -998,11 +995,10 @@ export default function HomePage() {
                 key={f.id}
                 type="button"
                 onClick={() => setSelectedFilter(f.id)}
-                className={`px-3.5 py-1.5 rounded-full transition cursor-pointer ${
-                  selectedFilter === f.id
+                className={`px-3.5 py-1.5 rounded-full transition cursor-pointer ${selectedFilter === f.id
                     ? "bg-emerald-600 text-white shadow-xs"
                     : "text-slate-600 hover:text-slate-900"
-                }`}
+                  }`}
               >
                 {f.label}
               </button>
@@ -1521,11 +1517,10 @@ export default function HomePage() {
                     </div>
                   )}
 
-                  <div className={`max-w-[82%] text-xs leading-relaxed ${
-                    msg.sender === "user"
+                  <div className={`max-w-[82%] text-xs leading-relaxed ${msg.sender === "user"
                       ? "bg-[#00b14f] text-white p-3 rounded-2xl rounded-tr-xs shadow-xs"
                       : "bg-white text-slate-800 p-3 rounded-2xl rounded-tl-xs border border-slate-200/80 shadow-2xs"
-                  }`}>
+                    }`}>
                     <p>{msg.text}</p>
                     {msg.link && (
                       <Link
