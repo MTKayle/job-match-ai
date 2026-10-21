@@ -64,6 +64,11 @@ class SkillRequirement(BaseModel):
         description="Proficiency level: 'beginner', 'intermediate', 'advanced', 'expert', or ''.",
     )
 
+    @property
+    def name(self) -> str:
+        """Alias for skill_name."""
+        return self.skill_name
+
 
 class JDExtractedData(BaseModel):
     """Structured representation of all information parsed from a job description.

@@ -300,7 +300,7 @@ JobMatchAI/
 
 ### 8.1 Internal REST API Endpoints (Synchronous)
 
-- [ ] **P1-1** `ai-service/app/api/internal/matching_router.py`:
+- [x] **P1-1** `ai-service/app/api/internal/matching_router.py`:
   ```
   GET  /internal/matching/fast-match?candidate_id=&job_id= → FastMatchResult (<100ms, pgvector, no LLM)
   POST /internal/matching/deep-match → DeepMatchResult (~seconds, Gemini LLM + skillGap + explanation)

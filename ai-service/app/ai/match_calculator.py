@@ -520,13 +520,11 @@ class MatchCalculator:
         candidate_sections_needed = list({c for c, _ in _SECTION_WEIGHTS} | {"full"})
         job_sections_needed = list({j for _, j in _SECTION_WEIGHTS} | {"full"})
 
-        c_emb, j_emb = await asyncio.gather(
-            self._embedding_svc.get_candidate_embeddings(
-                candidate_id, sections=candidate_sections_needed
-            ),
-            self._embedding_svc.get_job_embeddings(
-                job_id, sections=job_sections_needed
-            ),
+        c_emb = await self._embedding_svc.get_candidate_embeddings(
+            candidate_id, sections=candidate_sections_needed
+        )
+        j_emb = await self._embedding_svc.get_job_embeddings(
+            job_id, sections=job_sections_needed
         )
         return c_emb, j_emb
 

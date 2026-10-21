@@ -137,9 +137,15 @@ class CVExtractedData(BaseModel):
         description="Full raw text extracted from the PDF (populated after extraction).",
     )
 
-    # ------------------------------------------------------------------
-    # Convenience builders
-    # ------------------------------------------------------------------
+    @property
+    def candidate_name(self) -> str:
+        """Alias for full_name for backward compatibility."""
+        return self.full_name
+
+    @property
+    def summary(self) -> str:
+        """Alias for professional_summary for backward compatibility."""
+        return self.professional_summary
 
     def build_sections(self) -> CandidateSections:
         """Convert the parsed CV data into a ``CandidateSections`` ready for

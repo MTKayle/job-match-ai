@@ -57,7 +57,7 @@ app:
     refresh-token-expiry-days: 14
 
   ai-service:
-    base-url: ${AI_SERVICE_URL:http://localhost:8001}
+    base-url: ${AI_SERVICE_URL:http://localhost:8000}
     internal-key: ${AI_INTERNAL_KEY:dev-internal-key-change-in-prod}
     timeout-seconds: 30
     connect-timeout-ms: 5000
