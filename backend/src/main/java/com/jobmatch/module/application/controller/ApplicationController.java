@@ -1,5 +1,6 @@
 package com.jobmatch.module.application.controller;
 
+import com.jobmatch.core.client.dto.RecruiterDeepMatchResult;
 import com.jobmatch.core.security.UserPrincipal;
 import com.jobmatch.module.application.dto.ApplicationRequest;
 import com.jobmatch.module.application.dto.ApplicationResponse;
@@ -99,5 +100,21 @@ public class ApplicationController {
             @Valid @RequestBody UpdateApplicationCvRequest request
     ) {
         return ResponseEntity.ok(applicationService.updateCv(principal.getId(), id, request));
+    }
+
+    @Operation(summary = "Get AI candidate screening & risk assessment (Bar-Raiser B2B Deep Match)")
+    @GetMapping("/{id}/screening")
+    @SecurityRequirement(name = "BearerAuth")
+    @PreAuthorize("hasRole('RECRUITER')")
+    public ResponseEntity<RecruiterDeepMatchResult> getApplicationScreening(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable UUID id,
+            @RequestParam(required = false, defaultValue = "false") boolean forceRefresh
+    ) {
+        RecruiterDeepMatchResult result = applicationService.getApplicationScreening(principal.getId(), id, forceRefresh);
+        if (result == null) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+        }
+        return ResponseEntity.ok(result);
     }
 }

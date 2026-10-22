@@ -1,6 +1,7 @@
 package com.jobmatch.module.application.service;
 
 import com.jobmatch.core.client.AiServiceClient;
+import com.jobmatch.core.client.dto.RecruiterDeepMatchResult;
 import com.jobmatch.core.event.ApplicationCreatedEvent;
 import com.jobmatch.core.event.ApplicationCvUpdatedEvent;
 import com.jobmatch.core.event.ApplicationStatusChangedEvent;
@@ -319,5 +320,27 @@ public class ApplicationService {
                 .note(history.getNote())
                 .createdAt(history.getCreatedAt())
                 .build();
+    }
+
+    @Transactional(readOnly = true)
+    public RecruiterDeepMatchResult getApplicationScreening(UUID userId, UUID applicationId, boolean forceRefresh) {
+        RecruiterProfile recruiter = recruiterProfileRepository.findByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Recruiter profile not found"));
+
+        Application application = applicationRepository.findById(applicationId)
+                .orElseThrow(() -> new ResourceNotFoundException("Application", "id", applicationId));
+
+        if (recruiter.getCompany() == null || !application.getJob().getCompany().getId().equals(recruiter.getCompany().getId())) {
+            throw new ForbiddenException("You don't have permission to screen applications for this job");
+        }
+
+        UUID cvId = application.getCv() != null ? application.getCv().getId() : null;
+        return aiServiceClient.computeRecruiterDeepMatch(
+                recruiter.getId(),
+                application.getId(),
+                application.getJob().getId(),
+                cvId,
+                forceRefresh
+        );
     }
 }

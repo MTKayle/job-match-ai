@@ -8,6 +8,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -43,4 +44,15 @@ public class FastMatchResult {
     @JsonProperty("education_score")
     @JsonAlias({"educationScore", "education_score"})
     private BigDecimal educationScore;
+
+    @JsonProperty("explanation")
+    private String explanation;
+
+    @JsonProperty("matched_skills")
+    @JsonAlias({"matchedSkills", "matched_skills"})
+    private List<String> matchedSkills;
+
+    @JsonProperty("missing_skills")
+    @JsonAlias({"missingSkills", "missing_skills"})
+    private List<String> missingSkills;
 }

@@ -1,6 +1,7 @@
 package com.jobmatch.module.application;
 
 import com.jobmatch.core.client.AiServiceClient;
+import com.jobmatch.core.client.dto.RecruiterDeepMatchResult;
 import com.jobmatch.core.exception.ConflictException;
 import com.jobmatch.core.exception.ForbiddenException;
 import com.jobmatch.core.exception.ResourceNotFoundException;
@@ -185,6 +186,46 @@ class ApplicationServiceTest {
         when(recruiterProfileRepository.findByUserId(recruiterUserId)).thenReturn(Optional.of(recruiter));
 
         assertThatThrownBy(() -> applicationService.updateStatus(recruiterUserId, appId, request))
+                .isInstanceOf(ForbiddenException.class);
+    }
+
+    @Test
+    @DisplayName("getApplicationScreening: success")
+    void getApplicationScreening_Success() {
+        UUID appId = UUID.randomUUID();
+        Application application = Application.builder()
+                .id(appId).candidate(candidate).job(job).cv(cv).status(ApplicationStatus.APPLIED).build();
+
+        RecruiterDeepMatchResult mockResult = RecruiterDeepMatchResult.builder()
+                .applicationId(appId)
+                .jobId(jobId)
+                .cvId(cvId)
+                .hiringRecommendation("YES")
+                .build();
+
+        when(recruiterProfileRepository.findByUserId(recruiterUserId)).thenReturn(Optional.of(recruiter));
+        when(applicationRepository.findById(appId)).thenReturn(Optional.of(application));
+        when(aiServiceClient.computeRecruiterDeepMatch(recruiter.getId(), appId, jobId, cvId, false))
+                .thenReturn(mockResult);
+
+        RecruiterDeepMatchResult result = applicationService.getApplicationScreening(recruiterUserId, appId, false);
+
+        assertThat(result).isNotNull();
+        assertThat(result.getHiringRecommendation()).isEqualTo("YES");
+    }
+
+    @Test
+    @DisplayName("getApplicationScreening: wrong company throws ForbiddenException")
+    void getApplicationScreening_WrongCompany_ThrowsForbidden() {
+        UUID appId = UUID.randomUUID();
+        Job otherJob = Job.builder().id(jobId).company(Company.builder().id(UUID.randomUUID()).build()).build();
+        Application application = Application.builder()
+                .id(appId).candidate(candidate).job(otherJob).cv(cv).status(ApplicationStatus.APPLIED).build();
+
+        when(recruiterProfileRepository.findByUserId(recruiterUserId)).thenReturn(Optional.of(recruiter));
+        when(applicationRepository.findById(appId)).thenReturn(Optional.of(application));
+
+        assertThatThrownBy(() -> applicationService.getApplicationScreening(recruiterUserId, appId, false))
                 .isInstanceOf(ForbiddenException.class);
     }
 }

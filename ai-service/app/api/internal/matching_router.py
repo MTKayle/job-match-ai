@@ -15,6 +15,7 @@ Endpoints:
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any
 from uuid import UUID
 
@@ -77,6 +78,9 @@ class FastMatchResponse(BaseModel):
     skill_score: float = 0.0
     experience_score: float = 0.0
     education_score: float = 0.0
+    explanation: str = ""
+    matched_skills: list[str] = Field(default_factory=list)
+    missing_skills: list[str] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -237,6 +241,136 @@ async def _reconstruct_cv_and_jd(
     return cv_data, jd_data
 
 
+async def _compute_fast_match_breakdown(
+    db: AsyncSession,
+    candidate_id: UUID,
+    job_id: UUID,
+    cv_id: UUID | None,
+    overall_score: float,
+) -> tuple[list[str], list[str], str]:
+    """Deterministic skill overlap & narrative explanation without LLM (<15ms)."""
+    candidate_skills: set[str] = set()
+
+    # 1. Fetch Candidate Skills from candidate_skills table
+    try:
+        res = await db.execute(
+            text("SELECT name FROM candidate_skills WHERE candidate_id = :cid"),
+            {"cid": candidate_id},
+        )
+        for r in res.scalars():
+            if r and r.strip():
+                candidate_skills.add(r.strip())
+    except Exception as exc:
+        logger.debug("FastMatch: error fetching candidate_skills: %s", exc)
+
+    # If cv_id, also check cvs.metadata
+    if cv_id:
+        try:
+            res = await db.execute(
+                text("SELECT metadata FROM cvs WHERE id = :cv_id"),
+                {"cv_id": cv_id},
+            )
+            row = res.mappings().first()
+            if row and row.get("metadata"):
+                meta = row["metadata"]
+                if isinstance(meta, dict) and "skills" in meta:
+                    for s in meta["skills"]:
+                        if s and isinstance(s, str) and s.strip():
+                            candidate_skills.add(s.strip())
+        except Exception as exc:
+            logger.debug("FastMatch: error fetching cv metadata: %s", exc)
+
+    # 2. Fetch Job Skills / Requirements
+    job_skills: list[str] = []
+    try:
+        res = await db.execute(
+            text("SELECT name FROM job_requirements WHERE job_id = :jid ORDER BY is_required DESC"),
+            {"jid": job_id},
+        )
+        for r in res.scalars():
+            if r and r.strip():
+                job_skills.append(r.strip())
+    except Exception as exc:
+        logger.debug("FastMatch: error fetching job_requirements: %s", exc)
+
+    # If job_requirements empty, extract from job_embeddings
+    if not job_skills:
+        try:
+            res = await db.execute(
+                text("SELECT section, source_text FROM job_embeddings WHERE job_id = :jid AND section IN ('requirements', 'preferred')"),
+                {"jid": job_id},
+            )
+            for row in res.mappings():
+                text_content = row.get("source_text") or ""
+                for line in text_content.split("\n"):
+                    if "Required skills:" in line or "Preferred skills:" in line:
+                        skills_part = line.split(":", 1)[1]
+                        for s in skills_part.split(","):
+                            cleaned = re.sub(r"[\(\[].*?[\)\]]", "", s).strip()
+                            if cleaned and cleaned not in job_skills:
+                                job_skills.append(cleaned)
+        except Exception as exc:
+            logger.debug("FastMatch: error parsing job_embeddings requirements: %s", exc)
+
+    # Fallback to job description text if still empty
+    if not job_skills and candidate_skills:
+        try:
+            res = await db.execute(
+                text("SELECT description FROM jobs WHERE id = :jid"),
+                {"jid": job_id},
+            )
+            job_row = res.mappings().first()
+            if job_row and job_row.get("description"):
+                desc = job_row["description"].lower()
+                for s in candidate_skills:
+                    if re.search(rf"\b{re.escape(s.lower())}\b", desc) and s not in job_skills:
+                        job_skills.append(s)
+        except Exception as exc:
+            logger.debug("FastMatch: error scanning jobs description: %s", exc)
+
+    # 3. Match calculation with normalization
+    def _norm(name: str) -> str:
+        return re.sub(r"[^a-z0-9]", "", name.lower())
+
+    cand_norm_map = {_norm(s): s for s in candidate_skills}
+
+    matched_skills: list[str] = []
+    missing_skills: list[str] = []
+
+    for js in job_skills:
+        norm_js = _norm(js)
+        if norm_js in cand_norm_map or any(norm_js in c or c in norm_js for c in cand_norm_map):
+            matched_skills.append(js)
+        else:
+            missing_skills.append(js)
+
+    # 4. Generate structured explanation text
+    if matched_skills and missing_skills:
+        explanation = (
+            f"Trùng khớp {len(matched_skills)}/{len(job_skills)} kỹ năng yêu cầu ({', '.join(matched_skills[:4])}). "
+            f"Điểm bị ảnh hưởng do còn thiếu: {', '.join(missing_skills[:3])}."
+        )
+    elif matched_skills and not missing_skills:
+        explanation = (
+            f"Đáp ứng toàn diện {len(matched_skills)}/{len(job_skills)} kỹ năng yêu cầu ({', '.join(matched_skills[:5])}). "
+            "Nền tảng kỹ thuật rất phù hợp với vị trí."
+        )
+    elif not matched_skills and missing_skills:
+        explanation = (
+            f"Hồ sơ hiện tại chưa ghi nhận các kỹ năng thiết yếu mà vị trí yêu cầu ({', '.join(missing_skills[:4])})."
+        )
+    else:
+        pct = int(round(overall_score * 100))
+        if overall_score >= 0.75:
+            explanation = f"Mức độ tương thích tổng thể đạt {pct}%, thể hiện sự phù hợp cao giữa định hướng hồ sơ và yêu cầu tuyển dụng."
+        elif overall_score >= 0.50:
+            explanation = f"Mức độ tương thích tổng thể đạt {pct}%, đáp ứng một phần tiêu chí của vị trí tuyển dụng."
+        else:
+            explanation = f"Mức độ tương thích tổng thể đạt {pct}%, còn nhiều khoảng cách so với tiêu chuẩn của vị trí này."
+
+    return matched_skills, missing_skills, explanation
+
+
 # ---------------------------------------------------------------------------
 # Router Endpoints
 # ---------------------------------------------------------------------------
@@ -293,6 +427,15 @@ async def get_fast_match(
         else round(fast_result.overall_score, 4)
     )
 
+    # Deterministic explainability (<15ms, 0$ LLM cost)
+    matched_skills, missing_skills, explanation = await _compute_fast_match_breakdown(
+        db=db,
+        candidate_id=candidate_id,
+        job_id=job_id,
+        cv_id=cv_id,
+        overall_score=fast_result.overall_score,
+    )
+
     return FastMatchResponse(
         candidate_id=candidate_id,
         job_id=job_id,
@@ -300,6 +443,9 @@ async def get_fast_match(
         skill_score=skill_score,
         experience_score=exp_score,
         education_score=edu_score,
+        explanation=explanation,
+        matched_skills=matched_skills,
+        missing_skills=missing_skills,
     )
 
 
