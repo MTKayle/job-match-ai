@@ -26,10 +26,14 @@ class Settings(BaseSettings):
     # Kafka consumer settings
     kafka_bootstrap_servers: str = "localhost:9092"
     kafka_consumer_group_id: str = "ai-service-job-events"
+    kafka_consumer_group_id_cv: str = "ai-service-cv-events"
     kafka_topic_job_events: str = "jobmatch.job-events"
     kafka_topic_cv_events: str = "jobmatch.cv-events"
     # Max candidates to scan for 2-way recommendation refresh after a job event (when enabled)
     kafka_reco_refresh_limit: int = 100
+
+    # Storage settings (for uploaded CV PDFs)
+    storage_local_dir: str = "./uploads"
 
     # Hybrid Recommendation Engine Settings
     # False (recommended in production): Skip real-time fan-out write.

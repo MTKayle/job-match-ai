@@ -345,7 +345,7 @@ JobMatchAI/
 
 ### 8.4 Kafka Event Consumers (Asynchronous Background Engine)
 
-- [ ] **P4-1** Kafka consumer lắng nghe topic `jobmatch.cv-events`:
+- [x] **P4-1** Kafka consumer lắng nghe topic `jobmatch.cv-events`:
   - `CV_UPLOADED`: Trích xuất văn bản CV, auto-fill profile, sinh candidate embeddings.
   - `CANDIDATE_PROFILE_UPDATED`: Cập nhật candidate embeddings khi sửa profile/skills/exp, quét 2-way recommendation refresh cho candidate.
 - [x] **P4-2** Kafka consumer lắng nghe topic `jobmatch.job-events`:
