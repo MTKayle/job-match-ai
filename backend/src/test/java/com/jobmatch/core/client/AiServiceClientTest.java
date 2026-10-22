@@ -2,7 +2,6 @@ package com.jobmatch.core.client;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jobmatch.core.client.dto.*;
-import com.jobmatch.module.application.dto.MatchResultResponse;
 import com.jobmatch.module.recruitment.dto.JobResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -97,86 +96,96 @@ class AiServiceClientTest {
     class DeepMatchTests {
 
         @Test
-        @DisplayName("computeDeepMatch success returns DeepMatchResult")
-        void computeDeepMatch_success() throws Exception {
+        @DisplayName("computeCandidateDeepMatch success returns CandidateDeepMatchResult")
+        void computeCandidateDeepMatch_success() throws Exception {
             UUID candidateId = UUID.randomUUID();
+            UUID cvId = UUID.randomUUID();
             UUID jobId = UUID.randomUUID();
 
-            DeepMatchResult responseDto = DeepMatchResult.builder()
+            CandidateDeepMatchResult responseDto = CandidateDeepMatchResult.builder()
                     .candidateId(candidateId)
+                    .cvId(cvId)
                     .jobId(jobId)
-                    .overallScore(new BigDecimal("0.8750"))
-                    .skillScore(new BigDecimal("0.9200"))
-                    .experienceScore(new BigDecimal("0.8500"))
-                    .educationScore(new BigDecimal("0.8000"))
-                    .explanation("Strong candidate with relevant experience in Java and Spring Boot.")
-                    .skillGap(List.of("Kubernetes", "Kafka"))
+                    .jdVersion(1)
+                    .matchScore(new BigDecimal("0.8750"))
                     .strengths(List.of("Clean code architecture", "Fast learner"))
+                    .skillGaps(List.of("Kubernetes", "Kafka"))
+                    .cvCustomizationTips(List.of("Highlight Spring Boot microservices"))
+                    .interviewTalkingPoints(List.of("Explain design patterns used in projects"))
+                    .cached(false)
                     .build();
 
-            mockServer.expect(requestTo(BASE_URL + "/internal/matching/deep-match"))
+            mockServer.expect(requestTo(BASE_URL + "/internal/matching/deep-match/candidate"))
                     .andExpect(method(HttpMethod.POST))
                     .andExpect(header("X-Internal-Key", INTERNAL_KEY))
                     .andExpect(header("Content-Type", MediaType.APPLICATION_JSON_VALUE))
                     .andExpect(jsonPath("$.candidate_id").value(candidateId.toString()))
+                    .andExpect(jsonPath("$.cv_id").value(cvId.toString()))
                     .andExpect(jsonPath("$.job_id").value(jobId.toString()))
                     .andRespond(withSuccess(objectMapper.writeValueAsString(responseDto), MediaType.APPLICATION_JSON));
 
-            DeepMatchResult result = client.computeDeepMatch(candidateId, jobId);
+            CandidateDeepMatchResult result = client.computeCandidateDeepMatch(candidateId, cvId, jobId, false);
 
             mockServer.verify();
             assertThat(result).isNotNull();
             assertThat(result.getCandidateId()).isEqualTo(candidateId);
-            assertThat(result.getOverallScore()).isEqualTo(new BigDecimal("0.8750"));
-            assertThat(result.getExplanation()).contains("Strong candidate");
-            assertThat(result.getSkillGap()).containsExactly("Kubernetes", "Kafka");
+            assertThat(result.getMatchScore()).isEqualTo(new BigDecimal("0.8750"));
+            assertThat(result.getSkillGaps()).containsExactly("Kubernetes", "Kafka");
             assertThat(result.getStrengths()).containsExactly("Clean code architecture", "Fast learner");
         }
 
         @Test
-        @DisplayName("computeDeepMatch fails gracefully by returning null")
-        void computeDeepMatch_failure_returnsNull() {
+        @DisplayName("computeCandidateDeepMatch fails gracefully by returning null")
+        void computeCandidateDeepMatch_failure_returnsNull() {
             UUID candidateId = UUID.randomUUID();
             UUID jobId = UUID.randomUUID();
 
-            mockServer.expect(requestTo(BASE_URL + "/internal/matching/deep-match"))
+            mockServer.expect(requestTo(BASE_URL + "/internal/matching/deep-match/candidate"))
                     .andExpect(method(HttpMethod.POST))
                     .andExpect(header("X-Internal-Key", INTERNAL_KEY))
                     .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
 
-            DeepMatchResult result = client.computeDeepMatch(candidateId, jobId);
+            CandidateDeepMatchResult result = client.computeCandidateDeepMatch(candidateId, null, jobId, false);
 
             mockServer.verify();
             assertThat(result).isNull();
         }
 
         @Test
-        @DisplayName("computeMatch legacy delegates to computeDeepMatch and maps to MatchResultResponse")
-        void computeMatch_legacy_delegatesAndMaps() throws Exception {
-            UUID candidateId = UUID.randomUUID();
+        @DisplayName("computeRecruiterDeepMatch success returns RecruiterDeepMatchResult")
+        void computeRecruiterDeepMatch_success() throws Exception {
+            UUID recruiterId = UUID.randomUUID();
+            UUID applicationId = UUID.randomUUID();
             UUID jobId = UUID.randomUUID();
+            UUID cvId = UUID.randomUUID();
 
-            DeepMatchResult responseDto = DeepMatchResult.builder()
-                    .candidateId(candidateId)
+            RecruiterDeepMatchResult responseDto = RecruiterDeepMatchResult.builder()
+                    .recruiterId(recruiterId)
+                    .applicationId(applicationId)
                     .jobId(jobId)
-                    .overallScore(new BigDecimal("0.8200"))
-                    .skillScore(new BigDecimal("0.8500"))
-                    .experienceScore(new BigDecimal("0.8000"))
-                    .educationScore(new BigDecimal("0.8100"))
-                    .explanation("Candidate matches required qualifications.")
+                    .cvId(cvId)
+                    .jdVersion(1)
+                    .hiringRecommendation("STRONG_HIRE")
+                    .technicalFitSummary("Solid experience in backend engineering.")
+                    .isStale(false)
+                    .cached(false)
                     .build();
 
-            mockServer.expect(requestTo(BASE_URL + "/internal/matching/deep-match"))
+            mockServer.expect(requestTo(BASE_URL + "/internal/matching/deep-match/recruiter"))
                     .andExpect(method(HttpMethod.POST))
+                    .andExpect(header("X-Internal-Key", INTERNAL_KEY))
+                    .andExpect(header("Content-Type", MediaType.APPLICATION_JSON_VALUE))
+                    .andExpect(jsonPath("$.recruiter_id").value(recruiterId.toString()))
+                    .andExpect(jsonPath("$.application_id").value(applicationId.toString()))
+                    .andExpect(jsonPath("$.job_id").value(jobId.toString()))
                     .andRespond(withSuccess(objectMapper.writeValueAsString(responseDto), MediaType.APPLICATION_JSON));
 
-            MatchResultResponse result = client.computeMatch(candidateId, jobId);
+            RecruiterDeepMatchResult result = client.computeRecruiterDeepMatch(recruiterId, applicationId, jobId, cvId, false);
 
             mockServer.verify();
             assertThat(result).isNotNull();
-            assertThat(result.getCandidateId()).isEqualTo(candidateId);
-            assertThat(result.getOverallScore()).isEqualTo(new BigDecimal("0.8200"));
-            assertThat(result.getExplanation()).isEqualTo("Candidate matches required qualifications.");
+            assertThat(result.getRecruiterId()).isEqualTo(recruiterId);
+            assertThat(result.getHiringRecommendation()).isEqualTo("STRONG_HIRE");
         }
     }
 

@@ -83,7 +83,7 @@ async def run_batch_recommendation_refresh(
     # 1. Fetch eligible active candidates who have a 'full' embedding
     # We attempt joining users / candidate_profiles to filter by activity.
     # If the database does not have users/candidate_profiles tables (e.g. in minimal test DB),
-    # fallback to all candidates in candidate_embeddings.
+    # fallback to all candidates in candidate_profile_embeddings.
     candidate_ids = await _fetch_active_candidate_ids(db, cutoff_date)
     total_candidates = len(candidate_ids)
     logger.info("[BatchReco] Found %d active candidates with full embeddings.", total_candidates)
@@ -137,15 +137,15 @@ async def run_batch_recommendation_refresh(
 
 
 async def _fetch_active_candidate_ids(db: AsyncSession, cutoff_date: datetime) -> list[UUID]:
-    """Retrieve candidate IDs who have a 'full' embedding and were recently active."""
+    """Retrieve candidate IDs who have a 'full' embedding in candidate_profile_embeddings and were recently active."""
     # Preferred query: Join with users / candidate_profiles for active timestamp
     sql_with_activity = text(
         """
-        SELECT DISTINCT ce.candidate_id
-        FROM candidate_embeddings ce
-        JOIN candidate_profiles cp ON ce.candidate_id = cp.id
+        SELECT DISTINCT cpe.candidate_id
+        FROM candidate_profile_embeddings cpe
+        JOIN candidate_profiles cp ON cpe.candidate_id = cp.id
         JOIN users u ON cp.user_id = u.id
-        WHERE ce.section = 'full'
+        WHERE cpe.section = 'full'
           AND u.is_active = true
           AND (cp.updated_at >= :cutoff OR u.updated_at >= :cutoff)
         """
@@ -155,12 +155,12 @@ async def _fetch_active_candidate_ids(db: AsyncSession, cutoff_date: datetime) -
         return [row[0] for row in res.fetchall()]
     except Exception as exc:
         logger.debug(
-            "[BatchReco] Activity-filtered query skipped (%s), falling back to all candidate embeddings.",
+            "[BatchReco] Activity-filtered query skipped (%s), falling back to all candidate profile embeddings.",
             exc,
         )
-        # Fallback: All candidates who have a 'full' section embedding
+        # Fallback: All candidates who have a 'full' section embedding in candidate_profile_embeddings
         fallback_sql = text(
-            "SELECT DISTINCT candidate_id FROM candidate_embeddings WHERE section = 'full'"
+            "SELECT DISTINCT candidate_id FROM candidate_profile_embeddings WHERE section = 'full'"
         )
         res = await db.execute(fallback_sql)
         return [row[0] for row in res.fetchall()]
@@ -170,20 +170,20 @@ async def _compute_and_store_top_jobs_for_candidate(
     db: AsyncSession, candidate_id: UUID, top_k: int, now: datetime
 ) -> int:
     """Compute top-k cosine similarity jobs for a single candidate and upsert."""
-    # Find top-k jobs using pgvector HNSW index on section = 'full'
+    # Find top-k jobs using pgvector HNSW index on candidate_profile_embeddings (Profile vector, section = 'full')
     vector_search_sql = text(
         """
         SELECT je.job_id,
-               (1 - (je.embedding <=> ce.embedding)) AS score
-        FROM candidate_embeddings ce
+               (1 - (je.embedding <=> cpe.embedding)) AS score
+        FROM candidate_profile_embeddings cpe
         CROSS JOIN job_embeddings je
         JOIN jobs j ON je.job_id = j.id
-        WHERE ce.candidate_id = :candidate_id
-          AND ce.section = 'full'
+        WHERE cpe.candidate_id = :candidate_id
+          AND cpe.section = 'full'
           AND je.section = 'full'
           AND j.is_active = true
           AND j.job_status = 'PUBLISHED'
-        ORDER BY ce.embedding <=> je.embedding ASC
+        ORDER BY cpe.embedding <=> je.embedding ASC
         LIMIT :limit
         """
     )
@@ -202,9 +202,17 @@ async def _compute_and_store_top_jobs_for_candidate(
     if not top_jobs:
         return 0
 
-    # Clean previous precomputed recommendations for this candidate
+    # Prune closed or inactive jobs from existing recommendations (avoids wiping active recommendations)
     await db.execute(
-        text("DELETE FROM recommendation_results WHERE candidate_id = :cid"),
+        text(
+            """
+            DELETE FROM recommendation_results
+            WHERE candidate_id = :cid
+              AND job_id IN (
+                  SELECT id FROM jobs WHERE is_active = false OR job_status != 'PUBLISHED'
+              )
+            """
+        ),
         {"cid": candidate_id},
     )
 
@@ -213,6 +221,7 @@ async def _compute_and_store_top_jobs_for_candidate(
         job_id: UUID = row[0]
         score: float = float(row[1])
 
+        # Idempotent upsert: if job already recommended, updates score without deleting or duplicating
         await db.execute(
             text(
                 """
@@ -220,6 +229,9 @@ async def _compute_and_store_top_jobs_for_candidate(
                     (candidate_id, job_id, score, match_type, created_at)
                 VALUES
                     (:cid, :jid, :score, 'BATCH_CRON', :now)
+                ON CONFLICT (candidate_id, job_id) DO UPDATE SET
+                    score = EXCLUDED.score,
+                    match_type = EXCLUDED.match_type
                 """
             ),
             {

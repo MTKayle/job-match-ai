@@ -158,42 +158,11 @@ async def handle_application_created(payload: dict) -> None:  # type: ignore[typ
                     },
                 )
 
-            # Step 2: Also populate match_results for compatibility
-            insert_match_sql = text(
-                """
-                INSERT INTO match_results (
-                    candidate_id, job_id, overall_score, skill_score,
-                    experience_score, education_score, explanation,
-                    created_at, updated_at
-                ) VALUES (
-                    :cid, :jid, :overall, :skill, :exp, :edu, :explanation, :now, :now
-                )
-                ON CONFLICT (candidate_id, job_id) DO UPDATE SET
-                    overall_score = EXCLUDED.overall_score,
-                    skill_score = EXCLUDED.skill_score,
-                    experience_score = EXCLUDED.experience_score,
-                    education_score = EXCLUDED.education_score,
-                    updated_at = EXCLUDED.updated_at
-                """
-            )
-            await db.execute(
-                insert_match_sql,
-                {
-                    "cid": candidate_id,
-                    "jid": job_id,
-                    "overall": overall_score,
-                    "skill": skill_score,
-                    "exp": exp_score,
-                    "edu": edu_score,
-                    "explanation": "Fast Match baseline computed automatically on application submission.",
-                    "now": now,
-                },
-            )
             await db.commit()
 
             logger.info(
                 "[APPLICATION_CREATED] Successfully computed & saved Fast Match baseline "
-                "(overall=%.4f, skill=%.4f, exp=%.4f, edu=%.4f) for application=%s, cv=%s, job=%s",
+                "(overall=%.4f, skill=%.4f, exp=%.4f, edu=%.4f) into application_matches for application=%s, cv=%s, job=%s",
                 overall_score,
                 skill_score,
                 exp_score,

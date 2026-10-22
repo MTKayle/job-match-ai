@@ -1,13 +1,16 @@
 """Internal matching router – synchronous REST endpoints for Java Core integration.
 
 Endpoints:
-  - GET  /internal/matching/fast-match?candidate_id=&job_id=
+  - GET  /internal/matching/fast-match?candidate_id=&job_id=&cv_id=
          Sub-100ms vector similarity & section-weighted Fast Match without LLM.
-  - POST /internal/matching/deep-match
-         Comprehensive Gemini LLM Deep Match with skill gaps, strengths & explanation.
+  - POST /internal/matching/deep-match/candidate
+         B2C Career Coach & Interview Advisory Deep Match with token pruning & caching.
+  - POST /internal/matching/deep-match/recruiter
+         B2B Recruiter Vetting & Risk Assessment Deep Match with stale-flagging & caching.
   - GET  /internal/matching/recommendations?candidate_id=&limit=
          Vector-similarity ranked recommendations for candidate matching.
 """
+
 
 from __future__ import annotations
 
@@ -33,7 +36,6 @@ from app.ai.match_calculator import (
     make_match_calculator,
 )
 from app.db.models import (
-    CandidateEmbedding,
     CandidateJobInsight,
     CandidateProfileEmbedding,
     CvEmbedding,
@@ -60,7 +62,7 @@ def get_ai_provider() -> AIProvider:
 
 
 # ---------------------------------------------------------------------------
-# Request & Response Schemas (Compatible with Java Core DTOs)
+# Request & Response Schemas
 # ---------------------------------------------------------------------------
 
 
@@ -75,31 +77,6 @@ class FastMatchResponse(BaseModel):
     skill_score: float = 0.0
     experience_score: float = 0.0
     education_score: float = 0.0
-
-
-class MatchComputeRequest(BaseModel):
-    """Request body for deep match computation."""
-
-    model_config = ConfigDict(populate_by_name=True)
-
-    candidate_id: UUID = Field(validation_alias=AliasChoices("candidate_id", "candidateId"))
-    job_id: UUID = Field(validation_alias=AliasChoices("job_id", "jobId"))
-
-
-class DeepMatchResponse(BaseModel):
-    """Result of Deep Match computation returned to Java Core."""
-
-    model_config = ConfigDict(populate_by_name=True)
-
-    candidate_id: UUID
-    job_id: UUID
-    overall_score: float = 0.0
-    skill_score: float = 0.0
-    experience_score: float = 0.0
-    education_score: float = 0.0
-    explanation: str = ""
-    skill_gap: list[str] = Field(default_factory=list)
-    strengths: list[str] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
@@ -210,17 +187,12 @@ async def _reconstruct_cv_and_jd(
         if cv_rows:
             c_map = {row.section: row.source_text for row in cv_rows}
 
-    # 2. If not found or no cv_id, fallback to candidate_profile_embeddings
+    # 2. If not found or no cv_id, load from candidate_profile_embeddings
     if not c_map and candidate_id:
         cp_stmt = select(CandidateProfileEmbedding).where(CandidateProfileEmbedding.candidate_id == candidate_id)
         cp_rows = (await db.execute(cp_stmt)).scalars().all()
         if cp_rows:
             c_map = {row.section: row.source_text for row in cp_rows}
-        else:
-            # Legacy candidate_embeddings table fallback
-            c_stmt = select(CandidateEmbedding).where(CandidateEmbedding.candidate_id == candidate_id)
-            c_rows = (await db.execute(c_stmt)).scalars().all()
-            c_map = {row.section: row.source_text for row in c_rows}
 
     # 3. Fetch job section texts
     j_stmt = select(JobEmbedding).where(JobEmbedding.job_id == job_id)
@@ -279,16 +251,20 @@ async def _reconstruct_cv_and_jd(
 async def get_fast_match(
     candidate_id: UUID = Query(..., alias="candidate_id", description="Candidate UUID"),
     job_id: UUID = Query(..., alias="job_id", description="Job UUID"),
+    cv_id: UUID | None = Query(default=None, alias="cv_id", description="Optional CV UUID"),
     db: AsyncSession = Depends(get_db_session),
     provider: AIProvider = Depends(get_ai_provider),
 ) -> FastMatchResponse:
     """Rapid deterministic match using pgvector section embeddings and cosine similarity."""
-    logger.info("Computing fast-match: candidate_id=%s, job_id=%s", candidate_id, job_id)
+    logger.info("Computing fast-match: candidate_id=%s, job_id=%s, cv_id=%s", candidate_id, job_id, cv_id)
 
     embedding_svc = make_embedding_service(provider=provider, db=db)
     calculator = make_match_calculator(provider=provider, embedding_svc=embedding_svc)
 
-    fast_result = await calculator.fast_match(candidate_id, job_id)
+    if cv_id:
+        fast_result = await calculator.fast_match_cv(cv_id, job_id, candidate_id)
+    else:
+        fast_result = await calculator.fast_match(candidate_id, job_id)
 
     # Extract dimension scores
     skill_scores = [
@@ -324,72 +300,6 @@ async def get_fast_match(
         skill_score=skill_score,
         experience_score=exp_score,
         education_score=edu_score,
-    )
-
-
-@router.post(
-    "/deep-match",
-    response_model=DeepMatchResponse,
-    status_code=status.HTTP_200_OK,
-    summary="Compute comprehensive LLM Deep Match",
-)
-async def compute_deep_match(
-    payload: MatchComputeRequest,
-    db: AsyncSession = Depends(get_db_session),
-    provider: AIProvider = Depends(get_ai_provider),
-) -> DeepMatchResponse:
-    """Comprehensive Gemini LLM matching with skill gap analysis and explanation."""
-    logger.info("Computing deep-match: candidate_id=%s, job_id=%s", payload.candidate_id, payload.job_id)
-
-    embedding_svc = make_embedding_service(provider=provider, db=db)
-    calculator = make_match_calculator(provider=provider, embedding_svc=embedding_svc)
-
-    cv_data, jd_data = await _reconstruct_cv_and_jd(db, payload.candidate_id, payload.job_id)
-
-    fast_result, deep_result = await calculator.full_match(
-        cv_data=cv_data,
-        jd_data=jd_data,
-        candidate_id=payload.candidate_id,
-        job_id=payload.job_id,
-    )
-
-    # Derive dimensional scores
-    skill_score = fast_result.overall_score
-    exp_score = fast_result.overall_score
-    edu_score = fast_result.overall_score
-
-    for b in deep_result.section_breakdown:
-        b_name = b.section.lower()
-        if "skill" in b_name:
-            skill_score = b.score
-        elif "experience" in b_name or "work" in b_name:
-            exp_score = b.score
-        elif "education" in b_name or "degree" in b_name:
-            edu_score = b.score
-
-    skill_gaps = [g.skill for g in deep_result.skill_gaps]
-    strengths = [
-        b.rationale for b in deep_result.section_breakdown if b.score >= 0.70 and b.rationale
-    ]
-    if not strengths and deep_result.candidate_explanation:
-        strengths = [deep_result.candidate_explanation]
-
-    explanation = (
-        deep_result.candidate_explanation
-        or deep_result.recruiter_summary
-        or "Match analysis completed successfully."
-    )
-
-    return DeepMatchResponse(
-        candidate_id=payload.candidate_id,
-        job_id=payload.job_id,
-        overall_score=round(deep_result.overall_score, 4),
-        skill_score=round(skill_score, 4),
-        experience_score=round(exp_score, 4),
-        education_score=round(edu_score, 4),
-        explanation=explanation,
-        skill_gap=skill_gaps,
-        strengths=strengths,
     )
 
 
@@ -801,16 +711,16 @@ async def get_recommendations(
             SELECT j.id, j.company_id, c.name as company_name, j.created_by as created_by_id,
                    j.title, j.description, j.location, j.job_status, j.job_type, j.job_level,
                    j.salary_min, j.salary_max, j.salary_currency, j.is_active,
-                   (1 - (je.embedding <=> ce.embedding)) as score
-            FROM candidate_embeddings ce
+                   (1 - (je.embedding <=> cpe.embedding)) as score
+            FROM candidate_profile_embeddings cpe
             CROSS JOIN job_embeddings je
             JOIN jobs j ON je.job_id = j.id
             LEFT JOIN companies c ON j.company_id = c.id
-            WHERE ce.candidate_id = :candidate_id
-              AND ce.section = 'full'
+            WHERE cpe.candidate_id = :candidate_id
+              AND cpe.section = 'full'
               AND je.section = 'full'
               AND j.is_active = true
-            ORDER BY ce.embedding <=> je.embedding ASC
+            ORDER BY cpe.embedding <=> je.embedding ASC
             LIMIT :limit
             """
         )

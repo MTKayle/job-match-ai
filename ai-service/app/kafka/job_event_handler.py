@@ -199,7 +199,7 @@ async def _refresh_recommendations_for_job(db: AsyncSession, job_id: UUID) -> in
         """
         SELECT ce.candidate_id,
                (1 - (ce.embedding <=> je.embedding)) AS score
-        FROM candidate_embeddings ce
+        FROM candidate_profile_embeddings ce
         CROSS JOIN job_embeddings je
         WHERE je.job_id = :job_id
           AND je.section = 'full'

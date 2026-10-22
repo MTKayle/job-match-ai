@@ -3,13 +3,18 @@ from __future__ import annotations
 from decimal import Decimal
 from uuid import uuid4
 
-from app.db.models import CandidateEmbedding, JobEmbedding, RecommendationResult
+from app.db.models import (
+    CandidateProfileEmbedding,
+    CvEmbedding,
+    JobEmbedding,
+    RecommendationResult,
+)
 
 
-def test_candidate_embedding_model_instantiation() -> None:
+def test_candidate_profile_embedding_model_instantiation() -> None:
     candidate_id = uuid4()
     dummy_vec = [0.1] * 768
-    embedding = CandidateEmbedding(
+    embedding = CandidateProfileEmbedding(
         candidate_id=candidate_id,
         section="skills",
         source_text="Python, FastAPI, Docker",
@@ -19,6 +24,26 @@ def test_candidate_embedding_model_instantiation() -> None:
     assert embedding.candidate_id == candidate_id
     assert embedding.section == "skills"
     assert embedding.source_text == "Python, FastAPI, Docker"
+    assert len(embedding.embedding) == 768
+    assert embedding.model_name == "text-embedding-004"
+
+
+def test_cv_embedding_model_instantiation() -> None:
+    candidate_id = uuid4()
+    cv_id = uuid4()
+    dummy_vec = [0.15] * 768
+    embedding = CvEmbedding(
+        candidate_id=candidate_id,
+        cv_id=cv_id,
+        section="skills",
+        source_text="React, TypeScript, Redux",
+        embedding=dummy_vec,
+        model_name="text-embedding-004",
+    )
+    assert embedding.candidate_id == candidate_id
+    assert embedding.cv_id == cv_id
+    assert embedding.section == "skills"
+    assert embedding.source_text == "React, TypeScript, Redux"
     assert len(embedding.embedding) == 768
     assert embedding.model_name == "text-embedding-004"
 

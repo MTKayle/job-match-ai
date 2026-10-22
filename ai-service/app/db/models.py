@@ -250,38 +250,6 @@ class RecruiterApplicationScreening(Base):
     )
 
 
-class CandidateEmbedding(Base):
-    """Legacy Candidate Embedding table — maintained for backwards compatibility during migration."""
-
-    __tablename__ = "candidate_embeddings"
-
-    id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
-    candidate_id: Mapped[UUID] = mapped_column(
-        PG_UUID(as_uuid=True),
-        ForeignKey("candidate_profiles.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-    section: Mapped[str] = mapped_column(String(50), nullable=False)
-    source_text: Mapped[str] = mapped_column(Text, nullable=False)
-    embedding: Mapped[list[float]] = mapped_column(Vector(768), nullable=False)
-    model_name: Mapped[str] = mapped_column(String(100), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
-    )
-
-    __table_args__ = (
-        Index("ix_candidate_embeddings_candidate_section", "candidate_id", "section"),
-        Index(
-            "ix_candidate_embeddings_embedding",
-            "embedding",
-            postgresql_using="hnsw",
-            postgresql_with={"m": 16, "ef_construction": 64},
-            postgresql_ops={"embedding": "vector_cosine_ops"},
-        ),
-    )
-
-
 class JobEmbedding(Base):
     __tablename__ = "job_embeddings"
 
@@ -343,7 +311,6 @@ class RecommendationResult(Base):
 
 __all__ = [
     "ApplicationMatch",
-    "CandidateEmbedding",
     "CandidateJobInsight",
     "CandidateProfileEmbedding",
     "CvEmbedding",

@@ -44,8 +44,8 @@ public class MatchService {
             return mapToResponse(existingMatch.get());
         }
 
-        // Call Python AI to compute Deep Match
-        com.jobmatch.core.client.dto.DeepMatchResult computed = aiServiceClient.computeDeepMatch(candidate.getId(), job.getId());
+        // Call Python AI to compute Fast Match (Fast Match between Candidate Profile and Job)
+        com.jobmatch.core.client.dto.FastMatchResult computed = aiServiceClient.getFastMatch(candidate.getId(), job.getId());
         if (computed != null) {
             // Save to DB
             MatchResult newMatch = MatchResult.builder()
@@ -55,7 +55,7 @@ public class MatchService {
                     .skillScore(computed.getSkillScore())
                     .experienceScore(computed.getExperienceScore())
                     .educationScore(computed.getEducationScore())
-                    .explanation(computed.getExplanation())
+                    .explanation("Preliminary match based on candidate profile and job requirements.")
                     .build();
             newMatch = matchResultRepository.save(newMatch);
             return mapToResponse(newMatch);

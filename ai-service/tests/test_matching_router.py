@@ -2,8 +2,9 @@
 
 Tests cover:
   - Header authentication with X-Internal-Key (403 on missing/invalid)
-  - GET  /internal/matching/fast-match (happy path, empty DB, score schemas)
-  - POST /internal/matching/deep-match (snake_case, camelCase, LLM fallback, score schemas)
+  - GET  /internal/matching/fast-match (happy path, empty DB, score schemas, cv_id support)
+  - POST /internal/matching/deep-match/candidate (B2C Career Coach & Interview Advisory)
+  - POST /internal/matching/deep-match/recruiter (B2B Recruiter Vetting & Risk Assessment)
   - GET  /internal/matching/recommendations (limit query, fallback handling, empty list)
 """
 
@@ -67,14 +68,6 @@ class TestInternalAuthentication:
         resp = client.get(f"/internal/matching/fast-match?candidate_id={cid}&job_id={jid}")
         assert resp.status_code == 403
 
-    def test_deep_match_forbidden_without_key(self, client: TestClient):
-        cid = uuid.uuid4()
-        jid = uuid.uuid4()
-        resp = client.post(
-            "/internal/matching/deep-match",
-            json={"candidate_id": str(cid), "job_id": str(jid)},
-        )
-        assert resp.status_code == 403
 
     def test_candidate_deep_match_forbidden_without_key(self, client: TestClient):
         cid = uuid.uuid4()
@@ -158,105 +151,19 @@ class TestFastMatchEndpoint:
             app.dependency_overrides.pop(get_ai_provider, None)
 
 
-# ---------------------------------------------------------------------------
-# Deep Match Tests
-# ---------------------------------------------------------------------------
-
-
-class TestDeepMatchEndpoint:
-    def test_deep_match_happy_path(self, client: TestClient):
+    def test_fast_match_with_cv_id_param(self, client: TestClient):
         cid = uuid.uuid4()
+        cv_id = uuid.uuid4()
         jid = uuid.uuid4()
-
-        mock_deep = DeepMatchResult(
-            overall_score=0.88,
-            section_breakdown=[
-                SectionBreakdown(
-                    section="skills",
-                    score=0.90,
-                    rationale="Strong Java and Spring Boot experience.",
-                ),
-                SectionBreakdown(
-                    section="experience",
-                    score=0.85,
-                    rationale="4 years of relevant backend work.",
-                ),
-                SectionBreakdown(
-                    section="education",
-                    score=0.80,
-                    rationale="Degree in Computer Science.",
-                ),
-            ],
-            skill_gaps=[
-                SkillGap(skill="Kubernetes", is_required=False, suggestion="Learn basic pods and deployments")
-            ],
-            candidate_explanation="Excellent match with solid backend architecture experience.",
-            recruiter_summary="Highly qualified senior engineer for the backend role.",
+        resp = client.get(
+            f"/internal/matching/fast-match?candidate_id={cid}&job_id={jid}&cv_id={cv_id}",
+            headers=INTERNAL_HEADERS,
         )
-        mock_provider = MockAIProvider(structured_return=mock_deep)
-
-        app.dependency_overrides[get_ai_provider] = lambda: mock_provider
-        try:
-            payload = {"candidate_id": str(cid), "job_id": str(jid)}
-            resp = client.post(
-                "/internal/matching/deep-match",
-                json=payload,
-                headers=INTERNAL_HEADERS,
-            )
-            assert resp.status_code == 200
-            data = resp.json()
-            assert data["candidate_id"] == str(cid)
-            assert data["job_id"] == str(jid)
-            assert data["overall_score"] == 0.88
-            assert data["skill_score"] == 0.90
-            assert data["experience_score"] == 0.85
-            assert data["education_score"] == 0.80
-            assert "Kubernetes" in data["skill_gap"]
-            assert len(data["strengths"]) >= 1
-            assert "Excellent match" in data["explanation"]
-        finally:
-            app.dependency_overrides.pop(get_ai_provider, None)
-
-    def test_deep_match_camelcase_payload_accepted(self, client: TestClient):
-        cid = uuid.uuid4()
-        jid = uuid.uuid4()
-        mock_provider = MockAIProvider()
-
-        app.dependency_overrides[get_ai_provider] = lambda: mock_provider
-        try:
-            payload = {"candidateId": str(cid), "jobId": str(jid)}
-            resp = client.post(
-                "/internal/matching/deep-match",
-                json=payload,
-                headers=INTERNAL_HEADERS,
-            )
-            assert resp.status_code == 200
-            data = resp.json()
-            assert data["candidate_id"] == str(cid)
-            assert data["job_id"] == str(jid)
-        finally:
-            app.dependency_overrides.pop(get_ai_provider, None)
-
-    def test_deep_match_llm_failure_falls_back_gracefully(self, client: TestClient):
-        cid = uuid.uuid4()
-        jid = uuid.uuid4()
-        mock_provider = MockAIProvider(should_fail=True)
-
-        app.dependency_overrides[get_ai_provider] = lambda: mock_provider
-        try:
-            payload = {"candidate_id": str(cid), "job_id": str(jid)}
-            resp = client.post(
-                "/internal/matching/deep-match",
-                json=payload,
-                headers=INTERNAL_HEADERS,
-            )
-            assert resp.status_code == 200
-            data = resp.json()
-            assert data["candidate_id"] == str(cid)
-            assert "explanation" in data
-            assert isinstance(data["skill_gap"], list)
-        finally:
-            app.dependency_overrides.pop(get_ai_provider, None)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["candidate_id"] == str(cid)
+        assert data["job_id"] == str(jid)
+        assert data["overall_score"] == 0.0
 
 
 # ---------------------------------------------------------------------------

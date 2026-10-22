@@ -23,7 +23,6 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import (
-    CandidateEmbedding,
     CandidateProfileEmbedding,
     CvEmbedding,
     JobEmbedding,
@@ -168,7 +167,7 @@ class EmbeddingService:
             candidate_id: UUID of the candidate_profiles row.
             sections: Pre-parsed section texts from profile or initial CV.
             replace: If True, existing embeddings in candidate_profile_embeddings
-                (and legacy candidate_embeddings) are deleted before insertion.
+                are deleted before insertion.
 
         Returns:
             EmbeddingResult summarising which sections were processed.
@@ -189,12 +188,11 @@ class EmbeddingService:
 
         if replace:
             await self._delete_candidate_profile_embeddings(candidate_id)
-            await self._delete_candidate_embeddings(candidate_id)
 
         embeddings = await self._embed_sections(section_map)
         model_name = self._provider.embedding_model  # type: ignore[attr-defined]
 
-        # Insert into candidate_profile_embeddings and populate legacy candidate_embeddings for compatibility
+        # Insert only into candidate_profile_embeddings (Single Source of Truth for Profile)
         profile_rows = [
             CandidateProfileEmbedding(
                 candidate_id=candidate_id,
@@ -205,17 +203,7 @@ class EmbeddingService:
             )
             for section, (text, vector) in embeddings.items()
         ]
-        legacy_rows = [
-            CandidateEmbedding(
-                candidate_id=candidate_id,
-                section=section,
-                source_text=text,
-                embedding=vector,
-                model_name=model_name,
-            )
-            for section, (text, vector) in embeddings.items()
-        ]
-        self._db.add_all(profile_rows + legacy_rows)
+        self._db.add_all(profile_rows)
         await self._db.flush()
 
         result.sections_processed = list(embeddings.keys())
@@ -375,18 +363,10 @@ class EmbeddingService:
         Args:
             candidate_id: UUID of the candidate.
             sections: Optional whitelist of section names to fetch. If None,
-                all stored sections are returned.
-
         Returns:
             ``{section: vector}`` mapping.
         """
-        stmt = select(CandidateEmbedding).where(
-            CandidateEmbedding.candidate_id == candidate_id
-        )
-        if sections:
-            stmt = stmt.where(CandidateEmbedding.section.in_(sections))
-        rows = (await self._db.execute(stmt)).scalars().all()
-        return {row.section: list(row.embedding) for row in rows}
+        return await self.get_candidate_profile_embeddings(candidate_id, sections)
 
     async def get_job_embeddings(
         self,
@@ -479,12 +459,6 @@ class EmbeddingService:
 
     async def _delete_cv_embeddings(self, cv_id: UUID) -> None:
         stmt = delete(CvEmbedding).where(CvEmbedding.cv_id == cv_id)
-        await self._db.execute(stmt)
-
-    async def _delete_candidate_embeddings(self, candidate_id: UUID) -> None:
-        stmt = delete(CandidateEmbedding).where(
-            CandidateEmbedding.candidate_id == candidate_id
-        )
         await self._db.execute(stmt)
 
     async def _delete_job_embeddings(self, job_id: UUID) -> None:

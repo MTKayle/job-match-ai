@@ -102,57 +102,115 @@ public class AiServiceClient {
     }
 
     /**
-     * J5-1: computeDeepMatch — Ask Python AI to perform in-depth LLM analysis.
-     * Combines Fast Match metrics with Gemini LLM to generate detailed explanations,
-     * identify skill gaps, and highlight strengths.
+     * Compute B2C Career Coaching Deep Match for Candidate.
+     * Hits /internal/matching/deep-match/candidate.
      *
-     * Called when a candidate triggers "AI Analysis" or when an application is reviewed.
-     * Results are cached by Java in `match_results`.
-     *
-     * @param candidateId UUID of the CandidateProfile
-     * @param jobId       UUID of the Job
-     * @return DeepMatchResult or null on failure (graceful degradation)
+     * @param candidateId   UUID of the CandidateProfile
+     * @param cvId          Optional UUID of specific CV (or null to use default profile)
+     * @param jobId         UUID of the Job
+     * @param forceRefresh  Whether to bypass cache
+     * @return CandidateDeepMatchResult or null on failure (graceful degradation)
      */
-    public DeepMatchResult computeDeepMatch(UUID candidateId, UUID jobId) {
+    public CandidateDeepMatchResult computeCandidateDeepMatch(UUID candidateId, UUID cvId, UUID jobId, boolean forceRefresh) {
         try {
-            log.info("[AI] Requesting deep match computation: candidateId={}, jobId={}", candidateId, jobId);
+            log.info("[AI] Requesting candidate deep match: candidateId={}, cvId={}, jobId={}", candidateId, cvId, jobId);
             return restClient.post()
-                    .uri("/internal/matching/deep-match")
+                    .uri("/internal/matching/deep-match/candidate")
                     .contentType(MediaType.APPLICATION_JSON)
                     .header("X-Internal-Key", internalKey)
-                    .body(new MatchComputeRequest(candidateId.toString(), jobId.toString()))
+                    .body(new CandidateDeepMatchRequest(
+                            candidateId != null ? candidateId.toString() : null,
+                            cvId != null ? cvId.toString() : null,
+                            jobId != null ? jobId.toString() : null,
+                            forceRefresh
+                    ))
                     .retrieve()
-                    .body(DeepMatchResult.class);
+                    .body(CandidateDeepMatchResult.class);
         } catch (RestClientException ex) {
-            log.warn("[AI] computeDeepMatch failed: candidateId={}, jobId={}. Reason: {}",
+            log.warn("[AI] computeCandidateDeepMatch failed: candidateId={}, jobId={}. Reason: {}",
                     candidateId, jobId, ex.getMessage());
             return null;
         }
     }
 
     /**
-     * Legacy computeMatch method for backward compatibility.
-     * Delegates to computeDeepMatch and maps to MatchResultResponse.
+     * Compute B2B Recruiter Vetting & Risk Assessment Deep Match.
+     * Hits /internal/matching/deep-match/recruiter.
      *
-     * @deprecated Use {@link #computeDeepMatch(UUID, UUID)} instead.
+     * @param recruiterId   UUID of the Recruiter
+     * @param applicationId UUID of the Application
+     * @param jobId         UUID of the Job
+     * @param cvId          Optional UUID of specific CV
+     * @param forceRefresh  Whether to bypass cache
+     * @return RecruiterDeepMatchResult or null on failure (graceful degradation)
+     */
+    public RecruiterDeepMatchResult computeRecruiterDeepMatch(UUID recruiterId, UUID applicationId, UUID jobId, UUID cvId, boolean forceRefresh) {
+        try {
+            log.info("[AI] Requesting recruiter deep match: recruiterId={}, appId={}, jobId={}", recruiterId, applicationId, jobId);
+            return restClient.post()
+                    .uri("/internal/matching/deep-match/recruiter")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .header("X-Internal-Key", internalKey)
+                    .body(new RecruiterDeepMatchRequest(
+                            recruiterId != null ? recruiterId.toString() : null,
+                            applicationId != null ? applicationId.toString() : null,
+                            jobId != null ? jobId.toString() : null,
+                            cvId != null ? cvId.toString() : null,
+                            forceRefresh
+                    ))
+                    .retrieve()
+                    .body(RecruiterDeepMatchResult.class);
+        } catch (RestClientException ex) {
+            log.warn("[AI] computeRecruiterDeepMatch failed: appId={}, jobId={}. Reason: {}",
+                    applicationId, jobId, ex.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * computeDeepMatch delegates to computeCandidateDeepMatch for backward compatibility.
+     */
+    public DeepMatchResult computeDeepMatch(UUID candidateId, UUID jobId) {
+        CandidateDeepMatchResult candidateRes = computeCandidateDeepMatch(candidateId, null, jobId, false);
+        if (candidateRes == null) {
+            return null;
+        }
+        return DeepMatchResult.builder()
+                .candidateId(candidateRes.getCandidateId())
+                .jobId(candidateRes.getJobId())
+                .overallScore(candidateRes.getMatchScore())
+                .skillScore(candidateRes.getMatchScore())
+                .experienceScore(candidateRes.getMatchScore())
+                .educationScore(candidateRes.getMatchScore())
+                .explanation(!candidateRes.getStrengths().isEmpty() ? candidateRes.getStrengths().get(0) : "Career coaching analysis complete.")
+                .skillGap(candidateRes.getSkillGaps())
+                .strengths(candidateRes.getStrengths())
+                .build();
+    }
+
+    /**
+     * Legacy computeMatch method for backward compatibility.
+     * Delegates to computeCandidateDeepMatch and maps to MatchResultResponse.
+     *
+     * @deprecated Use {@link #computeCandidateDeepMatch(UUID, UUID, UUID, boolean)} instead.
      * @param candidateId UUID of the CandidateProfile
      * @param jobId       UUID of the Job
      * @return MatchResultResponse or null on failure
      */
     @Deprecated
     public MatchResultResponse computeMatch(UUID candidateId, UUID jobId) {
-        DeepMatchResult deepMatch = computeDeepMatch(candidateId, jobId);
+        CandidateDeepMatchResult deepMatch = computeCandidateDeepMatch(candidateId, null, jobId, false);
         if (deepMatch == null) {
             return null;
         }
         return MatchResultResponse.builder()
                 .candidateId(deepMatch.getCandidateId())
                 .jobId(deepMatch.getJobId())
-                .overallScore(deepMatch.getOverallScore())
-                .skillScore(deepMatch.getSkillScore())
-                .experienceScore(deepMatch.getExperienceScore())
-                .educationScore(deepMatch.getEducationScore())
-                .explanation(deepMatch.getExplanation())
+                .overallScore(deepMatch.getMatchScore())
+                .skillScore(deepMatch.getMatchScore())
+                .experienceScore(deepMatch.getMatchScore())
+                .educationScore(deepMatch.getMatchScore())
+                .explanation(!deepMatch.getStrengths().isEmpty() ? deepMatch.getStrengths().get(0) : "Career coaching match analysis.")
                 .build();
     }
 
@@ -401,9 +459,19 @@ public class AiServiceClient {
     // Internal request records
     // =========================================================================
 
-    private record MatchComputeRequest(
+    private record CandidateDeepMatchRequest(
             @JsonProperty("candidate_id") String candidateId,
-            @JsonProperty("job_id") String jobId
+            @JsonProperty("cv_id") String cvId,
+            @JsonProperty("job_id") String jobId,
+            @JsonProperty("force_refresh") boolean forceRefresh
+    ) {}
+
+    private record RecruiterDeepMatchRequest(
+            @JsonProperty("recruiter_id") String recruiterId,
+            @JsonProperty("application_id") String applicationId,
+            @JsonProperty("job_id") String jobId,
+            @JsonProperty("cv_id") String cvId,
+            @JsonProperty("force_refresh") boolean forceRefresh
     ) {}
 
     private record SessionSummaryRequest(

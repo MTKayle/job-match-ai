@@ -24,6 +24,9 @@ def upgrade() -> None:
     # 0. Ensure vector extension exists
     op.execute("CREATE EXTENSION IF NOT EXISTS vector")
 
+    # Drop legacy candidate_embeddings table (replaced by candidate_profile_embeddings and cv_embeddings)
+    op.execute("DROP TABLE IF EXISTS candidate_embeddings CASCADE")
+
     # 1. Deduplication columns on cvs
     op.add_column(
         "cvs",

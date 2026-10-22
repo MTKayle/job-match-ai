@@ -21,9 +21,13 @@ target_metadata = Base.metadata
 
 
 AI_MANAGED_TABLES = {
-    "candidate_embeddings",
+    "candidate_profile_embeddings",
+    "cv_embeddings",
     "job_embeddings",
     "recommendation_results",
+    "application_matches",
+    "candidate_job_insights",
+    "recruiter_application_screenings",
     "alembic_version",
 }
 
