@@ -59,6 +59,12 @@ public class CV {
     @Builder.Default
     private Integer version = 1;
 
+    @Column(name = "file_hash", length = 64)
+    private String fileHash;
+
+    @Column(name = "text_hash", length = 64)
+    private String textHash;
+
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Column(name = "status", nullable = false)

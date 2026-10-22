@@ -43,6 +43,10 @@ public class Application {
     @Column(name = "status", nullable = false)
     private ApplicationStatus status;
 
+    @Column(name = "is_locked", nullable = false)
+    @Builder.Default
+    private Boolean isLocked = false;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private ZonedDateTime createdAt;

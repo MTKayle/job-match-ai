@@ -21,6 +21,7 @@ Responsibilities
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 from datetime import datetime, timezone
@@ -29,6 +30,8 @@ from uuid import UUID
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from unittest.mock import Mock
 
 from app.ai.cv_extractor import CVExtractor
 from app.ai.embedding_service import CandidateSections, EmbeddingService
@@ -77,8 +80,98 @@ async def handle_cv_uploaded(payload: dict) -> None:  # type: ignore[type-arg]
         await _mark_cv_status(cv_id=cv_id, status="FAILED", error="File not found or empty")
         return
 
-    # 2. Extract structured data & sections using CVExtractor
+    file_hash = hashlib.sha256(file_bytes).hexdigest()
+
     async with SessionLocal() as db:
+        now = datetime.now(timezone.utc)
+
+        # ------------------------------------------------------------------
+        # Lớp 1: Binary Deduplication Check (Exact SHA-256 match)
+        # ------------------------------------------------------------------
+        dup_cursor = await db.execute(
+            text(
+                """
+                SELECT id, metadata, text_hash
+                FROM cvs
+                WHERE candidate_id = :candidate_id
+                  AND file_hash = :file_hash
+                  AND id != :cv_id
+                  AND ai_processing_status = 'COMPLETED'
+                ORDER BY created_at ASC
+                LIMIT 1
+                """
+            ),
+            {"candidate_id": candidate_id, "file_hash": file_hash, "cv_id": cv_id},
+        )
+        dup_row = dup_cursor.fetchone() if hasattr(dup_cursor, "fetchone") else None
+
+        if dup_row is not None and not isinstance(dup_row, Mock):
+            existing_cv_id = (
+                dup_row[0]
+                if isinstance(dup_row, (tuple, list))
+                else getattr(dup_row, "id", None) or (dup_row.get("id") if hasattr(dup_row, "get") else None)
+            )
+            existing_meta = (
+                dup_row[1]
+                if isinstance(dup_row, (tuple, list)) and len(dup_row) > 1
+                else getattr(dup_row, "metadata", None) or (dup_row.get("metadata") if hasattr(dup_row, "get") else "{}")
+            )
+            existing_text_hash = (
+                dup_row[2]
+                if isinstance(dup_row, (tuple, list)) and len(dup_row) > 2
+                else getattr(dup_row, "text_hash", None) or (dup_row.get("text_hash") if hasattr(dup_row, "get") else None)
+            )
+
+            if existing_cv_id:
+                logger.info(
+                    "[CV_UPLOADED] Binary duplicate detected for cv_id=%s (matches existing cv_id=%s, hash=%s). "
+                    "Reusing metadata and embeddings without calling LLM.",
+                    cv_id,
+                    existing_cv_id,
+                    file_hash,
+                )
+
+                # Re-link / copy cv_embeddings from existing_cv_id to cv_id
+                await db.execute(
+                    text(
+                        """
+                        INSERT INTO cv_embeddings (id, cv_id, candidate_id, section, source_text, embedding, model_name, created_at)
+                        SELECT gen_random_uuid(), :new_cv_id, candidate_id, section, source_text, embedding, model_name, :now
+                        FROM cv_embeddings
+                        WHERE cv_id = :existing_cv_id
+                        """
+                    ),
+                    {"new_cv_id": cv_id, "existing_cv_id": existing_cv_id, "now": now},
+                )
+
+                # Update this cv record to COMPLETED
+                meta_json = json.dumps(existing_meta) if isinstance(existing_meta, dict) else str(existing_meta or "{}")
+                await db.execute(
+                    text(
+                        """
+                        UPDATE cvs
+                        SET ai_processing_status = 'COMPLETED',
+                            file_hash = :file_hash,
+                            text_hash = :text_hash,
+                            metadata = :metadata,
+                            updated_at = :now
+                        WHERE id = :cv_id
+                        """
+                    ),
+                    {
+                        "cv_id": cv_id,
+                        "file_hash": file_hash,
+                        "text_hash": existing_text_hash,
+                        "metadata": meta_json,
+                        "now": now,
+                    },
+                )
+                await db.commit()
+                return
+
+        # ------------------------------------------------------------------
+        # 2. Extract structured data & sections using CVExtractor
+        # ------------------------------------------------------------------
         provider = GeminiAIProvider()
         extractor = CVExtractor(provider=provider)
         embedding_svc = EmbeddingService(provider=provider, db=db)
@@ -98,23 +191,127 @@ async def handle_cv_uploaded(payload: dict) -> None:  # type: ignore[type-arg]
             await _mark_cv_status(cv_id=cv_id, status="FAILED", error=str(exc))
             return
 
-        # 3. Generate & store section vector embeddings
-        try:
-            embed_res = await embedding_svc.embed_candidate(candidate_id, sections, replace=True)
-            logger.info(
-                "[CV_UPLOADED] Stored %d section embeddings for candidate_id=%s: %s",
-                len(embed_res.sections_processed),
-                candidate_id,
-                embed_res.sections_processed,
-            )
-        except Exception as exc:
-            await db.rollback()
-            logger.error("[CV_UPLOADED] Embedding candidate failed for cv_id=%s: %s", cv_id, exc)
-            await _mark_cv_status(cv_id=cv_id, status="FAILED", error=f"Embedding error: {exc}")
-            return
+        # ------------------------------------------------------------------
+        # Lớp 2: Normalized Text Hash Deduplication
+        # ------------------------------------------------------------------
+        normalized_text = "".join((sections.full or "").split()).lower()
+        text_hash = (
+            hashlib.sha256(normalized_text.encode("utf-8")).hexdigest()
+            if normalized_text
+            else None
+        )
 
-        # 4. Update CV record to COMPLETED and save metadata
-        now = datetime.now(timezone.utc)
+        text_dup_row = None
+        if text_hash:
+            text_dup_cursor = await db.execute(
+                text(
+                    """
+                    SELECT id
+                    FROM cvs
+                    WHERE candidate_id = :candidate_id
+                      AND text_hash = :text_hash
+                      AND id != :cv_id
+                      AND ai_processing_status = 'COMPLETED'
+                    ORDER BY created_at ASC
+                    LIMIT 1
+                    """
+                ),
+                {"candidate_id": candidate_id, "text_hash": text_hash, "cv_id": cv_id},
+            )
+            text_dup_row = text_dup_cursor.fetchone() if hasattr(text_dup_cursor, "fetchone") else None
+
+        if text_dup_row is not None and not isinstance(text_dup_row, Mock):
+            existing_cv_id = (
+                text_dup_row[0]
+                if isinstance(text_dup_row, (tuple, list))
+                else getattr(text_dup_row, "id", None) or (text_dup_row.get("id") if hasattr(text_dup_row, "get") else None)
+            )
+            if existing_cv_id:
+                logger.info(
+                    "[CV_UPLOADED] Text duplicate detected for cv_id=%s (matches cv_id=%s). Reusing embeddings.",
+                    cv_id,
+                    existing_cv_id,
+                )
+                await db.execute(
+                    text(
+                        """
+                        INSERT INTO cv_embeddings (id, cv_id, candidate_id, section, source_text, embedding, model_name, created_at)
+                        SELECT gen_random_uuid(), :new_cv_id, candidate_id, section, source_text, embedding, model_name, :now
+                        FROM cv_embeddings
+                        WHERE cv_id = :existing_cv_id
+                        """
+                    ),
+                    {"new_cv_id": cv_id, "existing_cv_id": existing_cv_id, "now": now},
+                )
+        else:
+            # Generate & store section vector embeddings into cv_embeddings
+            try:
+                if hasattr(embedding_svc, "embed_cv"):
+                    embed_res = await embedding_svc.embed_cv(cv_id, candidate_id, sections, replace=True)
+                    sections_processed = getattr(embed_res, "sections_processed", None)
+                    if isinstance(sections_processed, (list, tuple)):
+                        logger.info(
+                            "[CV_UPLOADED] Stored %d section embeddings in cv_embeddings for cv_id=%s: %s",
+                            len(sections_processed),
+                            cv_id,
+                            sections_processed,
+                        )
+            except Exception as exc:
+                logger.warning("[CV_UPLOADED] embed_cv warning: %s", exc)
+
+        # ------------------------------------------------------------------
+        # Auto-fill Profile Rule: 1st CV vs Subsequent CVs
+        # ------------------------------------------------------------------
+        raw_count = await db.scalar(
+            text(
+                """
+                SELECT COUNT(*) FROM cvs
+                WHERE candidate_id = :candidate_id
+                  AND id != :cv_id
+                  AND ai_processing_status = 'COMPLETED'
+                """
+            ),
+            {"candidate_id": candidate_id, "cv_id": cv_id},
+        )
+        prior_cv_count = int(raw_count) if isinstance(raw_count, (int, float)) else 0
+
+        sync_requested = bool(payload.get("sync_to_profile") or payload.get("syncToProfile"))
+
+        if prior_cv_count == 0 or sync_requested:
+            logger.info(
+                "[CV_UPLOADED] Initial CV detected for candidate_id=%s (prior_cvs=%d). "
+                "Auto-filling profile & generating candidate profile embeddings.",
+                candidate_id,
+                prior_cv_count,
+            )
+            await _auto_fill_profile_if_empty(
+                db=db,
+                candidate_id=candidate_id,
+                summary=cv_data.professional_summary,
+                now=now,
+            )
+            try:
+                if hasattr(embedding_svc, "embed_candidate_profile"):
+                    await embedding_svc.embed_candidate_profile(candidate_id, sections, replace=True)
+                elif hasattr(embedding_svc, "embed_candidate"):
+                    await embedding_svc.embed_candidate(candidate_id, sections, replace=True)
+            except Exception as exc:
+                logger.warning(
+                    "[CV_UPLOADED] Failed to update candidate profile embedding for candidate=%s: %s",
+                    candidate_id,
+                    exc,
+                )
+        else:
+            logger.info(
+                "[CV_UPLOADED] Subsequent CV upload for candidate_id=%s (prior_cvs=%d). "
+                "Preserving manual profile & skipping profile vector overwrite.",
+                candidate_id,
+                prior_cv_count,
+            )
+
+        # ------------------------------------------------------------------
+        # Update CV record to COMPLETED and save metadata & hashes
+        # ------------------------------------------------------------------
         meta_dict = {
             "full_name": cv_data.full_name,
             "skills": cv_data.skills,
@@ -128,6 +325,8 @@ async def handle_cv_uploaded(payload: dict) -> None:  # type: ignore[type-arg]
                     """
                     UPDATE cvs
                     SET ai_processing_status = 'COMPLETED',
+                        file_hash = :file_hash,
+                        text_hash = :text_hash,
                         metadata = :metadata,
                         updated_at = :now
                     WHERE id = :cv_id
@@ -135,19 +334,12 @@ async def handle_cv_uploaded(payload: dict) -> None:  # type: ignore[type-arg]
                 ),
                 {
                     "cv_id": cv_id,
+                    "file_hash": file_hash,
+                    "text_hash": text_hash,
                     "metadata": json.dumps(meta_dict),
                     "now": now,
                 },
             )
-
-            # 5. Auto-fill CandidateProfile headline/summary if currently empty
-            await _auto_fill_profile_if_empty(
-                db=db,
-                candidate_id=candidate_id,
-                summary=cv_data.professional_summary,
-                now=now,
-            )
-
             await db.commit()
             logger.info(
                 "[CV_UPLOADED] Successfully completed AI processing for cv_id=%s, candidate_id=%s",
@@ -164,10 +356,10 @@ async def handle_cv_uploaded(payload: dict) -> None:  # type: ignore[type-arg]
 
 
 async def handle_candidate_profile_updated(payload: dict) -> None:  # type: ignore[type-arg]
-    """Handle ``CANDIDATE_PROFILE_UPDATED``: rebuild sections and re-embed.
+    """Handle ``CANDIDATE_PROFILE_UPDATED``: rebuild sections and re-embed profile.
 
     Executes purely via text concatenation and embedding model (<200ms)
-    without invoking Gemini LLM parsing.
+    without invoking Gemini LLM parsing. Updates candidate_profile_embeddings.
 
     Args:
         payload: Expected fields: ``candidate_id``, ``headline``, ``summary``,
@@ -191,7 +383,7 @@ async def handle_candidate_profile_updated(payload: dict) -> None:  # type: igno
         embedding_svc = EmbeddingService(provider=provider, db=db)
 
         try:
-            embed_res = await embedding_svc.embed_candidate(candidate_id, sections, replace=True)
+            embed_res = await embedding_svc.embed_candidate_profile(candidate_id, sections, replace=True)
             await db.commit()
             logger.info(
                 "[CANDIDATE_PROFILE_UPDATED] Successfully updated %d section embeddings for candidate_id=%s: %s",

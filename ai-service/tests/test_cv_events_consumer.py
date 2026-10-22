@@ -126,7 +126,8 @@ class TestHandleCvUploaded:
         mock_embed_res.sections_processed = ["summary", "skills", "full"]
 
         mock_embedding_svc = AsyncMock()
-        mock_embedding_svc.embed_candidate = AsyncMock(return_value=mock_embed_res)
+        mock_embedding_svc.embed_cv = AsyncMock(return_value=mock_embed_res)
+        mock_embedding_svc.embed_candidate_profile = AsyncMock(return_value=mock_embed_res)
 
         with (
             patch("app.kafka.cv_event_handler.resolve_file_bytes", return_value=b"%PDF-1.4 fake"),
@@ -140,7 +141,110 @@ class TestHandleCvUploaded:
             await handle_cv_uploaded(payload)
 
         mock_extractor.extract_and_build_sections.assert_awaited_once_with(b"%PDF-1.4 fake")
-        mock_embedding_svc.embed_candidate.assert_awaited_once_with(cid, mock_sections, replace=True)
+        mock_embedding_svc.embed_cv.assert_awaited_once_with(cv_id, cid, mock_sections, replace=True)
+        mock_embedding_svc.embed_candidate_profile.assert_awaited_once_with(cid, mock_sections, replace=True)
+        mock_db.commit.assert_awaited()
+
+    @pytest.mark.asyncio
+    async def test_subsequent_cv_skips_profile_auto_fill(self) -> None:
+        """When candidate already has >=1 CV, only embed_cv is called, profile is preserved."""
+        cid = uuid4()
+        cv_id = uuid4()
+        payload = {
+            "candidate_id": str(cid),
+            "cv_id": str(cv_id),
+            "object_key": "cvs/second_cv.pdf",
+        }
+
+        mock_db = AsyncMock()
+        mock_db.execute = AsyncMock(return_value=MagicMock(fetchone=MagicMock(return_value=None)))
+        mock_db.scalar = AsyncMock(return_value=1)  # Prior CV count = 1
+        mock_db.commit = AsyncMock()
+
+        mock_session_cm = AsyncMock()
+        mock_session_cm.__aenter__ = AsyncMock(return_value=mock_db)
+        mock_session_cm.__aexit__ = AsyncMock(return_value=False)
+
+        mock_cv_data = MagicMock(spec=CVExtractedData)
+        mock_cv_data.full_name = "Jane Doe"
+        mock_cv_data.skills = ["Go", "Kubernetes"]
+        mock_cv_data.experiences = []
+        mock_cv_data.educations = []
+        mock_cv_data.professional_summary = "Golang Backend Developer."
+
+        mock_sections = MagicMock(spec=CandidateSections)
+
+        mock_extractor = AsyncMock()
+        mock_extractor.extract_and_build_sections = AsyncMock(
+            return_value=(mock_cv_data, mock_sections)
+        )
+
+        mock_embed_res = MagicMock(spec=EmbeddingResult)
+        mock_embed_res.sections_processed = ["skills", "full"]
+
+        mock_embedding_svc = AsyncMock()
+        mock_embedding_svc.embed_cv = AsyncMock(return_value=mock_embed_res)
+        mock_embedding_svc.embed_candidate_profile = AsyncMock()
+
+        with (
+            patch("app.kafka.cv_event_handler.resolve_file_bytes", return_value=b"%PDF-1.4 second"),
+            patch("app.kafka.cv_event_handler.SessionLocal", return_value=mock_session_cm),
+            patch("app.kafka.cv_event_handler.GeminiAIProvider", return_value=MagicMock()),
+            patch("app.kafka.cv_event_handler.CVExtractor", return_value=mock_extractor),
+            patch(
+                "app.kafka.cv_event_handler.EmbeddingService", return_value=mock_embedding_svc
+            ),
+        ):
+            await handle_cv_uploaded(payload)
+
+        # CV is embedded
+        mock_embedding_svc.embed_cv.assert_awaited_once_with(cv_id, cid, mock_sections, replace=True)
+        # Profile is preserved (not embedded or overwritten)
+        mock_embedding_svc.embed_candidate_profile.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_binary_deduplication_skips_extractor_and_copies_embeddings(self) -> None:
+        """Exact file SHA-256 match skips LLM extractor & embedding service completely."""
+        cid = uuid4()
+        cv_id = uuid4()
+        existing_cv_id = uuid4()
+        payload = {
+            "candidate_id": str(cid),
+            "cv_id": str(cv_id),
+            "object_key": "cvs/duplicate.pdf",
+        }
+
+        # Mock db.execute to return existing_cv_id for Layer 1 binary check
+        mock_db = AsyncMock()
+        mock_cursor = MagicMock()
+        mock_cursor.fetchone.return_value = (existing_cv_id, {"skills": ["Java"]}, "text_hash_123")
+        mock_db.execute = AsyncMock(return_value=mock_cursor)
+        mock_db.commit = AsyncMock()
+
+        mock_session_cm = AsyncMock()
+        mock_session_cm.__aenter__ = AsyncMock(return_value=mock_db)
+        mock_session_cm.__aexit__ = AsyncMock(return_value=False)
+
+        mock_extractor = AsyncMock()
+        mock_embedding_svc = AsyncMock()
+
+        with (
+            patch("app.kafka.cv_event_handler.resolve_file_bytes", return_value=b"%PDF-1.4 duplicate"),
+            patch("app.kafka.cv_event_handler.SessionLocal", return_value=mock_session_cm),
+            patch("app.kafka.cv_event_handler.GeminiAIProvider", return_value=MagicMock()),
+            patch("app.kafka.cv_event_handler.CVExtractor", return_value=mock_extractor),
+            patch(
+                "app.kafka.cv_event_handler.EmbeddingService", return_value=mock_embedding_svc
+            ),
+        ):
+            await handle_cv_uploaded(payload)
+
+        # LLM extractor was NEVER called (0 tokens!)
+        mock_extractor.extract_and_build_sections.assert_not_called()
+        # Embedding service was NEVER called
+        mock_embedding_svc.embed_cv.assert_not_called()
+        mock_embedding_svc.embed_candidate_profile.assert_not_called()
+        # Committed changes (copied embeddings & marked completed)
         mock_db.commit.assert_awaited()
 
 
@@ -176,7 +280,7 @@ class TestHandleCandidateProfileUpdated:
         mock_embed_res.sections_processed = ["summary", "skills", "experience", "full"]
 
         mock_embedding_svc = AsyncMock()
-        mock_embedding_svc.embed_candidate = AsyncMock(return_value=mock_embed_res)
+        mock_embedding_svc.embed_candidate_profile = AsyncMock(return_value=mock_embed_res)
 
         with (
             patch("app.kafka.cv_event_handler.SessionLocal", return_value=mock_session_cm),
@@ -187,8 +291,8 @@ class TestHandleCandidateProfileUpdated:
         ):
             await handle_candidate_profile_updated(payload)
 
-        mock_embedding_svc.embed_candidate.assert_awaited_once()
-        args = mock_embedding_svc.embed_candidate.call_args[0]
+        mock_embedding_svc.embed_candidate_profile.assert_awaited_once()
+        args = mock_embedding_svc.embed_candidate_profile.call_args[0]
         assert args[0] == cid
         sections: CandidateSections = args[1]
         assert "Lead Architect" in sections.summary

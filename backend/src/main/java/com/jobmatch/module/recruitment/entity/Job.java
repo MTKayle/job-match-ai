@@ -90,6 +90,10 @@ public class Job {
     @Builder.Default
     private String aiProcessingStatus = "PENDING";
 
+    @Column(name = "version", nullable = false)
+    @Builder.Default
+    private Integer version = 1;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

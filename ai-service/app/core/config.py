@@ -27,8 +27,10 @@ class Settings(BaseSettings):
     kafka_bootstrap_servers: str = "localhost:9092"
     kafka_consumer_group_id: str = "ai-service-job-events"
     kafka_consumer_group_id_cv: str = "ai-service-cv-events"
+    kafka_consumer_group_id_application: str = "ai-service-application-events"
     kafka_topic_job_events: str = "jobmatch.job-events"
     kafka_topic_cv_events: str = "jobmatch.cv-events"
+    kafka_topic_application_events: str = "jobmatch.application-events"
     # Max candidates to scan for 2-way recommendation refresh after a job event (when enabled)
     kafka_reco_refresh_limit: int = 100
 

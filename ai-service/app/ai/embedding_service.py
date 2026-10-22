@@ -22,7 +22,12 @@ from uuid import UUID
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import CandidateEmbedding, JobEmbedding
+from app.db.models import (
+    CandidateEmbedding,
+    CandidateProfileEmbedding,
+    CvEmbedding,
+    JobEmbedding,
+)
 from app.integrations.providers import AIProvider
 
 if TYPE_CHECKING:
@@ -150,20 +155,20 @@ class EmbeddingService:
     # Public API
     # ------------------------------------------------------------------
 
-    async def embed_candidate(
+    async def embed_candidate_profile(
         self,
         candidate_id: UUID,
         sections: CandidateSections,
         *,
         replace: bool = True,
     ) -> EmbeddingResult:
-        """Generate and store embeddings for all non-empty candidate sections.
+        """Generate and store embeddings for candidate profile (used for Recommendations & Browsing).
 
         Args:
             candidate_id: UUID of the candidate_profiles row.
-            sections: Pre-parsed section texts from the CV.
-            replace: If True (default), existing embeddings for this candidate
-                are deleted before inserting new ones (idempotent upsert).
+            sections: Pre-parsed section texts from profile or initial CV.
+            replace: If True, existing embeddings in candidate_profile_embeddings
+                (and legacy candidate_embeddings) are deleted before insertion.
 
         Returns:
             EmbeddingResult summarising which sections were processed.
@@ -176,17 +181,93 @@ class EmbeddingService:
         )
 
         if not section_map:
-            logger.warning("embed_candidate(%s): all sections are empty – nothing to do.", candidate_id)
+            logger.warning(
+                "embed_candidate_profile(%s): all sections are empty – nothing to do.",
+                candidate_id,
+            )
             return result
 
         if replace:
+            await self._delete_candidate_profile_embeddings(candidate_id)
             await self._delete_candidate_embeddings(candidate_id)
 
         embeddings = await self._embed_sections(section_map)
         model_name = self._provider.embedding_model  # type: ignore[attr-defined]
 
-        rows = [
+        # Insert into candidate_profile_embeddings and populate legacy candidate_embeddings for compatibility
+        profile_rows = [
+            CandidateProfileEmbedding(
+                candidate_id=candidate_id,
+                section=section,
+                source_text=text,
+                embedding=vector,
+                model_name=model_name,
+            )
+            for section, (text, vector) in embeddings.items()
+        ]
+        legacy_rows = [
             CandidateEmbedding(
+                candidate_id=candidate_id,
+                section=section,
+                source_text=text,
+                embedding=vector,
+                model_name=model_name,
+            )
+            for section, (text, vector) in embeddings.items()
+        ]
+        self._db.add_all(profile_rows + legacy_rows)
+        await self._db.flush()
+
+        result.sections_processed = list(embeddings.keys())
+        result.model_name = model_name
+        logger.info(
+            "embed_candidate_profile(%s): stored %d section embeddings %s",
+            candidate_id,
+            len(profile_rows),
+            result.sections_processed,
+        )
+        return result
+
+    async def embed_cv(
+        self,
+        cv_id: UUID,
+        candidate_id: UUID,
+        sections: CandidateSections,
+        *,
+        replace: bool = True,
+    ) -> EmbeddingResult:
+        """Generate and store embeddings for a specific uploaded CV (used for Application matching).
+
+        Args:
+            cv_id: UUID of the cvs row.
+            candidate_id: UUID of the candidate_profiles row.
+            sections: Pre-parsed section texts from the CV document.
+            replace: If True, existing embeddings for this cv_id in cv_embeddings
+                are deleted before inserting new ones.
+
+        Returns:
+            EmbeddingResult summarising which sections were processed.
+        """
+        section_map = {k: v for k, v in sections.to_dict().items() if v.strip()}
+        result = EmbeddingResult(
+            entity_id=cv_id,
+            entity_type="cv",
+            sections_skipped=[k for k, v in sections.to_dict().items() if not v.strip()],
+        )
+
+        if not section_map:
+            logger.warning("embed_cv(%s): all sections are empty – nothing to do.", cv_id)
+            return result
+
+        if replace:
+            await self._delete_cv_embeddings(cv_id)
+
+        embeddings = await self._embed_sections(section_map)
+        model_name = self._provider.embedding_model  # type: ignore[attr-defined]
+
+        rows = [
+            CvEmbedding(
+                cv_id=cv_id,
                 candidate_id=candidate_id,
                 section=section,
                 source_text=text,
@@ -201,12 +282,26 @@ class EmbeddingService:
         result.sections_processed = list(embeddings.keys())
         result.model_name = model_name
         logger.info(
-            "embed_candidate(%s): stored %d section embeddings %s",
+            "embed_cv(cv_id=%s, candidate_id=%s): stored %d section embeddings %s",
+            cv_id,
             candidate_id,
             len(rows),
             result.sections_processed,
         )
         return result
+
+    async def embed_candidate(
+        self,
+        candidate_id: UUID,
+        sections: CandidateSections,
+        *,
+        replace: bool = True,
+    ) -> EmbeddingResult:
+        """Generate and store embeddings for candidate profile.
+
+        Note: Delegates to embed_candidate_profile. Maintained for backwards compatibility.
+        """
+        return await self.embed_candidate_profile(candidate_id, sections, replace=replace)
 
     async def embed_job(
         self,
@@ -314,6 +409,32 @@ class EmbeddingService:
         rows = (await self._db.execute(stmt)).scalars().all()
         return {row.section: list(row.embedding) for row in rows}
 
+    async def get_candidate_profile_embeddings(
+        self,
+        candidate_id: UUID,
+        sections: list[str] | None = None,
+    ) -> dict[str, list[float]]:
+        """Retrieve stored embeddings for a candidate profile, keyed by section name."""
+        stmt = select(CandidateProfileEmbedding).where(
+            CandidateProfileEmbedding.candidate_id == candidate_id
+        )
+        if sections:
+            stmt = stmt.where(CandidateProfileEmbedding.section.in_(sections))
+        rows = (await self._db.execute(stmt)).scalars().all()
+        return {row.section: list(row.embedding) for row in rows}
+
+    async def get_cv_embeddings(
+        self,
+        cv_id: UUID,
+        sections: list[str] | None = None,
+    ) -> dict[str, list[float]]:
+        """Retrieve stored embeddings for a specific CV, keyed by section name."""
+        stmt = select(CvEmbedding).where(CvEmbedding.cv_id == cv_id)
+        if sections:
+            stmt = stmt.where(CvEmbedding.section.in_(sections))
+        rows = (await self._db.execute(stmt)).scalars().all()
+        return {row.section: list(row.embedding) for row in rows}
+
     # ------------------------------------------------------------------
     # Private helpers
     # ------------------------------------------------------------------
@@ -349,6 +470,16 @@ class EmbeddingService:
             result[section] = (text, vector)
 
         return result
+
+    async def _delete_candidate_profile_embeddings(self, candidate_id: UUID) -> None:
+        stmt = delete(CandidateProfileEmbedding).where(
+            CandidateProfileEmbedding.candidate_id == candidate_id
+        )
+        await self._db.execute(stmt)
+
+    async def _delete_cv_embeddings(self, cv_id: UUID) -> None:
+        stmt = delete(CvEmbedding).where(CvEmbedding.cv_id == cv_id)
+        await self._db.execute(stmt)
 
     async def _delete_candidate_embeddings(self, candidate_id: UUID) -> None:
         stmt = delete(CandidateEmbedding).where(
