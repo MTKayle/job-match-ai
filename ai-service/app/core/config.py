@@ -28,8 +28,16 @@ class Settings(BaseSettings):
     kafka_consumer_group_id: str = "ai-service-job-events"
     kafka_topic_job_events: str = "jobmatch.job-events"
     kafka_topic_cv_events: str = "jobmatch.cv-events"
-    # Max candidates to scan for 2-way recommendation refresh after a job event
+    # Max candidates to scan for 2-way recommendation refresh after a job event (when enabled)
     kafka_reco_refresh_limit: int = 100
+
+    # Hybrid Recommendation Engine Settings
+    # False (recommended in production): Skip real-time fan-out write.
+    # On-demand HNSW queries serve live users, batch cron serves digests.
+    enable_realtime_reco_refresh: bool = False
+    batch_reco_days_active: int = 30
+    batch_reco_top_k: int = 50
+    batch_reco_candidate_batch_size: int = 200
 
     model_config = SettingsConfigDict(env_file=".env", env_ignore_empty=True, extra="ignore")
 

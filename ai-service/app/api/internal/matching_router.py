@@ -433,3 +433,48 @@ async def get_recommendations(
         logger.warning("Fallback jobs query failed: %s", exc)
 
     return recommendations
+
+
+class BatchRefreshRequest(BaseModel):
+    """Parameters for offline batch recommendation refresh."""
+
+    days_active: int | None = Field(default=30, description="Process candidates active within last N days")
+    top_k: int | None = Field(default=50, description="Top K recommendations to save per candidate")
+    batch_size: int | None = Field(default=200, description="Candidate chunk size per transaction commit")
+
+
+class BatchRefreshResponse(BaseModel):
+    """Metrics returned by batch recommendation run."""
+
+    status: str
+    candidates_scanned: int
+    recommendations_upserted: int
+    duration_seconds: float
+
+
+@router.post(
+    "/batch-refresh",
+    response_model=BatchRefreshResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Trigger offline batch recommendation refresh for active candidates (Cron / Scheduled)",
+)
+async def trigger_batch_refresh(
+    req: BatchRefreshRequest = BatchRefreshRequest(),
+    db: AsyncSession = Depends(get_db_session),
+) -> BatchRefreshResponse:
+    """Run offline batch recommendation refresh.
+
+    Pre-computes top-K job recommendations for all active candidates and persists
+    them into ``recommendation_results`` for email digests, push notifications,
+    and fast initial dashboard loads.
+    """
+    from app.services.recommendation_batch_service import run_batch_recommendation_refresh
+
+    result = await run_batch_recommendation_refresh(
+        db=db,
+        days_active=req.days_active,
+        top_k=req.top_k,
+        batch_size=req.batch_size,
+    )
+    return BatchRefreshResponse(**result)
+

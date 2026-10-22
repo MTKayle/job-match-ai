@@ -140,7 +140,16 @@ async def _process_job_event(job_id: UUID, raw_jd_text: str, event_type: str) ->
             )
             return
 
-        # Stage 3: 2-way Recommendation Refresh
+        # Stage 3: 2-way Recommendation Refresh (Optional / Configurable)
+        if not settings.enable_realtime_reco_refresh:
+            logger.info(
+                "[%s] Real-time recommendation fanout is disabled (hybrid mode: on-demand HNSW + batch cron). "
+                "Skipping write fanout for job_id=%s.",
+                event_type,
+                job_id,
+            )
+            return
+
         try:
             refreshed = await _refresh_recommendations_for_job(db, job_id)
             await db.commit()
@@ -227,9 +236,9 @@ async def _refresh_recommendations_for_job(db: AsyncSession, job_id: UUID) -> in
             text(
                 """
                 INSERT INTO recommendation_results
-                    (candidate_id, job_id, score, algorithm, computed_at)
+                    (candidate_id, job_id, score, match_type, created_at)
                 VALUES
-                    (:cid, :jid, :score, 'fast_match_v1', :now)
+                    (:cid, :jid, :score, 'FAST_MATCH', :now)
                 """
             ),
             {
