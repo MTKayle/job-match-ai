@@ -281,7 +281,7 @@ export function Navbar() {
 
   return (
     <header
-      className="bg-white/95 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-40"
+      className="bg-white/95 backdrop-blur-md border-b border-zinc-200 sticky top-0 z-40"
       onMouseLeave={handleNavContainerLeave}
     >
       <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
@@ -289,7 +289,7 @@ export function Navbar() {
           {/* Logo & Search Bar */}
           <div className="flex items-center gap-3 lg:gap-4 shrink-0">
             <Link href="/" className="hover:opacity-90 transition shrink-0">
-              <JobMatchLogo size="sm" variant="emerald" />
+              <JobMatchLogo size="sm" variant="monochrome" />
             </Link>
 
             {/* Realtime Live Search on desktop screens */}
@@ -310,7 +310,7 @@ export function Navbar() {
           >
             {/* Magnetic Sliding Hover Pill */}
             <div
-              className="absolute h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 pointer-events-none transition-all duration-250 ease-[cubic-bezier(0.23,1,0.32,1)] shadow-2xs z-0"
+              className="absolute h-9 rounded-xl bg-zinc-100 border border-zinc-200 pointer-events-none transition-all duration-250 ease-[cubic-bezier(0.23,1,0.32,1)] shadow-2xs z-0"
               style={{
                 left: `${navPill.left}px`,
                 width: `${navPill.width}px`,
@@ -342,22 +342,22 @@ export function Navbar() {
                     }}
                     className={`relative z-10 flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-colors duration-200 group shrink-0 ${
                       isActive || isDropdownOpen
-                        ? "text-emerald-700 font-bold"
-                        : "text-slate-600 hover:text-slate-900"
+                        ? "text-zinc-950 font-bold"
+                        : "text-zinc-600 hover:text-zinc-950"
                     }`}
                   >
                     <Icon
                       className={`w-4 h-4 shrink-0 transition-transform duration-200 group-hover:scale-110 ${
-                        isActive || isDropdownOpen ? "text-[#009951]" : "text-slate-400 group-hover:text-slate-600"
+                        isActive || isDropdownOpen ? "text-zinc-950" : "text-zinc-400 group-hover:text-zinc-600"
                       }`}
                     />
                     <span className="whitespace-nowrap">{item.label}</span>
                     {item.badge && (
                       <span
-                        className={`text-[10px] font-bold px-1.5 py-0.2 rounded-md uppercase tracking-wider shrink-0 transition-transform duration-200 group-hover:scale-105 ${
-                          item.badgeColor === "red"
-                            ? "bg-red-50 text-red-600 border border-red-200"
-                            : "bg-emerald-100 text-emerald-800"
+                        className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-md uppercase tracking-wider shrink-0 transition-transform duration-200 group-hover:scale-105 border shadow-2xs ${
+                          item.badgeColor === "emerald"
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200/90"
+                            : "bg-rose-50 text-rose-700 border-rose-200/90"
                         }`}
                       >
                         {item.badge}
@@ -366,14 +366,14 @@ export function Navbar() {
                     {item.hasDropdown && (
                       <ChevronDown
                         className={`w-3.5 h-3.5 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] shrink-0 ${
-                          isDropdownOpen ? "rotate-180 text-[#009951]" : "text-slate-400 group-hover:text-slate-600"
+                          isDropdownOpen ? "rotate-180 text-zinc-950" : "text-zinc-400 group-hover:text-zinc-600"
                         }`}
                       />
                     )}
 
                     {/* Active tab bottom indicator */}
                     {isActive && (
-                      <span className="absolute bottom-0 left-3 right-3 h-[2.5px] bg-[#009951] rounded-full shadow-xs" />
+                      <span className="absolute bottom-0 left-3 right-3 h-[2px] bg-zinc-950 rounded-full shadow-xs" />
                     )}
                   </Link>
 
@@ -418,9 +418,9 @@ export function Navbar() {
                                     key={styleItem.style}
                                     href={`/cv/builder?style=${styleItem.style}`}
                                     onClick={() => setActiveDropdown(null)}
-                                    className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:text-[#00b14f] hover:bg-emerald-50/60 transition group"
+                                    className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-xs font-medium text-zinc-700 hover:text-zinc-950 hover:bg-zinc-100 transition group"
                                   >
-                                    <StyleIcon className="w-4 h-4 text-[#00b14f] shrink-0" />
+                                    <StyleIcon className="w-4 h-4 text-zinc-500 group-hover:text-zinc-950 shrink-0" />
                                     <span>{styleItem.label}</span>
                                   </Link>
                                 );
@@ -429,11 +429,11 @@ export function Navbar() {
                           </div>
 
                           {/* 2. Mẫu CV theo vị trí ứng tuyển */}
-                          <div className="pt-3 border-t border-slate-100">
+                          <div className="pt-3 border-t border-zinc-100">
                             <Link
                               href="/cv/builder"
                               onClick={() => setActiveDropdown(null)}
-                              className="group inline-flex items-center gap-1.5 text-[13px] font-bold text-[#00b14f] hover:text-[#009643] transition mb-2"
+                              className="group inline-flex items-center gap-1.5 text-[13px] font-bold text-zinc-950 hover:text-zinc-600 transition mb-2"
                             >
                               <span>{isVi ? "Mẫu CV theo vị trí ứng tuyển" : "CV Templates by Role"}</span>
                               <span className="text-sm font-semibold transition-transform group-hover:translate-x-0.5">→</span>
@@ -451,9 +451,9 @@ export function Navbar() {
                                     key={roleItem.role}
                                     href={`/cv/builder?role=${roleItem.role}`}
                                     onClick={() => setActiveDropdown(null)}
-                                    className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:text-[#00b14f] hover:bg-emerald-50/60 transition group"
+                                    className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-xs font-medium text-zinc-700 hover:text-zinc-950 hover:bg-zinc-100 transition group"
                                   >
-                                    <RoleIcon className="w-4 h-4 text-[#00b14f] shrink-0" />
+                                    <RoleIcon className="w-4 h-4 text-zinc-500 group-hover:text-zinc-950 shrink-0" />
                                     <span>{roleItem.label}</span>
                                   </Link>
                                 );
@@ -463,18 +463,18 @@ export function Navbar() {
                         </div>
 
                         {/* Right Column (5 cols): Actions & Guides */}
-                        <div className="col-span-5 pl-4 border-l border-slate-100 flex flex-col justify-between py-0.5">
+                        <div className="col-span-5 pl-4 border-l border-zinc-100 flex flex-col justify-between py-0.5">
                           <div className="space-y-1.5">
                             {/* 1. Quản lý CV */}
                             <Link
                               href="/cv"
                               onClick={() => setActiveDropdown(null)}
-                              className="flex items-center gap-3 p-1.5 rounded-xl text-xs font-semibold text-slate-800 hover:text-[#00b14f] hover:bg-emerald-50/60 transition group"
+                              className="flex items-center gap-3 p-1.5 rounded-xl text-xs font-semibold text-zinc-900 hover:text-zinc-950 hover:bg-zinc-100 transition group"
                             >
-                              <div className="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-200/80 flex items-center justify-center shrink-0 group-hover:scale-105 group-hover:bg-emerald-100 transition">
+                              <div className="w-8 h-8 rounded-lg bg-zinc-100 border border-zinc-200 flex items-center justify-center shrink-0 group-hover:bg-zinc-200 transition">
                                 <div className="relative flex items-center justify-center">
-                                  <FileText className="w-4 h-4 text-[#00b14f]" />
-                                  <span className="absolute -bottom-1 -right-1 text-[7px] font-black bg-[#00b14f] text-white rounded-xs px-0.5 leading-none">CV</span>
+                                  <FileText className="w-4 h-4 text-zinc-700" />
+                                  <span className="absolute -bottom-1 -right-1 text-[7px] font-black bg-zinc-950 text-white rounded-xs px-0.5 leading-none">CV</span>
                                 </div>
                               </div>
                               <span>{isVi ? "Quản lý CV" : "Manage CVs"}</span>
@@ -484,10 +484,10 @@ export function Navbar() {
                             <Link
                               href="/cv?action=upload"
                               onClick={() => setActiveDropdown(null)}
-                              className="flex items-center gap-3 p-1.5 rounded-xl text-xs font-semibold text-slate-800 hover:text-[#00b14f] hover:bg-emerald-50/60 transition group"
+                              className="flex items-center gap-3 p-1.5 rounded-xl text-xs font-semibold text-zinc-900 hover:text-zinc-950 hover:bg-zinc-100 transition group"
                             >
-                              <div className="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-200/80 flex items-center justify-center shrink-0 group-hover:scale-105 group-hover:bg-emerald-100 transition">
-                                <FileUp className="w-4 h-4 text-[#00b14f]" />
+                              <div className="w-8 h-8 rounded-lg bg-zinc-100 border border-zinc-200 flex items-center justify-center shrink-0 group-hover:bg-zinc-200 transition">
+                                <FileUp className="w-4 h-4 text-zinc-700" />
                               </div>
                               <span>{isVi ? "Tải CV lên" : "Upload CV"}</span>
                             </Link>
@@ -496,10 +496,10 @@ export function Navbar() {
                             <Link
                               href="/cv/builder"
                               onClick={() => setActiveDropdown(null)}
-                              className="flex items-center gap-3 p-1.5 rounded-xl text-xs font-semibold text-slate-800 hover:text-[#00b14f] hover:bg-emerald-50/60 transition group"
+                              className="flex items-center gap-3 p-1.5 rounded-xl text-xs font-semibold text-zinc-900 hover:text-zinc-950 hover:bg-zinc-100 transition group"
                             >
-                              <div className="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-200/80 flex items-center justify-center shrink-0 group-hover:scale-105 group-hover:bg-emerald-100 transition">
-                                <FileEdit className="w-4 h-4 text-[#00b14f]" />
+                              <div className="w-8 h-8 rounded-lg bg-zinc-100 border border-zinc-200 flex items-center justify-center shrink-0 group-hover:bg-zinc-200 transition">
+                                <FileEdit className="w-4 h-4 text-zinc-700" />
                               </div>
                               <span>{isVi ? "Hướng dẫn viết CV" : "CV Writing Guide"}</span>
                             </Link>
@@ -508,10 +508,10 @@ export function Navbar() {
                             <Link
                               href="/cv?tab=cover-letter"
                               onClick={() => setActiveDropdown(null)}
-                              className="flex items-center gap-3 p-1.5 rounded-xl text-xs font-semibold text-slate-800 hover:text-[#00b14f] hover:bg-emerald-50/60 transition group"
+                              className="flex items-center gap-3 p-1.5 rounded-xl text-xs font-semibold text-zinc-900 hover:text-zinc-950 hover:bg-zinc-100 transition group"
                             >
-                              <div className="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-200/80 flex items-center justify-center shrink-0 group-hover:scale-105 group-hover:bg-emerald-100 transition">
-                                <FolderOpen className="w-4 h-4 text-[#00b14f]" />
+                              <div className="w-8 h-8 rounded-lg bg-zinc-100 border border-zinc-200 flex items-center justify-center shrink-0 group-hover:bg-zinc-200 transition">
+                                <FolderOpen className="w-4 h-4 text-zinc-700" />
                               </div>
                               <span>{isVi ? "Quản lý Cover Letter" : "Cover Letter Management"}</span>
                             </Link>
@@ -520,9 +520,9 @@ export function Navbar() {
                             <Link
                               href="/cv/builder?type=cover-letter"
                               onClick={() => setActiveDropdown(null)}
-                              className="flex items-center gap-3 p-1.5 rounded-xl text-xs font-semibold text-slate-800 hover:text-[#00b14f] hover:bg-emerald-50/60 transition group"
+                              className="flex items-center gap-3 p-1.5 rounded-xl text-xs font-semibold text-zinc-900 hover:text-zinc-950 hover:bg-zinc-100 transition group"
                             >
-                              <div className="w-8 h-8 rounded-lg bg-[#00b14f] text-white flex items-center justify-center shrink-0 shadow-xs group-hover:scale-105 group-hover:bg-[#009643] transition">
+                              <div className="w-8 h-8 rounded-lg bg-zinc-950 text-white flex items-center justify-center shrink-0 shadow-xs group-hover:bg-zinc-800 transition">
                                 <FileSignature className="w-4 h-4 text-white" />
                               </div>
                               <span>{isVi ? "Mẫu Cover Letter" : "Cover Letter Templates"}</span>
@@ -543,35 +543,35 @@ export function Navbar() {
                     >
                       {/* Invisible hover bridge */}
                       <div className="absolute -top-3 left-0 right-0 h-4" />
-                      <div className="absolute top-1 left-8 w-2.5 h-2.5 bg-white border-t border-l border-slate-200/90 rotate-45 z-20 shadow-2xs" />
-                      <div className="w-96 bg-white/98 backdrop-blur-xl border border-slate-200/90 shadow-2xl rounded-2xl p-4 relative z-10 space-y-1.5 text-xs">
+                      <div className="absolute top-1 left-8 w-2.5 h-2.5 bg-white border-t border-l border-zinc-200 rotate-45 z-20 shadow-xs" />
+                      <div className="w-96 bg-white/98 backdrop-blur-xl border border-zinc-200 shadow-xl rounded-xl p-4 relative z-10 space-y-1.5 text-xs">
                         <Link
                           href="/interview"
                           onClick={() => setActiveDropdown(null)}
-                          className="flex items-start gap-3 p-2.5 rounded-xl hover:bg-emerald-50 transition-all duration-200 ease-out group hover:translate-x-1"
+                          className="flex items-start gap-3 p-2.5 rounded-lg hover:bg-zinc-100 transition-colors group"
                         >
-                          <div className="p-2 bg-emerald-100 text-emerald-800 rounded-lg shrink-0 mt-0.5 group-hover:scale-110 transition-transform">
+                          <div className="p-2 bg-zinc-100 text-zinc-900 rounded-lg shrink-0 mt-0.5">
                             <MessageSquareCode className="w-4 h-4" />
                           </div>
                           <div>
                             <div className="flex items-center gap-1.5">
-                              <p className="font-bold text-slate-900 group-hover:text-emerald-700">Giả lập Phỏng vấn AI</p>
-                              <span className="px-1.5 py-0.2 bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-bold rounded-md">AI</span>
+                              <p className="font-bold text-zinc-950 group-hover:text-zinc-700">Giả lập Phỏng vấn AI</p>
+                              <span className="px-1.5 py-0.2 bg-zinc-100 text-zinc-900 border border-zinc-200 text-[9px] font-mono font-medium rounded">AI</span>
                             </div>
-                            <p className="text-[11px] text-slate-500 mt-0.5">Phỏng vấn thoại & bộ câu hỏi thích ứng theo hồ sơ</p>
+                            <p className="text-[11px] text-zinc-500 mt-0.5">Phỏng vấn thoại & bộ câu hỏi thích ứng theo hồ sơ</p>
                           </div>
                         </Link>
                         <Link
                           href="/jobs"
                           onClick={() => setActiveDropdown(null)}
-                          className="flex items-start gap-3 p-2.5 rounded-xl hover:bg-emerald-50 transition-all duration-200 ease-out group hover:translate-x-1"
+                          className="flex items-start gap-3 p-2.5 rounded-lg hover:bg-zinc-100 transition-colors group"
                         >
-                          <div className="p-2 bg-amber-100 text-amber-800 rounded-lg shrink-0 mt-0.5 group-hover:scale-110 transition-transform">
-                            <Sparkles className="w-4 h-4 text-amber-600" />
+                          <div className="p-2 bg-zinc-100 text-zinc-900 rounded-lg shrink-0 mt-0.5">
+                            <Sparkles className="w-4 h-4 text-zinc-700" />
                           </div>
                           <div>
-                            <p className="font-bold text-slate-900 group-hover:text-emerald-700">Luyện phỏng vấn theo Job</p>
-                            <p className="text-[11px] text-slate-500 mt-0.5">Sinh câu hỏi bám sát tiêu chí tuyển dụng của từng vị trí</p>
+                            <p className="font-bold text-zinc-950 group-hover:text-zinc-700">Luyện phỏng vấn theo Job</p>
+                            <p className="text-[11px] text-zinc-500 mt-0.5">Sinh câu hỏi bám sát tiêu chí tuyển dụng của từng vị trí</p>
                           </div>
                         </Link>
                       </div>
@@ -606,15 +606,15 @@ export function Navbar() {
                       setLanguage("vi");
                       setShowLangMenu(false);
                     }}
-                    className={`w-full flex items-center justify-between px-3 py-2 text-xs font-semibold transition text-left cursor-pointer ${
-                      language === "vi" ? "bg-emerald-50 text-emerald-700" : "text-slate-700 hover:bg-slate-50"
+                    className={`w-full flex items-center justify-between px-3 py-2 text-xs font-medium transition text-left cursor-pointer ${
+                      language === "vi" ? "bg-zinc-100 text-zinc-950 font-bold" : "text-zinc-700 hover:bg-zinc-50"
                     }`}
                   >
                     <div className="flex items-center gap-2">
                       <FlagVN className="w-4 h-3" />
                       <span>Tiếng Việt</span>
                     </div>
-                    {language === "vi" && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />}
+                    {language === "vi" && <CheckCircle2 className="w-3.5 h-3.5 text-zinc-950" />}
                   </button>
 
                   <button
@@ -622,15 +622,15 @@ export function Navbar() {
                       setLanguage("en");
                       setShowLangMenu(false);
                     }}
-                    className={`w-full flex items-center justify-between px-3 py-2 text-xs font-semibold transition text-left cursor-pointer ${
-                      language === "en" ? "bg-emerald-50 text-emerald-700" : "text-slate-700 hover:bg-slate-50"
+                    className={`w-full flex items-center justify-between px-3 py-2 text-xs font-medium transition text-left cursor-pointer ${
+                      language === "en" ? "bg-zinc-100 text-zinc-950 font-bold" : "text-zinc-700 hover:bg-zinc-50"
                     }`}
                   >
                     <div className="flex items-center gap-2">
                       <FlagEN className="w-4 h-3" />
                       <span>English</span>
                     </div>
-                    {language === "en" && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />}
+                    {language === "en" && <CheckCircle2 className="w-3.5 h-3.5 text-zinc-950" />}
                   </button>
                 </div>
               )}
@@ -643,40 +643,40 @@ export function Navbar() {
                 <div className="relative">
                   <button
                     onClick={() => setShowNotifications(!showNotifications)}
-                    className="p-2 text-slate-500 hover:text-emerald-700 hover:bg-slate-100/80 rounded-lg relative transition cursor-pointer"
+                    className="p-2 text-zinc-500 hover:text-zinc-950 hover:bg-zinc-100 rounded-lg relative transition cursor-pointer"
                     title={isVi ? "Thông báo" : "Notifications"}
                   >
                     <Bell className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
-                    <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-emerald-600 rounded-full ring-2 ring-white" />
+                    <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-zinc-950 rounded-full ring-2 ring-white" />
                   </button>
 
                   {showNotifications && (
-                    <div className="absolute right-0 mt-2 w-[calc(100vw-32px)] sm:w-96 max-w-sm bg-white rounded-2xl shadow-xl border border-slate-200 py-2 z-50 animate-in fade-in zoom-in-95">
-                      <div className="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between">
+                    <div className="absolute right-0 mt-2 w-[calc(100vw-32px)] sm:w-96 max-w-sm bg-white rounded-xl shadow-xl border border-zinc-200 py-2 z-50 animate-in fade-in">
+                      <div className="px-4 py-2.5 border-b border-zinc-100 flex items-center justify-between">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-bold text-xs sm:text-sm text-slate-900">
+                          <span className="font-bold text-xs sm:text-sm text-zinc-950">
                             {isVi ? "Thông báo mới" : "Notifications"}
                           </span>
                         </div>
-                        <span className="text-[11px] text-emerald-700 font-semibold hover:underline cursor-pointer">
+                        <span className="text-[11px] text-zinc-600 font-semibold hover:text-zinc-950 hover:underline cursor-pointer">
                           {isVi ? "Đánh dấu đã đọc" : "Mark all read"}
                         </span>
                       </div>
-                      <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
+                      <div className="divide-y divide-zinc-100 max-h-80 overflow-y-auto">
                         {mockNotifications.map((n) => (
                           <div
                             key={n.id}
-                            className={`p-3.5 hover:bg-slate-50 transition cursor-pointer flex gap-3 ${
-                              n.unread ? "bg-emerald-50/40" : ""
+                            className={`p-3.5 hover:bg-zinc-50 transition cursor-pointer flex gap-3 ${
+                              n.unread ? "bg-zinc-50" : ""
                             }`}
                           >
                             <div className="mt-0.5">
-                              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                              <CheckCircle2 className="w-4 h-4 text-zinc-700" />
                             </div>
                             <div className="flex-1 min-w-0">
-                              <p className="text-xs font-semibold text-slate-900 truncate">{n.title}</p>
-                              <p className="text-xs text-slate-600 mt-0.5 leading-relaxed line-clamp-2">{n.desc}</p>
-                              <span className="text-[10px] text-slate-400 mt-1 block">{n.time}</span>
+                              <p className="text-xs font-semibold text-zinc-950 truncate">{n.title}</p>
+                              <p className="text-xs text-zinc-600 mt-0.5 leading-relaxed line-clamp-2">{n.desc}</p>
+                              <span className="text-[10px] font-mono text-zinc-400 mt-1 block">{n.time}</span>
                             </div>
                           </div>
                         ))}
@@ -689,35 +689,35 @@ export function Navbar() {
                 <div className="relative shrink-0">
                   <button
                     onClick={() => setShowUserMenu(!showUserMenu)}
-                    className="flex items-center gap-2 p-1.5 rounded-xl hover:bg-slate-100/80 transition cursor-pointer shrink-0"
+                    className="flex items-center gap-2 p-1.5 rounded-xl hover:bg-zinc-100 transition cursor-pointer shrink-0"
                   >
                     <img
                       src={currentRole === "candidate" ? candidate.avatar : recruiter.avatar}
                       alt="Avatar"
-                      className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
+                      className="w-8 h-8 rounded-full object-cover border border-zinc-200 shrink-0"
                     />
                     <div className="hidden lg:flex flex-col text-left min-w-0">
-                      <span className="text-xs font-bold text-slate-800 leading-tight whitespace-nowrap truncate max-w-[120px]">
+                      <span className="text-xs font-bold text-zinc-900 leading-tight whitespace-nowrap truncate max-w-[120px]">
                         {currentRole === "candidate" ? candidate.name : recruiter.name}
                       </span>
-                      <span className="text-[10px] text-emerald-700 font-semibold flex items-center gap-1 mt-0.5 whitespace-nowrap">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                      <span className="text-[10px] text-zinc-500 font-medium flex items-center gap-1 mt-0.5 whitespace-nowrap">
+                        <span className="w-1.5 h-1.5 rounded-full bg-zinc-950 shrink-0" />
                         {currentRole === "candidate" ? "Ứng viên" : "Tuyển dụng"}
                       </span>
                     </div>
-                    <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    <ChevronDown className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
                   </button>
 
                   {showUserMenu && (
-                    <div className="absolute right-0 mt-2 w-[calc(100vw-32px)] sm:w-64 max-w-xs bg-white rounded-2xl shadow-xl border border-slate-200 py-2 z-50 animate-in fade-in zoom-in-95">
-                      <div className="px-4 py-2.5 border-b border-slate-100">
-                        <p className="text-sm font-semibold text-slate-900">
+                    <div className="absolute right-0 mt-2 w-[calc(100vw-32px)] sm:w-64 max-w-xs bg-white rounded-xl shadow-xl border border-zinc-200 py-2 z-50 animate-in fade-in">
+                      <div className="px-4 py-2.5 border-b border-zinc-100">
+                        <p className="text-sm font-semibold text-zinc-950">
                           {currentRole === "candidate" ? candidate.name : recruiter.name}
                         </p>
-                        <p className="text-xs text-slate-500 truncate">
+                        <p className="text-xs text-zinc-500 truncate">
                           {currentRole === "candidate" ? candidate.email : recruiter.email}
                         </p>
-                        <span className="inline-block mt-1.5 px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[10px] font-semibold rounded">
+                        <span className="inline-block mt-1.5 px-2 py-0.5 bg-zinc-100 text-zinc-800 text-[10px] font-mono font-medium rounded border border-zinc-200">
                           {currentRole === "candidate"
                             ? isVi
                               ? "Tài khoản Ứng viên"
@@ -732,10 +732,10 @@ export function Navbar() {
                         {/* Profile & Account Settings Page */}
                         <Link
                           href="/profile"
-                          className="px-3.5 py-2 mx-1 rounded-xl text-slate-700 hover:bg-emerald-50 hover:text-emerald-950 flex items-center gap-2.5 cursor-pointer transition font-medium group"
+                          className="px-3.5 py-2 mx-1 rounded-lg text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950 flex items-center gap-2.5 cursor-pointer transition font-medium group"
                           onClick={() => setShowUserMenu(false)}
                         >
-                          <div className="p-1.5 rounded-lg bg-emerald-50 text-[#009951] group-hover:bg-[#009951] group-hover:text-white transition shrink-0">
+                          <div className="p-1.5 rounded-md bg-zinc-100 text-zinc-700 group-hover:bg-zinc-950 group-hover:text-white transition shrink-0">
                             <UserCog className="w-3.5 h-3.5" />
                           </div>
                           <span>{isVi ? "Thông tin tài khoản" : "Account Settings"}</span>
@@ -743,10 +743,10 @@ export function Navbar() {
 
                         <Link
                           href={currentRole === "candidate" ? "/cv" : "/recruiter/dashboard"}
-                          className="px-3.5 py-2 mx-1 rounded-xl text-slate-700 hover:bg-emerald-50 hover:text-emerald-950 flex items-center gap-2.5 cursor-pointer transition font-medium group"
+                          className="px-3.5 py-2 mx-1 rounded-lg text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950 flex items-center gap-2.5 cursor-pointer transition font-medium group"
                           onClick={() => setShowUserMenu(false)}
                         >
-                          <div className="p-1.5 rounded-lg bg-slate-100 text-slate-600 group-hover:bg-[#009951] group-hover:text-white transition shrink-0">
+                          <div className="p-1.5 rounded-md bg-zinc-100 text-zinc-700 group-hover:bg-zinc-950 group-hover:text-white transition shrink-0">
                             {currentRole === "candidate" ? (
                               <FileText className="w-3.5 h-3.5" />
                             ) : (
@@ -766,16 +766,16 @@ export function Navbar() {
 
                         <Link
                           href="/interview"
-                          className="px-3.5 py-2 mx-1 rounded-xl text-slate-700 hover:bg-emerald-50 hover:text-emerald-950 flex items-center gap-2.5 cursor-pointer transition font-medium group"
+                          className="px-3.5 py-2 mx-1 rounded-lg text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950 flex items-center gap-2.5 cursor-pointer transition font-medium group"
                           onClick={() => setShowUserMenu(false)}
                         >
-                          <div className="p-1.5 rounded-lg bg-slate-100 text-slate-600 group-hover:bg-[#009951] group-hover:text-white transition shrink-0">
+                          <div className="p-1.5 rounded-md bg-zinc-100 text-zinc-700 group-hover:bg-zinc-950 group-hover:text-white transition shrink-0">
                             <MessageSquareCode className="w-3.5 h-3.5" />
                           </div>
                           <span>{isVi ? "Giả lập phỏng vấn AI" : "AI Adaptive Interview"}</span>
                         </Link>
 
-                        <div className="border-t border-slate-100 my-1.5 pt-1.5">
+                        <div className="border-t border-zinc-100 my-1.5 pt-1.5">
                           {/* Role Switch */}
                           <button
                             onClick={() => {
@@ -789,10 +789,10 @@ export function Navbar() {
                                 router.push("/");
                               }
                             }}
-                            className="w-[calc(100%-8px)] text-left px-3.5 py-2 mx-1 rounded-xl text-emerald-800 hover:bg-emerald-50 font-semibold flex items-center justify-between cursor-pointer transition group"
+                            className="w-[calc(100%-8px)] text-left px-3.5 py-2 mx-1 rounded-lg text-zinc-900 hover:bg-zinc-100 font-medium flex items-center justify-between cursor-pointer transition group"
                           >
                             <span className="flex items-center gap-2.5">
-                              <div className="p-1.5 rounded-lg bg-emerald-100 text-[#009951] group-hover:rotate-180 transition-all duration-300 shrink-0">
+                              <div className="p-1.5 rounded-md bg-zinc-100 text-zinc-900 group-hover:rotate-180 transition-all duration-300 shrink-0">
                                 <ArrowLeftRight className="w-3.5 h-3.5" />
                               </div>
                               <span>
@@ -805,7 +805,7 @@ export function Navbar() {
                                   : "Switch to Candidate"}
                               </span>
                             </span>
-                            <span className="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded-md font-bold">
+                            <span className="text-[10px] font-mono bg-zinc-100 text-zinc-800 border border-zinc-200 px-1.5 py-0.5 rounded">
                               {isVi ? "Đổi" : "Switch"}
                             </span>
                           </button>
@@ -816,9 +816,9 @@ export function Navbar() {
                               logout();
                               setShowUserMenu(false);
                             }}
-                            className="w-[calc(100%-8px)] text-left px-3.5 py-2 mx-1 rounded-xl text-red-600 hover:bg-red-50 font-semibold flex items-center gap-2.5 cursor-pointer transition group"
+                            className="w-[calc(100%-8px)] text-left px-3.5 py-2 mx-1 rounded-lg text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100 font-medium flex items-center gap-2.5 cursor-pointer transition group"
                           >
-                            <div className="p-1.5 rounded-lg bg-red-100 text-red-600 group-hover:bg-red-600 group-hover:text-white transition shrink-0">
+                            <div className="p-1.5 rounded-md bg-zinc-100 text-zinc-600 group-hover:bg-zinc-950 group-hover:text-white transition shrink-0">
                               <LogOut className="w-3.5 h-3.5" />
                             </div>
                             <span>{isVi ? "Đăng xuất" : "Log out"}</span>
@@ -834,14 +834,14 @@ export function Navbar() {
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => openAuthModal("login")}
-                  className="px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:text-emerald-700 hover:bg-slate-100 rounded-lg transition cursor-pointer flex items-center gap-1.5"
+                  className="px-3.5 py-1.5 text-xs font-medium text-zinc-700 hover:text-zinc-950 hover:bg-zinc-100 rounded-md transition cursor-pointer flex items-center gap-1.5"
                 >
-                  <LogIn className="w-3.5 h-3.5 text-slate-500" />
+                  <LogIn className="w-3.5 h-3.5 text-zinc-500" />
                   <span>{isVi ? "Đăng nhập" : "Sign In"}</span>
                 </button>
                 <button
                   onClick={() => openAuthModal("register")}
-                  className="px-4 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-xs hover:shadow-sm transition cursor-pointer flex items-center gap-1.5"
+                  className="px-4 py-1.5 text-xs font-medium text-white bg-zinc-950 hover:bg-zinc-800 rounded-md shadow-xs transition cursor-pointer flex items-center gap-1.5"
                 >
                   <UserPlus className="w-3.5 h-3.5" />
                   <span>{isVi ? "Đăng ký" : "Register"}</span>

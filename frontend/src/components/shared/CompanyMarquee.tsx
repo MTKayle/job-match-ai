@@ -56,12 +56,12 @@ export function CompanyMarquee() {
           {isVi ? (
             <>
               Các doanh nghiệp tiên phong công nghệ{" "}
-              <span className="italic font-bold text-emerald-700">đang tuyển dụng trên JobMatch.</span>
+              <span className="italic font-bold text-zinc-950">đang tuyển dụng trên JobMatch.</span>
             </>
           ) : (
             <>
               The teams building what&apos;s next{" "}
-              <span className="italic font-bold text-slate-900">hire on JobMatch.</span>
+              <span className="italic font-bold text-zinc-950">hire on JobMatch.</span>
             </>
           )}
         </p>

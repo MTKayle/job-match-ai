@@ -95,7 +95,7 @@ export function CompanyBrandLogo({
           loading="lazy"
         />
       ) : (
-        <span className="font-black text-sm text-[#00b14f]">
+        <span className="font-bold text-sm text-zinc-950">
           {brand.substring(0, 2).toUpperCase()}
         </span>
       )}
@@ -617,13 +617,13 @@ export function FeaturedJobsSection() {
   const [showHint, setShowHint] = useState(true);
   const [activeSlide, setActiveSlide] = useState(0);
 
-  // 4 Cohesive Feature Banner Slides with Harmonious Modern Palettes & Real Photographs
+  // 4 Cohesive Feature Banner Slides with Minimalist Monochrome & Real Photographs
   const safetySlides = useMemo(() => [
     {
       id: 0,
       badge: isVi ? "XÁC THỰC 100% • DOANH NGHIỆP UY TÍN" : "100% VERIFIED ENTERPRISES",
-      badgeColor: "bg-emerald-100 text-emerald-800 border-emerald-300",
-      dotColor: "bg-[#00b14f]",
+      badgeColor: "bg-zinc-100 text-zinc-900 border-zinc-200",
+      dotColor: "bg-zinc-950",
       title: isVi
         ? "Tìm Việc An Toàn & Bảo Mật Tuyệt Đối Cùng JobMatch AI"
         : "Safe & Secure Job Search with JobMatch AI",
@@ -632,19 +632,19 @@ export function FeaturedJobsSection() {
         : "100% verified legal business licenses, candidate privacy protection, and real-time AI scam detection.",
       btnText: isVi ? "Tìm việc an toàn ngay" : "Explore Verified Jobs",
       btnLink: "/jobs?query=verified",
-      btnColor: "bg-[#00b14f] hover:bg-[#009643] text-white shadow-emerald-500/20",
+      btnColor: "bg-zinc-950 hover:bg-zinc-800 text-white",
       image: "/images/banners/banner_safe_verified.webp",
       imageAlt: "Tìm việc an toàn xác thực 100%",
       imageTag: isVi ? "Pháp lý xác thực 100%" : "100% Verified License",
-      themeGradient: "from-emerald-500/10 via-teal-500/5 to-white",
-      accentBorder: "border-emerald-200/90",
-      tagIcon: "🛡️",
+      themeGradient: "from-white to-zinc-50/50",
+      accentBorder: "border-zinc-200",
+      tagIcon: "",
     },
     {
       id: 1,
       badge: isVi ? "10,000+ CƠ HỘI • TẬP ĐOÀN HÀNG ĐẦU" : "10,000+ TOP ENTERPRISE JOBS",
-      badgeColor: "bg-blue-100 text-blue-800 border-blue-300",
-      dotColor: "bg-blue-600",
+      badgeColor: "bg-zinc-100 text-zinc-900 border-zinc-200",
+      dotColor: "bg-zinc-950",
       title: isVi
         ? "Gia Nhập Các Tập Đoàn Công Nghệ & Tài Chính Hàng Đầu"
         : "Direct Access to FPT, Viettel, VNG, MBBank & Shopee",
@@ -653,19 +653,19 @@ export function FeaturedJobsSection() {
         : "Join leading tech and digital banking corporations in Vietnam with top tier compensation and clear career paths.",
       btnText: isVi ? "Khám phá việc làm tập đoàn" : "Browse Enterprise Roles",
       btnLink: "/jobs",
-      btnColor: "bg-blue-600 hover:bg-blue-700 text-white shadow-blue-500/20",
+      btnColor: "bg-zinc-950 hover:bg-zinc-800 text-white",
       image: "/images/banners/banner_top_enterprise.webp",
       imageAlt: "Đội ngũ nhân sự tập đoàn công nghệ hàng đầu",
       imageTag: isVi ? "Top Doanh nghiệp Việt Nam" : "Top Enterprise Tier",
-      themeGradient: "from-blue-500/10 via-indigo-500/5 to-white",
-      accentBorder: "border-blue-200/90",
-      tagIcon: "🏢",
+      themeGradient: "from-white to-zinc-50/50",
+      accentBorder: "border-zinc-200",
+      tagIcon: "",
     },
     {
       id: 2,
       badge: isVi ? "TĂNG 300% CƠ HỘI • CHUẨN ATS 2026" : "300% HIGHER RESPONSE • ATS 2026",
-      badgeColor: "bg-amber-100 text-amber-900 border-amber-300",
-      dotColor: "bg-amber-600",
+      badgeColor: "bg-zinc-100 text-zinc-900 border-zinc-200",
+      dotColor: "bg-zinc-950",
       title: isVi
         ? "Tạo CV Chuẩn ATS 2026 Tự Động So Khớp Năng Lực"
         : "Build ATS 2026 CV & Automated AI Matching Score",
@@ -674,34 +674,34 @@ export function FeaturedJobsSection() {
         : "AI automatically matches keywords against job descriptions, detects skill gaps, and elevates candidate visibility.",
       btnText: isVi ? "Tạo CV chuẩn ATS ngay" : "Create Free ATS CV",
       btnLink: "/cv",
-      btnColor: "bg-amber-600 hover:bg-amber-700 text-white shadow-amber-500/20",
+      btnColor: "bg-zinc-950 hover:bg-zinc-800 text-white",
       image: "/images/banners/banner_smart_cv.webp",
       imageAlt: "Tạo CV chuẩn ATS và ứng tuyển thành công",
       imageTag: isVi ? "Tối ưu hóa điểm ATS" : "ATS Score Optimized",
-      themeGradient: "from-amber-500/10 via-orange-500/5 to-white",
-      accentBorder: "border-amber-200/90",
-      tagIcon: "📝",
+      themeGradient: "from-white to-zinc-50/50",
+      accentBorder: "border-zinc-200",
+      tagIcon: "",
     },
     {
       id: 3,
       badge: isVi ? "PHỎNG VẤN THÍCH ỨNG • CHUẨN STAR" : "ADAPTIVE INTERVIEW • STAR METHOD",
-      badgeColor: "bg-violet-100 text-violet-800 border-violet-300",
-      dotColor: "bg-violet-600",
+      badgeColor: "bg-zinc-100 text-zinc-900 border-zinc-200",
+      dotColor: "bg-zinc-950",
       title: isVi
-        ? "Luyện Phỏng Vấn Giả Lập 1-1 Cùng Linh Vật AI Thích Ứng"
+        ? "Luyện Phỏng Vấn Giả Lập 1-1 Cùng Trợ Lý AI Thích Ứng"
         : "Practice 1-on-1 Adaptive AI Mock Interview",
       desc: isVi
         ? "Tự tin bước vào phỏng vấn thật với các câu hỏi tương tác thích ứng theo thời gian thực, chấm điểm chuẩn STAR và nhận gợi ý câu trả lời hoàn hảo."
         : "Ace real-world interviews with adaptive interactive questions, multidimensional STAR scoring, and sample answers.",
       btnText: isVi ? "Luyện phỏng vấn ngay" : "Start Mock Interview",
       btnLink: "/interview",
-      btnColor: "bg-violet-600 hover:bg-violet-700 text-white shadow-violet-500/20",
+      btnColor: "bg-zinc-950 hover:bg-zinc-800 text-white",
       image: "/images/banners/banner_ai_interview.webp",
       imageAlt: "Luyện phỏng vấn thích ứng cùng AI",
       imageTag: isVi ? "Chấm điểm chuẩn STAR 1-1" : "STAR Method 1-on-1",
-      themeGradient: "from-violet-500/10 via-purple-500/5 to-white",
-      accentBorder: "border-violet-200/90",
-      tagIcon: "🎙️",
+      themeGradient: "from-white to-zinc-50/50",
+      accentBorder: "border-zinc-200",
+      tagIcon: "",
     },
   ], [isVi]);
 
@@ -838,38 +838,33 @@ export function FeaturedJobsSection() {
   return (
     <section className="pt-6 pb-12 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full">
       {/* 1. ROTATING FEATURE BANNER WITH REAL PROFESSIONAL PHOTOS */}
-      <div className="relative mb-8 overflow-hidden rounded-3xl shadow-sm border transition-all duration-300">
+      <div className="relative mb-8 overflow-hidden rounded-2xl border border-zinc-200/90 bg-white shadow-xl hover:shadow-2xl transition-all duration-300">
         {/* Active Slide Content */}
         {safetySlides.map((slide, idx) => {
           if (idx !== activeSlide) return null;
           return (
             <div
               key={slide.id}
-              className={`relative overflow-hidden bg-gradient-to-r ${slide.themeGradient} border ${slide.accentBorder} p-6 sm:p-8 animate-in fade-in duration-500`}
+              className="relative overflow-hidden bg-white p-6 sm:p-8 animate-in fade-in duration-300"
             >
-              {/* Subtle ambient decorative lights */}
-              <div className="absolute -top-16 -right-16 w-64 h-64 rounded-full bg-white/60 blur-3xl pointer-events-none" />
-              <div className="absolute -bottom-16 -left-16 w-64 h-64 rounded-full bg-emerald-500/5 blur-2xl pointer-events-none" />
-
               <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center relative z-10">
                 {/* Left Column: Text Info, Badges & CTA */}
                 <div className="md:col-span-7 flex flex-col justify-between space-y-3.5">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border shadow-2xs ${slide.badgeColor}`}>
-                      <span>{slide.tagIcon}</span>
-                      <span>{slide.badge}</span>
+                    <span className="inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-mono font-medium border border-zinc-200 bg-zinc-100 text-zinc-900">
+                      {slide.badge}
                     </span>
-                    <span className="text-[11px] font-semibold text-slate-500 flex items-center gap-1">
-                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                    <span className="text-[11px] font-medium text-zinc-500 flex items-center gap-1">
+                      <ShieldCheck className="w-3.5 h-3.5 text-zinc-700" />
                       JobMatch Verified
                     </span>
                   </div>
 
-                  <h3 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight leading-snug">
+                  <h3 className="text-xl sm:text-2xl font-bold text-zinc-950 tracking-tight leading-snug">
                     {slide.title}
                   </h3>
 
-                  <p className="text-xs sm:text-sm text-slate-600 leading-relaxed font-normal max-w-xl">
+                  <p className="text-xs sm:text-sm text-zinc-600 leading-relaxed font-normal max-w-xl">
                     {slide.desc}
                   </p>
 
@@ -877,18 +872,18 @@ export function FeaturedJobsSection() {
                   <div className="pt-2 flex flex-wrap items-center justify-between gap-4">
                     <Link
                       href={slide.btnLink}
-                      className={`inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-white text-xs sm:text-sm font-bold shadow-md hover:scale-[1.02] transition-all cursor-pointer group ${slide.btnColor}`}
+                      className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-zinc-950 hover:bg-zinc-800 text-white text-xs sm:text-sm font-medium transition-colors cursor-pointer group"
                     >
                       <span>{slide.btnText}</span>
                       <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
                     </Link>
 
-                    {/* Integrated Slide Navigation (Arrows + Dots in a unified bar - No text overlap!) */}
-                    <div className="flex items-center gap-2 bg-white/95 backdrop-blur-md px-3 py-1.5 rounded-full border border-slate-200/90 shadow-2xs">
+                    {/* Integrated Slide Navigation */}
+                    <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-full border border-zinc-200 shadow-xs">
                       <button
                         type="button"
                         onClick={() => setActiveSlide((p) => (p > 0 ? p - 1 : safetySlides.length - 1))}
-                        className="w-6 h-6 rounded-full hover:bg-slate-100 text-slate-600 hover:text-slate-900 flex items-center justify-center transition cursor-pointer"
+                        className="w-6 h-6 rounded-full hover:bg-zinc-100 text-zinc-600 hover:text-zinc-950 flex items-center justify-center transition cursor-pointer"
                         title="Slide trước"
                       >
                         <ChevronLeft className="w-3.5 h-3.5" />
@@ -901,7 +896,7 @@ export function FeaturedJobsSection() {
                             type="button"
                             onClick={() => setActiveSlide(dIdx)}
                             className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                              dIdx === activeSlide ? `w-6 ${slide.dotColor} shadow-2xs` : "w-2 bg-slate-300 hover:bg-slate-400"
+                              dIdx === activeSlide ? "w-6 bg-zinc-950" : "w-2 bg-zinc-300 hover:bg-zinc-400"
                             }`}
                             title={`Chuyển đến slide ${dIdx + 1}`}
                           />
@@ -911,7 +906,7 @@ export function FeaturedJobsSection() {
                       <button
                         type="button"
                         onClick={() => setActiveSlide((p) => (p < safetySlides.length - 1 ? p + 1 : 0))}
-                        className="w-6 h-6 rounded-full hover:bg-slate-100 text-slate-600 hover:text-slate-900 flex items-center justify-center transition cursor-pointer"
+                        className="w-6 h-6 rounded-full hover:bg-zinc-100 text-zinc-600 hover:text-zinc-950 flex items-center justify-center transition cursor-pointer"
                         title="Slide kế tiếp"
                       >
                         <ChevronRight className="w-3.5 h-3.5" />
@@ -922,16 +917,15 @@ export function FeaturedJobsSection() {
 
                 {/* Right Column: Real Professional Photograph */}
                 <div className="md:col-span-5 relative flex items-center justify-center">
-                  <div className="w-full h-48 sm:h-60 rounded-2xl overflow-hidden shadow-lg border border-slate-200/90 relative group bg-white">
+                  <div className="w-full h-48 sm:h-60 rounded-xl overflow-hidden border border-zinc-200 relative group bg-zinc-100">
                     <img
                       src={slide.image}
                       alt={slide.imageAlt}
-                      className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700"
+                      className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-slate-900/35 via-transparent to-transparent pointer-events-none" />
                     
                     {/* Floating verified watermark pill */}
-                    <div className="absolute bottom-3 right-3 px-3 py-1 rounded-full bg-white/95 backdrop-blur-md border border-slate-200/80 text-[11px] font-bold text-slate-800 flex items-center gap-1.5 shadow-md">
+                    <div className="absolute bottom-3 right-3 px-3 py-1 rounded-lg bg-white/95 backdrop-blur-xs border border-zinc-200 text-[11px] font-medium text-zinc-900 flex items-center gap-1.5 shadow-xs">
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                       <span>{slide.imageTag || (isVi ? "Doanh nghiệp xác thực" : "Verified")}</span>
                     </div>
@@ -946,30 +940,27 @@ export function FeaturedJobsSection() {
       {/* ============================================================ */}
       {/* 2. SECTION TITLE & TABS (Việc văn phòng / Việc phổ thông)    */}
       {/* ============================================================ */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200/80">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-zinc-200">
         <div className="flex items-center gap-3 sm:gap-4 flex-wrap">
-          <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#00b14f] animate-pulse shrink-0" />
-            <h2 className="text-xl sm:text-2xl font-black text-[#00b14f] tracking-tight">
-              {isVi ? "Việc làm nổi bật" : "Featured Jobs"}
-            </h2>
-          </div>
+          <h2 className="text-xl sm:text-2xl font-bold text-zinc-950 tracking-tight">
+            {isVi ? "Việc làm nổi bật" : "Featured Jobs"}
+          </h2>
 
           {/* Office vs General Toggle Pills */}
-          <div className="inline-flex p-1 rounded-full bg-slate-100 border border-slate-200/70">
+          <div className="inline-flex p-1 rounded-xl bg-zinc-100 border border-zinc-200/90">
             <button
               type="button"
               onClick={() => handleTabChange("office")}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 active:scale-98 ${
                 officeTab === "office"
-                  ? "bg-[#00b14f] text-white shadow-xs"
-                  : "text-slate-700 hover:text-[#00b14f]"
+                  ? "bg-zinc-900 text-white shadow-xs"
+                  : "text-zinc-600 hover:text-zinc-950 hover:bg-white/60"
               }`}
             >
               <span>{isVi ? "Việc văn phòng" : "Office Jobs"}</span>
               <span
-                className={`text-[10px] px-1.5 py-0.2 rounded-full font-semibold ${
-                  officeTab === "office" ? "bg-white/20 text-white" : "bg-slate-200/80 text-slate-600"
+                className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
+                  officeTab === "office" ? "bg-white/20 text-white" : "bg-zinc-200 text-zinc-700"
                 }`}
               >
                 18+
@@ -979,16 +970,16 @@ export function FeaturedJobsSection() {
             <button
               type="button"
               onClick={() => handleTabChange("general")}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 active:scale-98 ${
                 officeTab === "general"
-                  ? "bg-[#00b14f] text-white shadow-xs"
-                  : "text-slate-700 hover:text-[#00b14f]"
+                  ? "bg-zinc-900 text-white shadow-xs"
+                  : "text-zinc-600 hover:text-zinc-950 hover:bg-white/60"
               }`}
             >
               <span>{isVi ? "Việc phổ thông" : "General Jobs"}</span>
               <span
-                className={`text-[10px] px-1.5 py-0.2 rounded-full font-semibold ${
-                  officeTab === "general" ? "bg-white/20 text-white" : "bg-slate-200/80 text-slate-600"
+                className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
+                  officeTab === "general" ? "bg-white/20 text-white" : "bg-zinc-200 text-zinc-700"
                 }`}
               >
                 9+
@@ -1001,14 +992,14 @@ export function FeaturedJobsSection() {
         <div className="flex items-center gap-3">
           <Link
             href="/jobs"
-            className="text-xs font-bold text-slate-600 hover:text-[#00b14f] transition flex items-center gap-1"
+            className="text-xs font-semibold text-zinc-600 hover:text-zinc-950 transition flex items-center gap-1"
           >
             <span>{isVi ? "Xem tất cả" : "View All"}</span>
-            <span className="text-slate-400">({filteredJobs.length})</span>
+            <span className="text-zinc-400 font-mono">({filteredJobs.length})</span>
           </Link>
 
           {/* Page Indicator */}
-          <span className="text-xs font-bold text-slate-400 select-none">
+          <span className="text-xs font-mono text-zinc-400 select-none">
             {currentPage + 1}/{totalPages}
           </span>
 
@@ -1016,7 +1007,7 @@ export function FeaturedJobsSection() {
             <button
               type="button"
               onClick={handlePrevPage}
-              className="w-7 h-7 rounded-full border border-slate-200 bg-white text-slate-600 hover:text-[#00b14f] hover:border-[#00b14f] flex items-center justify-center text-xs transition cursor-pointer shadow-2xs hover:shadow-xs active:scale-95"
+              className="w-7 h-7 rounded-lg border border-zinc-200 bg-white text-zinc-600 hover:text-zinc-950 hover:border-zinc-400 hover:bg-zinc-50 flex items-center justify-center text-xs transition-all active:scale-95 cursor-pointer shadow-2xs"
               title={isVi ? "Trang trước" : "Previous"}
             >
               <ChevronLeft className="w-3.5 h-3.5" />
@@ -1024,7 +1015,7 @@ export function FeaturedJobsSection() {
             <button
               type="button"
               onClick={handleNextPage}
-              className="w-7 h-7 rounded-full border border-slate-200 bg-white text-slate-600 hover:text-[#00b14f] hover:border-[#00b14f] flex items-center justify-center text-xs transition cursor-pointer shadow-2xs hover:shadow-xs active:scale-95"
+              className="w-7 h-7 rounded-lg border border-zinc-200 bg-white text-zinc-600 hover:text-zinc-950 hover:border-zinc-400 hover:bg-zinc-50 flex items-center justify-center text-xs transition-all active:scale-95 cursor-pointer shadow-2xs"
               title={isVi ? "Trang tiếp" : "Next"}
             >
               <ChevronRight className="w-3.5 h-3.5" />
@@ -1042,26 +1033,26 @@ export function FeaturedJobsSection() {
           <button
             type="button"
             onClick={() => setIsCriterionDropdownOpen(!isCriterionDropdownOpen)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:border-[#00b14f] hover:text-[#00b14f] transition cursor-pointer shadow-2xs"
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-zinc-200 bg-white text-xs font-medium text-zinc-700 hover:border-zinc-400 hover:bg-zinc-50 hover:text-zinc-950 transition cursor-pointer shadow-2xs hover:shadow-xs active:scale-98"
           >
-            <span className="text-slate-400">{isVi ? "Lọc theo:" : "Filter:"}</span>
-            <span className="font-bold text-slate-800">{criterionLabels[filterCriterion]}</span>
-            <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+            <span className="text-zinc-400">{isVi ? "Lọc theo:" : "Filter:"}</span>
+            <span className="font-semibold text-zinc-950">{criterionLabels[filterCriterion]}</span>
+            <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
           </button>
 
           {isCriterionDropdownOpen && (
-            <div className="absolute top-full left-0 mt-1.5 w-44 bg-white rounded-xl shadow-xl border border-slate-100 py-1.5 z-30 animate-in fade-in slide-in-from-top-1 duration-150">
+            <div className="absolute top-full left-0 mt-1.5 w-44 bg-white rounded-xl shadow-lg border border-zinc-200 py-1 z-30 animate-in fade-in duration-100">
               {(["location", "salary", "experience", "category"] as const).map((crit) => (
                 <button
                   key={crit}
                   type="button"
                   onClick={() => handleCriterionChange(crit)}
-                  className={`w-full text-left px-3 py-1.5 text-xs font-semibold flex items-center justify-between hover:bg-emerald-50 hover:text-[#00b14f] transition cursor-pointer ${
-                    filterCriterion === crit ? "text-[#00b14f] bg-emerald-50/50 font-bold" : "text-slate-700"
+                  className={`w-full text-left px-3 py-1.5 text-xs font-medium flex items-center justify-between hover:bg-zinc-100 hover:text-zinc-950 transition cursor-pointer ${
+                    filterCriterion === crit ? "text-zinc-950 bg-zinc-100 font-bold" : "text-zinc-700"
                   }`}
                 >
                   <span>{criterionLabels[crit]}</span>
-                  {filterCriterion === crit && <CheckCircle2 className="w-3.5 h-3.5 text-[#00b14f]" />}
+                  {filterCriterion === crit && <CheckCircle2 className="w-3.5 h-3.5 text-zinc-950" />}
                 </button>
               ))}
             </div>
@@ -1072,7 +1063,7 @@ export function FeaturedJobsSection() {
         <button
           type="button"
           onClick={() => scrollChips("left")}
-          className="w-6 h-6 rounded-full border border-slate-200 bg-white flex items-center justify-center text-slate-400 hover:text-slate-700 hover:border-slate-300 transition shrink-0 cursor-pointer shadow-2xs"
+          className="w-6 h-6 rounded-lg border border-zinc-200 bg-white flex items-center justify-center text-zinc-500 hover:text-zinc-950 hover:border-zinc-400 hover:bg-zinc-50 transition shrink-0 cursor-pointer shadow-2xs active:scale-95"
           title={isVi ? "Cuộn sang trái" : "Scroll left"}
         >
           <ChevronLeft className="w-3.5 h-3.5" />
@@ -1088,13 +1079,12 @@ export function FeaturedJobsSection() {
               key={chip.id}
               type="button"
               onClick={() => handleChipChange(chip.id)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-all shrink-0 cursor-pointer flex items-center gap-1 ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all shrink-0 cursor-pointer flex items-center gap-1 active:scale-98 ${
                 activeChip === chip.id
-                  ? "bg-[#00b14f] text-white font-bold shadow-xs scale-102"
-                  : "bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-[#00b14f] hover:border-emerald-200"
+                  ? "bg-zinc-900 text-white font-semibold shadow-xs ring-1 ring-zinc-800"
+                  : "bg-white border border-zinc-200 text-zinc-600 hover:text-zinc-950 hover:border-zinc-300 hover:bg-zinc-50 shadow-2xs"
               }`}
             >
-              {chip.id === "all" && <Sparkles className="w-3 h-3 text-amber-300 shrink-0" />}
               <span>{chip.label}</span>
             </button>
           ))}
@@ -1104,7 +1094,7 @@ export function FeaturedJobsSection() {
         <button
           type="button"
           onClick={() => scrollChips("right")}
-          className="w-6 h-6 rounded-full border border-slate-200 bg-white flex items-center justify-center text-slate-400 hover:text-slate-700 hover:border-slate-300 transition shrink-0 cursor-pointer shadow-2xs"
+          className="w-6 h-6 rounded-lg border border-zinc-200 bg-white flex items-center justify-center text-zinc-500 hover:text-zinc-950 hover:border-zinc-400 hover:bg-zinc-50 transition shrink-0 cursor-pointer shadow-2xs active:scale-95"
           title={isVi ? "Cuộn sang phải" : "Scroll right"}
         >
           <ChevronRight className="w-3.5 h-3.5" />
@@ -1112,22 +1102,20 @@ export function FeaturedJobsSection() {
       </div>
 
       {/* ============================================================ */}
-      {/* 4. LIGHT-BLUE / CYAN HINT ALERT BANNER                       */}
+      {/* 4. MINIMAL MONOCHROME HINT ALERT BANNER                      */}
       {/* ============================================================ */}
       {showHint && (
-        <div className="my-2 p-2.5 px-4 rounded-xl bg-sky-50/90 border border-sky-200/90 flex items-center justify-between text-xs text-sky-800 shadow-2xs animate-in fade-in duration-200">
+        <div className="my-2 p-2.5 px-4 rounded-xl bg-zinc-50 border border-zinc-200 flex items-center justify-between text-xs text-zinc-700 shadow-2xs">
           <div className="flex items-center gap-2">
-            <div className="w-5 h-5 rounded-full bg-sky-100 flex items-center justify-center text-sky-600 shrink-0">
-              <Lightbulb className="w-3.5 h-3.5" />
-            </div>
+            <Lightbulb className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
             <span>
               {isVi ? (
                 <>
-                  <span className="font-bold">Gợi ý:</span> Di chuột vào tiêu đề việc làm để xem chi tiết yêu cầu, phúc lợi và độ tương thích AI.
+                  <span className="font-semibold text-zinc-950">Gợi ý:</span> Di chuột vào tiêu đề việc làm để xem chi tiết yêu cầu, phúc lợi và độ tương thích AI.
                 </>
               ) : (
                 <>
-                  <span className="font-bold">Tip:</span> Hover over any job card or title to inspect key requirements and AI match insights.
+                  <span className="font-semibold text-zinc-950">Tip:</span> Hover over any job card or title to inspect key requirements and AI match insights.
                 </>
               )}
             </span>
@@ -1135,7 +1123,7 @@ export function FeaturedJobsSection() {
           <button
             type="button"
             onClick={() => setShowHint(false)}
-            className="text-sky-500 hover:text-sky-800 p-1 rounded-md hover:bg-sky-100 cursor-pointer transition"
+            className="text-zinc-400 hover:text-zinc-700 p-1 rounded-md hover:bg-zinc-200 cursor-pointer transition"
             title={isVi ? "Đóng gợi ý" : "Dismiss"}
           >
             <X className="w-3.5 h-3.5" />
@@ -1144,34 +1132,34 @@ export function FeaturedJobsSection() {
       )}
 
       {/* ============================================================ */}
-      {/* 5. 9 JOB CARDS GRID (3x3 Layout, Modern & Premium Design)    */}
+      {/* 5. 9 JOB CARDS GRID (With Colorful HOT/PRO/AI Badges)        */}
       {/* ============================================================ */}
       {displayedJobs.length === 0 ? (
-        <div className="py-16 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200 my-4">
-          <Building2 className="w-10 h-10 text-slate-400 mx-auto mb-2" />
-          <h4 className="text-sm font-bold text-slate-700">
+        <div className="py-16 text-center bg-zinc-50 rounded-2xl border border-dashed border-zinc-300 my-4">
+          <Building2 className="w-10 h-10 text-zinc-400 mx-auto mb-2" />
+          <h4 className="text-sm font-semibold text-zinc-900">
             {isVi ? "Không tìm thấy việc làm phù hợp với bộ lọc" : "No jobs matching your filter"}
           </h4>
-          <p className="text-xs text-slate-500 mt-1">
+          <p className="text-xs text-zinc-500 mt-1">
             {isVi ? "Vui lòng chọn bộ lọc khác hoặc nhấn 'Ngẫu Nhiên' để xem việc làm" : "Try selecting another filter or choose 'All'"}
           </p>
           <button
             type="button"
             onClick={() => setActiveChip("all")}
-            className="mt-3 px-4 py-1.5 bg-[#00b14f] text-white text-xs font-bold rounded-full hover:bg-[#009643] transition cursor-pointer"
+            className="mt-3 px-4 py-1.5 bg-zinc-900 text-white text-xs font-medium rounded-lg hover:bg-black transition cursor-pointer shadow-xs"
           >
             {isVi ? "Xem tất cả việc làm" : "Reset Filters"}
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4 mt-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mt-3">
           {displayedJobs.map((job) => {
             const isSaved = savedJobIds.includes(job.id);
 
             return (
               <div
                 key={job.id}
-                className="group relative bg-white rounded-2xl p-4 sm:p-4.5 border border-slate-200/90 hover:border-[#00b14f] shadow-2xs hover:shadow-xl hover:shadow-emerald-500/10 hover:-translate-y-1 transition-all duration-300 ease-out flex flex-col justify-between"
+                className="group relative bg-white rounded-2xl p-4 border border-zinc-200/90 hover:border-zinc-400 hover:shadow-xl hover:-translate-y-1 transition-all duration-200 flex flex-col justify-between"
               >
                 {/* Top Section: Brand Logo + Title + Badges + Company */}
                 <div>
@@ -1180,59 +1168,60 @@ export function FeaturedJobsSection() {
                     <CompanyBrandLogo
                       brand={job.brand}
                       companyName={job.company}
-                      className="group-hover:scale-105 transition-transform duration-300 ease-out"
+                      className="group-hover:scale-105 transition-transform duration-200 shrink-0 shadow-2xs"
                     />
 
                     {/* Title & Badges & Company */}
                     <div className="flex-1 min-w-0">
-                      {/* Badges Row */}
+                      {/* Badges Row (Colorful HOT, PRO, AI Match Badges) */}
                       {job.badges && job.badges.length > 0 && (
-                        <div className="flex items-center gap-1.5 mb-1 flex-wrap">
+                        <div className="flex items-center gap-1.5 mb-1.5 flex-wrap">
                           {job.badges.includes("HOT") && (
-                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-black bg-rose-500 text-white leading-none shadow-2xs">
-                              <Flame className="w-2.5 h-2.5 fill-current" />
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-rose-50 text-rose-700 border border-rose-200/90 shadow-2xs leading-none">
+                              <Flame className="w-3 h-3 text-rose-600 fill-rose-500" />
                               HOT
                             </span>
                           )}
                           {job.badges.includes("PRO") && (
-                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-black bg-amber-500 text-white leading-none shadow-2xs">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-50 text-amber-800 border border-amber-200/90 shadow-2xs leading-none">
+                              <ShieldCheck className="w-3 h-3 text-amber-600" />
                               PRO
                             </span>
                           )}
                           {job.badges.includes("AI Match") && (
-                            <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-black bg-emerald-500 text-white leading-none shadow-2xs">
-                              <Sparkles className="w-2.5 h-2.5" />
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/90 shadow-2xs leading-none">
+                              <Sparkles className="w-3 h-3 text-emerald-600" />
                               {job.aiScore}% Match
                             </span>
                           )}
                         </div>
                       )}
 
-                      {/* Job Title with floating detail tooltip on hover (absolute - zero height reflow) */}
+                      {/* Job Title with floating detail tooltip on hover */}
                       <div className="relative group/title">
                         <Link
                           href={`/jobs?query=${encodeURIComponent(job.company)}`}
-                          className="block font-bold text-slate-800 text-[13px] sm:text-[13.5px] leading-snug group-hover:text-[#00b14f] transition-colors duration-200 line-clamp-2 min-h-[2.35rem]"
+                          className="block font-bold text-zinc-950 text-xs sm:text-[13px] leading-snug hover:text-zinc-600 transition-colors line-clamp-2 min-h-[2.2rem]"
                           title={job.title}
                         >
                           {job.title}
                         </Link>
 
-                        {/* Floating Tooltip Card: Absolutely positioned, does NOT alter card height */}
-                        <div className="absolute left-0 bottom-full mb-2 w-72 sm:w-80 bg-white/98 backdrop-blur-md rounded-2xl p-3.5 shadow-2xl border border-emerald-500/30 ring-1 ring-slate-900/5 z-50 pointer-events-none opacity-0 translate-y-1 group-hover/title:opacity-100 group-hover/title:translate-y-0 transition-all duration-200 ease-out hidden sm:block">
-                          <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100">
-                            <span className="text-[11px] font-bold text-slate-800 truncate pr-2">{job.company}</span>
-                            <span className="text-[10px] font-extrabold text-[#00b14f] bg-emerald-50 px-1.5 py-0.5 rounded">
-                              {job.aiScore ? `${job.aiScore}% Tương thích AI` : "Việc làm nổi bật"}
+                        {/* Floating Tooltip Card */}
+                        <div className="absolute left-0 bottom-full mb-2 w-72 sm:w-80 bg-white/98 rounded-xl p-3.5 shadow-xl border border-zinc-300 ring-1 ring-zinc-900/5 z-50 pointer-events-none opacity-0 translate-y-1 group-hover/title:opacity-100 group-hover/title:translate-y-0 transition-all duration-150 hidden sm:block">
+                          <div className="flex items-center justify-between pb-2 mb-2 border-b border-zinc-100">
+                            <span className="text-[11px] font-semibold text-zinc-950 truncate pr-2">{job.company}</span>
+                            <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded font-bold">
+                              {job.aiScore ? `${job.aiScore}% Match` : "Featured"}
                             </span>
                           </div>
-                          <p className="text-xs font-bold text-slate-900 line-clamp-2 leading-tight mb-2">
+                          <p className="text-xs font-semibold text-zinc-900 line-clamp-2 leading-tight mb-2">
                             {job.title}
                           </p>
-                          <div className="space-y-1 text-[11px] text-slate-600">
+                          <div className="space-y-1 text-[11px] text-zinc-600">
                             {job.benefits.slice(0, 2).map((benefit, bIdx) => (
                               <div key={bIdx} className="flex items-center gap-1.5">
-                                <CheckCircle2 className="w-3 h-3 text-[#00b14f] shrink-0" />
+                                <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
                                 <span className="truncate">{benefit}</span>
                               </div>
                             ))}
@@ -1241,23 +1230,23 @@ export function FeaturedJobsSection() {
                       </div>
 
                       {/* Company Name */}
-                      <p className="text-[11.5px] text-slate-500 font-medium truncate mt-1 flex items-center gap-1">
+                      <p className="text-[11px] text-zinc-500 font-medium truncate mt-1 flex items-center gap-1">
                         <span className="truncate">{job.company}</span>
-                        <CheckCircle2 className="w-3 h-3 text-[#00b14f] shrink-0" />
+                        <CheckCircle2 className="w-3 h-3 text-zinc-400 shrink-0" />
                       </p>
                     </div>
                   </div>
 
-                  {/* Middle Section: Permanently visible, fixed height layout (ZERO JITTER) */}
-                  <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-col gap-1.5">
-                    <div className="flex items-center justify-between text-[11px] text-slate-500">
-                      <span className="font-semibold text-slate-600 flex items-center gap-1">
-                        <Briefcase className="w-3 h-3 text-slate-400" />
+                  {/* Middle Section: Experience & Tags */}
+                  <div className="mt-3 pt-2.5 border-t border-zinc-100 flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between text-[11px] text-zinc-500">
+                      <span className="font-medium text-zinc-600 flex items-center gap-1">
+                        <Briefcase className="w-3 h-3 text-zinc-400" />
                         {job.experience === "none"
                           ? isVi ? "Không yêu cầu KN" : "No exp required"
                           : `${job.experience === "1to2" ? "1-2 năm" : "3-5 năm"} kinh nghiệm`}
                       </span>
-                      <span className="text-[10px] text-slate-400">{job.postedTime}</span>
+                      <span className="text-[10px] font-mono text-zinc-400">{job.postedTime}</span>
                     </div>
 
                     {/* Skills Tags */}
@@ -1265,7 +1254,7 @@ export function FeaturedJobsSection() {
                       {job.skills.slice(0, 3).map((skill, sIdx) => (
                         <span
                           key={sIdx}
-                          className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-medium group-hover:bg-emerald-50 group-hover:text-emerald-700 transition-colors duration-200 shrink-0 truncate max-w-[130px]"
+                          className="px-2 py-0.5 rounded bg-zinc-100 text-zinc-600 text-[10px] font-medium group-hover:bg-zinc-200 group-hover:text-zinc-900 transition-colors shrink-0 truncate max-w-[130px]"
                         >
                           {skill}
                         </span>
@@ -1275,16 +1264,16 @@ export function FeaturedJobsSection() {
                 </div>
 
                 {/* Bottom Section: Salary Badge + Location Tag + Heart Save Button */}
-                <div className="flex items-center justify-between gap-2 pt-3 mt-3 border-t border-slate-100/80">
+                <div className="flex items-center justify-between gap-2 pt-3 mt-3 border-t border-zinc-100">
                   <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                     {/* Salary Badge */}
-                    <span className="inline-flex items-center px-2 py-0.8 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/60 shrink-0">
+                    <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-zinc-100 text-zinc-950 border border-zinc-200 shrink-0">
                       {job.salary}
                     </span>
 
                     {/* Location Badge */}
-                    <span className="inline-flex items-center gap-0.5 px-2 py-0.8 rounded-lg text-[11px] font-medium bg-slate-100 text-slate-600 max-w-[130px] truncate">
-                      <MapPin className="w-2.5 h-2.5 text-slate-400 shrink-0" />
+                    <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded text-[11px] font-medium bg-zinc-50 text-zinc-600 border border-zinc-200 max-w-[130px] truncate">
+                      <MapPin className="w-2.5 h-2.5 text-zinc-400 shrink-0" />
                       <span className="truncate">{job.location}</span>
                     </span>
                   </div>
@@ -1293,14 +1282,14 @@ export function FeaturedJobsSection() {
                   <button
                     type="button"
                     onClick={() => toggleSaveJob(job.id)}
-                    className={`w-8 h-8 rounded-full border flex items-center justify-center transition-all cursor-pointer shrink-0 hover:scale-105 active:scale-95 ${
+                    className={`w-7 h-7 rounded-lg border flex items-center justify-center transition-all cursor-pointer shrink-0 shadow-2xs active:scale-90 ${
                       isSaved
-                        ? "bg-rose-50 border-rose-300 text-rose-600 shadow-2xs"
-                        : "border-slate-200 bg-white text-slate-400 hover:text-rose-500 hover:border-rose-300 hover:bg-rose-50/50"
+                        ? "bg-rose-50 border-rose-200 text-rose-600 shadow-xs"
+                        : "border-zinc-200 bg-white text-zinc-400 hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50/50"
                     }`}
                     title={isSaved ? (isVi ? "Bỏ lưu việc làm" : "Unsave job") : (isVi ? "Lưu việc làm" : "Save job")}
                   >
-                    <Heart className={`w-4 h-4 ${isSaved ? "fill-current" : ""}`} />
+                    <Heart className={`w-3.5 h-3.5 ${isSaved ? "fill-current" : ""}`} />
                   </button>
                 </div>
               </div>
@@ -1318,9 +1307,9 @@ export function FeaturedJobsSection() {
             type="button"
             onClick={handlePrevPage}
             disabled={currentPage === 0}
-            className="w-8 h-8 rounded-full border border-slate-200 bg-white text-slate-600 hover:text-[#00b14f] hover:border-[#00b14f] flex items-center justify-center text-xs transition disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+            className="w-7 h-7 rounded-lg border border-zinc-200 bg-white text-zinc-600 hover:text-zinc-950 hover:border-zinc-400 hover:bg-zinc-50 flex items-center justify-center text-xs transition-all active:scale-95 disabled:opacity-30 disabled:pointer-events-none cursor-pointer shadow-2xs"
           >
-            <ChevronLeft className="w-4 h-4" />
+            <ChevronLeft className="w-3.5 h-3.5" />
           </button>
 
           <div className="flex items-center gap-1.5">
@@ -1329,8 +1318,8 @@ export function FeaturedJobsSection() {
                 key={pIdx}
                 type="button"
                 onClick={() => setCurrentPage(pIdx)}
-                className={`h-2 rounded-full transition-all cursor-pointer ${
-                  pIdx === currentPage ? "w-7 bg-[#00b14f]" : "w-2 bg-slate-300 hover:bg-slate-400"
+                className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                  pIdx === currentPage ? "w-6 bg-zinc-950" : "w-1.5 bg-zinc-300 hover:bg-zinc-500"
                 }`}
               />
             ))}
@@ -1340,9 +1329,9 @@ export function FeaturedJobsSection() {
             type="button"
             onClick={handleNextPage}
             disabled={currentPage === totalPages - 1}
-            className="w-8 h-8 rounded-full border border-slate-200 bg-white text-slate-600 hover:text-[#00b14f] hover:border-[#00b14f] flex items-center justify-center text-xs transition disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+            className="w-7 h-7 rounded-lg border border-zinc-200 bg-white text-zinc-600 hover:text-zinc-950 hover:border-zinc-400 hover:bg-zinc-50 flex items-center justify-center text-xs transition-all active:scale-95 disabled:opacity-30 disabled:pointer-events-none cursor-pointer shadow-2xs"
           >
-            <ChevronRight className="w-4 h-4" />
+            <ChevronRight className="w-3.5 h-3.5" />
           </button>
         </div>
       )}

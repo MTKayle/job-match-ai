@@ -12,30 +12,30 @@ export function Footer() {
         <div className="flex flex-col lg:flex-row items-center justify-between gap-8">
           {/* Logo on Left */}
           <Link href="/" className="shrink-0 hover:opacity-90 transition">
-            <JobMatchLogo size="sm" />
+            <JobMatchLogo size="sm" variant="monochrome" />
           </Link>
 
           {/* Inline Navigation Links */}
-          <nav className="flex flex-wrap items-center justify-center gap-x-6 sm:gap-x-8 gap-y-2.5 text-xs sm:text-sm font-semibold text-slate-800">
-            <Link href="/jobs" className="hover:text-[#009951] transition-colors">
+          <nav className="flex flex-wrap items-center justify-center gap-x-6 sm:gap-x-8 gap-y-2.5 text-xs sm:text-sm font-semibold text-zinc-800">
+            <Link href="/jobs" className="hover:text-zinc-950 transition-colors">
               Dành cho Ứng viên
             </Link>
-            <Link href="/recruiter/dashboard" className="hover:text-[#009951] transition-colors">
+            <Link href="/recruiter/dashboard" className="hover:text-zinc-950 transition-colors">
               Nhà tuyển dụng
             </Link>
-            <Link href="/interview" className="hover:text-[#009951] transition-colors">
+            <Link href="/interview" className="hover:text-zinc-950 transition-colors">
               Phỏng vấn thông minh
             </Link>
-            <Link href="/cv" className="hover:text-[#009951] transition-colors">
+            <Link href="/cv" className="hover:text-zinc-950 transition-colors">
               Quản lý CV
             </Link>
-            <Link href="/jobs" className="hover:text-[#009951] transition-colors">
+            <Link href="/jobs" className="hover:text-zinc-950 transition-colors">
               Việc làm nổi bật
             </Link>
-            <Link href="/" className="hover:text-[#009951] transition-colors">
+            <Link href="/" className="hover:text-zinc-950 transition-colors">
               Về JobMatch
             </Link>
-            <Link href="/" className="hover:text-[#009951] transition-colors">
+            <Link href="/" className="hover:text-zinc-950 transition-colors">
               Hỗ trợ
             </Link>
           </nav>
@@ -45,7 +45,7 @@ export function Footer() {
             {/* X (formerly Twitter) */}
             <a
               href="#"
-              className="hover:text-[#009951] transition-colors p-1"
+              className="hover:text-zinc-950 transition-colors p-1"
               title="X (Twitter)"
             >
               <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
@@ -56,7 +56,7 @@ export function Footer() {
             {/* Facebook */}
             <a
               href="#"
-              className="hover:text-[#009951] transition-colors p-1"
+              className="hover:text-zinc-950 transition-colors p-1"
               title="Facebook"
             >
               <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
@@ -67,7 +67,7 @@ export function Footer() {
             {/* Instagram */}
             <a
               href="#"
-              className="hover:text-[#009951] transition-colors p-1"
+              className="hover:text-zinc-950 transition-colors p-1"
               title="Instagram"
             >
               <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
@@ -78,7 +78,7 @@ export function Footer() {
             {/* Pinterest / Community */}
             <a
               href="#"
-              className="hover:text-[#009951] transition-colors p-1"
+              className="hover:text-zinc-950 transition-colors p-1"
               title="Pinterest"
             >
               <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">

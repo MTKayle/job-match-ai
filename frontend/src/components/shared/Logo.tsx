@@ -5,18 +5,19 @@ import React from "react";
 interface LogoProps {
   size?: "sm" | "md" | "lg";
   className?: string;
-  variant?: "emerald" | "blue";
+  variant?: "emerald" | "blue" | "monochrome";
   showTagline?: boolean;
 }
 
 export function JobMatchLogo({
   size = "md",
   className = "",
-  variant = "emerald",
+  variant = "monochrome",
   showTagline = true,
 }: LogoProps) {
   const isEmerald = variant === "emerald";
-  const greenColor = isEmerald ? "#00b14f" : "#0084ff";
+  const isBlue = variant === "blue";
+  const brandColor = variant === "monochrome" ? "#09090b" : isEmerald ? "#00b14f" : "#0084ff";
 
   const dimensions = {
     sm: {
@@ -110,11 +111,11 @@ export function JobMatchLogo({
           ob
         </span>
 
-        {/* 'match' in vibrant TopCV green */}
+        {/* 'match' in monochrome brand color */}
         <span
           className={`font-black ${dimensions.text} tracking-tight leading-none ml-0.5`}
           style={{
-            color: greenColor,
+            color: brandColor,
             fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
           }}
         >
