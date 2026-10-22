@@ -18,9 +18,20 @@ from app.ai.interview_engine import (
     make_interview_engine,
 )
 from app.ai.jd_extractor import JDExtractedData, JDExtractor
-from app.ai.match_calculator import MatchCalculator, make_match_calculator
+from app.ai.match_calculator import (
+    CandidateInsightResult,
+    MatchCalculator,
+    RecruiterScreeningResult,
+    RiskAnalysis,
+    SuggestedInterviewQuestion,
+    make_match_calculator,
+)
 
 __all__ = [
+    "CandidateInsightResult",
+    "RecruiterScreeningResult",
+    "RiskAnalysis",
+    "SuggestedInterviewQuestion",
     "CVExtractor",
     "CVExtractedData",
     "EmbeddingService",

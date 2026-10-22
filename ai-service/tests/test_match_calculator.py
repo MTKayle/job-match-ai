@@ -12,11 +12,15 @@ from uuid import uuid4
 import pytest
 
 from app.ai.match_calculator import (
+    CandidateInsightResult,
     DeepMatchResult,
     FastMatchResult,
     MatchCalculator,
+    RecruiterScreeningResult,
+    RiskAnalysis,
     SectionScore,
     SkillGap,
+    SuggestedInterviewQuestion,
     _cosine_similarity,
     _score_to_recommendation,
     make_match_calculator,
@@ -420,6 +424,139 @@ class TestFullMatch:
 
         assert svc.get_candidate_embeddings.call_count == 1
         assert svc.get_job_embeddings.call_count == 1
+
+
+
+# ---------------------------------------------------------------------------
+# Test Deep Match Candidate (B2C)
+# ---------------------------------------------------------------------------
+
+class TestDeepMatchCandidate:
+    @pytest.mark.asyncio
+    async def test_deep_match_candidate_happy_path(self):
+        svc = MagicMock()
+        svc.get_cv_embeddings = AsyncMock(return_value={"skills": [0.5, 0.5], "full": [0.5, 0.5]})
+        svc.get_job_embeddings = AsyncMock(return_value={"requirements": [0.5, 0.5], "full": [0.5, 0.5]})
+
+        b2c_result = CandidateInsightResult(
+            match_score=0.88,
+            strengths=["Strong Python backend skills", "Experience with FastAPI"],
+            skill_gaps=["Kubernetes"],
+            cv_customization_tips=["Highlight container orchestration projects"],
+            interview_talking_points=["Discuss production deployment experience"],
+        )
+        provider = _make_mock_provider(structured_result=b2c_result)
+        calc = MatchCalculator(provider=provider, embedding_svc=svc)
+
+        res = await calc.deep_match_candidate(
+            cv_data=_minimal_cv(),
+            jd_data=_minimal_jd(),
+            candidate_id=uuid4(),
+            cv_id=uuid4(),
+            job_id=uuid4(),
+        )
+
+        assert res.match_score == 0.88
+        assert len(res.strengths) == 2
+        assert res.skill_gaps == ["Kubernetes"]
+        assert len(res.cv_customization_tips) == 1
+        assert len(res.interview_talking_points) == 1
+
+        # Verify provider received prompt containing token-pruned hints
+        call_args = provider.generate_structured.call_args[1]
+        assert "PRE-COMPUTED FAST MATCH HINTS" in call_args["prompt"]
+        assert "PRUNED CANDIDATE DATA" in call_args["prompt"]
+        assert "PRUNED JOB SPECIFICATION" in call_args["prompt"]
+
+    @pytest.mark.asyncio
+    async def test_deep_match_candidate_llm_failure_fallback(self):
+        svc = MagicMock()
+        svc.get_cv_embeddings = AsyncMock(return_value={})
+        svc.get_candidate_profile_embeddings = AsyncMock(return_value={})
+        svc.get_job_embeddings = AsyncMock(return_value={})
+
+        provider = _make_mock_provider(structured_raise=RuntimeError("Gemini quota exceeded"))
+        calc = MatchCalculator(provider=provider, embedding_svc=svc)
+
+        res = await calc.deep_match_candidate(
+            cv_data=_minimal_cv(),
+            jd_data=_minimal_jd(),
+            candidate_id=uuid4(),
+            cv_id=uuid4(),
+            job_id=uuid4(),
+        )
+
+        assert isinstance(res, CandidateInsightResult)
+        assert res.match_score == 0.0
+        assert len(res.strengths) > 0
+        assert len(res.cv_customization_tips) > 0
+
+
+# ---------------------------------------------------------------------------
+# Test Deep Match Recruiter (B2B)
+# ---------------------------------------------------------------------------
+
+class TestDeepMatchRecruiter:
+    @pytest.mark.asyncio
+    async def test_deep_match_recruiter_happy_path(self):
+        svc = MagicMock()
+        svc.get_cv_embeddings = AsyncMock(return_value={"skills": [0.6, 0.6], "full": [0.6, 0.6]})
+        svc.get_job_embeddings = AsyncMock(return_value={"requirements": [0.6, 0.6], "full": [0.6, 0.6]})
+
+        b2b_result = RecruiterScreeningResult(
+            hiring_recommendation="STRONG_HIRE",
+            risk_analysis=RiskAnalysis(
+                risk_level="LOW",
+                red_flags=[],
+                technical_depth_gaps=[],
+                job_hopping_risk="LOW",
+            ),
+            technical_fit_summary="Candidate displays solid mastery in required backend stack.",
+            suggested_interview_questions=[
+                SuggestedInterviewQuestion(
+                    question="How do you handle DB connection pool exhaustion?",
+                    purpose="Test resilience design",
+                    expected_answer_criteria="Explains backpressure and connection timeouts.",
+                )
+            ],
+        )
+        provider = _make_mock_provider(structured_result=b2b_result)
+        calc = MatchCalculator(provider=provider, embedding_svc=svc)
+
+        res = await calc.deep_match_recruiter(
+            cv_data=_minimal_cv(),
+            jd_data=_minimal_jd(),
+            application_id=uuid4(),
+            job_id=uuid4(),
+            cv_id=uuid4(),
+        )
+
+        assert res.hiring_recommendation == "STRONG_HIRE"
+        assert res.risk_analysis.risk_level == "LOW"
+        assert len(res.suggested_interview_questions) == 1
+        assert "connection pool" in res.suggested_interview_questions[0].question
+
+    @pytest.mark.asyncio
+    async def test_deep_match_recruiter_llm_failure_fallback(self):
+        svc = MagicMock()
+        svc.get_cv_embeddings = AsyncMock(return_value={})
+        svc.get_job_embeddings = AsyncMock(return_value={})
+
+        provider = _make_mock_provider(structured_raise=RuntimeError("Provider timeout"))
+        calc = MatchCalculator(provider=provider, embedding_svc=svc)
+
+        res = await calc.deep_match_recruiter(
+            cv_data=_minimal_cv(),
+            jd_data=_minimal_jd(),
+            application_id=uuid4(),
+            job_id=uuid4(),
+            cv_id=uuid4(),
+        )
+
+        assert isinstance(res, RecruiterScreeningResult)
+        assert res.hiring_recommendation in ["STRONG_HIRE", "HIRE", "NEUTRAL", "NO_HIRE", "STRONG_NO_HIRE"]
+        assert res.risk_analysis.risk_level in ["LOW", "MEDIUM", "HIGH"]
+        assert len(res.suggested_interview_questions) > 0
 
 
 # ---------------------------------------------------------------------------
