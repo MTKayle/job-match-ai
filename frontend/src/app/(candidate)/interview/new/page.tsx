@@ -167,7 +167,7 @@ function InterviewSetupContent() {
         <div className="flex items-center gap-2 text-xs font-medium text-slate-500 mb-4">
           <Link
             href="/interview"
-            className="inline-flex items-center gap-1.5 text-slate-600 hover:text-emerald-700 transition"
+            className="inline-flex items-center gap-1.5 text-slate-600 hover:text-zinc-900 transition"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Hub Phỏng vấn</span>
@@ -179,10 +179,10 @@ function InterviewSetupContent() {
         {/* Page Header */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6 pb-5 border-b border-slate-200/80">
           <div>
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 bg-emerald-50 text-emerald-800 rounded-full text-xs font-semibold border border-emerald-200/80 mb-2">
-              <Sparkles className="w-3.5 h-3.5 text-[#009951]" />
+            <div className="inline-flex items-center gap-2 px-2.5 py-1 bg-zinc-100 text-zinc-800 rounded-full text-xs font-semibold border border-zinc-200 mb-2">
+              <Sparkles className="w-3.5 h-3.5 text-zinc-900" />
               <span>AI Adaptive Mock Interview Engine</span>
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="w-1.5 h-1.5 rounded-full bg-zinc-900 animate-pulse" />
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
               Cấu hình Buổi Phỏng vấn Giả lập
@@ -195,13 +195,13 @@ function InterviewSetupContent() {
           {/* Quick Metrics Pills */}
           <div className="hidden lg:flex items-center gap-2 text-[11px] text-slate-600">
             <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-white rounded-lg border border-slate-200 font-medium shadow-2xs">
-              <Target className="w-3.5 h-3.5 text-emerald-600" /> Chuẩn JD thực tế
+              <Target className="w-3.5 h-3.5 text-zinc-900" /> Chuẩn JD thực tế
             </span>
             <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-white rounded-lg border border-slate-200 font-medium shadow-2xs">
-              <Award className="w-3.5 h-3.5 text-blue-600" /> Khung đánh giá STAR
+              <Award className="w-3.5 h-3.5 text-zinc-900" /> Khung đánh giá STAR
             </span>
             <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-white rounded-lg border border-slate-200 font-medium shadow-2xs">
-              <Mic className="w-3.5 h-3.5 text-purple-600" /> Tương tác Giọng nói & Text
+              <Mic className="w-3.5 h-3.5 text-zinc-900" /> Tương tác Giọng nói & Text
             </span>
           </div>
         </div>
@@ -214,11 +214,11 @@ function InterviewSetupContent() {
             <section className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs transition hover:border-slate-300">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3.5">
                 <div className="flex items-center gap-2.5">
-                  <span className="w-6 h-6 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center justify-center shrink-0">
+                  <span className="w-6 h-6 rounded-lg bg-zinc-900 text-white text-xs font-bold flex items-center justify-center shrink-0">
                     1
                   </span>
                   <div className="flex items-center gap-2">
-                    <Briefcase className="w-4 h-4 text-[#009951]" />
+                    <Briefcase className="w-4 h-4 text-zinc-900" />
                     <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wide">
                       Chọn vị trí công việc mục tiêu
                     </h2>
@@ -238,7 +238,7 @@ function InterviewSetupContent() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Tìm theo chức danh, tên công ty hoặc kỹ năng (VD: React, Node, Frontend...)"
-                    className="w-full pl-9 pr-8 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition text-slate-800 placeholder:text-slate-400"
+                    className="w-full pl-9 pr-8 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-zinc-900/10 focus:border-zinc-900 transition text-slate-800 placeholder:text-slate-400"
                   />
                   {searchQuery && (
                     <button
@@ -264,7 +264,7 @@ function InterviewSetupContent() {
                       onClick={() => setSelectedCategory(cat.id)}
                       className={`px-2.5 py-1 rounded-lg font-medium whitespace-nowrap transition cursor-pointer ${
                         selectedCategory === cat.id
-                          ? "bg-emerald-600 text-white shadow-2xs"
+                          ? "bg-zinc-900 text-white shadow-2xs"
                           : "bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900"
                       }`}
                     >
@@ -286,7 +286,7 @@ function InterviewSetupContent() {
                         setSearchQuery("");
                         setSelectedCategory("all");
                       }}
-                      className="mt-2 text-xs text-emerald-700 font-semibold hover:underline"
+                      className="mt-2 text-xs text-zinc-900 font-semibold hover:underline"
                     >
                       Xóa bộ lọc để xem tất cả
                     </button>
@@ -303,7 +303,7 @@ function InterviewSetupContent() {
                         onClick={() => setSelectedJobId(j.id)}
                         className={`p-3 rounded-xl border cursor-pointer transition-all flex items-start justify-between gap-3 ${
                           isSelected
-                            ? "border-[#009951] bg-emerald-50/60 ring-2 ring-emerald-500/20 shadow-xs"
+                            ? "border-zinc-900 bg-zinc-50/90 ring-2 ring-zinc-900/10 shadow-xs"
                             : "border-slate-200/90 bg-white hover:border-slate-300 hover:bg-slate-50/60"
                         }`}
                       >
@@ -323,7 +323,7 @@ function InterviewSetupContent() {
                                 {j.title}
                               </h3>
                               {isSelected && (
-                                <span className="text-[10px] bg-emerald-600 text-white font-bold px-1.5 py-0.5 rounded">
+                                <span className="text-[10px] bg-zinc-900 text-white font-bold px-1.5 py-0.5 rounded">
                                   Đang chọn
                                 </span>
                               )}
@@ -367,7 +367,7 @@ function InterviewSetupContent() {
                           <div
                             className={`w-5 h-5 rounded-full flex items-center justify-center transition ${
                               isSelected
-                                ? "bg-[#009951] text-white shadow-xs"
+                                ? "bg-zinc-900 text-white shadow-xs"
                                 : "border-2 border-slate-300 bg-white"
                             }`}
                           >
@@ -385,11 +385,11 @@ function InterviewSetupContent() {
             <section className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs transition hover:border-slate-300">
               <div className="flex items-center justify-between mb-3.5">
                 <div className="flex items-center gap-2.5">
-                  <span className="w-6 h-6 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center justify-center shrink-0">
+                  <span className="w-6 h-6 rounded-lg bg-zinc-900 text-white text-xs font-bold flex items-center justify-center shrink-0">
                     2
                   </span>
                   <div className="flex items-center gap-2">
-                    <FileText className="w-4 h-4 text-[#009951]" />
+                    <FileText className="w-4 h-4 text-zinc-900" />
                     <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wide">
                       Chọn phiên bản CV đối chiếu
                     </h2>
@@ -411,14 +411,14 @@ function InterviewSetupContent() {
                       onClick={() => setSelectedCvId(cv.id)}
                       className={`p-3.5 rounded-xl border cursor-pointer transition-all flex items-start justify-between gap-3 ${
                         isSelected
-                          ? "border-[#009951] bg-emerald-50/60 ring-2 ring-emerald-500/20 shadow-xs"
+                          ? "border-zinc-900 bg-zinc-50/90 ring-2 ring-zinc-900/10 shadow-xs"
                           : "border-slate-200/90 bg-white hover:border-slate-300 hover:bg-slate-50/60"
                       }`}
                     >
                       <div className="flex items-start gap-2.5 min-w-0">
                         <div
                           className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
-                            isSelected ? "bg-emerald-600 text-white" : "bg-emerald-50 text-[#009951]"
+                            isSelected ? "bg-zinc-900 text-white" : "bg-zinc-100 text-zinc-900"
                           }`}
                         >
                           <FileText className="w-4 h-4" />
@@ -431,7 +431,7 @@ function InterviewSetupContent() {
                             {cv.fileName || "Hồ sơ cá nhân"} {cv.fileSize ? `• ${cv.fileSize}` : ""}
                           </p>
                           <div className="flex items-center gap-1.5 mt-2 flex-wrap">
-                            <span className="text-[10px] bg-emerald-50 text-emerald-800 border border-emerald-200/80 px-2 py-0.5 rounded font-semibold">
+                            <span className="text-[10px] bg-zinc-100 text-zinc-800 border border-zinc-200 px-2 py-0.5 rounded font-semibold">
                               {skillsCount} kỹ năng đã phân tích
                             </span>
                             {cv.isPrimary && (
@@ -448,7 +448,7 @@ function InterviewSetupContent() {
                         <div
                           className={`w-4 h-4 rounded-full flex items-center justify-center transition ${
                             isSelected
-                              ? "bg-[#009951] text-white"
+                              ? "bg-zinc-900 text-white"
                               : "border-2 border-slate-300 bg-white"
                           }`}
                         >
@@ -465,11 +465,11 @@ function InterviewSetupContent() {
             <section className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs transition hover:border-slate-300">
               <div className="flex items-center justify-between mb-3.5">
                 <div className="flex items-center gap-2.5">
-                  <span className="w-6 h-6 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center justify-center shrink-0">
+                  <span className="w-6 h-6 rounded-lg bg-zinc-900 text-white text-xs font-bold flex items-center justify-center shrink-0">
                     3
                   </span>
                   <div className="flex items-center gap-2">
-                    <Sliders className="w-4 h-4 text-[#009951]" />
+                    <Sliders className="w-4 h-4 text-zinc-900" />
                     <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wide">
                       Chế độ phỏng vấn & Thử thách AI
                     </h2>
@@ -483,21 +483,21 @@ function InterviewSetupContent() {
                   onClick={() => setDifficulty("standard")}
                   className={`p-4 rounded-xl border cursor-pointer transition-all flex flex-col justify-between ${
                     difficulty === "standard"
-                      ? "border-[#009951] bg-emerald-50/60 ring-2 ring-emerald-500/20 shadow-xs"
+                      ? "border-zinc-900 bg-zinc-50/90 ring-2 ring-zinc-900/10 shadow-xs"
                       : "border-slate-200/90 bg-white hover:border-slate-300"
                   }`}
                 >
                   <div>
                     <div className="flex items-center justify-between mb-2">
                       <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold text-xs">
-                          <Target className="w-4 h-4 text-[#009951]" />
+                        <div className="w-7 h-7 rounded-lg bg-zinc-100 text-zinc-900 flex items-center justify-center font-bold text-xs">
+                          <Target className="w-4 h-4 text-zinc-900" />
                         </div>
                         <span className="font-bold text-xs text-slate-900">
                           Mô phỏng Tiêu chuẩn
                         </span>
                       </div>
-                      <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">
+                      <span className="text-[10px] font-bold text-zinc-800 bg-zinc-100 px-2 py-0.5 rounded-full">
                         Khuyên dùng
                       </span>
                     </div>
@@ -510,7 +510,7 @@ function InterviewSetupContent() {
                     <span className="text-slate-600 font-medium">Độ khó: Vừa phải</span>
                     <CheckCircle2
                       className={`w-4 h-4 ${
-                        difficulty === "standard" ? "text-[#009951]" : "text-slate-300"
+                        difficulty === "standard" ? "text-zinc-900" : "text-slate-300"
                       }`}
                     />
                   </div>
@@ -566,7 +566,7 @@ function InterviewSetupContent() {
                       onClick={() => setLanguage("vi")}
                       className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition ${
                         language === "vi"
-                          ? "bg-white text-emerald-800 shadow-2xs font-bold"
+                          ? "bg-white text-zinc-950 shadow-2xs font-bold"
                           : "text-slate-600 hover:text-slate-900"
                       }`}
                     >
@@ -576,7 +576,7 @@ function InterviewSetupContent() {
                       onClick={() => setLanguage("en")}
                       className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition ${
                         language === "en"
-                          ? "bg-white text-emerald-800 shadow-2xs font-bold"
+                          ? "bg-white text-zinc-950 shadow-2xs font-bold"
                           : "text-slate-600 hover:text-slate-900"
                       }`}
                     >
@@ -601,14 +601,14 @@ function InterviewSetupContent() {
           <div className="lg:col-span-5 xl:col-span-4 lg:sticky lg:top-6 space-y-4">
             <div className="bg-slate-900 text-white rounded-3xl p-5 sm:p-6 shadow-xl border border-slate-800/80 relative overflow-hidden">
               {/* Background ambient glow */}
-              <div className="absolute top-0 right-0 -mr-16 -mt-16 w-48 h-48 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
-              <div className="absolute bottom-0 left-0 -ml-16 -mb-16 w-48 h-48 bg-teal-500/10 rounded-full blur-3xl pointer-events-none" />
+              <div className="absolute top-0 right-0 -mr-16 -mt-16 w-48 h-48 bg-zinc-700/10 rounded-full blur-3xl pointer-events-none" />
+              <div className="absolute bottom-0 left-0 -ml-16 -mb-16 w-48 h-48 bg-zinc-700/10 rounded-full blur-3xl pointer-events-none" />
 
               {/* Status Header */}
               <div className="flex items-center justify-between pb-4 border-b border-white/10 relative z-10">
                 <div className="flex items-center gap-2">
                   <div className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-200">
                     AI Studio Sẵn sàng
                   </span>
                 </div>
@@ -644,18 +644,18 @@ function InterviewSetupContent() {
                 <div className="bg-white/5 rounded-2xl p-3.5 border border-white/10">
                   <div className="flex items-center justify-between text-xs mb-1.5">
                     <span className="text-slate-300 font-medium">Hồ sơ:</span>
-                    <span className="font-bold text-emerald-400 truncate max-w-[180px]">
+                    <span className="font-bold text-white truncate max-w-[180px]">
                       {selectedCv?.extractedData?.fullName || candidate.name}
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-[11px] text-slate-400 mb-2">
                     <span className="truncate">{selectedCv?.title}</span>
-                    <span className="text-emerald-300 font-bold">{estimatedMatchScore}% Khớp</span>
+                    <span className="text-zinc-200 font-bold">{estimatedMatchScore}% Khớp</span>
                   </div>
                   {/* Progress bar */}
                   <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full transition-all duration-500"
+                      className="h-full bg-white rounded-full transition-all duration-500"
                       style={{ width: `${estimatedMatchScore}%` }}
                     />
                   </div>
@@ -665,17 +665,17 @@ function InterviewSetupContent() {
               {/* Dynamic Question Blueprint */}
               <div className="mt-4 pt-4 border-t border-white/10 space-y-2.5 relative z-10">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-slate-200">
-                  <BrainCircuit className="w-4 h-4 text-emerald-400" />
+                  <BrainCircuit className="w-4 h-4 text-zinc-300" />
                   <span>Kịch bản câu hỏi do AI điều phối:</span>
                 </div>
 
                 <div className="space-y-2 text-[11px]">
                   <div className="bg-white/5 rounded-xl p-2.5 border border-white/5 flex items-start gap-2">
-                    <span className="w-5 h-5 rounded-md bg-emerald-500/20 text-emerald-400 font-bold flex items-center justify-center shrink-0 text-[10px]">
+                    <span className="w-5 h-5 rounded-md bg-white/20 text-white font-bold flex items-center justify-center shrink-0 text-[10px]">
                       2Q
                     </span>
                     <div>
-                      <span className="font-bold text-emerald-300 block">Kỹ thuật & Kiến trúc Chuyên sâu</span>
+                      <span className="font-bold text-zinc-200 block">Kỹ thuật & Kiến trúc Chuyên sâu</span>
                       <span className="text-slate-400 text-[10px] leading-tight block">
                         Đánh giá kỹ năng chính ({selectedJob?.skillsRequired?.[0] || "Frontend"}, State, Performance).
                       </span>
@@ -695,11 +695,11 @@ function InterviewSetupContent() {
                   </div>
 
                   <div className="bg-white/5 rounded-xl p-2.5 border border-white/5 flex items-start gap-2">
-                    <span className="w-5 h-5 rounded-md bg-teal-500/20 text-teal-300 font-bold flex items-center justify-center shrink-0 text-[10px]">
+                    <span className="w-5 h-5 rounded-md bg-white/20 text-white font-bold flex items-center justify-center shrink-0 text-[10px]">
                       1Q
                     </span>
                     <div>
-                      <span className="font-bold text-teal-300 block">Tình huống Thực chiến (STAR)</span>
+                      <span className="font-bold text-zinc-200 block">Tình huống Thực chiến (STAR)</span>
                       <span className="text-slate-400 text-[10px] leading-tight block">
                         Đánh giá kỹ năng mềm, giải quyết bất đồng và áp lực tiến độ dự án.
                       </span>
@@ -711,11 +711,11 @@ function InterviewSetupContent() {
               {/* Ready Features guarantee */}
               <div className="mt-4 pt-3 border-t border-white/10 space-y-1.5 text-[10px] text-slate-400 relative z-10">
                 <div className="flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <ShieldCheck className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
                   <span>Phản hồi chi tiết và gợi ý đáp án tối ưu sau mỗi câu trả lời.</span>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <ShieldCheck className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
                   <span>Báo cáo Radar đánh giá năng lực hoàn chỉnh khi kết thúc buổi.</span>
                 </div>
               </div>
@@ -725,7 +725,7 @@ function InterviewSetupContent() {
                 <button
                   onClick={handleStart}
                   disabled={loading || !selectedJobId || !selectedCvId}
-                  className="w-full flex items-center justify-center gap-2 py-3.5 px-4 bg-gradient-to-r from-[#009951] to-emerald-600 hover:from-[#008244] hover:to-emerald-700 active:scale-[0.99] text-white font-bold text-sm rounded-xl shadow-lg shadow-emerald-500/30 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full flex items-center justify-center gap-2 py-3.5 px-4 bg-zinc-900 hover:bg-black text-white font-bold text-sm rounded-xl border border-zinc-700 shadow-lg transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {loading ? (
                     <>
@@ -757,7 +757,7 @@ export default function NewInterviewPage() {
       fallback={
         <div className="min-h-screen flex items-center justify-center bg-slate-50">
           <div className="p-8 text-center bg-white rounded-2xl shadow-sm border border-slate-200">
-            <Loader2 className="w-6 h-6 animate-spin text-emerald-600 mx-auto mb-2" />
+            <Loader2 className="w-6 h-6 animate-spin text-zinc-900 mx-auto mb-2" />
             <p className="text-xs text-slate-500 font-medium">Đang chuẩn bị dữ liệu phỏng vấn...</p>
           </div>
         </div>

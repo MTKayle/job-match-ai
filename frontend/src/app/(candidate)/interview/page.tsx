@@ -249,7 +249,7 @@ export default function InterviewHubPage() {
           <span>›</span>
           <span
             onClick={() => setSelectedCategory("all")}
-            className="hover:text-[#00b14f] transition cursor-pointer"
+            className="hover:text-zinc-900 transition cursor-pointer"
           >
             Luyện phỏng vấn AI
           </span>
@@ -263,17 +263,17 @@ export default function InterviewHubPage() {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-8 pt-1">
           <div className="max-w-3xl">
             {/* Header Badge */}
-            <div className="inline-flex items-center gap-2 px-3 py-1 bg-emerald-50 text-[#00b14f] rounded-full text-xs font-bold mb-3 border border-emerald-200/80 shadow-2xs">
-              <Sparkles className="w-3.5 h-3.5 text-[#00b14f]" />
+            <div className="inline-flex items-center gap-2 px-3 py-1 bg-zinc-100 text-zinc-800 rounded-full text-xs font-bold mb-3 border border-zinc-200 shadow-2xs">
+              <Sparkles className="w-3.5 h-3.5 text-zinc-900" />
               <span>Giả lập phỏng vấn thích ứng thông minh</span>
-              <span className="px-2 py-0.5 bg-[#00b14f] text-white text-[10px] font-black rounded-full uppercase tracking-wider shadow-2xs">
+              <span className="px-2 py-0.5 bg-zinc-900 text-white text-[10px] font-black rounded-full uppercase tracking-wider shadow-2xs">
                 AI MOCK
               </span>
             </div>
 
             <h1 className="text-2xl sm:text-3xl lg:text-[34px] font-black text-slate-900 tracking-tight leading-tight">
               Luyện phỏng vấn cùng AI{" "}
-              <span className="text-[#00b14f]">{activeMeta.highlight}</span> chuẩn 2026
+              <span className="text-zinc-900">{activeMeta.highlight}</span> chuẩn 2026
             </h1>
 
             <p className="mt-3 text-xs sm:text-sm text-slate-600 leading-relaxed max-w-2xl font-normal">
@@ -288,16 +288,16 @@ export default function InterviewHubPage() {
             <div className="mt-5 flex flex-wrap items-center gap-3">
               <Link
                 href="/interview/new"
-                className="inline-flex items-center gap-2 px-6 py-2.5 bg-[#00b14f] hover:bg-[#009944] text-white text-xs sm:text-sm font-bold rounded-full shadow-md shadow-[#00b14f]/25 transition hover:scale-[1.02] cursor-pointer"
+                className="inline-flex items-center gap-2 px-6 py-2.5 bg-zinc-900 hover:bg-black text-white text-xs sm:text-sm font-bold rounded-full shadow-md transition hover:scale-[1.02] cursor-pointer"
               >
                 <Play className="w-4 h-4 fill-white" />
                 <span>Bắt đầu buổi phỏng vấn mới</span>
               </Link>
               <a
                 href="#how-it-works"
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold rounded-full border border-slate-200/90 shadow-2xs transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white hover:bg-zinc-50 text-slate-700 text-xs sm:text-sm font-semibold rounded-full border border-slate-200/90 shadow-2xs transition cursor-pointer"
               >
-                <Sparkles className="w-3.5 h-3.5 text-[#00b14f]" />
+                <Sparkles className="w-3.5 h-3.5 text-zinc-900" />
                 <span>Cách thức hoạt động</span>
               </a>
             </div>
@@ -307,13 +307,13 @@ export default function InterviewHubPage() {
           <div className="shrink-0 flex items-center justify-center md:justify-end">
             <div className="relative group cursor-pointer">
               {/* Luminous aura on hover */}
-              <div className="absolute -inset-3 bg-gradient-to-r from-emerald-400/30 to-teal-400/30 rounded-full blur-xl opacity-0 group-hover:opacity-100 transition-all duration-500 scale-90 group-hover:scale-110 pointer-events-none" />
+              <div className="absolute -inset-3 bg-zinc-200/50 rounded-full blur-xl opacity-0 group-hover:opacity-100 transition-all duration-500 scale-90 group-hover:scale-110 pointer-events-none" />
 
               {/* Interactive Speech Bubble on Hover - auto-sized, no text overflow */}
-              <div className="absolute -top-10 left-1/2 -translate-x-1/2 md:translate-x-0 md:left-auto md:right-0 w-max max-w-[calc(100vw-2.5rem)] px-4 py-2 bg-white/95 backdrop-blur-md rounded-2xl border border-emerald-300 shadow-xl flex items-center gap-2 text-xs font-bold text-slate-800 opacity-0 group-hover:opacity-100 translate-y-1.5 group-hover:translate-y-0 transition-all duration-300 pointer-events-none z-20 whitespace-nowrap">
-                <span className="text-emerald-600 text-sm shrink-0">🎙️</span>
+              <div className="absolute -top-10 left-1/2 -translate-x-1/2 md:translate-x-0 md:left-auto md:right-0 w-max max-w-[calc(100vw-2.5rem)] px-4 py-2 bg-white/95 backdrop-blur-md rounded-2xl border border-zinc-200 shadow-xl flex items-center gap-2 text-xs font-bold text-slate-800 opacity-0 group-hover:opacity-100 translate-y-1.5 group-hover:translate-y-0 transition-all duration-300 pointer-events-none z-20 whitespace-nowrap">
+                <span className="text-zinc-900 text-sm shrink-0">🎙️</span>
                 <span>Sẵn sàng phỏng vấn 1-1 cùng mình chưa nào?</span>
-                <span className="w-2.5 h-2.5 bg-white border-r border-b border-emerald-300 absolute -bottom-1.5 left-1/2 -translate-x-1/2 md:left-auto md:right-14 md:translate-x-0 rotate-45" />
+                <span className="w-2.5 h-2.5 bg-white border-r border-b border-zinc-200 absolute -bottom-1.5 left-1/2 -translate-x-1/2 md:left-auto md:right-14 md:translate-x-0 rotate-45" />
               </div>
 
               <img
@@ -323,8 +323,8 @@ export default function InterviewHubPage() {
               />
 
               {/* Online pulse status badge */}
-              <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap px-2.5 py-0.5 rounded-full bg-white/95 border border-emerald-200 shadow-xs flex items-center gap-1.5 text-[10px] font-bold text-slate-700 group-hover:border-emerald-400 transition">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap px-2.5 py-0.5 rounded-full bg-white/95 border border-zinc-200 shadow-xs flex items-center gap-1.5 text-[10px] font-bold text-slate-700 group-hover:border-zinc-400 transition">
+                <span className="w-2 h-2 rounded-full bg-zinc-900 animate-pulse" />
                 <span>AI Interviewer sẵn sàng</span>
               </div>
             </div>
@@ -345,11 +345,11 @@ export default function InterviewHubPage() {
                   onClick={() => setSelectedCategory(tab.id as any)}
                   className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                     isActive
-                      ? "bg-[#00b14f] text-white shadow-md shadow-[#00b14f]/25"
-                      : "bg-white text-slate-600 border border-slate-200 hover:border-slate-300 hover:bg-slate-50"
+                      ? "bg-zinc-900 text-white shadow-md"
+                      : "bg-white text-slate-600 border border-slate-200 hover:border-slate-300 hover:bg-zinc-50"
                   }`}
                 >
-                  <Icon className={`w-3.5 h-3.5 ${isActive ? "text-white" : "text-[#00b14f]"}`} />
+                  <Icon className={`w-3.5 h-3.5 ${isActive ? "text-white" : "text-zinc-900"}`} />
                   <span>{tab.label}</span>
                 </button>
               );
@@ -376,7 +376,7 @@ export default function InterviewHubPage() {
                     setIsLangDropdownOpen(false);
                   }}
                   className={`w-full text-left px-3.5 py-2 text-xs flex items-center gap-2 hover:bg-slate-50 transition ${
-                    language === "vi" ? "font-bold text-[#00b14f]" : "text-slate-700"
+                    language === "vi" ? "font-bold text-zinc-950" : "text-slate-700"
                   }`}
                 >
                   <span>🇻🇳</span>
@@ -389,7 +389,7 @@ export default function InterviewHubPage() {
                     setIsLangDropdownOpen(false);
                   }}
                   className={`w-full text-left px-3.5 py-2 text-xs flex items-center gap-2 hover:bg-slate-50 transition ${
-                    language === "en" ? "font-bold text-[#00b14f]" : "text-slate-700"
+                    language === "en" ? "font-bold text-zinc-950" : "text-slate-700"
                   }`}
                 >
                   <span>🇬🇧</span>
@@ -411,7 +411,7 @@ export default function InterviewHubPage() {
             </h2>
             <Link
               href="/interview/new"
-              className="text-xs font-bold text-[#00b14f] hover:underline flex items-center gap-1"
+              className="text-xs font-bold text-zinc-900 hover:underline flex items-center gap-1"
             >
               <span>Tùy chỉnh kịch bản theo JD riêng</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -422,7 +422,7 @@ export default function InterviewHubPage() {
             {filteredTracks.map((track) => (
               <div
                 key={track.id}
-                className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-2xs hover:shadow-md hover:border-emerald-300 transition-all duration-200 flex flex-col justify-between group relative overflow-hidden"
+                className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-2xs hover:shadow-md hover:border-zinc-300 transition-all duration-200 flex flex-col justify-between group relative overflow-hidden"
               >
                 {/* Hot Badge */}
                 {track.hotBadge && (
@@ -445,7 +445,7 @@ export default function InterviewHubPage() {
                     </span>
                   </div>
 
-                  <h3 className="font-bold text-sm sm:text-base text-slate-900 group-hover:text-[#00b14f] transition-colors line-clamp-1">
+                  <h3 className="font-bold text-sm sm:text-base text-slate-900 group-hover:text-black transition-colors line-clamp-1">
                     {track.title}
                   </h3>
 
@@ -454,8 +454,8 @@ export default function InterviewHubPage() {
                     <span>{track.role}</span>
                   </p>
 
-                  <p className="text-[11px] text-emerald-700 font-medium mt-1 flex items-center gap-1">
-                    <Building2 className="w-3 h-3 text-emerald-600" />
+                  <p className="text-[11px] text-zinc-600 font-medium mt-1 flex items-center gap-1">
+                    <Building2 className="w-3 h-3 text-zinc-500" />
                     <span className="truncate">Doanh nghiệp: {track.companyTarget}</span>
                   </p>
 
@@ -482,7 +482,7 @@ export default function InterviewHubPage() {
                   </span>
                   <Link
                     href={`/interview/new?track=${track.id}`}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-50 hover:bg-[#00b14f] text-[#00b14f] hover:text-white text-xs font-bold transition shadow-2xs group-hover:shadow"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-900 text-zinc-900 hover:text-white text-xs font-bold transition shadow-2xs group-hover:shadow"
                   >
                     <span>Luyện tập ngay</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -510,9 +510,9 @@ export default function InterviewHubPage() {
               return (
                 <div
                   key={i}
-                  className="bg-white rounded-3xl border border-slate-200/80 p-5 shadow-2xs hover:border-emerald-300 hover:shadow-xs transition group"
+                  className="bg-white rounded-3xl border border-slate-200/80 p-5 shadow-2xs hover:border-zinc-300 hover:shadow-xs transition group"
                 >
-                  <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-[#00b14f] flex items-center justify-center mb-3 group-hover:scale-105 transition-transform border border-emerald-100">
+                  <div className="w-11 h-11 rounded-2xl bg-zinc-100 text-zinc-900 flex items-center justify-center mb-3 group-hover:scale-105 transition-transform border border-zinc-200">
                     <Icon className="w-5 h-5" />
                   </div>
                   <h3 className="font-bold text-sm text-slate-900 mb-1.5">{f.title}</h3>
@@ -534,10 +534,10 @@ export default function InterviewHubPage() {
             {recentSessions.map((s) => (
               <div
                 key={s.id}
-                className="bg-white rounded-3xl border border-slate-200/80 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs hover:shadow-xs hover:border-emerald-200 transition"
+                className="bg-white rounded-3xl border border-slate-200/80 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs hover:shadow-xs hover:border-zinc-300 transition"
               >
                 <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-[#00b14f] flex items-center justify-center shrink-0 border border-emerald-100 shadow-2xs">
+                  <div className="w-12 h-12 rounded-2xl bg-zinc-100 text-zinc-900 flex items-center justify-center shrink-0 border border-zinc-200 shadow-2xs">
                     <MessageSquareCode className="w-6 h-6" />
                   </div>
                   <div>
@@ -555,12 +555,12 @@ export default function InterviewHubPage() {
                 <div className="flex items-center gap-4 self-end sm:self-auto">
                   <div className="text-right">
                     <span className="text-[10px] uppercase font-bold text-slate-400 block">Điểm tổng kết</span>
-                    <span className="text-xl font-black text-[#00b14f]">{s.score}/100</span>
+                    <span className="text-xl font-black text-zinc-950">{s.score}/100</span>
                   </div>
 
                   <Link
                     href={`/interview/${s.id}/report`}
-                    className="flex items-center gap-1.5 px-4 py-2 bg-slate-100 hover:bg-emerald-50 hover:text-[#00b14f] text-slate-800 text-xs font-bold rounded-2xl transition"
+                    className="flex items-center gap-1.5 px-4 py-2 bg-slate-100 hover:bg-zinc-900 hover:text-white text-slate-800 text-xs font-bold rounded-2xl transition"
                   >
                     <span>Xem báo cáo chi tiết</span>
                     <ArrowRight className="w-3.5 h-3.5" />

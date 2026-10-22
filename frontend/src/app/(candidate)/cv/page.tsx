@@ -102,7 +102,7 @@ export default function CVManagementPage() {
       <div className="mb-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <div className="p-2 bg-emerald-100 text-[#009951] rounded-xl shadow-2xs">
+            <div className="p-2 bg-zinc-100 text-zinc-900 rounded-xl shadow-2xs">
               <FileText className="w-6 h-6" />
             </div>
             <div>
@@ -120,14 +120,14 @@ export default function CVManagementPage() {
         <div className="flex items-center gap-3 flex-wrap">
           <Link
             href="/cv/builder"
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-emerald-600 to-[#009951] hover:from-emerald-700 hover:to-[#008244] text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-500/25 cursor-pointer transition hover:-translate-y-0.5"
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-zinc-900 hover:bg-black text-white rounded-xl text-xs font-bold shadow-md cursor-pointer transition hover:-translate-y-0.5"
           >
-            <Sparkles className="w-4 h-4 text-emerald-100" />
+            <Sparkles className="w-4 h-4 text-zinc-300" />
             <span>Kho Mẫu & Tạo CV mới</span>
           </Link>
 
-          <label className="inline-flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold shadow-2xs cursor-pointer transition">
-            <UploadCloud className="w-4 h-4 text-[#009951]" />
+          <label className="inline-flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-zinc-50 text-slate-700 border border-slate-200 rounded-xl text-xs font-semibold shadow-2xs cursor-pointer transition">
+            <UploadCloud className="w-4 h-4 text-zinc-900" />
             <span>Tải lên CV (PDF)</span>
             <input
               type="file"
@@ -143,7 +143,7 @@ export default function CVManagementPage() {
       {/* Metrics Banner */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
         <div className="p-3.5 bg-white rounded-2xl border border-slate-200/80 shadow-2xs flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#009951] flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-zinc-100 text-zinc-900 flex items-center justify-center shrink-0">
             <FolderOpen className="w-5 h-5" />
           </div>
           <div>
@@ -163,17 +163,17 @@ export default function CVManagementPage() {
         </div>
 
         <div className="p-3.5 bg-white rounded-2xl border border-slate-200/80 shadow-2xs flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-zinc-100 text-zinc-900 flex items-center justify-center shrink-0">
             <ShieldCheck className="w-5 h-5" />
           </div>
           <div>
             <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Định dạng ATS</p>
-            <p className="text-lg font-extrabold text-emerald-600">100% Chuẩn</p>
+            <p className="text-lg font-extrabold text-zinc-950">100% Chuẩn</p>
           </div>
         </div>
 
         <div className="p-3.5 bg-white rounded-2xl border border-slate-200/80 shadow-2xs flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#009951] flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-zinc-100 text-zinc-900 flex items-center justify-center shrink-0">
             <CheckCircle2 className="w-5 h-5" />
           </div>
           <div>
@@ -185,17 +185,17 @@ export default function CVManagementPage() {
 
       {/* Uploading Progress Notification */}
       {isUploading && (
-        <div className="mb-6 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 animate-in fade-in shadow-xs">
-          <div className="flex items-center justify-between text-xs font-semibold text-emerald-950 mb-2">
+        <div className="mb-6 p-4 rounded-2xl bg-zinc-50 border border-zinc-200 animate-in fade-in shadow-xs">
+          <div className="flex items-center justify-between text-xs font-semibold text-zinc-900 mb-2">
             <span className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-[#009951] animate-spin" />
+              <Sparkles className="w-4 h-4 text-zinc-900 animate-spin" />
               Đang phân tích cấu trúc CV bằng JobMatch AI & trích xuất dữ liệu hồ sơ...
             </span>
-            <span className="text-[#009951] font-bold">{uploadProgress}%</span>
+            <span className="text-zinc-900 font-bold">{uploadProgress}%</span>
           </div>
-          <div className="w-full h-2 bg-emerald-100 rounded-full overflow-hidden">
+          <div className="w-full h-2 bg-zinc-200 rounded-full overflow-hidden">
             <div
-              className="h-full bg-[#009951] transition-all duration-300 rounded-full"
+              className="h-full bg-zinc-900 transition-all duration-300 rounded-full"
               style={{ width: `${uploadProgress}%` }}
             />
           </div>
@@ -212,7 +212,7 @@ export default function CVManagementPage() {
             </h2>
             <Link
               href="/profile"
-              className="text-[11px] text-[#009951] hover:underline font-semibold"
+              className="text-[11px] text-zinc-900 hover:underline font-semibold"
             >
               Cập nhật tài khoản →
             </Link>
@@ -222,20 +222,20 @@ export default function CVManagementPage() {
             {/* Quick Create Card */}
             <Link
               href="/cv/builder"
-              className="p-3.5 rounded-2xl border-2 border-dashed border-emerald-300/80 bg-gradient-to-r from-emerald-50/50 to-teal-50/30 hover:border-[#009951] cursor-pointer transition-all flex items-center justify-between group shadow-2xs hover:shadow-xs"
+              className="p-3.5 rounded-2xl border-2 border-dashed border-zinc-300 bg-zinc-50/70 hover:border-zinc-900 hover:bg-zinc-100/70 cursor-pointer transition-all flex items-center justify-between group shadow-2xs hover:shadow-xs"
             >
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-white border border-emerald-200 text-[#009951] flex items-center justify-center shadow-2xs group-hover:scale-105 transition shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-white border border-zinc-200 text-zinc-900 flex items-center justify-center shadow-2xs group-hover:scale-105 transition shrink-0">
                   <Plus className="w-5 h-5" />
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-slate-900 group-hover:text-[#009951] transition">
+                  <p className="text-xs font-bold text-slate-900 group-hover:text-black transition">
                     Tạo CV mới trực tuyến
                   </p>
                   <p className="text-[10px] text-slate-500">4 Mẫu chuẩn Doanh nghiệp & ATS</p>
                 </div>
               </div>
-              <span className="text-[10px] font-bold text-[#009951] bg-white border border-emerald-200 px-2.5 py-1 rounded-lg shrink-0 flex items-center gap-1 group-hover:bg-[#009951] group-hover:text-white transition">
+              <span className="text-[10px] font-bold text-zinc-900 bg-white border border-zinc-300 px-2.5 py-1 rounded-lg shrink-0 flex items-center gap-1 group-hover:bg-zinc-900 group-hover:text-white transition">
                 Tạo ngay <ArrowRight className="w-3 h-3" />
               </span>
             </Link>
@@ -252,13 +252,13 @@ export default function CVManagementPage() {
                   }}
                   className={`p-4 rounded-2xl border cursor-pointer transition-all relative ${
                     isSelected
-                      ? "bg-emerald-50/70 border-[#009951] shadow-md ring-2 ring-emerald-500/15"
-                      : "bg-white border-slate-200/80 hover:border-emerald-200 hover:shadow-xs"
+                      ? "bg-zinc-50/90 border-zinc-900 shadow-md ring-2 ring-zinc-900/10"
+                      : "bg-white border-slate-200/80 hover:border-zinc-300 hover:shadow-xs"
                   }`}
                 >
                   {/* Left indicator strip when selected */}
                   {isSelected && (
-                    <div className="absolute left-0 top-3 bottom-3 w-1 bg-[#009951] rounded-r-full" />
+                    <div className="absolute left-0 top-3 bottom-3 w-1 bg-zinc-900 rounded-r-full" />
                   )}
 
                   <div className="flex items-start justify-between gap-2 pl-1">
@@ -266,14 +266,14 @@ export default function CVManagementPage() {
                       <div
                         className={`p-2.5 rounded-xl shrink-0 mt-0.5 transition ${
                           isSelected
-                            ? "bg-[#009951] text-white shadow-2xs"
+                            ? "bg-zinc-900 text-white shadow-2xs"
                             : "bg-slate-100 text-slate-600"
                         }`}
                       >
                         <FileText className="w-5 h-5" />
                       </div>
                       <div className="min-w-0 flex-1">
-                        <h3 className={`font-bold text-xs sm:text-sm truncate ${isSelected ? "text-emerald-950 font-extrabold" : "text-slate-900"}`}>
+                        <h3 className={`font-bold text-xs sm:text-sm truncate ${isSelected ? "text-zinc-950 font-extrabold" : "text-slate-900"}`}>
                           {cv.title}
                         </h3>
                         <p className="text-[11px] text-slate-500 mt-0.5 truncate">{cv.fileName}</p>
@@ -299,7 +299,7 @@ export default function CVManagementPage() {
 
                   <div className="flex items-center justify-between mt-3 pt-2.5 border-t border-slate-100 text-xs pl-1">
                     <span className="text-[11px] text-slate-500 font-medium flex items-center gap-1">
-                      <Layers className="w-3.5 h-3.5 text-[#009951]" />
+                      <Layers className="w-3.5 h-3.5 text-zinc-900" />
                       {cv.extractedData.skills.length} kỹ năng bóc tách
                     </span>
 
@@ -310,7 +310,7 @@ export default function CVManagementPage() {
                             e.stopPropagation();
                             await activateCvBackend(cv.id);
                           }}
-                          className="text-[11px] text-[#009951] hover:underline font-semibold cursor-pointer"
+                          className="text-[11px] text-zinc-900 hover:underline font-semibold cursor-pointer"
                         >
                           Đặt làm bản chính
                         </button>
@@ -356,7 +356,7 @@ export default function CVManagementPage() {
                         Bản chính
                       </span>
                     )}
-                    <span className="px-2.5 py-0.5 bg-emerald-100 text-[#009951] text-[10px] font-semibold rounded-md border border-emerald-200">
+                    <span className="px-2.5 py-0.5 bg-zinc-100 text-zinc-900 text-[10px] font-semibold rounded-md border border-zinc-200">
                       Chuẩn hóa ATS
                     </span>
                   </div>
@@ -372,7 +372,7 @@ export default function CVManagementPage() {
                       href={selectedCv.pdfUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-xl border border-slate-200 shadow-2xs transition"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-zinc-50 text-slate-700 text-xs font-semibold rounded-xl border border-slate-200 shadow-2xs transition"
                     >
                       <ExternalLink className="w-3.5 h-3.5 text-slate-500" />
                       <span>Mở PDF</span>
@@ -381,7 +381,7 @@ export default function CVManagementPage() {
 
                   <Link
                     href={`/cv/builder?id=${selectedCv.id}`}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-50 hover:bg-emerald-100 text-[#009951] text-xs font-bold rounded-xl border border-emerald-300 transition cursor-pointer shadow-2xs"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-900 text-xs font-bold rounded-xl border border-zinc-300 transition cursor-pointer shadow-2xs"
                   >
                     <Edit3 className="w-3.5 h-3.5" />
                     <span>Mở trong Studio CV</span>
@@ -392,7 +392,7 @@ export default function CVManagementPage() {
                       onClick={async () => {
                         await activateCvBackend(selectedCv.id);
                       }}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#009951] hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm cursor-pointer transition"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 bg-zinc-900 hover:bg-black text-white text-xs font-bold rounded-xl shadow-sm cursor-pointer transition"
                     >
                       <Star className="w-3.5 h-3.5" />
                       <span>Đặt làm bản chính</span>
@@ -408,7 +408,7 @@ export default function CVManagementPage() {
                     onClick={() => setActiveTab("preview")}
                     className={`pb-3 px-3 text-xs sm:text-sm font-bold flex items-center gap-2 border-b-2 transition cursor-pointer ${
                       activeTab === "preview"
-                        ? "border-[#009951] text-[#009951]"
+                        ? "border-zinc-900 text-zinc-950"
                         : "border-transparent text-slate-500 hover:text-slate-800"
                     }`}
                   >
@@ -420,11 +420,11 @@ export default function CVManagementPage() {
                     onClick={() => setActiveTab("extracted")}
                     className={`pb-3 px-3 text-xs sm:text-sm font-bold flex items-center gap-2 border-b-2 transition cursor-pointer ${
                       activeTab === "extracted"
-                        ? "border-[#009951] text-[#009951]"
+                        ? "border-zinc-900 text-zinc-950"
                         : "border-transparent text-slate-500 hover:text-slate-800"
                     }`}
                   >
-                    <Sparkles className="w-4 h-4 text-[#009951]" />
+                    <Sparkles className="w-4 h-4 text-zinc-900" />
                     <span>Dữ liệu AI bóc tách ({selectedCv.extractedData.skills.length} kỹ năng)</span>
                   </button>
                 </div>
@@ -467,13 +467,13 @@ export default function CVManagementPage() {
                     <div className="w-full flex flex-col items-center space-y-3">
                       <div className="w-full flex items-center justify-between text-xs text-slate-600 bg-white px-4 py-2.5 rounded-xl border border-slate-200 shadow-2xs">
                         <span className="flex items-center gap-2 font-medium text-slate-700">
-                          <FileCheck className="w-4 h-4 text-[#009951]" />
+                          <FileCheck className="w-4 h-4 text-zinc-900" />
                           Hiển thị tệp PDF CV gốc ({selectedCv.fileName})
                         </span>
                         <a
                           href={selectedCv.pdfUrl}
                           download={selectedCv.fileName}
-                          className="inline-flex items-center gap-1.5 text-[#009951] hover:underline font-bold"
+                          className="inline-flex items-center gap-1.5 text-zinc-900 hover:underline font-bold"
                         >
                           <Download className="w-3.5 h-3.5" /> Tải về máy
                         </a>
@@ -488,12 +488,12 @@ export default function CVManagementPage() {
                     <div className="w-full flex flex-col items-center space-y-3">
                       <div className="w-full max-w-[820px] flex items-center justify-between text-xs text-slate-600 bg-white px-4 py-2.5 rounded-xl border border-slate-200 shadow-2xs">
                         <span className="flex items-center gap-2 font-medium text-slate-700">
-                          <Sparkles className="w-4 h-4 text-[#009951]" />
+                          <Sparkles className="w-4 h-4 text-zinc-900" />
                           Bản hiển thị CV chuẩn doanh nghiệp từ Studio
                         </span>
                         <Link
                           href={`/cv/builder?id=${selectedCv.id}`}
-                          className="inline-flex items-center gap-1.5 text-[#009951] hover:underline font-bold"
+                          className="inline-flex items-center gap-1.5 text-zinc-900 hover:underline font-bold"
                         >
                           <Edit3 className="w-3.5 h-3.5" /> Chỉnh sửa bố cục
                         </Link>
@@ -507,7 +507,7 @@ export default function CVManagementPage() {
                         <CVRenderView
                           data={selectedCv.extractedData}
                           templateId={(selectedCv.templateId as any) || "simple-dung"}
-                          accentColor="#009951"
+                          accentColor="#18181b"
                         />
                       </div>
                     </div>
@@ -519,10 +519,10 @@ export default function CVManagementPage() {
               {activeTab === "extracted" && (
                 <div className="p-6 sm:p-8 space-y-6">
                   {/* Summary Callout */}
-                  <div className="bg-emerald-50/80 rounded-2xl p-4 sm:p-5 border border-emerald-200 flex items-start gap-3">
-                    <Sparkles className="w-5 h-5 text-[#009951] shrink-0 mt-0.5" />
-                    <div className="text-xs text-emerald-950">
-                      <p className="font-bold text-sm text-[#009951]">Mô hình AI đã trích xuất & chuẩn hóa dữ liệu</p>
+                  <div className="bg-zinc-50 rounded-2xl p-4 sm:p-5 border border-zinc-200 flex items-start gap-3">
+                    <Sparkles className="w-5 h-5 text-zinc-900 shrink-0 mt-0.5" />
+                    <div className="text-xs text-zinc-950">
+                      <p className="font-bold text-sm text-zinc-900">Mô hình AI đã trích xuất & chuẩn hóa dữ liệu</p>
                       <p className="mt-1 leading-relaxed text-slate-700">
                         Dữ liệu dưới đây được sử dụng để so khớp tự động với tin tuyển dụng, tính điểm ATS và giả lập câu hỏi phỏng vấn sát với thực tế của bạn.
                       </p>
@@ -565,14 +565,14 @@ export default function CVManagementPage() {
                   {/* Extracted Skills */}
                   <div>
                     <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2 mb-3">
-                      <Layers className="w-4 h-4 text-[#009951]" />
+                      <Layers className="w-4 h-4 text-zinc-900" />
                       <span>Kỹ năng trích xuất được ({selectedCv.extractedData.skills.length})</span>
                     </h3>
                     <div className="flex flex-wrap gap-2">
                       {selectedCv.extractedData.skills.map((skill) => (
                         <span
                           key={skill}
-                          className="px-3.5 py-1.5 bg-emerald-50 text-emerald-900 text-xs font-semibold rounded-xl border border-emerald-200 shadow-2xs"
+                          className="px-3.5 py-1.5 bg-zinc-100 text-zinc-900 text-xs font-semibold rounded-xl border border-zinc-200 shadow-2xs"
                         >
                           {skill}
                         </span>
@@ -583,7 +583,7 @@ export default function CVManagementPage() {
                   {/* Experience */}
                   <div>
                     <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2 mb-3">
-                      <Briefcase className="w-4 h-4 text-[#009951]" />
+                      <Briefcase className="w-4 h-4 text-zinc-900" />
                       <span>Kinh nghiệm làm việc & Dự án</span>
                     </h3>
                     <div className="space-y-3">
@@ -594,7 +594,7 @@ export default function CVManagementPage() {
                               <span>{exp.role}</span>
                               <span className="text-slate-500 font-normal">{exp.duration}</span>
                             </div>
-                            <p className="text-xs font-semibold text-[#009951] mt-0.5">{exp.company}</p>
+                            <p className="text-xs font-semibold text-zinc-900 mt-0.5">{exp.company}</p>
                             <ul className="mt-2.5 space-y-1 list-disc pl-4 text-xs text-slate-600 leading-relaxed">
                               {exp.description.map((d, i) => (
                                 <li key={i}>{d}</li>
@@ -614,7 +614,7 @@ export default function CVManagementPage() {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                       <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2 mb-3">
-                        <GraduationCap className="w-4 h-4 text-[#009951]" />
+                        <GraduationCap className="w-4 h-4 text-zinc-900" />
                         <span>Học vấn</span>
                       </h3>
                       {selectedCv.extractedData.education && selectedCv.extractedData.education.length > 0 ? (
@@ -634,7 +634,7 @@ export default function CVManagementPage() {
 
                     <div>
                       <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2 mb-3">
-                        <Award className="w-4 h-4 text-[#009951]" />
+                        <Award className="w-4 h-4 text-zinc-900" />
                         <span>Chứng chỉ & Ngoại ngữ</span>
                       </h3>
                       <div className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/50 text-xs space-y-2.5">
@@ -666,7 +666,7 @@ export default function CVManagementPage() {
             </div>
           ) : (
             <div className="bg-white rounded-3xl border border-slate-200 p-12 text-center shadow-sm">
-              <div className="w-16 h-16 rounded-2xl bg-emerald-50 text-[#009951] flex items-center justify-center mx-auto mb-4">
+              <div className="w-16 h-16 rounded-2xl bg-zinc-100 text-zinc-900 flex items-center justify-center mx-auto mb-4">
                 <FileText className="w-8 h-8" />
               </div>
               <h3 className="text-base font-bold text-slate-800">Chưa có CV nào được chọn</h3>

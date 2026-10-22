@@ -804,7 +804,7 @@ function HarvardATSTemplate({
 // -------------------------------------------------------------
 function SimpleDungTemplate({
   data,
-  accentColor = "#00b14f",
+  accentColor = "#18181b",
   isCardPreview,
 }: {
   data: CV["extractedData"];
@@ -1641,7 +1641,7 @@ function NovoresumeCompactTemplate({
   accentColor: string;
   isCardPreview?: boolean;
 }) {
-  const barColor = accentColor || "#00b14f";
+  const barColor = accentColor || "#18181b";
   return (
     <div className={`w-full bg-white font-sans ${isCardPreview ? "text-[10px]" : "text-xs"} text-slate-800`}>
       {/* Header with full width border */}

@@ -43,10 +43,11 @@ import {
 } from "lucide-react";
 
 const COLOR_OPTIONS = [
+  { name: "Obsidian Black", hex: "#18181b" },
+  { name: "Executive Navy", hex: "#1e3a8a" },
+  { name: "Classic Slate", hex: "#475569" },
   { name: "Emerald TopCV", hex: "#00b14f" },
-  { name: "Executive Navy", hex: "#1E3A8A" },
   { name: "Ruby Coral", hex: "#e11d48" },
-  { name: "Classic Slate", hex: "#0F172A" },
   { name: "Royal Purple", hex: "#7c3aed" },
 ];
 
@@ -631,11 +632,11 @@ const TEMPLATE_OPTIONS: TemplateOption[] = [
     styleTitle: "Tiêu chuẩn (Kinh doanh)",
     tags: ["ATS", "Đơn giản", "Chuyên nghiệp"],
     colorPalette: [
-      { name: "Emerald TopCV", hex: "#00b14f" },
+      { name: "Obsidian Black", hex: "#18181b" },
       { name: "Executive Navy", hex: "#1e3a8a" },
-      { name: "Graphite Slate", hex: "#0f172a" },
+      { name: "Classic Slate", hex: "#475569" },
+      { name: "Emerald TopCV", hex: "#00b14f" },
       { name: "Crimson Red", hex: "#dc2626" },
-      { name: "Royal Indigo", hex: "#4338ca" },
     ],
     candidateName: "Lê Quang Dũng",
     roleName: "Business Development Executive",
@@ -655,11 +656,11 @@ const TEMPLATE_OPTIONS: TemplateOption[] = [
     styleTitle: "Tiêu chuẩn (ít kinh nghiệm)",
     tags: ["ATS", "Đơn giản", "Chuyên nghiệp"],
     colorPalette: [
+      { name: "Obsidian Black", hex: "#18181b" },
       { name: "Executive Navy", hex: "#1e3a8a" },
+      { name: "Classic Charcoal", hex: "#334155" },
       { name: "Emerald TopCV", hex: "#00b14f" },
       { name: "Bordeaux Ruby", hex: "#9f1239" },
-      { name: "Classic Charcoal", hex: "#334155" },
-      { name: "Royal Amber", hex: "#b45309" },
     ],
     candidateName: "Nguyễn Minh Trang",
     roleName: "Audit Intern",
@@ -679,10 +680,10 @@ const TEMPLATE_OPTIONS: TemplateOption[] = [
     styleTitle: "Thanh lịch",
     tags: ["ATS", "Đơn giản", "Hiện đại"],
     colorPalette: [
-      { name: "Đỏ Ruby", hex: "#b91c1c" },
+      { name: "Đen Obsidian", hex: "#18181b" },
       { name: "Xanh Indigo", hex: "#4f658d" },
+      { name: "Đỏ Ruby", hex: "#b91c1c" },
       { name: "Xanh Rêu", hex: "#4b7a5a" },
-      { name: "Vàng Cam", hex: "#d97706" },
     ],
     candidateName: "Nguyễn Quỳnh Như",
     roleName: "Quản lý nhà hàng",
@@ -770,9 +771,10 @@ const TEMPLATE_OPTIONS: TemplateOption[] = [
     styleTitle: "Novorésumé Hiện Đại",
     tags: ["Novorésumé", "Quốc tế", "2 Cột"],
     colorPalette: [
-      { name: "Emerald Pro", hex: "#00b14f" },
+      { name: "Obsidian Black", hex: "#18181b" },
       { name: "Ocean Blue", hex: "#0284c7" },
       { name: "Slate Dark", hex: "#334155" },
+      { name: "Emerald Pro", hex: "#00b14f" },
       { name: "Violet", hex: "#7c3aed" },
     ],
     candidateName: "Phạm Hải Đăng",
@@ -885,10 +887,10 @@ const TEMPLATE_OPTIONS: TemplateOption[] = [
     styleTitle: "TopCV Năng Động (Fresher)",
     tags: ["TopCV", "Năng động", "Gen Z"],
     colorPalette: [
+      { name: "Obsidian Black", hex: "#18181b" },
       { name: "Vibrant Orange", hex: "#ea580c" },
       { name: "Emerald", hex: "#00b14f" },
       { name: "Sky Blue", hex: "#0284c7" },
-      { name: "Pink Fuchsia", hex: "#db2777" },
     ],
     candidateName: "Lê Hoàng Phúc",
     roleName: "Digital Marketing & Growth",
@@ -1023,7 +1025,7 @@ function CVBuilderContent() {
     urlStyle || "simple"
   );
   const [selectedTemplate, setSelectedTemplate] = useState<CVTemplateId>(urlTemplate || "simple-dung");
-  const [accentColor, setAccentColor] = useState<string>("#00b14f");
+  const [accentColor, setAccentColor] = useState<string>("#18181b");
   const [cardColors, setCardColors] = useState<Record<string, string>>({});
   const [lang, setLang] = useState<"vi" | "en">("vi");
   const [showLangDropdown, setShowLangDropdown] = useState(false);
@@ -1419,32 +1421,35 @@ function CVBuilderContent() {
       {/* ------------------------------------------------------------- */}
       {viewMode === "gallery" && (
         <div className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 w-full">
-          {/* Breadcrumb matching user's screenshot */}
-          <div className="flex items-center gap-1.5 text-xs text-slate-500 mb-4">
-            <Link href="/" className="hover:text-[#00b14f] transition">
+          {/* Breadcrumb matching home page tone */}
+          <div className="flex items-center gap-1.5 text-xs text-zinc-400 mb-4">
+            <Link href="/" className="hover:text-zinc-900 transition">
               Trang chủ
             </Link>
             <span>›</span>
             <span
               onClick={() => setSelectedCategory("all")}
-              className="hover:text-[#00b14f] transition cursor-pointer"
+              className="hover:text-zinc-900 transition cursor-pointer"
             >
               Mẫu CV theo style
             </span>
             <span>›</span>
-            <span className="text-slate-800 font-medium truncate">
+            <span className="text-zinc-800 font-medium truncate">
               Mẫu CV xin việc tiếng Việt {activeMeta.name} chuẩn 2026
             </span>
           </div>
 
-          {/* Hero Header with Big Title & Cute 3D AI Robot Mascot */}
+          {/* Hero Header with Big Title & 3D AI Robot Mascot */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-8 pt-1">
             <div className="max-w-3xl">
-              <h1 className="text-2xl sm:text-3xl lg:text-[34px] font-black text-slate-900 tracking-tight leading-tight">
+              <h1 className="text-2xl sm:text-3xl lg:text-[34px] font-black text-zinc-950 tracking-tight leading-tight">
                 Mẫu CV xin việc tiếng Việt{" "}
-                <span className="text-[#00b14f]">{activeMeta.highlight}</span> chuẩn 2026
+                <span className="text-zinc-900 underline underline-offset-8 decoration-zinc-300">
+                  {activeMeta.highlight}
+                </span>{" "}
+                chuẩn 2026
               </h1>
-              <p className="mt-3 text-xs sm:text-sm text-slate-600 leading-relaxed max-w-2xl font-normal">
+              <p className="mt-3 text-xs sm:text-sm text-zinc-600 leading-relaxed max-w-2xl font-normal">
                 {activeMeta.description}
               </p>
             </div>
@@ -1453,13 +1458,13 @@ function CVBuilderContent() {
             <div className="shrink-0 flex items-center justify-center md:justify-end">
               <div className="relative group cursor-pointer">
                 {/* Luminous ambient aura on hover */}
-                <div className="absolute -inset-3 bg-gradient-to-r from-emerald-400/30 to-teal-400/30 rounded-full blur-xl opacity-0 group-hover:opacity-100 transition-all duration-500 scale-90 group-hover:scale-110 pointer-events-none" />
+                <div className="absolute -inset-3 bg-gradient-to-r from-zinc-900/10 to-zinc-700/10 rounded-full blur-xl opacity-0 group-hover:opacity-100 transition-all duration-500 scale-90 group-hover:scale-110 pointer-events-none" />
 
-                {/* Interactive Mascot Speech Bubble on Hover - auto-sized, no text overflow */}
-                <div className="absolute -top-10 left-1/2 -translate-x-1/2 md:translate-x-0 md:left-auto md:right-0 w-max max-w-[calc(100vw-2.5rem)] px-4 py-2 bg-white/95 backdrop-blur-md rounded-2xl border border-emerald-300 shadow-xl flex items-center gap-2 text-xs font-bold text-slate-800 opacity-0 group-hover:opacity-100 translate-y-1.5 group-hover:translate-y-0 transition-all duration-300 pointer-events-none z-20 whitespace-nowrap">
-                  <span className="text-emerald-600 text-sm shrink-0">✨</span>
+                {/* Interactive Mascot Speech Bubble on Hover */}
+                <div className="absolute -top-10 left-1/2 -translate-x-1/2 md:translate-x-0 md:left-auto md:right-0 w-max max-w-[calc(100vw-2.5rem)] px-4 py-2 bg-white/95 backdrop-blur-md rounded-2xl border border-zinc-200 shadow-xl flex items-center gap-2 text-xs font-bold text-zinc-800 opacity-0 group-hover:opacity-100 translate-y-1.5 group-hover:translate-y-0 transition-all duration-300 pointer-events-none z-20 whitespace-nowrap">
+                  <span className="text-zinc-900 text-sm shrink-0">✨</span>
                   <span>Cùng mình tạo CV điểm 10 chuẩn ATS nhé!</span>
-                  <span className="w-2.5 h-2.5 bg-white border-r border-b border-emerald-300 absolute -bottom-1.5 left-1/2 -translate-x-1/2 md:left-auto md:right-14 md:translate-x-0 rotate-45" />
+                  <span className="w-2.5 h-2.5 bg-white border-r border-b border-zinc-200 absolute -bottom-1.5 left-1/2 -translate-x-1/2 md:left-auto md:right-14 md:translate-x-0 rotate-45" />
                 </div>
 
                 <img
@@ -1468,9 +1473,12 @@ function CVBuilderContent() {
                   className="w-28 h-28 sm:w-36 sm:h-36 object-contain drop-shadow-md select-none transition-all duration-300 group-hover:scale-110 group-hover:-translate-y-2 group-hover:rotate-2 group-hover:drop-shadow-xl"
                 />
 
-                {/* Subtitle pulse badge */}
-                <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap px-2.5 py-0.5 rounded-full bg-white/90 border border-emerald-200/90 shadow-2xs text-[10px] font-bold text-emerald-800 flex items-center gap-1 group-hover:border-emerald-400 transition">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                {/* Tactile Subtitle badge matching home page AI trigger */}
+                <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap px-3 py-1 rounded-full bg-zinc-900 border border-zinc-700/80 shadow-md text-[10px] font-semibold text-white flex items-center gap-1.5 group-hover:border-zinc-500 transition">
+                  <span className="relative flex h-2 w-2">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                  </span>
                   <span>AI CV Designer</span>
                 </div>
               </div>
@@ -1479,7 +1487,7 @@ function CVBuilderContent() {
 
           {/* Filter Bar: Style Pills on Left & Language Dropdown on Right */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 mb-8">
-            {/* Style Pill Buttons */}
+            {/* Style Pill Buttons matching home page criterion chips */}
             <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
               {STYLE_TABS.map((tab) => {
                 const Icon = tab.icon;
@@ -1489,13 +1497,13 @@ function CVBuilderContent() {
                     key={tab.id}
                     type="button"
                     onClick={() => setSelectedCategory(tab.id as any)}
-                    className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                    className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs transition-all cursor-pointer whitespace-nowrap ${
                       isActive
-                        ? "bg-[#00b14f] text-white shadow-md shadow-[#00b14f]/25"
-                        : "bg-white text-slate-700 hover:text-slate-900 hover:bg-slate-50 border border-slate-200/90 shadow-2xs"
+                        ? "bg-zinc-900 text-white font-semibold shadow-xs border border-zinc-900"
+                        : "bg-white text-zinc-700 hover:text-zinc-950 hover:bg-zinc-100 border border-zinc-200/90 shadow-2xs font-medium"
                     }`}
                   >
-                    <Icon className={`w-3.5 h-3.5 transition-colors ${isActive ? "text-white" : "text-[#00b14f]"}`} />
+                    <Icon className={`w-3.5 h-3.5 transition-colors ${isActive ? "text-white" : "text-zinc-500"}`} />
                     <span>{tab.label}</span>
                   </button>
                 );
@@ -1507,24 +1515,24 @@ function CVBuilderContent() {
               <button
                 type="button"
                 onClick={() => setShowLangDropdown(!showLangDropdown)}
-                className="flex items-center gap-2 px-3.5 py-2 rounded-full bg-white border border-slate-200/90 hover:border-[#00b14f] text-xs font-bold text-slate-700 shadow-2xs transition cursor-pointer"
+                className="flex items-center gap-2 px-3.5 py-2 rounded-full bg-white border border-zinc-200 hover:border-zinc-900 text-xs font-semibold text-zinc-800 shadow-2xs transition cursor-pointer"
               >
                 <span className="w-4 h-4 rounded-full bg-red-600 flex items-center justify-center text-amber-300 text-[10px] leading-none shrink-0">
                   ★
                 </span>
                 <span>{lang === "vi" ? "Tiếng Việt" : "English"}</span>
-                <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                <ChevronDown className="w-3.5 h-3.5 text-zinc-400" />
               </button>
 
               {showLangDropdown && (
-                <div className="absolute right-0 mt-1.5 w-36 bg-white rounded-xl shadow-xl border border-slate-100 py-1.5 z-30 animate-in fade-in slide-in-from-top-1 duration-150">
+                <div className="absolute right-0 mt-1.5 w-36 bg-white rounded-xl shadow-xl border border-zinc-200 py-1.5 z-30 animate-in fade-in slide-in-from-top-1 duration-150">
                   <button
                     type="button"
                     onClick={() => {
                       setLang("vi");
                       setShowLangDropdown(false);
                     }}
-                    className="w-full text-left px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-emerald-50 hover:text-[#00b14f] flex items-center gap-2 transition cursor-pointer"
+                    className="w-full text-left px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950 flex items-center gap-2 transition cursor-pointer"
                   >
                     <span className="w-3.5 h-3.5 rounded-full bg-red-600 flex items-center justify-center text-amber-300 text-[8px] leading-none">
                       ★
@@ -1537,7 +1545,7 @@ function CVBuilderContent() {
                       setLang("en");
                       setShowLangDropdown(false);
                     }}
-                    className="w-full text-left px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-emerald-50 hover:text-[#00b14f] flex items-center gap-2 transition cursor-pointer"
+                    className="w-full text-left px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950 flex items-center gap-2 transition cursor-pointer"
                   >
                     <span>🇬🇧</span>
                     <span>English</span>
@@ -1547,19 +1555,19 @@ function CVBuilderContent() {
             </div>
           </div>
 
-          {/* Template Gallery Grid - 3 Columns on Desktop matching TopCV */}
+          {/* Template Gallery Grid - 3 Columns on Desktop matching Home Page Cards */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-7 lg:gap-8">
             {filteredTemplates.map((template) => {
               const templateColor = cardColors[template.id] || accentColor;
               return (
                 <div
                   key={template.id}
-                  className="rounded-[24px] p-4 bg-[#f0f4f8] border-2 border-transparent hover:border-[#00b14f] hover:bg-[#edf9f0] hover:-translate-y-1 hover:shadow-lg transition-all duration-300 flex flex-col group relative"
+                  className="rounded-2xl p-4 bg-zinc-50/70 hover:bg-zinc-100/80 border border-zinc-200/90 hover:border-zinc-900/30 hover:-translate-y-1 hover:shadow-xl transition-all duration-300 flex flex-col group relative"
                 >
                   {/* Visual A4 Mount Box: Uniform 475px height across ALL templates */}
                   <div
                     onClick={() => setPreviewModalTemplate(template)}
-                    className="relative w-full h-[475px] bg-white rounded-xl shadow-xs border border-slate-200/80 p-4 sm:p-5 flex flex-col justify-start overflow-hidden select-none cursor-pointer"
+                    className="relative w-full h-[475px] bg-white rounded-xl shadow-xs border border-zinc-200/80 p-4 sm:p-5 flex flex-col justify-start overflow-hidden select-none cursor-pointer"
                   >
                     {/* Live rendered CV with full width and dynamic accent color */}
                     <div className="w-full flex-1 flex flex-col justify-start pointer-events-none">
@@ -1574,7 +1582,7 @@ function CVBuilderContent() {
                     {/* Elegant Bottom Gradient Fade */}
                     <div className="absolute bottom-0 left-0 right-0 h-28 bg-gradient-to-t from-white via-white/85 to-transparent pointer-events-none rounded-b-xl" />
 
-                    {/* Hover Action: Centered wide "Dùng mẫu" button slides up smoothly matching user's screenshot */}
+                    {/* Hover Action: Centered wide "Dùng mẫu" button slides up smoothly matching home CTA buttons */}
                     <div className="absolute bottom-6 inset-x-0 flex justify-center z-20 pointer-events-none group-hover:pointer-events-auto">
                       <button
                         type="button"
@@ -1582,14 +1590,14 @@ function CVBuilderContent() {
                           e.stopPropagation();
                           handleDirectUseTemplate(template);
                         }}
-                        className="w-[84%] py-3 px-6 bg-[#00b14f] hover:bg-[#009643] text-white rounded-lg text-lg font-bold shadow-lg shadow-emerald-950/25 flex items-center justify-center cursor-pointer transition-all duration-300 ease-out transform opacity-0 translate-y-4 group-hover:opacity-100 group-hover:translate-y-0 active:scale-95"
+                        className="w-[84%] py-3 px-6 bg-zinc-900 hover:bg-black text-white rounded-xl text-base font-bold shadow-xl shadow-zinc-950/20 flex items-center justify-center cursor-pointer transition-all duration-300 ease-out transform opacity-0 translate-y-4 group-hover:opacity-100 group-hover:translate-y-0 active:scale-95"
                       >
                         <span>Dùng mẫu</span>
                       </button>
                     </div>
                   </div>
 
-                  {/* Card Bottom Meta (matching user's screenshot) */}
+                  {/* Card Bottom Meta */}
                   {/* 1. Color Swatch Dots */}
                   <div className="flex items-center gap-2 mt-3.5 px-1">
                     {(template.colorPalette || COLOR_OPTIONS).map((c) => {
@@ -1605,7 +1613,7 @@ function CVBuilderContent() {
                           title={c.name}
                           className={`w-5 h-5 rounded-full transition-all cursor-pointer border border-black/10 ${
                             isSelected
-                              ? "ring-2 ring-slate-900 ring-offset-1 scale-110 shadow-xs"
+                              ? "ring-2 ring-zinc-950 ring-offset-1 scale-110 shadow-xs"
                               : "opacity-75 hover:opacity-100 hover:scale-110"
                           }`}
                           style={{ backgroundColor: c.hex }}
@@ -1615,7 +1623,7 @@ function CVBuilderContent() {
                   </div>
 
                   {/* 2. Style Title (e.g. Tiêu chuẩn (ít kinh nghiệm), Thanh lịch) */}
-                  <h3 className="font-bold text-slate-900 text-2xl mt-2.5 mb-2 px-1 truncate">
+                  <h3 className="font-bold text-zinc-950 text-xl sm:text-2xl mt-2.5 mb-2 px-1 truncate">
                     {template.styleTitle || template.name}
                   </h3>
 
@@ -1624,7 +1632,7 @@ function CVBuilderContent() {
                     {(template.tags || ["ATS", "Đơn giản", "Chuyên nghiệp"]).map((t, idx) => (
                       <span
                         key={idx}
-                        className="px-3.5 py-1 bg-slate-200/80 text-slate-700 text-xs font-medium rounded-full"
+                        className="px-3 py-1 bg-white border border-zinc-200/90 text-zinc-700 text-xs font-medium rounded-full shadow-2xs"
                       >
                         {t}
                       </span>
@@ -1636,26 +1644,26 @@ function CVBuilderContent() {
           </div>
 
           {/* Quick FAQ / Guide Section */}
-          <div className="mt-14 bg-white rounded-2xl p-6 sm:p-8 border border-slate-200/90 shadow-2xs">
-            <h2 className="text-base sm:text-lg font-bold text-slate-900 mb-4 flex items-center gap-2">
-              <ShieldCheck className="w-5 h-5 text-[#00b14f]" />
+          <div className="mt-14 bg-white rounded-2xl p-6 sm:p-8 border border-zinc-200/90 shadow-2xs">
+            <h2 className="text-base sm:text-lg font-bold text-zinc-950 mb-4 flex items-center gap-2">
+              <ShieldCheck className="w-5 h-5 text-zinc-900" />
               <span>Tại sao nên sử dụng Mẫu CV chuẩn 2026 của JobMatch AI?</span>
             </h2>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-xs text-slate-600">
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                <h4 className="font-bold text-slate-900 mb-1 text-sm">1. Chuẩn ATS Quốc Tế 100%</h4>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-xs text-zinc-600">
+              <div className="p-4 rounded-xl bg-zinc-50 border border-zinc-200/70">
+                <h4 className="font-bold text-zinc-950 mb-1 text-sm">1. Chuẩn ATS Quốc Tế 100%</h4>
                 <p className="leading-relaxed">
                   Cấu trúc chuẩn hóa phân tầng rõ ràng, đảm bảo không bị lỗi font hay mất dữ liệu khi các hệ thống bot tuyển dụng tự động quét qua.
                 </p>
               </div>
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                <h4 className="font-bold text-slate-900 mb-1 text-sm">2. AI Gợi Ý Tối Ưu Nội Dung</h4>
+              <div className="p-4 rounded-xl bg-zinc-50 border border-zinc-200/70">
+                <h4 className="font-bold text-zinc-950 mb-1 text-sm">2. AI Gợi Ý Tối Ưu Nội Dung</h4>
                 <p className="leading-relaxed">
                   Tích hợp AI phân tích từ khóa và gợi ý câu từ chuyên nghiệp, nâng cấp phần tóm tắt sự nghiệp để gây ấn tượng mạnh trong 6 giây đầu tiên.
                 </p>
               </div>
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
-                <h4 className="font-bold text-slate-900 mb-1 text-sm">3. Đồng Bộ Hệ Sinh Thái Ứng Tuyển</h4>
+              <div className="p-4 rounded-xl bg-zinc-50 border border-zinc-200/70">
+                <h4 className="font-bold text-zinc-950 mb-1 text-sm">3. Đồng Bộ Hệ Sinh Thái Ứng Tuyển</h4>
                 <p className="leading-relaxed">
                   CV được lưu trực tiếp vào tài khoản ứng viên, cho phép nộp đơn 1-Click vào các vị trí việc làm hot và kích hoạt ngay buổi Phỏng vấn giả lập AI.
                 </p>
@@ -1692,14 +1700,14 @@ function CVBuilderContent() {
                     type="text"
                     value={cvTitle}
                     onChange={(e) => setCvTitle(e.target.value)}
-                    className="font-bold text-slate-800 text-sm bg-transparent hover:bg-slate-100 focus:bg-white px-2 py-1 rounded border border-transparent focus:border-emerald-500 focus:outline-none transition w-full sm:w-64 md:w-80"
+                    className="font-bold text-zinc-900 text-sm bg-transparent hover:bg-zinc-100 focus:bg-white px-2 py-1 rounded border border-transparent focus:border-zinc-900 focus:outline-none transition w-full sm:w-64 md:w-80"
                     placeholder="Đặt tên cho CV..."
                   />
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-[#009951] border border-emerald-200 shrink-0 hidden lg:inline">
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-900 border border-zinc-200 shrink-0 hidden lg:inline">
                     {TEMPLATE_OPTIONS.find((t) => t.id === selectedTemplate)?.styleTitle || TEMPLATE_OPTIONS.find((t) => t.id === selectedTemplate)?.name}
                   </span>
-                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 shrink-0 hidden md:inline">
-                    <Sparkles className="w-3 h-3 text-[#00b14f]" /> Studio Editor
+                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-700 border border-zinc-200 shrink-0 hidden md:inline">
+                    <Sparkles className="w-3 h-3 text-zinc-900" /> Studio Editor
                   </span>
                 </div>
               </div>
@@ -1720,7 +1728,7 @@ function CVBuilderContent() {
                       }
                     }}
                     aria-label="Chọn mẫu CV"
-                    className="text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg px-2.5 py-1.5 cursor-pointer focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                    className="text-xs font-semibold text-zinc-700 bg-zinc-100 hover:bg-zinc-200 border border-zinc-300 rounded-lg px-2.5 py-1.5 cursor-pointer focus:outline-none focus:ring-1 focus:ring-zinc-900"
                   >
                     {TEMPLATE_OPTIONS.map((t) => (
                       <option key={t.id} value={t.id}>
@@ -1731,7 +1739,7 @@ function CVBuilderContent() {
                 </div>
 
                 {/* Color swatches based on active template */}
-                <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200">
+                <div className="flex items-center gap-1 bg-zinc-100 p-1 rounded-lg border border-zinc-200">
                   {((TEMPLATE_OPTIONS.find((t) => t.id === selectedTemplate)?.colorPalette) || COLOR_OPTIONS).map((c) => {
                     const isSelected = accentColor.toLowerCase() === c.hex.toLowerCase();
                     return (
@@ -1744,7 +1752,7 @@ function CVBuilderContent() {
                         }}
                         title={c.name}
                         className={`w-5 h-5 rounded-full transition cursor-pointer flex items-center justify-center ${
-                          isSelected ? "ring-2 ring-emerald-500 scale-110 shadow-xs" : "hover:scale-105 opacity-80 hover:opacity-100"
+                          isSelected ? "ring-2 ring-zinc-950 scale-110 shadow-xs" : "hover:scale-105 opacity-80 hover:opacity-100"
                         }`}
                         style={{ backgroundColor: c.hex }}
                       >
@@ -1758,10 +1766,10 @@ function CVBuilderContent() {
                 <button
                   type="button"
                   onClick={handleFillDemo}
-                  className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition cursor-pointer flex items-center gap-1"
+                  className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-zinc-600 bg-zinc-100 hover:bg-zinc-200 transition cursor-pointer flex items-center gap-1"
                   title="Điền dữ liệu mẫu của template hiện tại"
                 >
-                  <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
+                  <RotateCcw className="w-3.5 h-3.5 text-zinc-500" />
                   <span className="hidden sm:inline">Dữ liệu mẫu</span>
                 </button>
 
@@ -1769,17 +1777,17 @@ function CVBuilderContent() {
                 <button
                   type="button"
                   onClick={handlePrintPDF}
-                  className="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 shadow-2xs transition cursor-pointer flex items-center gap-1.5"
+                  className="px-3 py-1.5 rounded-lg text-xs font-bold text-zinc-700 bg-white border border-zinc-300 hover:bg-zinc-50 shadow-2xs transition cursor-pointer flex items-center gap-1.5"
                 >
-                  <Printer className="w-3.5 h-3.5 text-slate-600" />
+                  <Printer className="w-3.5 h-3.5 text-zinc-600" />
                   <span>In / PDF</span>
                 </button>
 
-                {/* Save CV Button */}
+                {/* Save CV Button (Obsidian High-Contrast) */}
                 <button
                   type="button"
                   onClick={handleSaveCV}
-                  className="px-4 py-1.5 rounded-lg text-xs font-bold text-white bg-[#009951] hover:bg-emerald-700 shadow-sm shadow-emerald-600/30 transition cursor-pointer flex items-center gap-1.5"
+                  className="px-4 py-1.5 rounded-lg text-xs font-bold text-white bg-zinc-900 hover:bg-black shadow-sm transition cursor-pointer flex items-center gap-1.5"
                 >
                   <Save className="w-3.5 h-3.5" />
                   <span>Lưu CV</span>
@@ -1788,12 +1796,12 @@ function CVBuilderContent() {
             </div>
 
             {/* Mobile View Toggle Bar */}
-            <div className="flex lg:hidden items-center justify-center gap-2 mt-2 pt-2 border-t border-slate-100 no-print">
+            <div className="flex lg:hidden items-center justify-center gap-2 mt-2 pt-2 border-t border-zinc-100 no-print">
               <button
                 type="button"
                 onClick={() => setMobileView("form")}
                 className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition ${
-                  mobileView === "form" ? "bg-[#009951] text-white" : "bg-slate-100 text-slate-600"
+                  mobileView === "form" ? "bg-zinc-900 text-white" : "bg-zinc-100 text-zinc-600"
                 }`}
               >
                 ✏️ Chỉnh sửa nội dung
@@ -1802,7 +1810,7 @@ function CVBuilderContent() {
                 type="button"
                 onClick={() => setMobileView("preview")}
                 className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition ${
-                  mobileView === "preview" ? "bg-[#009951] text-white" : "bg-slate-100 text-slate-600"
+                  mobileView === "preview" ? "bg-zinc-900 text-white" : "bg-zinc-100 text-zinc-600"
                 }`}
               >
                 👁️ Xem trước A4
@@ -1860,8 +1868,8 @@ function CVBuilderContent() {
                       onClick={() => setActiveTab(tab.id as any)}
                       className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold transition whitespace-nowrap cursor-pointer ${
                         isActive
-                          ? "bg-white text-[#009951] shadow-xs"
-                          : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+                          ? "bg-white text-zinc-950 shadow-xs border border-zinc-200"
+                          : "text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100"
                       }`}
                     >
                       <Icon className="w-3.5 h-3.5" />
@@ -1877,8 +1885,8 @@ function CVBuilderContent() {
                 {/* Tab 1: Thông tin cá nhân */}
                 {activeTab === "personal" && (
                   <div className="p-5 space-y-4">
-                    <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                      <User className="w-4 h-4 text-[#009951]" />
+                    <h3 className="text-sm font-bold text-zinc-900 flex items-center gap-1.5">
+                      <User className="w-4 h-4 text-zinc-900" />
                       <span>Thông tin liên hệ & Giới thiệu cơ bản</span>
                     </h3>
 
@@ -2585,7 +2593,7 @@ function CVBuilderContent() {
                       }}
                       className={`w-6 h-6 rounded-full border transition cursor-pointer flex items-center justify-center ${
                         (cardColors[previewModalTemplate.id] || accentColor) === c.hex
-                          ? "ring-2 ring-emerald-500 scale-110"
+                          ? "ring-2 ring-zinc-950 scale-110"
                           : ""
                       }`}
                       style={{ backgroundColor: c.hex }}
@@ -2602,7 +2610,7 @@ function CVBuilderContent() {
                 <button
                   type="button"
                   onClick={() => setPreviewModalTemplate(null)}
-                  className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+                  className="px-4 py-2 rounded-xl text-xs font-semibold text-zinc-600 hover:bg-zinc-100 transition cursor-pointer"
                 >
                   Đóng
                 </button>
@@ -2615,9 +2623,9 @@ function CVBuilderContent() {
                       handleDirectUseTemplate(tpl);
                     }
                   }}
-                  className="px-5 py-2 bg-[#00b14f] hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-md shadow-emerald-500/25 transition cursor-pointer flex items-center gap-2"
+                  className="px-5 py-2.5 bg-zinc-900 hover:bg-black text-white rounded-xl text-xs font-bold shadow-md shadow-zinc-950/20 transition cursor-pointer flex items-center gap-2"
                 >
-                  <Sparkles className="w-4 h-4 text-emerald-200" />
+                  <Sparkles className="w-4 h-4 text-white" />
                   <span>Dùng mẫu này để tạo CV</span>
                 </button>
               </div>

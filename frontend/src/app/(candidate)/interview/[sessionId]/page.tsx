@@ -138,28 +138,28 @@ export default function LiveInterviewSessionPage({
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 w-full flex-1 flex flex-col">
       {/* Session Top Bar */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs mb-6 flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-white rounded-2xl border border-zinc-200/80 p-4 shadow-xs mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#009951]">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-900">
               Phòng Phỏng vấn Trực tiếp JobMatch
             </span>
             <span className="px-1.5 py-0.5 bg-red-600 text-white text-[9px] font-black rounded-full uppercase tracking-wider animate-pulse shadow-xs">
               MOCK
             </span>
           </div>
-          <h1 className="text-base sm:text-lg font-bold text-slate-900 mt-0.5">
-            {session.jobTitle} • <span className="text-slate-600 font-medium">{session.company}</span>
+          <h1 className="text-base sm:text-lg font-bold text-zinc-900 mt-0.5">
+            {session.jobTitle} • <span className="text-zinc-600 font-medium">{session.company}</span>
           </h1>
         </div>
 
         <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2 px-3 py-1.5 bg-slate-100 rounded-xl text-xs font-semibold text-slate-700">
-            <Clock className="w-4 h-4 text-slate-500" />
+          <div className="flex items-center gap-2 px-3 py-1.5 bg-zinc-100 rounded-xl text-xs font-semibold text-zinc-700">
+            <Clock className="w-4 h-4 text-zinc-500" />
             <span>Thời gian: {formatTimer(timerSeconds)}</span>
           </div>
 
-          <div className="text-xs font-bold px-3 py-1.5 bg-emerald-50 text-emerald-800 rounded-xl border border-emerald-200">
+          <div className="text-xs font-bold px-3 py-1.5 bg-zinc-100 text-zinc-900 rounded-xl border border-zinc-200">
             Câu {Math.min(currentQIndex + 1, session.questions.length)} / {session.questions.length}
           </div>
         </div>
@@ -168,33 +168,33 @@ export default function LiveInterviewSessionPage({
       {/* Main Question & Simulation Area */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1 items-start">
         {/* Left Column: AI Interviewer Interactive Box (4 cols) */}
-        <div className="lg:col-span-4 bg-slate-900 rounded-3xl p-5 sm:p-6 text-white text-center shadow-lg border border-slate-800 relative lg:sticky lg:top-24">
+        <div className="lg:col-span-4 bg-zinc-950 rounded-3xl p-5 sm:p-6 text-white text-center shadow-xl border border-zinc-800 relative lg:sticky lg:top-24">
           <div className="relative w-28 h-28 mx-auto mb-4">
             <div
               className={`absolute inset-0 rounded-full blur-xl transition-all duration-500 ${
                 evaluating
-                  ? "bg-teal-500/50 animate-pulse"
+                  ? "bg-zinc-600/40 animate-pulse"
                   : isRecording
-                  ? "bg-emerald-500/50 animate-ping"
-                  : "bg-emerald-500/30"
+                  ? "bg-zinc-500/40 animate-ping"
+                  : "bg-zinc-700/30"
               }`}
             />
-            <div className="relative w-full h-full rounded-full bg-gradient-to-tr from-emerald-600 via-teal-600 to-emerald-800 flex items-center justify-center text-white font-black text-3xl shadow-xl border-2 border-white/20">
+            <div className="relative w-full h-full rounded-full bg-gradient-to-tr from-zinc-800 via-zinc-900 to-black flex items-center justify-center text-white font-black text-3xl shadow-xl border-2 border-white/20">
               AI
             </div>
           </div>
 
           <h2 className="font-bold text-base">Chuyên viên Phỏng vấn AI</h2>
-          <p className="text-xs text-slate-400 mt-0.5">Mô hình Đánh giá Năng lực Phỏng vấn</p>
+          <p className="text-xs text-zinc-400 mt-0.5">Mô hình Đánh giá Năng lực Phỏng vấn</p>
 
-          <div className="mt-4 pt-4 border-t border-slate-800/80">
+          <div className="mt-4 pt-4 border-t border-zinc-800/80">
             <span
               className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${
                 evaluating
-                  ? "bg-teal-500/20 text-teal-300 border border-teal-400/30"
+                  ? "bg-white/10 text-zinc-200 border border-white/20"
                   : isRecording
-                  ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 animate-pulse"
-                  : "bg-emerald-500/20 text-emerald-300 border border-emerald-400/30"
+                  ? "bg-white/15 text-white border border-white/30 animate-pulse"
+                  : "bg-white/10 text-zinc-300 border border-white/15"
               }`}
             >
               {evaluating ? (
@@ -216,11 +216,11 @@ export default function LiveInterviewSessionPage({
             </span>
           </div>
 
-          <div className="mt-6 text-left bg-slate-800/60 rounded-2xl p-3.5 text-xs text-slate-300 border border-slate-700/50">
-            <span className="font-semibold text-amber-400 block mb-1 flex items-center gap-1">
+          <div className="mt-6 text-left bg-zinc-900/80 rounded-2xl p-3.5 text-xs text-zinc-300 border border-zinc-800">
+            <span className="font-semibold text-amber-400 mb-1 flex items-center gap-1">
               <Lightbulb className="w-3.5 h-3.5" /> Lời khuyên khi trả lời:
             </span>
-            <p className="text-[11px] leading-relaxed text-slate-400">
+            <p className="text-[11px] leading-relaxed text-zinc-400">
               Cố gắng nêu bối cảnh dự án cụ thể và cách bạn khắc phục các điểm thiếu sót (Skill Gap). Trả lời trên 50 từ để AI đánh giá đầy đủ nhất.
             </p>
           </div>
@@ -229,11 +229,11 @@ export default function LiveInterviewSessionPage({
         {/* Right Column: Question Content, Answer Input & Instant Feedback (8 cols) */}
         <div className="lg:col-span-8 space-y-6">
           {currentQuestion && !isCompleted && (
-            <div className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm space-y-6">
+            <div className="bg-white rounded-3xl border border-zinc-200/80 p-6 shadow-sm space-y-6">
               {/* Question Header */}
               <div>
                 <div className="flex flex-wrap items-center gap-2 mb-3">
-                  <span className="px-2.5 py-0.5 bg-emerald-100 text-emerald-800 rounded-lg text-xs font-bold">
+                  <span className="px-2.5 py-0.5 bg-zinc-900 text-white rounded-lg text-xs font-bold">
                     Câu hỏi #{currentQuestion.questionNumber}
                   </span>
 
@@ -241,24 +241,24 @@ export default function LiveInterviewSessionPage({
                     className={`px-2.5 py-0.5 rounded-lg text-xs font-semibold ${
                       currentQuestion.category === "Skill Gap Deep-dive"
                         ? "bg-amber-100 text-amber-800 border border-amber-200"
-                        : "bg-slate-100 text-slate-700"
+                        : "bg-zinc-100 text-zinc-700"
                     }`}
                   >
                     {currentQuestion.category === "Skill Gap Deep-dive" ? "🎯 Thử thách Skill Gap" : currentQuestion.category}
                   </span>
 
-                  <span className="px-2 py-0.5 bg-slate-100 text-slate-500 rounded-lg text-xs">
+                  <span className="px-2 py-0.5 bg-zinc-100 text-zinc-500 rounded-lg text-xs">
                     Độ khó: <strong>{currentQuestion.difficulty}</strong>
                   </span>
                 </div>
 
-                <h3 className="text-base sm:text-lg font-bold text-slate-900 leading-snug">
+                <h3 className="text-base sm:text-lg font-bold text-zinc-900 leading-snug">
                   {currentQuestion.questionText}
                 </h3>
 
                 {/* Context why asked */}
-                <div className="mt-3 p-3 bg-slate-50 rounded-xl border border-slate-100 text-xs text-slate-600 flex items-start gap-2">
-                  <Sparkles className="w-4 h-4 text-[#009951] shrink-0 mt-0.5" />
+                <div className="mt-3 p-3 bg-zinc-50 rounded-xl border border-zinc-100 text-xs text-zinc-600 flex items-start gap-2">
+                  <Sparkles className="w-4 h-4 text-zinc-900 shrink-0 mt-0.5" />
                   <span>
                     <strong>Cơ sở đặt câu hỏi từ AI:</strong> {currentQuestion.contextWhyAsked}
                   </span>
@@ -269,13 +269,13 @@ export default function LiveInterviewSessionPage({
               <div>
                 <button
                   onClick={() => setShowHint(!showHint)}
-                  className="flex items-center gap-1.5 text-xs text-[#009951] hover:underline font-semibold"
+                  className="flex items-center gap-1.5 text-xs text-zinc-900 hover:underline font-semibold"
                 >
                   <HelpCircle className="w-4 h-4" />
                   <span>{showHint ? "Ẩn gợi ý ý tưởng" : "Xem gợi ý ý tưởng trả lời từ AI"}</span>
                 </button>
                 {showHint && (
-                  <div className="mt-2 p-3.5 bg-emerald-50/60 rounded-xl border border-emerald-200 text-xs text-emerald-950 leading-relaxed animate-in fade-in">
+                  <div className="mt-2 p-3.5 bg-zinc-50 rounded-xl border border-zinc-200 text-xs text-zinc-800 leading-relaxed animate-in fade-in">
                     💡 <strong>Gợi ý:</strong> {currentQuestion.hint}
                   </div>
                 )}
@@ -285,13 +285,13 @@ export default function LiveInterviewSessionPage({
               {!currentFeedback ? (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between text-xs">
-                    <label className="font-bold text-slate-700">
+                    <label className="font-bold text-zinc-700">
                       Câu trả lời của bạn:
                     </label>
                     <button
                       type="button"
                       onClick={handleFillDemo}
-                      className="text-[#009951] hover:underline font-medium text-[11px]"
+                      className="text-zinc-900 hover:underline font-semibold text-[11px]"
                     >
                       ⚡ Điền câu trả lời mẫu (Phục vụ Demo nhanh)
                     </button>
@@ -302,7 +302,7 @@ export default function LiveInterviewSessionPage({
                     value={answerText}
                     onChange={(e) => setAnswerText(e.target.value)}
                     placeholder="Nhập chi tiết câu trả lời của bạn tại đây hoặc bấm nút ghi âm giọng nói..."
-                    className="w-full text-xs sm:text-sm p-4 rounded-2xl border border-slate-200 focus:border-[#009951] focus:ring-1 focus:ring-[#009951] outline-hidden leading-relaxed"
+                    className="w-full text-xs sm:text-sm p-4 rounded-2xl border border-zinc-200 focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900 outline-hidden leading-relaxed"
                   />
 
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
@@ -313,14 +313,14 @@ export default function LiveInterviewSessionPage({
                         className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition ${
                           isRecording
                             ? "bg-red-500 text-white animate-pulse"
-                            : "bg-slate-100 hover:bg-slate-200 text-slate-700"
+                            : "bg-zinc-100 hover:bg-zinc-200 text-zinc-700"
                         }`}
                       >
                         {isRecording ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
                         <span>{isRecording ? "Đang ghi âm (Bấm dừng)" : "Nói câu trả lời (Speech-to-text)"}</span>
                       </button>
 
-                      <span className="text-xs text-slate-400">
+                      <span className="text-xs text-zinc-400">
                         {answerText.trim().split(/\s+/).filter(Boolean).length} từ
                       </span>
                     </div>
@@ -329,7 +329,7 @@ export default function LiveInterviewSessionPage({
                       type="button"
                       onClick={handleSubmitAnswer}
                       disabled={!answerText.trim() || evaluating}
-                      className="flex items-center gap-2 px-6 py-2.5 bg-[#009951] hover:bg-[#008244] text-white font-bold text-xs rounded-xl shadow-md shadow-emerald-500/20 transition disabled:opacity-50"
+                      className="flex items-center gap-2 px-6 py-2.5 bg-zinc-900 hover:bg-black text-white font-bold text-xs rounded-xl shadow-md transition disabled:opacity-50"
                     >
                       {evaluating ? (
                         <>
@@ -347,17 +347,17 @@ export default function LiveInterviewSessionPage({
                 </div>
               ) : (
                 /* Instant LLM Assessment Result */
-                <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200 space-y-5 animate-in fade-in">
-                  <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+                <div className="p-6 rounded-2xl bg-zinc-50 border border-zinc-200 space-y-5 animate-in fade-in">
+                  <div className="flex items-center justify-between pb-3 border-b border-zinc-200">
                     <div className="flex items-center gap-2">
                       <Award className="w-5 h-5 text-amber-500" />
-                      <span className="font-bold text-slate-900 text-sm">
+                      <span className="font-bold text-zinc-900 text-sm">
                         Kết quả đánh giá từ AI cho câu hỏi này
                       </span>
                     </div>
-                    <div className="flex items-center gap-1.5 bg-white px-3 py-1 rounded-xl border border-slate-200 shadow-2xs">
-                      <span className="text-xs text-slate-500 font-semibold">Điểm:</span>
-                      <span className="text-base font-black text-[#009951]">
+                    <div className="flex items-center gap-1.5 bg-white px-3 py-1 rounded-xl border border-zinc-200 shadow-2xs">
+                      <span className="text-xs text-zinc-500 font-semibold">Điểm:</span>
+                      <span className="text-base font-black text-zinc-900">
                         {currentFeedback.score}/100
                       </span>
                     </div>
@@ -365,10 +365,10 @@ export default function LiveInterviewSessionPage({
 
                   {/* Strengths */}
                   <div>
-                    <span className="text-xs font-bold text-emerald-800 flex items-center gap-1 mb-1.5">
-                      <CheckCircle2 className="w-4 h-4 text-[#009951]" /> Điểm mạnh ghi nhận:
+                    <span className="text-xs font-bold text-zinc-900 flex items-center gap-1 mb-1.5">
+                      <CheckCircle2 className="w-4 h-4 text-zinc-900" /> Điểm mạnh ghi nhận:
                     </span>
-                    <ul className="space-y-1 list-disc pl-5 text-xs text-slate-600">
+                    <ul className="space-y-1 list-disc pl-5 text-xs text-zinc-600">
                       {currentFeedback.strengths.map((s, i) => (
                         <li key={i}>{s}</li>
                       ))}
@@ -380,17 +380,17 @@ export default function LiveInterviewSessionPage({
                     <span className="text-xs font-bold text-amber-800 flex items-center gap-1 mb-1.5">
                       <AlertTriangle className="w-4 h-4 text-amber-600" /> Điểm cần cải thiện:
                     </span>
-                    <p className="text-xs text-slate-600 leading-relaxed bg-white p-3 rounded-xl border border-slate-200/80">
+                    <p className="text-xs text-zinc-600 leading-relaxed bg-white p-3 rounded-xl border border-zinc-200/80">
                       {currentFeedback.suggestedImprovement}
                     </p>
                   </div>
 
                   {/* Sample Answer */}
                   <div>
-                    <span className="text-xs font-bold text-emerald-900 flex items-center gap-1 mb-1.5">
-                      <Lightbulb className="w-4 h-4 text-[#009951]" /> Câu trả lời mẫu điểm cao (Tham khảo):
+                    <span className="text-xs font-bold text-zinc-900 flex items-center gap-1 mb-1.5">
+                      <Lightbulb className="w-4 h-4 text-zinc-900" /> Câu trả lời mẫu điểm cao (Tham khảo):
                     </span>
-                    <p className="text-xs text-slate-700 italic bg-emerald-50/50 p-3.5 rounded-xl border border-emerald-200 leading-relaxed">
+                    <p className="text-xs text-zinc-700 italic bg-white p-3.5 rounded-xl border border-zinc-200 leading-relaxed">
                       {currentFeedback.sampleAnswer}
                     </p>
                   </div>
@@ -399,7 +399,7 @@ export default function LiveInterviewSessionPage({
                     <button
                       type="button"
                       onClick={handleNextQuestion}
-                      className="flex items-center gap-2 px-6 py-2.5 bg-[#009951] hover:bg-[#008244] text-white font-bold text-xs rounded-xl shadow-md shadow-emerald-500/20 transition"
+                      className="flex items-center gap-2 px-6 py-2.5 bg-zinc-900 hover:bg-black text-white font-bold text-xs rounded-xl shadow-md transition"
                     >
                       <span>
                         {session.currentQuestionIndex >= session.questions.length
@@ -415,18 +415,18 @@ export default function LiveInterviewSessionPage({
           )}
 
           {isCompleted && (
-            <div className="bg-white rounded-3xl border border-slate-200/80 p-10 text-center space-y-4 shadow-xs">
-              <div className="w-16 h-16 bg-emerald-100 text-[#009951] rounded-full flex items-center justify-center mx-auto">
+            <div className="bg-white rounded-3xl border border-zinc-200/80 p-10 text-center space-y-4 shadow-xs">
+              <div className="w-16 h-16 bg-zinc-100 text-zinc-900 rounded-full flex items-center justify-center mx-auto">
                 <CheckCircle2 className="w-8 h-8" />
               </div>
-              <h3 className="text-xl font-bold text-slate-900">Buổi phỏng vấn đã hoàn tất!</h3>
-              <p className="text-xs text-slate-600 max-w-md mx-auto">
+              <h3 className="text-xl font-bold text-zinc-900">Buổi phỏng vấn đã hoàn tất!</h3>
+              <p className="text-xs text-zinc-600 max-w-md mx-auto">
                 AI đã tổng hợp toàn bộ câu trả lời, tiến hành chấm điểm năng lực kỹ thuật, giao tiếp và khả năng giải quyết vấn đề.
               </p>
               <div className="pt-2">
                 <button
                   onClick={() => router.push(`/interview/${sessionId}/report`)}
-                  className="inline-flex items-center gap-2 px-6 py-3 bg-[#009951] hover:bg-[#008244] text-white font-bold text-xs rounded-xl shadow-md shadow-emerald-500/20 transition"
+                  className="inline-flex items-center gap-2 px-6 py-3 bg-zinc-900 hover:bg-black text-white font-bold text-xs rounded-xl shadow-md transition"
                 >
                   <span>Xem Báo cáo Đánh giá Toàn diện</span>
                   <ArrowRight className="w-4 h-4" />

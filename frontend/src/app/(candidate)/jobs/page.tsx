@@ -281,7 +281,7 @@ function JobsPageContent() {
           <button
             type="button"
             onClick={loadJobs}
-            className="flex items-center justify-center gap-2 py-2.5 px-6 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold shadow-xs hover:shadow transition cursor-pointer shrink-0"
+            className="flex items-center justify-center gap-2 py-2.5 px-6 rounded-xl bg-zinc-900 hover:bg-black text-white text-xs sm:text-sm font-semibold shadow-xs hover:shadow transition cursor-pointer shrink-0"
           >
             <Search className="w-4 h-4" />
             <span>Tìm việc</span>
@@ -289,8 +289,8 @@ function JobsPageContent() {
         </div>
 
         {/* Quick Filter Tags */}
-        <div className="flex items-center gap-2 mt-2 pt-2 border-t border-slate-100 text-xs overflow-x-auto pb-1 scrollbar-none flex-nowrap">
-          <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mr-1 flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-2 mt-2 pt-2 border-t border-zinc-100 text-xs overflow-x-auto pb-1 scrollbar-none flex-nowrap">
+          <span className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider mr-1 flex items-center gap-1 shrink-0">
             <Filter className="w-3 h-3" /> Lọc nhanh:
           </span>
 
@@ -304,8 +304,8 @@ function JobsPageContent() {
             }}
             className={`px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
               minScoreFilter === 0 && locationFilter === "Tất cả địa điểm" && workplaceFilter === "Tất cả"
-                ? "bg-slate-900 text-white border-slate-900"
-                : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                ? "bg-zinc-900 text-white border-zinc-900"
+                : "bg-zinc-50 text-zinc-600 border-zinc-200 hover:bg-zinc-100"
             }`}
           >
             Tất cả ({jobs.length})
@@ -316,8 +316,8 @@ function JobsPageContent() {
             onClick={() => setMinScoreFilter(minScoreFilter === 85 ? 0 : 85)}
             className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
               minScoreFilter === 85
-                ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
-                : "bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100/80"
+                ? "bg-zinc-900 text-white border-zinc-900 shadow-xs"
+                : "bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100"
             }`}
           >
             <Sparkles className="w-3 h-3 text-amber-500" />
@@ -329,8 +329,8 @@ function JobsPageContent() {
             onClick={() => setWorkplaceFilter(workplaceFilter === "Hybrid" ? "Tất cả" : "Hybrid")}
             className={`px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
               workplaceFilter === "Hybrid"
-                ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs"
-                : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                ? "bg-zinc-900 text-white border-zinc-900 shadow-2xs"
+                : "bg-zinc-50 text-zinc-600 border-zinc-200 hover:bg-zinc-100"
             }`}
           >
             Làm việc Hybrid
@@ -341,29 +341,29 @@ function JobsPageContent() {
             onClick={() => setWorkplaceFilter(workplaceFilter === "Remote" ? "Tất cả" : "Remote")}
             className={`px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
               workplaceFilter === "Remote"
-                ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs"
-                : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                ? "bg-zinc-900 text-white border-zinc-900 shadow-2xs"
+                : "bg-zinc-50 text-zinc-600 border-zinc-200 hover:bg-zinc-100"
             }`}
           >
             Làm việc từ xa (Remote)
           </button>
 
-          <span className="ml-auto text-xs font-medium text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200/70 hidden sm:inline-flex items-center gap-1 shrink-0">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+          <span className="ml-auto text-xs font-medium text-zinc-600 bg-zinc-50 px-2.5 py-0.5 rounded-full border border-zinc-200/80 hidden sm:inline-flex items-center gap-1 shrink-0">
+            <ShieldCheck className="w-3.5 h-3.5 text-zinc-700" />
             100% Tin tuyển dụng đã kiểm duyệt
           </span>
         </div>
       </div>
 
       {/* Mobile View Switcher (Only visible on < lg screens) */}
-      <div className="lg:hidden flex items-center p-1 bg-slate-100 rounded-2xl mb-4 text-xs font-bold border border-slate-200/80">
+      <div className="lg:hidden flex items-center p-1 bg-zinc-100 rounded-2xl mb-4 text-xs font-bold border border-zinc-200/80">
         <button
           type="button"
           onClick={() => setMobileView("list")}
           className={`flex-1 py-2.5 rounded-xl text-center transition cursor-pointer ${
             mobileView === "list"
-              ? "bg-white text-slate-900 shadow-xs border border-slate-200/60 font-black"
-              : "text-slate-500 hover:text-slate-900"
+              ? "bg-white text-zinc-900 shadow-xs border border-zinc-200/60 font-black"
+              : "text-zinc-500 hover:text-zinc-900"
           }`}
         >
           Danh sách việc làm ({jobs.length})
@@ -374,8 +374,8 @@ function JobsPageContent() {
           disabled={!selectedJob}
           className={`flex-1 py-2.5 rounded-xl text-center transition cursor-pointer ${
             mobileView === "detail"
-              ? "bg-white text-[#009951] shadow-xs border border-slate-200/60 font-black"
-              : "text-slate-500 hover:text-slate-900"
+              ? "bg-white text-zinc-950 shadow-xs border border-zinc-200/60 font-black"
+              : "text-zinc-500 hover:text-zinc-900"
           }`}
         >
           Chi tiết & Ứng tuyển {selectedJob ? `(${selectedJob.matchScore}%)` : ""}
@@ -387,9 +387,9 @@ function JobsPageContent() {
         {/* Left Column: Job Cards List (5 cols) */}
         <div className={`lg:col-span-5 space-y-3 ${mobileView === "detail" ? "hidden lg:block" : "block"}`}>
           <div className="flex items-center justify-between px-1 mb-1">
-            <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5 flex-wrap">
+            <span className="text-xs font-bold text-zinc-700 flex items-center gap-1.5 flex-wrap">
               <span>Tìm thấy</span>
-              <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 font-extrabold text-[11px]">
+              <span className="px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-900 border border-zinc-200 font-bold text-[11px]">
                 {jobs.length}
               </span>
               <span>việc làm phù hợp</span>
@@ -399,8 +399,8 @@ function JobsPageContent() {
                 </span>
               )}
             </span>
-            <span className="text-[11px] text-slate-400 flex items-center gap-1">
-              <Sparkles className="w-3 h-3 text-[#009951]" />
+            <span className="text-[11px] text-zinc-400 flex items-center gap-1">
+              <Sparkles className="w-3 h-3 text-zinc-700" />
               Xếp theo điểm AI
             </span>
           </div>
@@ -435,8 +435,8 @@ function JobsPageContent() {
                   }}
                   className={`p-4 rounded-xl border cursor-pointer transition-all ${
                     isSelected
-                      ? "bg-emerald-50/50 border-emerald-500 shadow-xs ring-1 ring-emerald-500/20"
-                      : "bg-white border-slate-200 hover:border-slate-300 hover:shadow-2xs"
+                      ? "bg-zinc-50 border-zinc-900 shadow-xs ring-1 ring-zinc-900/10"
+                      : "bg-white border-zinc-200 hover:border-zinc-300 hover:shadow-2xs"
                   }`}
                 >
                   <div className="flex items-start justify-between gap-3">
@@ -444,16 +444,16 @@ function JobsPageContent() {
                       <img
                         src={job.companyLogo}
                         alt={job.company}
-                        className="w-10 h-10 rounded-lg object-contain p-1 border border-slate-200 bg-white shrink-0"
+                        className="w-10 h-10 rounded-lg object-contain p-1 border border-zinc-200 bg-white shrink-0"
                       />
                       <div className="min-w-0">
-                        <h3 className="font-bold text-sm text-slate-900 truncate hover:text-emerald-700 transition">
+                        <h3 className="font-bold text-sm text-zinc-900 truncate hover:text-black transition">
                           {job.title}
                         </h3>
-                        <p className="text-xs text-slate-600 truncate mt-0.5 font-medium">
+                        <p className="text-xs text-zinc-600 truncate mt-0.5 font-medium">
                           {job.company}
                         </p>
-                        <p className="text-xs text-slate-400 mt-1 flex items-center gap-1.5">
+                        <p className="text-xs text-zinc-400 mt-1 flex items-center gap-1.5">
                           <span>{job.location}</span>
                           <span>•</span>
                           <span>{job.workplaceType}</span>
@@ -467,10 +467,10 @@ function JobsPageContent() {
                         e.stopPropagation();
                         toggleSaveJob(job.id);
                       }}
-                      className="text-slate-400 hover:text-emerald-600 p-1.5 rounded-lg hover:bg-slate-100 transition cursor-pointer shrink-0"
+                      className="text-zinc-400 hover:text-zinc-950 p-1.5 rounded-lg hover:bg-zinc-100 transition cursor-pointer shrink-0"
                       title={isSaved ? "Bỏ lưu tin" : "Lưu tin tuyển dụng"}
                     >
-                      <Bookmark className={`w-4 h-4 ${isSaved ? "fill-emerald-600 text-emerald-600" : ""}`} />
+                      <Bookmark className={`w-4 h-4 ${isSaved ? "fill-zinc-900 text-zinc-900" : ""}`} />
                     </button>
                   </div>
 
@@ -479,21 +479,21 @@ function JobsPageContent() {
                     {job.skillsRequired.slice(0, 3).map((s) => (
                       <span
                         key={s}
-                        className="px-2 py-0.5 bg-slate-100 text-slate-600 text-[11px] font-medium rounded-md"
+                        className="px-2 py-0.5 bg-zinc-100 text-zinc-700 text-[11px] font-medium rounded-md"
                       >
                         {s}
                       </span>
                     ))}
                     {job.skillsRequired.length > 3 && (
-                      <span className="text-[11px] text-slate-400 self-center">
+                      <span className="text-[11px] text-zinc-400 self-center">
                         +{job.skillsRequired.length - 3}
                       </span>
                     )}
                   </div>
 
                   {/* Bottom Footer with Salary & Match Badge */}
-                  <div className="flex items-center justify-between mt-3 pt-2.5 border-t border-slate-100 text-xs">
-                    <span className="font-bold text-emerald-700 text-xs">
+                  <div className="flex items-center justify-between mt-3 pt-2.5 border-t border-zinc-100 text-xs">
+                    <span className="font-bold text-zinc-950 text-xs">
                       {formatSalary(job.minSalary, job.maxSalary)} / tháng
                     </span>
 
@@ -503,7 +503,7 @@ function JobsPageContent() {
                           ? "bg-emerald-50 text-emerald-800 border-emerald-200"
                           : score >= 70
                           ? "bg-sky-50 text-sky-800 border-sky-200"
-                          : "bg-slate-50 text-slate-700 border-slate-200"
+                          : "bg-zinc-50 text-zinc-700 border-zinc-200"
                       }`}
                     >
                       <Sparkles className="w-3 h-3 text-amber-500" />
@@ -522,9 +522,9 @@ function JobsPageContent() {
           <button
             type="button"
             onClick={() => setMobileView("list")}
-            className="lg:hidden mb-3.5 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-slate-200/90 text-xs font-bold text-slate-700 shadow-2xs hover:bg-slate-50 transition cursor-pointer"
+            className="lg:hidden mb-3.5 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-zinc-200/90 text-xs font-bold text-zinc-700 shadow-2xs hover:bg-zinc-50 transition cursor-pointer"
           >
-            <ArrowLeft className="w-4 h-4 text-[#009951]" />
+            <ArrowLeft className="w-4 h-4 text-zinc-900" />
             <span>&larr; Quay lại danh sách việc làm</span>
           </button>
 
@@ -542,8 +542,8 @@ function JobsPageContent() {
                     <div>
                       <div className="flex items-center gap-2 flex-wrap mb-1">
                         <span className="text-sm font-bold text-slate-700">{selectedJob.company}</span>
-                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                          <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-zinc-700 bg-zinc-100 px-2 py-0.5 rounded-full border border-zinc-200">
+                          <ShieldCheck className="w-3.5 h-3.5 text-zinc-900" />
                           Doanh nghiệp đã xác thực
                         </span>
                       </div>
@@ -556,7 +556,7 @@ function JobsPageContent() {
                           {selectedJob.location} ({selectedJob.workplaceType})
                         </span>
                         <span>•</span>
-                        <span className="font-bold text-emerald-700">
+                        <span className="font-bold text-zinc-950">
                           {formatSalary(selectedJob.minSalary, selectedJob.maxSalary)} / tháng
                         </span>
                         <span>•</span>
@@ -569,9 +569,9 @@ function JobsPageContent() {
                   </div>
 
                   <div className="text-right shrink-0 hidden sm:block">
-                    <div className="bg-emerald-50 border border-emerald-200/80 rounded-xl px-3.5 py-2 text-center">
-                      <span className="text-[10px] text-emerald-800 font-semibold uppercase block">Điểm so khớp</span>
-                      <span className="text-lg font-black text-emerald-700 flex items-center justify-center gap-1">
+                    <div className="bg-zinc-50 border border-zinc-200/80 rounded-xl px-3.5 py-2 text-center">
+                      <span className="text-[10px] text-zinc-600 font-semibold uppercase block">Điểm so khớp</span>
+                      <span className="text-lg font-black text-zinc-950 flex items-center justify-center gap-1">
                         <Sparkles className="w-3.5 h-3.5 text-amber-500" />
                         {selectedJob.matchScore}%
                       </span>
@@ -580,16 +580,16 @@ function JobsPageContent() {
                 </div>
 
                 {/* AI Intelligence Match Summary Bar */}
-                <div className="mt-4 p-3 rounded-xl bg-emerald-50/60 border border-emerald-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center gap-2 text-emerald-950">
-                    <Sparkles className="w-4 h-4 text-emerald-600 shrink-0" />
+                <div className="mt-4 p-3 rounded-xl bg-zinc-50 border border-zinc-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2 text-zinc-900">
+                    <Sparkles className="w-4 h-4 text-zinc-900 shrink-0" />
                     <span>
                       <strong>Đánh giá AI:</strong> Hồ sơ của bạn đáp ứng <strong>6/6 kỹ năng cốt lõi</strong> và phù hợp cấp bậc <strong>{selectedJob.experienceLevel}</strong>.
                     </span>
                   </div>
                   <button
                     onClick={() => setActiveTab("match")}
-                    className="text-xs font-bold text-emerald-700 hover:underline self-end sm:self-auto shrink-0 cursor-pointer"
+                    className="text-xs font-bold text-zinc-900 hover:text-black underline self-end sm:self-auto shrink-0 cursor-pointer"
                   >
                     Xem chi tiết so khớp &rarr;
                   </button>
@@ -599,7 +599,7 @@ function JobsPageContent() {
                 <div className="flex flex-wrap items-center gap-2.5 mt-4">
                   <button
                     onClick={() => setIsApplyModalOpen(true)}
-                    className="flex items-center gap-2 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs rounded-xl shadow-xs hover:shadow transition cursor-pointer"
+                    className="flex items-center gap-2 px-5 py-2.5 bg-zinc-900 hover:bg-black text-white font-semibold text-xs rounded-xl shadow-xs hover:shadow transition cursor-pointer"
                   >
                     <Send className="w-4 h-4" />
                     <span>Ứng tuyển ngay</span>
@@ -607,9 +607,9 @@ function JobsPageContent() {
 
                   <Link
                     href={`/interview/new?jobId=${selectedJob.id}`}
-                    className="flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-emerald-50 text-emerald-800 font-semibold text-xs rounded-xl border border-emerald-300 shadow-2xs transition"
+                    className="flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-zinc-50 text-zinc-900 font-semibold text-xs rounded-xl border border-zinc-300 shadow-2xs transition"
                   >
-                    <BookOpen className="w-4 h-4 text-emerald-600" />
+                    <BookOpen className="w-4 h-4 text-zinc-900" />
                     <span>Luyện phỏng vấn AI trước</span>
                   </Link>
 
@@ -617,11 +617,11 @@ function JobsPageContent() {
                     onClick={() => toggleSaveJob(selectedJob.id)}
                     className={`flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border text-xs font-semibold transition cursor-pointer ${
                       savedJobIds.includes(selectedJob.id)
-                        ? "bg-emerald-50 text-emerald-800 border-emerald-300 font-bold"
+                        ? "bg-zinc-100 text-zinc-900 border-zinc-300 font-bold"
                         : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
                     }`}
                   >
-                    <Bookmark className={`w-4 h-4 ${savedJobIds.includes(selectedJob.id) ? "fill-emerald-700 text-emerald-700" : ""}`} />
+                    <Bookmark className={`w-4 h-4 ${savedJobIds.includes(selectedJob.id) ? "fill-zinc-900 text-zinc-900" : ""}`} />
                     <span>{savedJobIds.includes(selectedJob.id) ? "Đã lưu tin" : "Lưu tin"}</span>
                   </button>
 
@@ -633,7 +633,7 @@ function JobsPageContent() {
                     <Share2 className="w-4 h-4" />
                   </button>
                   {copiedLink && (
-                    <span className="text-xs text-[#009951] font-semibold animate-in fade-in">
+                    <span className="text-xs text-zinc-900 font-semibold animate-in fade-in">
                       ✓ Đã copy link!
                     </span>
                   )}
@@ -641,7 +641,7 @@ function JobsPageContent() {
 
                 {/* Trust & Security Guarantee Bar */}
                 <div className="mt-4 pt-3 border-t border-slate-100 flex items-center gap-2 text-[11px] text-slate-500">
-                  <ShieldCheck className="w-4 h-4 text-[#009951] shrink-0" />
+                  <ShieldCheck className="w-4 h-4 text-zinc-900 shrink-0" />
                   <span>
                     <strong>Cam kết uy tín:</strong> Hồ sơ ứng tuyển được gửi trực tiếp đến Bộ phận Tuyển dụng • Bảo mật thông tin tuyệt đối • Cam kết phản hồi trong 48h.
                   </span>
@@ -652,7 +652,7 @@ function JobsPageContent() {
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 p-6 bg-slate-50/50 border-b border-slate-100 text-xs">
                 <div className="p-3 bg-white rounded-xl border border-slate-200/70">
                   <span className="text-[11px] text-slate-400 font-medium block">Mức thu nhập</span>
-                  <span className="font-bold text-[#009951] text-xs mt-0.5 block">
+                  <span className="font-bold text-zinc-950 text-xs mt-0.5 block">
                     {formatSalary(selectedJob.minSalary, selectedJob.maxSalary)} / tháng
                   </span>
                 </div>
@@ -694,12 +694,12 @@ function JobsPageContent() {
               </div>
 
               {/* Sub Navigation Tabs (Segmented Control) */}
-              <div className="flex border-b border-slate-200 px-6 bg-white gap-2 pt-2">
+              <div className="flex border-b border-zinc-200 px-6 bg-white gap-2 pt-2">
                 <button
                   onClick={() => setActiveTab("desc")}
                   className={`py-3 px-4 text-xs font-bold border-b-2 transition flex items-center gap-1.5 cursor-pointer ${
                     activeTab === "desc"
-                      ? "border-emerald-600 text-emerald-700"
+                      ? "border-zinc-900 text-zinc-950"
                       : "border-transparent text-slate-500 hover:text-slate-800"
                   }`}
                 >
@@ -711,13 +711,13 @@ function JobsPageContent() {
                   onClick={() => setActiveTab("match")}
                   className={`py-3 px-4 text-xs font-bold border-b-2 transition flex items-center gap-1.5 cursor-pointer ${
                     activeTab === "match"
-                      ? "border-emerald-600 text-emerald-700"
+                      ? "border-zinc-900 text-zinc-950"
                       : "border-transparent text-slate-500 hover:text-slate-800"
                   }`}
                 >
                   <Sparkles className="w-3.5 h-3.5 text-amber-500" />
                   <span>Phân tích Điểm So khớp AI</span>
-                  <span className="px-1.5 py-0.2 text-[10px] bg-emerald-100 text-emerald-900 rounded-full font-bold">
+                  <span className="px-1.5 py-0.2 text-[10px] bg-zinc-100 text-zinc-900 rounded-full font-bold">
                     {selectedJob.matchScore}%
                   </span>
                 </button>
@@ -726,11 +726,11 @@ function JobsPageContent() {
                   onClick={() => setActiveTab("gap")}
                   className={`py-3 px-4 text-xs font-bold border-b-2 transition flex items-center gap-1.5 cursor-pointer ${
                     activeTab === "gap"
-                      ? "border-emerald-600 text-emerald-700"
+                      ? "border-zinc-900 text-zinc-950"
                       : "border-transparent text-slate-500 hover:text-slate-800"
                   }`}
                 >
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                  <ShieldCheck className="w-3.5 h-3.5 text-zinc-900" />
                   <span>Lỗ hổng Kỹ năng & Lời khuyên</span>
                 </button>
               </div>
@@ -742,7 +742,7 @@ function JobsPageContent() {
                     {/* Section 1: Overview */}
                     <div className="bg-slate-50/60 p-4 rounded-xl border border-slate-200/80">
                       <h4 className="font-bold text-sm text-slate-900 mb-2 flex items-center gap-2">
-                        <Briefcase className="w-4 h-4 text-[#009951]" />
+                        <Briefcase className="w-4 h-4 text-zinc-900" />
                         <span>Mô tả công việc & Mục tiêu vị trí</span>
                       </h4>
                       <p className="text-slate-700 leading-relaxed">{selectedJob.description}</p>
@@ -751,13 +751,13 @@ function JobsPageContent() {
                     {/* Section 2: Responsibilities */}
                     <div>
                       <h4 className="font-bold text-sm text-slate-900 mb-3 flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-[#009951]" />
+                        <CheckCircle2 className="w-4 h-4 text-zinc-900" />
                         <span>Trách nhiệm công việc chính</span>
                       </h4>
                       <div className="space-y-2.5">
                         {selectedJob.responsibilities.map((r, i) => (
                           <div key={i} className="flex items-start gap-2.5 p-2 rounded-lg hover:bg-slate-50/80 transition">
-                            <span className="w-5 h-5 rounded-full bg-emerald-50 text-[#009951] flex items-center justify-center font-bold text-[11px] shrink-0 mt-0.5 border border-emerald-200">
+                            <span className="w-5 h-5 rounded-full bg-zinc-100 text-zinc-900 flex items-center justify-center font-bold text-[11px] shrink-0 mt-0.5 border border-zinc-200">
                               {i + 1}
                             </span>
                             <span className="text-slate-700">{r}</span>
@@ -769,13 +769,13 @@ function JobsPageContent() {
                     {/* Section 3: Requirements */}
                     <div>
                       <h4 className="font-bold text-sm text-slate-900 mb-3 flex items-center gap-2">
-                        <Award className="w-4 h-4 text-[#009951]" />
+                        <Award className="w-4 h-4 text-zinc-900" />
                         <span>Yêu cầu ứng viên & Tiêu chuẩn tuyển dụng</span>
                       </h4>
                       <div className="space-y-2">
                         {selectedJob.requirements.map((req, i) => (
                           <div key={i} className="flex items-start gap-2.5">
-                            <CheckCircle2 className="w-4 h-4 text-[#009951] shrink-0 mt-0.5" />
+                            <CheckCircle2 className="w-4 h-4 text-zinc-900 shrink-0 mt-0.5" />
                             <span className="text-slate-700">{req}</span>
                           </div>
                         ))}
@@ -791,7 +791,7 @@ function JobsPageContent() {
                         {selectedJob.skillsRequired.map((s) => (
                           <span
                             key={s}
-                            className="px-3 py-1 bg-emerald-50 text-emerald-800 font-semibold rounded-lg border border-emerald-200/90 text-xs shadow-2xs"
+                            className="px-3 py-1 bg-zinc-100 text-zinc-900 font-semibold rounded-lg border border-zinc-200/90 text-xs shadow-2xs"
                           >
                             {s}
                           </span>
@@ -824,7 +824,7 @@ function JobsPageContent() {
                         <div>
                           <div className="flex items-center gap-1.5 font-bold text-slate-900 text-xs">
                             <span>{selectedJob.company}</span>
-                            <span className="text-[10px] text-[#009951] bg-emerald-50 px-1.5 py-0.2 rounded font-medium border border-emerald-200">
+                            <span className="text-[10px] text-zinc-700 bg-zinc-100 px-1.5 py-0.2 rounded font-medium border border-zinc-200">
                               Đã xác thực
                             </span>
                           </div>
@@ -835,7 +835,7 @@ function JobsPageContent() {
                       </div>
                       <button
                         onClick={() => setIsApplyModalOpen(true)}
-                        className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-[#009951] hover:underline"
+                        className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-zinc-900 hover:text-black hover:underline"
                       >
                         Nộp hồ sơ ngay &rarr;
                       </button>

@@ -105,11 +105,11 @@ export function ApplyModal({ job, matchScore, isOpen, onClose, onSuccess }: Appl
 
         {submitted ? (
           <div className="py-8 text-center space-y-3">
-            <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto animate-bounce">
+            <div className="w-16 h-16 bg-zinc-100 text-zinc-900 rounded-full flex items-center justify-center mx-auto animate-bounce">
               <CheckCircle2 className="w-8 h-8" />
             </div>
-            <h3 className="text-xl font-bold text-slate-900">Ứng tuyển thành công!</h3>
-            <p className="text-xs text-slate-600 max-w-xs mx-auto">
+            <h3 className="text-xl font-bold text-zinc-900">Ứng tuyển thành công!</h3>
+            <p className="text-xs text-zinc-600 max-w-xs mx-auto">
               Hồ sơ và điểm Match Score của bạn đã được gửi trực tiếp tới nhà tuyển dụng tại {job.company}.
             </p>
           </div>
@@ -119,23 +119,23 @@ export function ApplyModal({ job, matchScore, isOpen, onClose, onSuccess }: Appl
               <img
                 src={job.companyLogo}
                 alt={job.company}
-                className="w-12 h-12 rounded-xl object-cover border border-slate-200"
+                className="w-12 h-12 rounded-xl object-cover border border-zinc-200"
               />
               <div>
-                <h3 className="text-base font-bold text-slate-900">{job.title}</h3>
+                <h3 className="text-base font-bold text-zinc-900">{job.title}</h3>
                 <p className="text-xs text-slate-500">{job.company}</p>
               </div>
             </div>
 
             {/* AI Match Badge */}
-            <div className="mb-5 p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between">
+            <div className="mb-5 p-3 rounded-xl bg-zinc-50 border border-zinc-200 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-emerald-600" />
-                <span className="text-xs font-semibold text-emerald-900">
+                <Sparkles className="w-4 h-4 text-zinc-900" />
+                <span className="text-xs font-semibold text-zinc-800">
                   Điểm so khớp với hồ sơ của bạn:
                 </span>
               </div>
-              <span className="text-sm font-black text-emerald-700 bg-white px-2.5 py-0.5 rounded-lg border border-emerald-200 shadow-2xs">
+              <span className="text-sm font-black text-zinc-950 bg-white px-2.5 py-0.5 rounded-lg border border-zinc-200 shadow-2xs">
                 {matchScore}%
               </span>
             </div>
@@ -150,7 +150,7 @@ export function ApplyModal({ job, matchScore, isOpen, onClose, onSuccess }: Appl
             <form onSubmit={handleSubmit} className="space-y-4">
               {/* Select CV */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+                <label className="block text-xs font-bold text-zinc-700 uppercase tracking-wider mb-2">
                   Chọn CV ứng tuyển
                 </label>
                 <div className="space-y-2">
@@ -159,8 +159,8 @@ export function ApplyModal({ job, matchScore, isOpen, onClose, onSuccess }: Appl
                       key={cv.id}
                       className={`flex items-center justify-between p-3 rounded-xl border cursor-pointer transition ${
                         selectedCvId === cv.id
-                          ? "border-[#009951] bg-emerald-50/50 ring-2 ring-emerald-500/20"
-                          : "border-slate-200 hover:border-slate-300"
+                          ? "border-zinc-900 bg-zinc-50 ring-2 ring-zinc-900/10"
+                          : "border-zinc-200 hover:border-zinc-300"
                       }`}
                     >
                       <div className="flex items-center gap-3">
@@ -170,14 +170,14 @@ export function ApplyModal({ job, matchScore, isOpen, onClose, onSuccess }: Appl
                           value={cv.id}
                           checked={selectedCvId === cv.id}
                           onChange={(e) => setSelectedCvId(e.target.value)}
-                          className="text-emerald-600 focus:ring-emerald-500"
+                          className="text-zinc-900 focus:ring-zinc-900"
                         />
                         <div className="flex items-center gap-2">
-                          <FileText className="w-4 h-4 text-emerald-600" />
-                          <span className="text-xs font-semibold text-slate-800">{cv.title}</span>
+                          <FileText className="w-4 h-4 text-zinc-900" />
+                          <span className="text-xs font-semibold text-zinc-800">{cv.title}</span>
                         </div>
                       </div>
-                      <span className="text-[11px] text-slate-400">{cv.fileSize}</span>
+                      <span className="text-[11px] text-zinc-400">{cv.fileSize}</span>
                     </label>
                   ))}
                 </div>
@@ -185,7 +185,7 @@ export function ApplyModal({ job, matchScore, isOpen, onClose, onSuccess }: Appl
 
               {/* Cover Note */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-bold text-zinc-700 uppercase tracking-wider mb-1.5">
                   Thư giới thiệu ngắn (Tùy chọn)
                 </label>
                 <textarea
@@ -193,23 +193,23 @@ export function ApplyModal({ job, matchScore, isOpen, onClose, onSuccess }: Appl
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Chia sẻ lý do bạn quan tâm đến vị trí này hoặc dự án nổi bật nhất của bạn..."
-                  className="w-full text-xs p-3 rounded-xl border border-slate-200 focus:border-[#009951] focus:ring-1 focus:ring-[#009951] outline-hidden"
+                  className="w-full text-xs p-3 rounded-xl border border-zinc-200 focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900 outline-hidden"
                 />
               </div>
 
               {/* Action Buttons */}
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-zinc-100">
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition"
+                  className="px-4 py-2 text-xs font-semibold text-zinc-600 hover:bg-zinc-100 rounded-xl transition"
                 >
                   Hủy bỏ
                 </button>
                 <button
                   type="submit"
                   disabled={loading}
-                  className="flex items-center gap-2 px-5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-md shadow-emerald-600/20 transition disabled:opacity-50"
+                  className="flex items-center gap-2 px-5 py-2 text-xs font-bold text-white bg-zinc-900 hover:bg-black rounded-xl shadow-md transition disabled:opacity-50"
                 >
                   {loading ? (
                     <>

@@ -36,7 +36,7 @@ interface CVBuilderModalProps {
 }
 
 const COLOR_OPTIONS = [
-  { name: "Emerald Green", hex: "#009951" },
+  { name: "Obsidian Black", hex: "#18181b" },
   { name: "Executive Navy", hex: "#1E3A8A" },
   { name: "Classic Slate", hex: "#0F172A" },
   { name: "Burgundy Wine", hex: "#881337" },
@@ -109,7 +109,7 @@ export function CVBuilderModal({ isOpen, onClose, initialCV, onSavedSuccess }: C
 
   // Active Template & Color
   const [selectedTemplate, setSelectedTemplate] = useState<CVTemplateId>("it-modern");
-  const [accentColor, setAccentColor] = useState("#009951");
+  const [accentColor, setAccentColor] = useState("#18181b");
   const [cvTitle, setCvTitle] = useState("CV Kỹ sư Phần mềm (Bản mới tạo)");
 
   // Mobile View Switcher (Edit vs Preview in Editor Mode)
@@ -359,7 +359,7 @@ export function CVBuilderModal({ isOpen, onClose, initialCV, onSavedSuccess }: C
             <div className="bg-white px-5 sm:px-8 py-4 border-b border-slate-200 flex flex-col md:flex-row md:items-center md:justify-between gap-4 shrink-0 shadow-2xs">
               <div>
                 <div className="flex items-center gap-2 mb-1">
-                  <div className="p-2 bg-emerald-100 text-[#009951] rounded-xl">
+                  <div className="p-2 bg-zinc-100 text-zinc-900 rounded-xl">
                     <LayoutTemplate className="w-5 h-5" />
                   </div>
                   <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
@@ -423,7 +423,7 @@ export function CVBuilderModal({ isOpen, onClose, initialCV, onSavedSuccess }: C
                   onClick={() => setGalleryFilter(f.id as any)}
                   className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer shrink-0 ${
                     galleryFilter === f.id
-                      ? "bg-[#009951] text-white shadow-xs"
+                      ? "bg-zinc-900 text-white shadow-xs"
                       : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                   }`}
                 >
@@ -442,8 +442,8 @@ export function CVBuilderModal({ isOpen, onClose, initialCV, onSavedSuccess }: C
                       key={template.id}
                       className={`bg-white rounded-3xl border-2 transition-all duration-300 flex flex-col overflow-hidden group hover:shadow-xl hover:-translate-y-1 ${
                         isCurrent
-                          ? "border-[#009951] ring-2 ring-emerald-500/20 shadow-md"
-                          : "border-slate-200/90 hover:border-emerald-300"
+                          ? "border-zinc-900 ring-2 ring-zinc-900/10 shadow-md"
+                          : "border-slate-200/90 hover:border-zinc-400"
                       }`}
                     >
                       {/* Top Card Badge Bar */}
@@ -452,7 +452,7 @@ export function CVBuilderModal({ isOpen, onClose, initialCV, onSavedSuccess }: C
                           <span className="text-base">{template.icon}</span>
                           <span className="font-black text-xs text-slate-900 line-clamp-1">{template.name}</span>
                         </div>
-                        <span className="px-2 py-0.5 bg-emerald-100 text-[#009951] rounded-full text-[10px] font-extrabold shrink-0">
+                        <span className="px-2 py-0.5 bg-zinc-100 text-zinc-900 rounded-full text-[10px] font-extrabold shrink-0 border border-zinc-200">
                           {template.badge}
                         </span>
                       </div>
@@ -473,7 +473,7 @@ export function CVBuilderModal({ isOpen, onClose, initialCV, onSavedSuccess }: C
                           <button
                             type="button"
                             onClick={() => handleSelectTemplate(template.id)}
-                            className="w-full py-3 px-4 bg-[#009951] hover:bg-[#008043] text-white font-bold rounded-2xl text-xs shadow-lg flex items-center justify-center gap-2 transform translate-y-2 group-hover:translate-y-0 transition cursor-pointer"
+                            className="w-full py-3 px-4 bg-zinc-900 hover:bg-black text-white font-bold rounded-2xl text-xs shadow-lg flex items-center justify-center gap-2 transform translate-y-2 group-hover:translate-y-0 transition cursor-pointer"
                           >
                             <CheckCircle2 className="w-4 h-4" />
                             <span>Dùng mẫu này</span>
@@ -496,7 +496,7 @@ export function CVBuilderModal({ isOpen, onClose, initialCV, onSavedSuccess }: C
                         <button
                           type="button"
                           onClick={() => handleSelectTemplate(template.id)}
-                          className="mt-3 w-full py-2.5 px-3 bg-emerald-50 hover:bg-[#009951] text-[#009951] hover:text-white font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 transition duration-200 cursor-pointer border border-emerald-200 hover:border-transparent shadow-2xs"
+                          className="mt-3 w-full py-2.5 px-3 bg-zinc-100 hover:bg-zinc-900 text-zinc-900 hover:text-white font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 transition duration-200 cursor-pointer border border-zinc-200 hover:border-transparent shadow-2xs"
                         >
                           <span>Chọn mẫu & Chỉnh sửa</span>
                           <ArrowRight className="w-3.5 h-3.5" />
@@ -529,7 +529,7 @@ export function CVBuilderModal({ isOpen, onClose, initialCV, onSavedSuccess }: C
                 </button>
 
                 <div className="flex items-center gap-2">
-                  <div className="p-1.5 bg-emerald-100 text-[#009951] rounded-lg shrink-0">
+                  <div className="p-1.5 bg-zinc-100 text-zinc-900 rounded-lg shrink-0">
                     <FileText className="w-4 h-4" />
                   </div>
                   <div>
@@ -537,7 +537,7 @@ export function CVBuilderModal({ isOpen, onClose, initialCV, onSavedSuccess }: C
                       type="text"
                       value={cvTitle}
                       onChange={(e) => setCvTitle(e.target.value)}
-                      className="font-black text-xs sm:text-sm text-slate-900 bg-transparent hover:bg-slate-50 focus:bg-white border-b border-dashed border-slate-300 focus:border-[#009951] px-1 py-0.5 outline-hidden"
+                      className="font-black text-xs sm:text-sm text-slate-900 bg-transparent hover:bg-slate-50 focus:bg-white border-b border-dashed border-slate-300 focus:border-zinc-900 px-1 py-0.5 outline-hidden"
                       placeholder="Đặt tên cho CV..."
                     />
                   </div>
@@ -551,7 +551,7 @@ export function CVBuilderModal({ isOpen, onClose, initialCV, onSavedSuccess }: C
                       onClick={() => setSelectedTemplate(t.id)}
                       className={`px-2.5 py-1 rounded-xl text-xs font-semibold transition cursor-pointer flex items-center gap-1 ${
                         selectedTemplate === t.id
-                          ? "bg-emerald-50 text-[#009951] border border-emerald-300 font-bold shadow-2xs"
+                          ? "bg-zinc-100 text-zinc-900 border border-zinc-400 font-bold shadow-2xs"
                           : "bg-white text-slate-600 hover:bg-slate-50 border border-slate-200"
                       }`}
                     >
@@ -583,10 +583,10 @@ export function CVBuilderModal({ isOpen, onClose, initialCV, onSavedSuccess }: C
                 <button
                   type="button"
                   onClick={handleAutofillDemo}
-                  className="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-[#009951] border border-emerald-200 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                  className="px-2.5 py-1.5 bg-zinc-100 hover:bg-zinc-200 text-zinc-900 border border-zinc-200 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
                   title="Điền dữ liệu mẫu đầy đủ 1-Click"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-[#009951]" />
+                  <Sparkles className="w-3.5 h-3.5 text-zinc-900" />
                   <span>Mẫu 1-Click</span>
                 </button>
 
@@ -604,7 +604,7 @@ export function CVBuilderModal({ isOpen, onClose, initialCV, onSavedSuccess }: C
                 <button
                   type="button"
                   onClick={handleSaveCV}
-                  className="px-3.5 py-1.5 bg-[#009951] hover:bg-[#008043] text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-md hover:shadow-lg"
+                  className="px-3.5 py-1.5 bg-zinc-900 hover:bg-black text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-md hover:shadow-lg"
                 >
                   <Save className="w-3.5 h-3.5" />
                   <span>Lưu CV này</span>
@@ -627,7 +627,7 @@ export function CVBuilderModal({ isOpen, onClose, initialCV, onSavedSuccess }: C
               <button
                 onClick={() => setMobileTab("edit")}
                 className={`flex-1 py-1.5 text-xs font-bold rounded-xl transition flex items-center justify-center gap-1.5 ${
-                  mobileTab === "edit" ? "bg-emerald-50 text-[#009951] border border-emerald-200" : "text-slate-600"
+                  mobileTab === "edit" ? "bg-zinc-100 text-zinc-900 border border-zinc-200" : "text-slate-600"
                 }`}
               >
                 <Edit3 className="w-3.5 h-3.5" /> Chỉnh sửa thông tin
@@ -635,7 +635,7 @@ export function CVBuilderModal({ isOpen, onClose, initialCV, onSavedSuccess }: C
               <button
                 onClick={() => setMobileTab("preview")}
                 className={`flex-1 py-1.5 text-xs font-bold rounded-xl transition flex items-center justify-center gap-1.5 ${
-                  mobileTab === "preview" ? "bg-emerald-50 text-[#009951] border border-emerald-200" : "text-slate-600"
+                  mobileTab === "preview" ? "bg-zinc-100 text-zinc-900 border border-zinc-200" : "text-slate-600"
                 }`}
               >
                 <Eye className="w-3.5 h-3.5" /> Xem trước trực tiếp
@@ -668,7 +668,7 @@ export function CVBuilderModal({ isOpen, onClose, initialCV, onSavedSuccess }: C
                         onClick={() => setActiveSection(sec.id as any)}
                         className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition shrink-0 flex items-center gap-1.5 cursor-pointer ${
                           isActive
-                            ? "bg-white text-[#009951] shadow-2xs border border-slate-200/80"
+                            ? "bg-white text-zinc-950 font-black shadow-2xs border border-slate-200/80"
                             : "text-slate-600 hover:text-slate-900"
                         }`}
                       >
@@ -685,7 +685,7 @@ export function CVBuilderModal({ isOpen, onClose, initialCV, onSavedSuccess }: C
                   {activeSection === "personal" && (
                     <div className="space-y-3">
                       <h4 className="font-bold text-slate-800 text-sm flex items-center gap-1.5">
-                        <User className="w-4 h-4 text-[#009951]" /> Thông tin liên hệ cơ bản
+                        <User className="w-4 h-4 text-zinc-900" /> Thông tin liên hệ cơ bản
                       </h4>
                       <div>
                         <label className="block font-bold text-slate-700 mb-1">Họ và tên *</label>
@@ -693,7 +693,7 @@ export function CVBuilderModal({ isOpen, onClose, initialCV, onSavedSuccess }: C
                           type="text"
                           value={formData.fullName}
                           onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-                          className="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#009951] outline-hidden"
+                          className="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900 outline-hidden"
                         />
                       </div>
 
@@ -703,7 +703,7 @@ export function CVBuilderModal({ isOpen, onClose, initialCV, onSavedSuccess }: C
                           type="text"
                           value={formData.title}
                           onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                          className="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#009951] outline-hidden"
+                          className="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900 outline-hidden"
                           placeholder="VD: Senior Frontend Developer"
                         />
                       </div>
@@ -715,7 +715,7 @@ export function CVBuilderModal({ isOpen, onClose, initialCV, onSavedSuccess }: C
                             type="email"
                             value={formData.email}
                             onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                            className="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#009951] outline-hidden"
+                            className="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900 outline-hidden"
                           />
                         </div>
                         <div>
@@ -724,7 +724,7 @@ export function CVBuilderModal({ isOpen, onClose, initialCV, onSavedSuccess }: C
                             type="text"
                             value={formData.phone}
                             onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                            className="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#009951] outline-hidden"
+                            className="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900 outline-hidden"
                           />
                         </div>
                       </div>
@@ -735,7 +735,7 @@ export function CVBuilderModal({ isOpen, onClose, initialCV, onSavedSuccess }: C
                           type="text"
                           value={formData.location}
                           onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                          className="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#009951] outline-hidden"
+                          className="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900 outline-hidden"
                         />
                       </div>
 
@@ -746,7 +746,7 @@ export function CVBuilderModal({ isOpen, onClose, initialCV, onSavedSuccess }: C
                           value={formData.avatar || ""}
                           onChange={(e) => setFormData({ ...formData, avatar: e.target.value })}
                           placeholder="https://..."
-                          className="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#009951] outline-hidden"
+                          className="w-full p-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900 outline-hidden"
                         />
                       </div>
                     </div>
@@ -757,21 +757,21 @@ export function CVBuilderModal({ isOpen, onClose, initialCV, onSavedSuccess }: C
                     <div className="space-y-3">
                       <div className="flex items-center justify-between">
                         <h4 className="font-bold text-slate-800 text-sm flex items-center gap-1.5">
-                          <FileText className="w-4 h-4 text-[#009951]" /> Mục tiêu & Tóm tắt năng lực
+                          <FileText className="w-4 h-4 text-zinc-900" /> Mục tiêu & Tóm tắt năng lực
                         </h4>
                         <button
                           type="button"
                           onClick={handleAIPolishSummary}
-                          className="px-2 py-1 bg-emerald-50 hover:bg-emerald-100 text-[#009951] rounded-lg font-bold text-[10px] flex items-center gap-1 border border-emerald-200 cursor-pointer"
+                          className="px-2 py-1 bg-zinc-100 hover:bg-zinc-200 text-zinc-900 rounded-lg font-bold text-[10px] flex items-center gap-1 border border-zinc-200 cursor-pointer"
                         >
-                          <Sparkles className="w-3 h-3 text-[#009951]" /> AI Tối ưu hóa
+                          <Sparkles className="w-3 h-3 text-zinc-900" /> AI Tối ưu hóa
                         </button>
                       </div>
                       <textarea
                         rows={6}
                         value={formData.summary}
                         onChange={(e) => setFormData({ ...formData, summary: e.target.value })}
-                        className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#009951] outline-hidden leading-relaxed"
+                        className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900 outline-hidden leading-relaxed"
                         placeholder="Mô tả ngắn gọn về kinh nghiệm, điểm mạnh và định hướng nghề nghiệp..."
                       />
                       <p className="text-[11px] text-slate-500">
@@ -785,12 +785,12 @@ export function CVBuilderModal({ isOpen, onClose, initialCV, onSavedSuccess }: C
                     <div className="space-y-4">
                       <div className="flex items-center justify-between">
                         <h4 className="font-bold text-slate-800 text-sm flex items-center gap-1.5">
-                          <Briefcase className="w-4 h-4 text-[#009951]" /> Quá trình làm việc
+                          <Briefcase className="w-4 h-4 text-zinc-900" /> Quá trình làm việc
                         </h4>
                         <button
                           type="button"
                           onClick={handleAddExperience}
-                          className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-[#009951] rounded-lg font-bold text-xs flex items-center gap-1 border border-emerald-200 cursor-pointer"
+                          className="px-2.5 py-1 bg-zinc-100 hover:bg-zinc-200 text-zinc-900 rounded-lg font-bold text-xs flex items-center gap-1 border border-zinc-200 cursor-pointer"
                         >
                           <Plus className="w-3.5 h-3.5" /> Thêm công việc
                         </button>
@@ -875,7 +875,7 @@ export function CVBuilderModal({ isOpen, onClose, initialCV, onSavedSuccess }: C
                   {activeSection === "education" && (
                     <div className="space-y-3">
                       <h4 className="font-bold text-slate-800 text-sm flex items-center gap-1.5">
-                        <GraduationCap className="w-4 h-4 text-[#009951]" /> Học vấn & Đào tạo
+                        <GraduationCap className="w-4 h-4 text-zinc-900" /> Học vấn & Đào tạo
                       </h4>
                       {formData.education?.map((edu, idx) => (
                         <div key={idx} className="p-3 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
@@ -943,7 +943,7 @@ export function CVBuilderModal({ isOpen, onClose, initialCV, onSavedSuccess }: C
                     <div className="space-y-4">
                       <div>
                         <h4 className="font-bold text-slate-800 text-sm mb-2 flex items-center gap-1.5">
-                          <Layers className="w-4 h-4 text-[#009951]" /> Kỹ năng chuyên môn
+                          <Layers className="w-4 h-4 text-zinc-900" /> Kỹ năng chuyên môn
                         </h4>
                         <div className="flex gap-2 mb-2">
                           <input
@@ -957,12 +957,12 @@ export function CVBuilderModal({ isOpen, onClose, initialCV, onSavedSuccess }: C
                               }
                             }}
                             placeholder="Nhập kỹ năng (VD: Docker, Python)..."
-                            className="flex-1 p-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#009951] outline-hidden text-xs"
+                            className="flex-1 p-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900 outline-hidden text-xs"
                           />
                           <button
                             type="button"
                             onClick={handleAddSkill}
-                            className="px-3 py-2 bg-[#009951] text-white rounded-xl font-bold text-xs cursor-pointer"
+                            className="px-3 py-2 bg-zinc-900 hover:bg-black text-white rounded-xl font-bold text-xs cursor-pointer"
                           >
                             Thêm
                           </button>
@@ -972,13 +972,13 @@ export function CVBuilderModal({ isOpen, onClose, initialCV, onSavedSuccess }: C
                           {formData.skills?.map((s, idx) => (
                             <span
                               key={idx}
-                              className="px-2 py-1 bg-emerald-50 text-[#009951] border border-emerald-200 rounded-lg font-semibold flex items-center gap-1.5"
+                              className="px-2 py-1 bg-zinc-100 text-zinc-900 border border-zinc-200 rounded-lg font-semibold flex items-center gap-1.5"
                             >
                               {s}
                               <button
                                 type="button"
                                 onClick={() => handleRemoveSkill(idx)}
-                                className="text-emerald-700 hover:text-red-500 cursor-pointer"
+                                className="text-zinc-500 hover:text-red-500 cursor-pointer"
                               >
                                 ×
                               </button>
@@ -1002,7 +1002,7 @@ export function CVBuilderModal({ isOpen, onClose, initialCV, onSavedSuccess }: C
                               }
                             }}
                             placeholder="VD: AWS Solutions Architect..."
-                            className="flex-1 p-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#009951] outline-hidden text-xs"
+                            className="flex-1 p-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900 outline-hidden text-xs"
                           />
                           <button
                             type="button"
@@ -1039,7 +1039,7 @@ export function CVBuilderModal({ isOpen, onClose, initialCV, onSavedSuccess }: C
                   {activeSection === "projects" && (
                     <div className="space-y-3">
                       <h4 className="font-bold text-slate-800 text-sm flex items-center gap-1.5">
-                        <FolderGit2 className="w-4 h-4 text-[#009951]" /> Dự án tiêu biểu
+                        <FolderGit2 className="w-4 h-4 text-zinc-900" /> Dự án tiêu biểu
                       </h4>
                       {formData.projects?.map((proj, idx) => (
                         <div key={idx} className="p-3 bg-slate-50 rounded-2xl border border-slate-200 space-y-2">
@@ -1111,7 +1111,7 @@ export function CVBuilderModal({ isOpen, onClose, initialCV, onSavedSuccess }: C
 
         {/* Success Toast */}
         {saveToast && (
-          <div className="absolute bottom-5 right-5 bg-[#009951] text-white px-4 py-2.5 rounded-2xl shadow-xl font-bold text-xs flex items-center gap-2 animate-in slide-in-from-bottom-3 z-50">
+          <div className="absolute bottom-5 right-5 bg-zinc-900 text-white px-4 py-2.5 rounded-2xl shadow-xl font-bold text-xs flex items-center gap-2 animate-in slide-in-from-bottom-3 z-50">
             <CheckCircle2 className="w-4 h-4" />
             <span>Đã lưu CV thành công vào danh sách quản lý!</span>
           </div>

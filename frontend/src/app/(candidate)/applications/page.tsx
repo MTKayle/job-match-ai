@@ -84,30 +84,30 @@ export default function ApplicationsPage() {
       case "Applied":
         return {
           label: "Đã nộp hồ sơ",
-          className: "bg-emerald-50 text-emerald-800 border-emerald-200",
+          className: "bg-zinc-100 text-zinc-800 border-zinc-200",
           icon: Clock,
-          color: "emerald",
+          color: "zinc",
         };
       case "Screening":
         return {
           label: "Đang sàng lọc hồ sơ",
-          className: "bg-amber-50 text-amber-800 border-amber-200",
+          className: "bg-zinc-100 text-zinc-800 border-zinc-200",
           icon: Sparkles,
-          color: "amber",
+          color: "zinc",
         };
       case "Interview":
         return {
           label: "Mời phỏng vấn",
-          className: "bg-teal-50 text-teal-800 border-teal-200",
+          className: "bg-zinc-900 text-white border-zinc-900",
           icon: Calendar,
-          color: "teal",
+          color: "zinc",
         };
       case "Offered":
         return {
           label: "Nhận Offer",
-          className: "bg-emerald-100 text-emerald-900 border-emerald-300 font-bold",
+          className: "bg-zinc-900 text-white border-zinc-900 font-bold",
           icon: CheckCircle2,
-          color: "emerald",
+          color: "zinc",
         };
       case "Rejected":
         return {
@@ -158,11 +158,11 @@ export default function ApplicationsPage() {
       <div className="flex-1 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 w-full">
         {/* Breadcrumb navigation */}
         <div className="flex items-center gap-1.5 text-xs text-slate-500 mb-4">
-          <Link href="/" className="hover:text-[#00b14f] transition">
+          <Link href="/" className="hover:text-zinc-900 transition">
             Trang chủ
           </Link>
           <span>›</span>
-          <span className="hover:text-[#00b14f] transition cursor-pointer">
+          <span className="hover:text-zinc-900 transition cursor-pointer">
             Góc ứng viên
           </span>
           <span>›</span>
@@ -176,15 +176,15 @@ export default function ApplicationsPage() {
         {/* ========================================================================= */}
         <div className="relative bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/90 shadow-sm mb-8 overflow-hidden">
           {/* Subtle background ambient glow */}
-          <div className="absolute top-0 right-0 w-80 h-80 rounded-full bg-emerald-500/10 blur-3xl pointer-events-none" />
-          <div className="absolute bottom-0 left-0 w-64 h-64 rounded-full bg-teal-500/5 blur-2xl pointer-events-none" />
+          <div className="absolute top-0 right-0 w-80 h-80 rounded-full bg-zinc-500/5 blur-3xl pointer-events-none" />
+          <div className="absolute bottom-0 left-0 w-64 h-64 rounded-full bg-zinc-500/5 blur-2xl pointer-events-none" />
 
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
             {/* Left Column: Heading, Subtitle & Value Props */}
             <div className="max-w-3xl">
               <div className="flex items-center gap-2 mb-2 flex-wrap">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-zinc-100 text-zinc-800 border border-zinc-200">
+                  <ShieldCheck className="w-3.5 h-3.5 text-zinc-900" />
                   <span>Hệ sinh thái ứng tuyển AI 2026</span>
                 </span>
                 {isMockData && (
@@ -196,7 +196,7 @@ export default function ApplicationsPage() {
 
               <h1 className="text-2xl sm:text-3xl lg:text-[34px] font-black text-slate-900 tracking-tight leading-tight">
                 Theo Dõi Đơn Ứng Tuyển{" "}
-                <span className="text-[#00b14f]">Trực Quan & Tự Động</span>
+                <span className="text-zinc-900">Trực Quan & Tự Động</span>
               </h1>
 
               <p className="mt-2.5 text-xs sm:text-sm text-slate-600 leading-relaxed max-w-2xl font-normal">
@@ -204,10 +204,10 @@ export default function ApplicationsPage() {
               </p>
 
               {/* Quick AI status pill */}
-              <div className="mt-4 inline-flex items-center gap-2 px-3.5 py-1.5 bg-emerald-50/80 rounded-xl border border-emerald-200/80 text-xs text-emerald-900 font-medium">
+              <div className="mt-4 inline-flex items-center gap-2 px-3.5 py-1.5 bg-zinc-100 rounded-xl border border-zinc-200 text-xs text-zinc-900 font-medium">
                 <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600"></span>
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-zinc-400 opacity-75"></span>
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-zinc-900"></span>
                 </span>
                 <span>AI Agent đang đồng hành theo dõi tiến trình 24/7 giúp bạn</span>
               </div>
@@ -217,13 +217,13 @@ export default function ApplicationsPage() {
             <div className="shrink-0 flex items-center justify-center md:justify-end">
               <div className="relative group cursor-pointer">
                 {/* Luminous aura on hover */}
-                <div className="absolute -inset-3 bg-gradient-to-r from-emerald-400/30 to-teal-400/30 rounded-full blur-xl opacity-0 group-hover:opacity-100 transition-all duration-500 scale-90 group-hover:scale-110 pointer-events-none" />
+                <div className="absolute -inset-3 bg-zinc-200/50 rounded-full blur-xl opacity-0 group-hover:opacity-100 transition-all duration-500 scale-90 group-hover:scale-110 pointer-events-none" />
 
                 {/* Interactive Mascot Speech Bubble on Hover - auto-sized, no text overflow */}
-                <div className="absolute -top-10 left-1/2 -translate-x-1/2 md:translate-x-0 md:left-auto md:right-0 w-max max-w-[calc(100vw-2.5rem)] px-4 py-2 bg-white/95 backdrop-blur-md rounded-2xl border border-emerald-300 shadow-xl flex items-center gap-2 text-xs font-bold text-slate-800 opacity-0 group-hover:opacity-100 translate-y-1.5 group-hover:translate-y-0 transition-all duration-300 pointer-events-none z-20 whitespace-nowrap">
-                  <span className="text-emerald-600 text-sm shrink-0">📋</span>
+                <div className="absolute -top-10 left-1/2 -translate-x-1/2 md:translate-x-0 md:left-auto md:right-0 w-max max-w-[calc(100vw-2.5rem)] px-4 py-2 bg-white/95 backdrop-blur-md rounded-2xl border border-zinc-200 shadow-xl flex items-center gap-2 text-xs font-bold text-slate-800 opacity-0 group-hover:opacity-100 translate-y-1.5 group-hover:translate-y-0 transition-all duration-300 pointer-events-none z-20 whitespace-nowrap">
+                  <span className="text-zinc-900 text-sm shrink-0">📋</span>
                   <span>Mình đang theo dõi hồ sơ của bạn từng giờ nè!</span>
-                  <span className="w-2.5 h-2.5 bg-white border-r border-b border-emerald-300 absolute -bottom-1.5 left-1/2 -translate-x-1/2 md:left-auto md:right-14 md:translate-x-0 rotate-45" />
+                  <span className="w-2.5 h-2.5 bg-white border-r border-b border-zinc-200 absolute -bottom-1.5 left-1/2 -translate-x-1/2 md:left-auto md:right-14 md:translate-x-0 rotate-45" />
                 </div>
 
                 <img
@@ -233,8 +233,8 @@ export default function ApplicationsPage() {
                 />
 
                 {/* Subtitle pulse badge */}
-                <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap px-2.5 py-0.5 rounded-full bg-white/95 border border-emerald-200/90 shadow-2xs text-[10px] font-bold text-emerald-800 flex items-center gap-1 group-hover:border-emerald-400 transition">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap px-2.5 py-0.5 rounded-full bg-white/95 border border-zinc-200 shadow-2xs text-[10px] font-bold text-zinc-800 flex items-center gap-1 group-hover:border-zinc-400 transition">
+                  <span className="w-1.5 h-1.5 rounded-full bg-zinc-900 animate-pulse" />
                   <span>Theo dõi tiến độ 24/7</span>
                 </div>
               </div>
@@ -247,64 +247,64 @@ export default function ApplicationsPage() {
         {/* ========================================================================= */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-8">
           {/* Card 1: Total Applications */}
-          <div className="p-4 sm:p-5 bg-white rounded-2xl border border-slate-200/80 shadow-2xs hover:border-emerald-300 transition">
+          <div className="p-4 sm:p-5 bg-white rounded-2xl border border-slate-200/80 shadow-2xs hover:border-zinc-300 transition">
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Tổng đơn nộp</span>
-              <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <div className="w-8 h-8 rounded-xl bg-zinc-100 text-zinc-900 flex items-center justify-center">
                 <FileText className="w-4 h-4" />
               </div>
             </div>
             <div className="flex items-baseline gap-2">
               <span className="text-2xl sm:text-3xl font-black text-slate-900">{stats.total}</span>
-              <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
+              <span className="text-[11px] font-semibold text-zinc-700 bg-zinc-100 px-1.5 py-0.5 rounded">
                 100% hoạt động
               </span>
             </div>
           </div>
 
           {/* Card 2: Interview Invitations */}
-          <div className="p-4 sm:p-5 bg-white rounded-2xl border border-slate-200/80 shadow-2xs hover:border-teal-300 transition">
+          <div className="p-4 sm:p-5 bg-white rounded-2xl border border-slate-200/80 shadow-2xs hover:border-zinc-300 transition">
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Mời phỏng vấn</span>
-              <div className="w-8 h-8 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center">
+              <div className="w-8 h-8 rounded-xl bg-zinc-100 text-zinc-900 flex items-center justify-center">
                 <Calendar className="w-4 h-4" />
               </div>
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="text-2xl sm:text-3xl font-black text-teal-700">{stats.interviewCount}</span>
-              <span className="text-[11px] font-semibold text-teal-700 bg-teal-50 px-1.5 py-0.5 rounded">
+              <span className="text-2xl sm:text-3xl font-black text-zinc-900">{stats.interviewCount}</span>
+              <span className="text-[11px] font-semibold text-zinc-700 bg-zinc-100 px-1.5 py-0.5 rounded">
                 Cần phản hồi
               </span>
             </div>
           </div>
 
           {/* Card 3: In Screening */}
-          <div className="p-4 sm:p-5 bg-white rounded-2xl border border-slate-200/80 shadow-2xs hover:border-amber-300 transition">
+          <div className="p-4 sm:p-5 bg-white rounded-2xl border border-slate-200/80 shadow-2xs hover:border-zinc-300 transition">
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Đang sàng lọc</span>
-              <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+              <div className="w-8 h-8 rounded-xl bg-zinc-100 text-zinc-900 flex items-center justify-center">
                 <Clock className="w-4 h-4" />
               </div>
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="text-2xl sm:text-3xl font-black text-amber-700">{stats.screeningCount}</span>
-              <span className="text-[11px] font-semibold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">
+              <span className="text-2xl sm:text-3xl font-black text-zinc-900">{stats.screeningCount}</span>
+              <span className="text-[11px] font-semibold text-zinc-700 bg-zinc-100 px-1.5 py-0.5 rounded">
                 Xử lý 24-48h
               </span>
             </div>
           </div>
 
           {/* Card 4: Average Match Score */}
-          <div className="p-4 sm:p-5 bg-white rounded-2xl border border-slate-200/80 shadow-2xs hover:border-emerald-300 transition">
+          <div className="p-4 sm:p-5 bg-white rounded-2xl border border-slate-200/80 shadow-2xs hover:border-zinc-300 transition">
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Điểm Match TB</span>
-              <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <div className="w-8 h-8 rounded-xl bg-zinc-100 text-zinc-900 flex items-center justify-center">
                 <Sparkles className="w-4 h-4 text-amber-500" />
               </div>
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="text-2xl sm:text-3xl font-black text-[#009951]">{stats.avgScore}%</span>
-              <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">
+              <span className="text-2xl sm:text-3xl font-black text-zinc-950">{stats.avgScore}%</span>
+              <span className="text-[11px] font-semibold text-zinc-700 bg-zinc-100 px-1.5 py-0.5 rounded">
                 Chuẩn ATS cao
               </span>
             </div>
@@ -332,8 +332,8 @@ export default function ApplicationsPage() {
                   onClick={() => setSelectedFilter(tab.id as FilterStatus)}
                   className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer shrink-0 ${
                     isActive
-                      ? "bg-[#009951] text-white shadow-xs"
-                      : "bg-white hover:bg-slate-50 text-slate-700 border border-slate-200/90 shadow-2xs"
+                      ? "bg-zinc-900 text-white shadow-xs"
+                      : "bg-white hover:bg-zinc-50 text-slate-700 border border-slate-200/90 shadow-2xs"
                   }`}
                 >
                   <Icon className={`w-3.5 h-3.5 ${isActive ? "text-white" : "text-slate-500"}`} />
@@ -352,7 +352,7 @@ export default function ApplicationsPage() {
 
           <Link
             href="/jobs"
-            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#009951] hover:text-[#008244] transition"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-900 hover:text-black transition"
           >
             <span>Khám phá thêm việc làm</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -388,7 +388,7 @@ export default function ApplicationsPage() {
             </p>
             <Link
               href="/jobs"
-              className="inline-flex items-center gap-2 px-6 py-2.5 bg-[#009951] hover:bg-[#008244] text-white text-xs font-bold rounded-xl shadow-md shadow-emerald-600/20 transition cursor-pointer"
+              className="inline-flex items-center gap-2 px-6 py-2.5 bg-zinc-900 hover:bg-black text-white text-xs font-bold rounded-xl shadow-md transition cursor-pointer"
             >
               <span>Khám phá việc làm hot ngay</span>
               <ArrowRight className="w-4 h-4" />
@@ -405,7 +405,7 @@ export default function ApplicationsPage() {
               return (
                 <div
                   key={app.id}
-                  className="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-7 shadow-xs hover:border-emerald-300 hover:shadow-md transition-all duration-300"
+                  className="bg-white rounded-3xl border border-slate-200/90 p-5 sm:p-7 shadow-xs hover:border-zinc-300 hover:shadow-md transition-all duration-300"
                 >
                   {/* Top Header: Company Logo, Job Title, Badges, Match Score & Action */}
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-100">
@@ -422,7 +422,7 @@ export default function ApplicationsPage() {
 
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h2 className="text-base sm:text-lg font-black text-slate-900 hover:text-[#009951] transition">
+                          <h2 className="text-base sm:text-lg font-black text-slate-900 hover:text-black transition">
                             {app.jobTitle}
                           </h2>
                           <span
@@ -435,7 +435,7 @@ export default function ApplicationsPage() {
 
                         <div className="flex items-center gap-2 mt-1 text-xs text-slate-600 font-semibold">
                           <span>{app.company}</span>
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          <CheckCircle2 className="w-3.5 h-3.5 text-zinc-900 shrink-0" />
                         </div>
 
                         <div className="flex items-center gap-3 mt-2 text-[11px] text-slate-400 flex-wrap">
@@ -455,15 +455,15 @@ export default function ApplicationsPage() {
                     {/* Right Side: ATS Score & Practice CTA */}
                     <div className="flex items-center gap-3 self-start lg:self-center shrink-0 flex-wrap">
                       {/* ATS Match Gauge */}
-                      <div className="flex items-center gap-2.5 bg-gradient-to-r from-emerald-50 to-teal-50 border border-emerald-200/80 rounded-2xl px-3.5 py-2">
-                        <div className="w-9 h-9 rounded-xl bg-white shadow-2xs border border-emerald-200 flex items-center justify-center text-[#009951] font-black text-sm">
+                      <div className="flex items-center gap-2.5 bg-zinc-50 border border-zinc-200/80 rounded-2xl px-3.5 py-2">
+                        <div className="w-9 h-9 rounded-xl bg-white shadow-2xs border border-zinc-200 flex items-center justify-center text-zinc-900 font-black text-sm">
                           {app.matchScore}%
                         </div>
                         <div className="text-left">
-                          <span className="text-[10px] text-emerald-800 font-bold uppercase tracking-wider block">
+                          <span className="text-[10px] text-zinc-600 font-bold uppercase tracking-wider block">
                             Điểm so khớp ATS
                           </span>
-                          <span className="text-[11px] font-bold text-emerald-700 flex items-center gap-1">
+                          <span className="text-[11px] font-bold text-zinc-800 flex items-center gap-1">
                             <Sparkles className="w-3 h-3 text-amber-500" />
                             {app.matchScore >= 90 ? "Rất tiềm năng" : "Tương thích tốt"}
                           </span>
@@ -473,7 +473,7 @@ export default function ApplicationsPage() {
                       {/* Mock Interview Button */}
                       <Link
                         href={`/interview/new?jobId=${app.jobId}`}
-                        className="inline-flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-emerald-600 to-[#009951] hover:from-emerald-700 hover:to-[#008244] text-white text-xs font-bold rounded-xl shadow-md shadow-emerald-500/20 transition cursor-pointer hover:scale-[1.02]"
+                        className="inline-flex items-center gap-2 px-4 py-2.5 bg-zinc-900 hover:bg-black text-white text-xs font-bold rounded-xl shadow-md transition cursor-pointer hover:scale-[1.02]"
                       >
                         <MessageSquareCode className="w-4 h-4" />
                         <span>Luyện phỏng vấn thử</span>
@@ -487,10 +487,10 @@ export default function ApplicationsPage() {
                   <div className="py-5">
                     <div className="flex items-center justify-between text-xs font-bold text-slate-700 mb-4 px-1">
                       <span className="flex items-center gap-1.5">
-                        <TrendingUp className="w-3.5 h-3.5 text-emerald-600" />
+                        <TrendingUp className="w-3.5 h-3.5 text-zinc-900" />
                         <span>Tiến trình xét duyệt hồ sơ:</span>
                       </span>
-                      <span className="text-emerald-700 text-[11px] font-semibold bg-emerald-50 px-2 py-0.5 rounded-md">
+                      <span className="text-zinc-700 text-[11px] font-semibold bg-zinc-100 px-2 py-0.5 rounded-md">
                         Cập nhật tự động
                       </span>
                     </div>
@@ -513,9 +513,9 @@ export default function ApplicationsPage() {
                               <div
                                 className={`h-1.5 flex-1 rounded-full transition-all ${
                                   isCurrent
-                                    ? "bg-emerald-600 ring-2 ring-emerald-200"
+                                    ? "bg-zinc-900 ring-2 ring-zinc-300"
                                     : isDone
-                                    ? "bg-[#009951]"
+                                    ? "bg-zinc-900"
                                     : "bg-slate-200"
                                 }`}
                               />
@@ -526,16 +526,16 @@ export default function ApplicationsPage() {
                               <StepIcon
                                 className={`w-3.5 h-3.5 shrink-0 ${
                                   isCurrent
-                                    ? "text-emerald-700 font-bold"
+                                    ? "text-zinc-900 font-bold"
                                     : isDone
-                                    ? "text-emerald-600"
+                                    ? "text-zinc-800"
                                     : "text-slate-400"
                                 }`}
                               />
                               <span
                                 className={`text-[11px] sm:text-xs truncate ${
                                   isCurrent
-                                    ? "text-emerald-800 font-black"
+                                    ? "text-zinc-950 font-black"
                                     : isDone
                                     ? "text-slate-800 font-bold"
                                     : "text-slate-400 font-medium"
@@ -553,10 +553,10 @@ export default function ApplicationsPage() {
                   {/* ========================================================================= */}
                   {/* AI MASCOT ADVICE & RECRUITER FEEDBACK BUBBLE                              */}
                   {/* ========================================================================= */}
-                  <div className="mt-2 bg-gradient-to-r from-emerald-50/70 via-teal-50/40 to-slate-50/60 rounded-2xl p-4 border border-emerald-200/80 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                  <div className="mt-2 bg-zinc-50/80 rounded-2xl p-4 border border-zinc-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                     <div className="flex items-start gap-3">
                       {/* Mini AI Mascot Avatar */}
-                      <div className="w-10 h-10 rounded-full bg-white border border-emerald-300 p-0.5 shrink-0 shadow-2xs overflow-hidden flex items-center justify-center">
+                      <div className="w-10 h-10 rounded-full bg-white border border-zinc-200 p-0.5 shrink-0 shadow-2xs overflow-hidden flex items-center justify-center">
                         <img
                           src="/images/robot_avatar_portrait.webp"
                           alt="AI Advisor"
@@ -566,8 +566,8 @@ export default function ApplicationsPage() {
 
                       <div>
                         <div className="flex items-center gap-1.5 mb-0.5">
-                          <Bot className="w-3.5 h-3.5 text-emerald-600" />
-                          <span className="text-xs font-bold text-emerald-900">{advice.tag}</span>
+                          <Bot className="w-3.5 h-3.5 text-zinc-900" />
+                          <span className="text-xs font-bold text-zinc-900">{advice.tag}</span>
                         </div>
                         <p className="text-xs text-slate-700 leading-relaxed font-normal">
                           {app.notes || advice.text}
@@ -577,7 +577,7 @@ export default function ApplicationsPage() {
 
                     <Link
                       href={advice.actionLink}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-300 rounded-xl text-xs font-bold shadow-2xs transition shrink-0 self-end sm:self-center"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-zinc-100 text-zinc-900 border border-zinc-300 rounded-xl text-xs font-bold shadow-2xs transition shrink-0 self-end sm:self-center"
                     >
                       <span>{advice.actionText}</span>
                       <ChevronRight className="w-3.5 h-3.5" />
