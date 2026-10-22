@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useAppStore } from "@/store/useAppStore";
 import {
   Briefcase,
@@ -141,6 +141,7 @@ export function TopCVIconCompanyPro({ className = "w-4 h-4 shrink-0" }: { classN
 
 export function Navbar() {
   const pathname = usePathname();
+  const router = useRouter();
   const {
     language,
     setLanguage,
@@ -779,8 +780,14 @@ export function Navbar() {
                           <button
                             onClick={() => {
                               const { setRole } = useAppStore.getState();
-                              setRole(currentRole === "candidate" ? "recruiter" : "candidate");
+                              const nextRole = currentRole === "candidate" ? "recruiter" : "candidate";
+                              setRole(nextRole);
                               setShowUserMenu(false);
+                              if (nextRole === "recruiter") {
+                                router.push("/recruiter/dashboard");
+                              } else {
+                                router.push("/");
+                              }
                             }}
                             className="w-[calc(100%-8px)] text-left px-3.5 py-2 mx-1 rounded-xl text-emerald-800 hover:bg-emerald-50 font-semibold flex items-center justify-between cursor-pointer transition group"
                           >
@@ -877,7 +884,14 @@ export function Navbar() {
                 <button
                   onClick={() => {
                     const { setRole } = useAppStore.getState();
-                    setRole(currentRole === "candidate" ? "recruiter" : "candidate");
+                    const nextRole = currentRole === "candidate" ? "recruiter" : "candidate";
+                    setRole(nextRole);
+                    setMobileMenuOpen(false);
+                    if (nextRole === "recruiter") {
+                      router.push("/recruiter/dashboard");
+                    } else {
+                      router.push("/");
+                    }
                   }}
                   className="px-2.5 py-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg cursor-pointer hover:bg-emerald-100 transition"
                 >

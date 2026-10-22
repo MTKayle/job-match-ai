@@ -61,7 +61,14 @@ export const useAppStore = create<AppState>((set, get) => ({
   setLanguage: (lang) => set({ language: lang }),
 
   currentRole: "candidate",
-  setRole: (role) => set({ currentRole: role }),
+  setRole: (role) => {
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem("jobmatch_user_role", role);
+      } catch {}
+    }
+    set({ currentRole: role });
+  },
 
   // Authentication initial state
   isAuthenticated: true,

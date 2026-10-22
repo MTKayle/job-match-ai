@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { createJobApi, addJobRequirementApi, publishJobApi } from "@/lib/api/job";
 import { mapFrontendJobTypeToBackend, mapFrontendExperienceLevelToBackend } from "@/lib/adapters/jobAdapter";
 import { listCompaniesApi, createCompanyApi } from "@/lib/api/company";
@@ -9,23 +10,14 @@ import { getRecruiterProfileApi, updateRecruiterProfileApi } from "@/lib/api/rec
 import { createJobPosting } from "@/lib/api-mock";
 import { useAppStore } from "@/store/useAppStore";
 import { WorkplaceType, EmploymentType, ExperienceLevel } from "@/types";
-import {
-  Building2,
-  Sparkles,
-  Plus,
-  X,
-  Send,
-  Loader2,
-  CheckCircle2,
-  Layers,
-  ArrowLeft
-} from "lucide-react";
-import Link from "next/link";
+import { formatSalary } from "@/lib/utils";
+import { ArrowLeft, Loader2, X } from "lucide-react";
 
 export default function NewJobPostingPage() {
   const router = useRouter();
   const { recruiter } = useAppStore();
 
+  // Job Form State
   const [title, setTitle] = useState("");
   const [workplaceType, setWorkplaceType] = useState<WorkplaceType>("Hybrid");
   const [employmentType, setEmploymentType] = useState<EmploymentType>("Full-time");
@@ -33,8 +25,12 @@ export default function NewJobPostingPage() {
   const [location, setLocation] = useState("TP. Hồ Chí Minh");
   const [minSalary, setMinSalary] = useState<number>(25000000);
   const [maxSalary, setMaxSalary] = useState<number>(40000000);
+  const [isSalaryNegotiable, setIsSalaryNegotiable] = useState(false);
   const [description, setDescription] = useState("");
+  const [responsibilities, setResponsibilities] = useState<string>("");
+  const [requirements, setRequirements] = useState<string>("");
 
+  // Skills
   const [skillInput, setSkillInput] = useState("");
   const [skillsRequired, setSkillsRequired] = useState<string[]>([
     "React",
@@ -42,13 +38,109 @@ export default function NewJobPostingPage() {
     "TypeScript",
   ]);
 
+  // Selected Benefits
+  const [selectedBenefits, setSelectedBenefits] = useState<string[]>([
+    "MacBook Pro M3",
+    "Bảo hiểm sức khỏe VIP",
+    "Thưởng dự án & tháng 13",
+  ]);
+
   const [loading, setLoading] = useState(false);
+  const [isAiGenerating, setIsAiGenerating] = useState(false);
   const [success, setSuccess] = useState(false);
+
+  // Common quick benefit chips
+  const BENEFIT_CHIPS = [
+    "MacBook Pro M3",
+    "Bảo hiểm sức khỏe VIP",
+    "Thưởng dự án & tháng 13",
+    "Làm việc Hybrid (2 ngày WFH)",
+    "Trợ cấp đào tạo 20tr/năm",
+    "Du lịch nghỉ dưỡng hàng năm",
+    "Cơm trưa & Phụ cấp",
+    "Gói thể thao Gym",
+  ];
+
+  // Quick skills suggestions
+  const SUGGESTED_SKILLS = [
+    "Next.js", "React", "TypeScript", "Tailwind CSS", "Node.js",
+    "Zustand", "Docker", "RESTful API", "Python", "PostgreSQL"
+  ];
+
+  // Quick template selection
+  const JD_TEMPLATES = [
+    {
+      name: "Senior Frontend Engineer",
+      title: "Senior Frontend Engineer (React, Next.js)",
+      level: "Middle (2-4 năm)" as ExperienceLevel,
+      workplace: "Hybrid" as WorkplaceType,
+      minSal: 28000000,
+      maxSal: 45000000,
+      skills: ["React", "Next.js", "TypeScript", "Tailwind CSS", "RESTful API"],
+      desc: "Tìm kiếm kỹ sư Frontend đam mê phát triển sản phẩm Web chất lượng cao, tối ưu hóa trải nghiệm người dùng và hiệu năng ứng dụng.",
+      resp: "• Xây dựng và duy trì kiến trúc giao diện người dùng bằng Next.js và TypeScript.\n• Phối hợp với đội ngũ Backend và Product để hiện thực hóa tính năng sản phẩm.\n• Đảm bảo tiêu chuẩn code sạch, viết unit test và rà soát mã nguồn.",
+      req: "• Tối thiểu 2 năm kinh nghiệm lập trình với React/Next.js.\n• Thành thạo TypeScript, quản lý trạng thái và tối ưu hóa CSS.\n• Khả năng tự chủ trong công việc và kỹ năng giao tiếp tốt."
+    },
+    {
+      name: "AI Application Engineer",
+      title: "AI Web Application Engineer (LLM Integration)",
+      level: "Junior (1-2 năm)" as ExperienceLevel,
+      workplace: "Hybrid" as WorkplaceType,
+      minSal: 22000000,
+      maxSal: 38000000,
+      skills: ["React", "TypeScript", "FastAPI", "Python", "Docker"],
+      desc: "Tham gia xây dựng các giải pháp ứng dụng trí tuệ nhân tạo thế hệ mới, kết nối các mô hình ngôn ngữ lớn vào dịch vụ doanh nghiệp.",
+      resp: "• Phát triển giao diện tương tác thông minh hỗ trợ streaming phản hồi AI.\n• Tích hợp API mô hình ngôn ngữ và xử lý lưu trữ dữ liệu vector.\n• Đo lường và tối ưu hóa độ trễ phản hồi của hệ thống.",
+      req: "• Có kinh nghiệm lập trình Web và tích hợp RESTful API.\n• Hiểu biết về cơ chế hoạt động của mô hình ngôn ngữ lớn (LLM).\n• Tinh thần ham học hỏi công nghệ mới và tư duy logic vững vàng."
+    },
+    {
+      name: "Fullstack Developer",
+      title: "Fullstack Developer (Node.js & React)",
+      level: "Middle (2-4 năm)" as ExperienceLevel,
+      workplace: "On-site" as WorkplaceType,
+      minSal: 25000000,
+      maxSal: 42000000,
+      skills: ["React", "Node.js", "TypeScript", "PostgreSQL", "Docker"],
+      desc: "Đảm nhận thiết kế và triển khai toàn diện từ tầng cơ sở dữ liệu, API Backend đến giao diện Frontend.",
+      resp: "• Thiết kế cơ sở dữ liệu quan hệ và xây dựng RESTful API bảo mật.\n• Phát triển các màn hình tương tác phức tạp cho người dùng quản trị.\n• Triển khai ứng dụng qua Docker và thiết lập quy trình CI/CD.",
+      req: "• Có 2-4 năm kinh nghiệm toàn diện với hệ sinh thái JavaScript/TypeScript.\n• Hiểu sâu về database PostgreSQL và tối ưu hóa truy vấn.\n• Có trách nhiệm cao với chất lượng sản phẩm."
+    }
+  ];
+
+  const handleApplyTemplate = (tmpl: typeof JD_TEMPLATES[0]) => {
+    setTitle(tmpl.title);
+    setExperienceLevel(tmpl.level);
+    setWorkplaceType(tmpl.workplace);
+    setMinSalary(tmpl.minSal);
+    setMaxSalary(tmpl.maxSal);
+    setSkillsRequired(tmpl.skills);
+    setDescription(tmpl.desc);
+    setResponsibilities(tmpl.resp);
+    setRequirements(tmpl.req);
+  };
+
+  const handleAiGenerateJd = () => {
+    setIsAiGenerating(true);
+    setTimeout(() => {
+      const jobTitle = title || "Frontend Engineer";
+      setDescription(
+        `Chúng tôi tìm kiếm vị trí ${jobTitle} đồng hành cùng đội ngũ kỹ thuật tại ${recruiter.companyName}. Vai trò này đóng góp trực tiếp vào việc xây dựng nền tảng dịch vụ cốt lõi, đảm bảo độ ổn định và trải nghiệm tối ưu cho người dùng.`
+      );
+      setResponsibilities(
+        `• Tham gia thiết kế, phát triển và vận hành các module tính năng chính.\n• Phối hợp chặt chẽ với các bộ phận liên quan để giải quyết bài toán nghiệp vụ.\n• Tuân thủ quy chuẩn mã nguồn, rà soát code và tối ưu hóa hiệu năng ứng dụng.\n• Viết tài liệu kỹ thuật và hỗ trợ đồng nghiệp trong nhóm.`
+      );
+      setRequirements(
+        `• Tối thiểu kinh nghiệm tương đương cấp bậc ${experienceLevel}.\n• Thành thạo các kỹ năng cốt lõi: ${skillsRequired.join(", ")}.\n• Tư duy giải quyết vấn đề logic, độc lập và có tinh thần trách nhiệm.\n• Khả năng đọc hiểu tài liệu chuyên ngành và giao tiếp hiệu quả.`
+      );
+      setIsAiGenerating(false);
+    }, 500);
+  };
 
   const handleAddSkill = (e: React.KeyboardEvent | React.MouseEvent) => {
     if ("key" in e && e.key !== "Enter") return;
-    if (skillInput.trim() && !skillsRequired.includes(skillInput.trim())) {
-      setSkillsRequired([...skillsRequired, skillInput.trim()]);
+    const trimmed = skillInput.trim();
+    if (trimmed && !skillsRequired.includes(trimmed)) {
+      setSkillsRequired([...skillsRequired, trimmed]);
       setSkillInput("");
     }
   };
@@ -57,37 +149,48 @@ export default function NewJobPostingPage() {
     setSkillsRequired(skillsRequired.filter((s) => s !== skill));
   };
 
-  const handleFillTemplate = () => {
-    setTitle("Senior Fullstack AI Engineer (Next.js & Gemini)");
-    setDescription(
-      "Chúng tôi tìm kiếm Kỹ sư Fullstack tài năng để dẫn dắt xây dựng các tính năng ứng dụng Trí tuệ Nhân tạo thế hệ mới. Bạn sẽ thiết kế kiến trúc web chịu tải cao và tích hợp LLM APIs."
-    );
-    setSkillsRequired(["React", "Next.js", "TypeScript", "Node.js", "Gemini API", "PostgreSQL"]);
+  const handleToggleBenefit = (benefit: string) => {
+    if (selectedBenefits.includes(benefit)) {
+      setSelectedBenefits(selectedBenefits.filter((b) => b !== benefit));
+    } else {
+      setSelectedBenefits([...selectedBenefits, benefit]);
+    }
   };
+
+  // Completion calculation
+  const completionPercent = useMemo(() => {
+    let score = 0;
+    if (title.trim().length >= 5) score += 20;
+    if (!isSalaryNegotiable && minSalary > 0 && maxSalary >= minSalary) score += 20;
+    if (skillsRequired.length >= 2) score += 20;
+    if (description.trim().length >= 30) score += 20;
+    if (responsibilities.trim().length >= 20 || requirements.trim().length >= 20) score += 20;
+    return score;
+  }, [title, isSalaryNegotiable, minSalary, maxSalary, skillsRequired, description, responsibilities, requirements]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title || !description) return;
+    if (!title.trim()) return;
     setLoading(true);
 
+    const fullDescription = `${description}\n\n### Trách nhiệm công việc:\n${responsibilities}\n\n### Yêu cầu ứng viên:\n${requirements}\n\n### Quyền lợi:\n• ${selectedBenefits.join("\n• ")}`;
+
     try {
-      // 1. Ensure recruiter has linked company
       let compId = recruiter.companyId;
       if (!compId) {
         try {
           const profile = await getRecruiterProfileApi();
           compId = profile.companyId;
         } catch {
-          // Profile not yet created -> create or pick company
           const companies = await listCompaniesApi();
           let targetComp = companies.find(
             (c) => c.name.toLowerCase() === (recruiter.companyName || "").toLowerCase()
           );
           if (!targetComp) {
             targetComp = await createCompanyApi({
-              name: recruiter.companyName || "FPT Software & AI Hub",
-              website: recruiter.companyWebsite || "https://fptsoftware.com",
-              description: "Doanh nghiệp công nghệ tuyển dụng nhân tài AI.",
+              name: recruiter.companyName || "Doanh nghiệp",
+              website: recruiter.companyWebsite || "https://example.com",
+              description: "Doanh nghiệp tuyển dụng.",
             });
           }
           await updateRecruiterProfileApi({
@@ -98,20 +201,18 @@ export default function NewJobPostingPage() {
         }
       }
 
-      // 2. Call backend createJobApi (status = DRAFT)
       const newJob = await createJobApi({
         title,
-        description,
+        description: fullDescription,
         location,
         jobType: mapFrontendJobTypeToBackend(employmentType),
         jobLevel: mapFrontendExperienceLevelToBackend(experienceLevel),
-        salaryMin: minSalary,
-        salaryMax: maxSalary,
+        salaryMin: isSalaryNegotiable ? undefined : minSalary,
+        salaryMax: isSalaryNegotiable ? undefined : maxSalary,
         salaryCurrency: "VND",
         closesOn: "2026-12-31",
       });
 
-      // 3. Add requirements
       if (newJob?.id && skillsRequired.length > 0) {
         await Promise.allSettled(
           skillsRequired.map((skill) =>
@@ -124,7 +225,6 @@ export default function NewJobPostingPage() {
         );
       }
 
-      // 4. Publish job immediately
       if (newJob?.id) {
         await publishJobApi(newJob.id).catch(() => null);
       }
@@ -132,106 +232,80 @@ export default function NewJobPostingPage() {
       setSuccess(true);
       setTimeout(() => {
         router.push("/recruiter/jobs");
-      }, 1200);
+      }, 1000);
       return;
-    } catch (err: any) {
-      console.warn("Backend create job failed, falling back to mock:", err);
-    }
-
-    // Demo / Mock fallback
-    try {
-      await createJobPosting({
+    } catch {
+      // Fallback local mock store
+      createJobPosting({
         title,
-        company: recruiter.companyName,
-        companyLogo: recruiter.companyLogo,
-        companyTagline: "Tập đoàn công nghệ hàng đầu Việt Nam",
+        companyName: recruiter.companyName || "Doanh nghiệp",
         location,
+        salaryMin: isSalaryNegotiable ? 0 : minSalary,
+        salaryMax: isSalaryNegotiable ? 0 : maxSalary,
         workplaceType,
         employmentType,
         experienceLevel,
-        minSalary,
-        maxSalary,
-        currency: "VND",
-        description,
-        responsibilities: [
-          "Phát triển giao diện web hiệu năng cao với Next.js và TypeScript.",
-          "Thiết kế RESTful APIs và kết nối các mô hình AI/LLM.",
-          "Đảm bảo chất lượng mã nguồn và tối ưu hóa trải nghiệm người dùng."
-        ],
-        requirements: [
-          `Có từ 2+ năm kinh nghiệm tương đương cấp độ ${experienceLevel}.`,
-          "Nắm vững các kỹ năng: " + skillsRequired.join(", "),
-          "Tư duy độc lập, kỹ năng giải quyết vấn đề xuất sắc."
-        ],
         skillsRequired,
-        skillsPreferred: ["Docker", "Vector Search", "CI/CD"],
-        benefits: [
-          "Mức lương cạnh tranh theo năng lực.",
-          "Chế độ làm việc linh hoạt Hybrid.",
-          "Gói bảo hiểm sức khỏe cao cấp."
-        ],
-        deadline: "2026-10-31",
-        recruiterId: recruiter.id,
+        skillsPreferred: [],
+        description: fullDescription,
       });
 
       setSuccess(true);
       setTimeout(() => {
         router.push("/recruiter/jobs");
-      }, 1200);
-    } catch (err) {
-      console.error(err);
+      }, 1000);
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 w-full flex-1">
-      <div className="mb-6 flex items-center justify-between">
-        <Link
-          href="/recruiter/dashboard"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-900"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Quay lại Dashboard</span>
-        </Link>
-
-        <button
-          type="button"
-          onClick={handleFillTemplate}
-          className="text-xs font-semibold text-[#009951] hover:underline flex items-center gap-1"
-        >
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>Điền mẫu JD AI chuẩn (Demo nhanh)</span>
-        </button>
-      </div>
-
-      <div className="bg-white rounded-3xl border border-slate-200/80 p-6 sm:p-8 shadow-sm space-y-6">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <Building2 className="w-5 h-5 text-[#009951]" />
-            <span>Đăng tin Tuyển dụng Mới</span>
+    <div className="w-full px-4 sm:px-8 lg:px-12 xl:px-14 py-8 flex-1 space-y-8 bg-white min-h-screen text-zinc-900">
+      {/* Top Navigation Bar: Full width Minimalist Back and Title */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-zinc-200">
+        <div className="space-y-1">
+          <Link
+            href="/recruiter/dashboard"
+            className="inline-flex items-center gap-1.5 text-xs text-zinc-500 hover:text-zinc-950 font-medium transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Quay lại Tổng quan</span>
+          </Link>
+          <h1 className="text-2xl font-bold tracking-tight text-zinc-950">
+            Đăng tin tuyển dụng
           </h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Nhập thông tin yêu cầu tuyển dụng để hệ thống JobMatch tự động sàng lọc và xếp hạng ứng viên
-          </p>
         </div>
 
-        {success ? (
-          <div className="py-12 text-center space-y-3">
-            <div className="w-16 h-16 bg-emerald-100 text-[#009951] rounded-full flex items-center justify-center mx-auto animate-bounce">
-              <CheckCircle2 className="w-8 h-8" />
+        {/* Quick Fill Templates (Simple text buttons) */}
+        <div className="flex items-center gap-2 flex-wrap text-xs">
+          <span className="text-zinc-500">Mẫu điền nhanh:</span>
+          {JD_TEMPLATES.map((tmpl) => (
+            <button
+              key={tmpl.name}
+              type="button"
+              onClick={() => handleApplyTemplate(tmpl)}
+              className="px-2.5 py-1 bg-zinc-100 hover:bg-zinc-200 text-zinc-800 rounded border border-zinc-200 transition-colors"
+            >
+              {tmpl.name}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Main Studio: Form (Left 7 cols) & Minimalist Preview (Right 5 cols) - Full Width Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        {/* Left Column: Form Fields (7 cols) */}
+        <form onSubmit={handleSubmit} className="lg:col-span-7 space-y-8">
+          {/* Section 1: Thông tin cơ bản */}
+          <div className="space-y-4">
+            <div className="pb-2 border-b border-zinc-200">
+              <h2 className="text-sm font-bold uppercase tracking-wider text-zinc-900">
+                1. Thông tin vị trí
+              </h2>
             </div>
-            <h2 className="text-lg font-bold text-slate-900">Đăng tin thành công!</h2>
-            <p className="text-xs text-slate-500">
-              Đang chuyển hướng về danh sách tin tuyển dụng...
-            </p>
-          </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="space-y-6 text-xs">
-            {/* Title */}
+
             <div>
-              <label className="block font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+              <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
                 Chức danh công việc *
               </label>
               <input
@@ -239,52 +313,20 @@ export default function NewJobPostingPage() {
                 required
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="VD: Senior Frontend Engineer (React, Next.js)"
-                className="w-full text-xs p-3 bg-slate-50 rounded-xl border border-slate-200 focus:bg-white focus:border-[#009951] outline-hidden"
+                placeholder="Ví dụ: Senior Frontend Engineer (React, Next.js)"
+                className="w-full px-3.5 py-2 text-sm bg-white border border-zinc-300 rounded-md focus:outline-none focus:border-zinc-900 transition-colors"
               />
             </div>
 
-            {/* Grid 4 configs */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  Hình thức làm việc
-                </label>
-                <select
-                  value={workplaceType}
-                  onChange={(e) => setWorkplaceType(e.target.value as WorkplaceType)}
-                  className="w-full text-xs p-3 bg-slate-50 rounded-xl border border-slate-200 focus:bg-white focus:border-[#009951] outline-hidden"
-                >
-                  <option value="Hybrid">Hybrid (Linh hoạt)</option>
-                  <option value="On-site">On-site (Tại văn phòng)</option>
-                  <option value="Remote">Remote (Từ xa)</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  Loại hợp đồng
-                </label>
-                <select
-                  value={employmentType}
-                  onChange={(e) => setEmploymentType(e.target.value as EmploymentType)}
-                  className="w-full text-xs p-3 bg-slate-50 rounded-xl border border-slate-200 focus:bg-white focus:border-[#009951] outline-hidden"
-                >
-                  <option value="Full-time">Toàn thời gian (Full-time)</option>
-                  <option value="Part-time">Bán thời gian (Part-time)</option>
-                  <option value="Contract">Hợp đồng (Contract)</option>
-                  <option value="Internship">Thực tập (Internship)</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
                   Cấp bậc kinh nghiệm
                 </label>
                 <select
                   value={experienceLevel}
                   onChange={(e) => setExperienceLevel(e.target.value as ExperienceLevel)}
-                  className="w-full text-xs p-3 bg-slate-50 rounded-xl border border-slate-200 focus:bg-white focus:border-[#009951] outline-hidden"
+                  className="w-full px-3 py-2 text-sm bg-white border border-zinc-300 rounded-md focus:outline-none focus:border-zinc-900"
                 >
                   <option value="Intern / Fresher">Intern / Fresher</option>
                   <option value="Junior (1-2 năm)">Junior (1-2 năm)</option>
@@ -295,132 +337,367 @@ export default function NewJobPostingPage() {
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
+                  Hình thức làm việc
+                </label>
+                <select
+                  value={workplaceType}
+                  onChange={(e) => setWorkplaceType(e.target.value as WorkplaceType)}
+                  className="w-full px-3 py-2 text-sm bg-white border border-zinc-300 rounded-md focus:outline-none focus:border-zinc-900"
+                >
+                  <option value="On-site">On-site (Tại văn phòng)</option>
+                  <option value="Hybrid">Hybrid (Linh hoạt)</option>
+                  <option value="Remote">Remote (Từ xa)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
+                  Loại hợp đồng
+                </label>
+                <select
+                  value={employmentType}
+                  onChange={(e) => setEmploymentType(e.target.value as EmploymentType)}
+                  className="w-full px-3 py-2 text-sm bg-white border border-zinc-300 rounded-md focus:outline-none focus:border-zinc-900"
+                >
+                  <option value="Full-time">Toàn thời gian (Full-time)</option>
+                  <option value="Part-time">Bán thời gian (Part-time)</option>
+                  <option value="Contract">Hợp đồng dự án (Contract)</option>
+                  <option value="Internship">Thực tập (Internship)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
                   Địa điểm làm việc
                 </label>
                 <input
                   type="text"
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
-                  className="w-full text-xs p-3 bg-slate-50 rounded-xl border border-slate-200 focus:bg-white focus:border-[#009951] outline-hidden"
+                  placeholder="Ví dụ: TP. Hồ Chí Minh"
+                  className="w-full px-3.5 py-2 text-sm bg-white border border-zinc-300 rounded-md focus:outline-none focus:border-zinc-900"
                 />
               </div>
             </div>
+          </div>
 
-            {/* Salary Range */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  Mức lương tối thiểu (VND)
-                </label>
+          {/* Section 2: Mức lương & Đãi ngộ */}
+          <div className="space-y-4">
+            <div className="flex items-center justify-between pb-2 border-b border-zinc-200">
+              <h2 className="text-sm font-bold uppercase tracking-wider text-zinc-900">
+                2. Mức lương & Đãi ngộ
+              </h2>
+              <label className="flex items-center gap-2 text-xs text-zinc-600 cursor-pointer">
                 <input
-                  type="number"
-                  step={1000000}
-                  value={minSalary}
-                  onChange={(e) => setMinSalary(Number(e.target.value))}
-                  className="w-full text-xs p-3 bg-slate-50 rounded-xl border border-slate-200 focus:bg-white focus:border-[#009951] outline-hidden"
+                  type="checkbox"
+                  checked={isSalaryNegotiable}
+                  onChange={(e) => setIsSalaryNegotiable(e.target.checked)}
+                  className="rounded border-zinc-300 text-zinc-900 focus:ring-zinc-900"
                 />
-              </div>
-
-              <div>
-                <label className="block font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  Mức lương tối đa (VND)
-                </label>
-                <input
-                  type="number"
-                  step={1000000}
-                  value={maxSalary}
-                  onChange={(e) => setMaxSalary(Number(e.target.value))}
-                  className="w-full text-xs p-3 bg-slate-50 rounded-xl border border-slate-200 focus:bg-white focus:border-[#009951] outline-hidden"
-                />
-              </div>
-            </div>
-
-            {/* Required Skills Tag Input */}
-            <div>
-              <label className="block font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Kỹ năng bắt buộc (Cơ sở để AI so khớp hồ sơ ứng viên)
+                <span>Thương lượng</span>
               </label>
-              <div className="flex gap-2 mb-2">
+            </div>
+
+            {!isSalaryNegotiable && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
+                    Lương tối thiểu (VND)
+                  </label>
+                  <input
+                    type="number"
+                    step={1000000}
+                    value={minSalary}
+                    onChange={(e) => setMinSalary(Number(e.target.value))}
+                    className="w-full px-3.5 py-2 text-sm bg-white border border-zinc-300 rounded-md focus:outline-none focus:border-zinc-900 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
+                    Lương tối đa (VND)
+                  </label>
+                  <input
+                    type="number"
+                    step={1000000}
+                    value={maxSalary}
+                    onChange={(e) => setMaxSalary(Number(e.target.value))}
+                    className="w-full px-3.5 py-2 text-sm bg-white border border-zinc-300 rounded-md focus:outline-none focus:border-zinc-900 font-mono"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
+                Chế độ đãi ngộ (chọn nhanh)
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {BENEFIT_CHIPS.map((benefit) => {
+                  const isSelected = selectedBenefits.includes(benefit);
+                  return (
+                    <button
+                      key={benefit}
+                      type="button"
+                      onClick={() => handleToggleBenefit(benefit)}
+                      className={`text-xs px-2.5 py-1 rounded border transition-colors ${
+                        isSelected
+                          ? "bg-zinc-900 text-white border-zinc-900"
+                          : "bg-white text-zinc-700 border-zinc-200 hover:border-zinc-400"
+                      }`}
+                    >
+                      {benefit}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Section 3: Kỹ năng trọng tâm */}
+          <div className="space-y-4">
+            <div className="pb-2 border-b border-zinc-200">
+              <h2 className="text-sm font-bold uppercase tracking-wider text-zinc-900">
+                3. Kỹ năng yêu cầu
+              </h2>
+            </div>
+
+            <div>
+              <div className="flex gap-2">
                 <input
                   type="text"
                   value={skillInput}
                   onChange={(e) => setSkillInput(e.target.value)}
                   onKeyDown={handleAddSkill}
-                  placeholder="Gõ tên kỹ năng (VD: Python, Docker, Next.js) rồi nhấn Enter..."
-                  className="flex-1 text-xs p-3 bg-slate-50 rounded-xl border border-slate-200 focus:bg-white focus:border-[#009951] outline-hidden"
+                  placeholder="Gõ tên kỹ năng (ví dụ: React, Docker...) rồi nhấn Enter"
+                  className="flex-1 px-3.5 py-2 text-sm bg-white border border-zinc-300 rounded-md focus:outline-none focus:border-zinc-900"
                 />
                 <button
                   type="button"
                   onClick={handleAddSkill}
-                  className="px-4 py-2 bg-slate-800 text-white rounded-xl font-semibold hover:bg-slate-900"
+                  className="px-4 py-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-xs font-medium rounded-md border border-zinc-200 transition-colors"
                 >
                   Thêm
                 </button>
               </div>
 
-              <div className="flex flex-wrap gap-1.5">
-                {skillsRequired.map((s) => (
+              {/* Tag list */}
+              <div className="flex flex-wrap gap-1.5 mt-3">
+                {skillsRequired.map((skill) => (
                   <span
-                    key={s}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 bg-emerald-50 text-emerald-800 font-bold rounded-lg border border-emerald-200 shadow-2xs"
+                    key={skill}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-zinc-100 text-zinc-900 border border-zinc-300 rounded text-xs font-mono"
                   >
-                    <span>{s}</span>
+                    {skill}
                     <button
                       type="button"
-                      onClick={() => handleRemoveSkill(s)}
-                      className="text-emerald-600 hover:text-emerald-900"
+                      onClick={() => handleRemoveSkill(skill)}
+                      className="text-zinc-400 hover:text-zinc-950"
                     >
-                      <X className="w-3.5 h-3.5" />
+                      <X className="w-3 h-3" />
                     </button>
                   </span>
                 ))}
               </div>
+
+              {/* Suggestions */}
+              <div className="mt-3 text-xs text-zinc-500">
+                <span className="mr-2">Gợi ý:</span>
+                {SUGGESTED_SKILLS.filter((s) => !skillsRequired.includes(s)).slice(0, 6).map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => setSkillsRequired([...skillsRequired, s])}
+                    className="inline-block mr-2 underline hover:text-zinc-900"
+                  >
+                    +{s}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Section 4: Mô tả công việc chi tiết */}
+          <div className="space-y-4">
+            <div className="flex items-center justify-between pb-2 border-b border-zinc-200">
+              <h2 className="text-sm font-bold uppercase tracking-wider text-zinc-900">
+                4. Mô tả chi tiết
+              </h2>
+              <button
+                type="button"
+                onClick={handleAiGenerateJd}
+                disabled={isAiGenerating}
+                className="text-xs font-medium text-zinc-900 underline underline-offset-4 hover:text-zinc-600 disabled:opacity-50"
+              >
+                {isAiGenerating ? "Đang tạo nội dung..." : "Soạn thảo với AI →"}
+              </button>
             </div>
 
-            {/* Description */}
             <div>
-              <label className="block font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Mô tả chi tiết công việc *
+              <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
+                Bối cảnh dự án & Giới thiệu chung
               </label>
               <textarea
-                rows={5}
-                required
+                rows={3}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Mô tả bối cảnh dự án, trách nhiệm và môi trường làm việc..."
-                className="w-full text-xs p-3 bg-slate-50 rounded-xl border border-slate-200 focus:bg-white focus:border-[#009951] outline-hidden leading-relaxed"
+                placeholder="Mô tả bối cảnh sản phẩm, vai trò và môi trường làm việc..."
+                className="w-full px-3.5 py-2 text-sm bg-white border border-zinc-300 rounded-md focus:outline-none focus:border-zinc-900"
               />
             </div>
 
-            {/* Submit */}
-            <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-3">
-              <Link
-                href="/recruiter/dashboard"
-                className="px-5 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
-              >
-                Hủy
-              </Link>
-              <button
-                type="submit"
-                disabled={loading}
-                className="flex items-center gap-2 px-6 py-2.5 bg-[#009951] hover:bg-[#008244] text-white font-bold text-xs rounded-xl shadow-md shadow-emerald-500/20 transition disabled:opacity-50"
-              >
-                {loading ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Đang đăng tin...</span>
-                  </>
-                ) : (
-                  <>
-                    <Send className="w-4 h-4" />
-                    <span>Đăng tin tuyển dụng ngay</span>
-                  </>
-                )}
-              </button>
+            <div>
+              <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
+                Trách nhiệm chính
+              </label>
+              <textarea
+                rows={4}
+                value={responsibilities}
+                onChange={(e) => setResponsibilities(e.target.value)}
+                placeholder="• Xây dựng và bảo trì hệ thống...&#10;• Phối hợp với đội ngũ..."
+                className="w-full px-3.5 py-2 text-sm bg-white border border-zinc-300 rounded-md focus:outline-none focus:border-zinc-900 font-mono text-xs"
+              />
             </div>
-          </form>
-        )}
+
+            <div>
+              <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
+                Yêu cầu ứng viên
+              </label>
+              <textarea
+                rows={4}
+                value={requirements}
+                onChange={(e) => setRequirements(e.target.value)}
+                placeholder="• Tối thiểu 2 năm kinh nghiệm...&#10;• Thành thạo các kỹ năng..."
+                className="w-full px-3.5 py-2 text-sm bg-white border border-zinc-300 rounded-md focus:outline-none focus:border-zinc-900 font-mono text-xs"
+              />
+            </div>
+          </div>
+
+          {/* Form Actions */}
+          <div className="pt-4 border-t border-zinc-200 flex items-center justify-between">
+            <Link
+              href="/recruiter/dashboard"
+              className="px-4 py-2 text-xs font-medium text-zinc-600 hover:text-zinc-950 transition-colors"
+            >
+              Hủy bỏ
+            </Link>
+
+            <button
+              type="submit"
+              disabled={loading || !title.trim()}
+              className="px-6 py-2.5 bg-zinc-950 hover:bg-zinc-800 disabled:bg-zinc-300 text-white text-xs font-medium rounded-md transition-colors shadow-xs"
+            >
+              {loading ? (
+                <span className="flex items-center gap-2">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  Đang xử lý...
+                </span>
+              ) : success ? (
+                "Đã đăng tin thành công"
+              ) : (
+                "Đăng tin tuyển dụng"
+              )}
+            </button>
+          </div>
+        </form>
+
+        {/* Right Column: Clean Minimalist Live Preview (5 cols) - With Company Logo */}
+        <div className="lg:col-span-5 lg:sticky lg:top-8 space-y-4">
+          <div className="text-xs font-mono uppercase tracking-wider text-zinc-500">
+            Xem trước bản tin tuyển dụng
+          </div>
+
+          <div className="p-6 rounded-xl border border-zinc-300 bg-white space-y-5">
+            {/* Header with Company Logo and Title */}
+            <div className="flex items-start gap-3.5">
+              <div className="w-12 h-12 rounded-lg border border-zinc-200 bg-white p-1.5 flex items-center justify-center shrink-0">
+                <img
+                  src="/images/companies/fpt.svg"
+                  alt="Company Logo"
+                  className="w-full h-full object-contain"
+                />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-mono text-zinc-500 uppercase">
+                  {recruiter.companyName || "FPT Software & AI Hub"}
+                </div>
+                <h3 className="text-lg font-bold text-zinc-950 mt-0.5">
+                  {title || "Tiêu đề vị trí tuyển dụng"}
+                </h3>
+                <div className="text-base font-mono font-semibold text-zinc-900 mt-1">
+                  {isSalaryNegotiable ? "Lương thỏa thuận" : formatSalary(minSalary, maxSalary)}
+                </div>
+              </div>
+            </div>
+
+            {/* Badges */}
+            <div className="flex flex-wrap gap-1.5 text-xs text-zinc-600">
+              <span className="px-2 py-0.5 bg-zinc-100 rounded border border-zinc-200">
+                {workplaceType}
+              </span>
+              <span className="px-2 py-0.5 bg-zinc-100 rounded border border-zinc-200">
+                {employmentType}
+              </span>
+              <span className="px-2 py-0.5 bg-zinc-100 rounded border border-zinc-200">
+                {experienceLevel}
+              </span>
+              <span className="px-2 py-0.5 bg-zinc-100 rounded border border-zinc-200">
+                {location}
+              </span>
+            </div>
+
+            {/* Skills */}
+            {skillsRequired.length > 0 && (
+              <div className="space-y-1.5 pt-3 border-t border-zinc-100">
+                <div className="text-[11px] font-mono uppercase text-zinc-500">
+                  Kỹ năng yêu cầu
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {skillsRequired.map((s) => (
+                    <span
+                      key={s}
+                      className="px-2 py-0.5 bg-zinc-100 text-zinc-800 rounded text-xs font-mono border border-zinc-200"
+                    >
+                      {s}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Benefits */}
+            {selectedBenefits.length > 0 && (
+              <div className="space-y-1.5 pt-3 border-t border-zinc-100">
+                <div className="text-[11px] font-mono uppercase text-zinc-500">
+                  Quyền lợi
+                </div>
+                <ul className="text-xs text-zinc-700 space-y-1">
+                  {selectedBenefits.map((b) => (
+                    <li key={b}>• {b}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {/* Description Preview snippet */}
+            {description && (
+              <div className="space-y-1 pt-3 border-t border-zinc-100">
+                <div className="text-[11px] font-mono uppercase text-zinc-500">
+                  Mô tả ngắn
+                </div>
+                <p className="text-xs text-zinc-600 line-clamp-3 leading-relaxed">
+                  {description}
+                </p>
+              </div>
+            )}
+
+            {/* Completion indicator */}
+            <div className="pt-3 border-t border-zinc-200 text-xs flex items-center justify-between text-zinc-500">
+              <span>Độ hoàn thiện thông tin</span>
+              <span className="font-mono font-medium text-zinc-900">{completionPercent}%</span>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );
