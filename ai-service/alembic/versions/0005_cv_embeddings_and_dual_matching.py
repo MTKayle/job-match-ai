@@ -307,6 +307,12 @@ def upgrade() -> None:
             sa.ForeignKey("jobs.id", ondelete="CASCADE"),
             nullable=False,
         ),
+        sa.Column(
+            "cv_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("cvs.id", ondelete="SET NULL"),
+            nullable=True,
+        ),
         sa.Column("jd_version", sa.Integer(), server_default="1", nullable=False),
         sa.Column("hiring_recommendation", sa.String(length=50), nullable=False),
         sa.Column(
@@ -320,6 +326,12 @@ def upgrade() -> None:
             "suggested_interview_questions",
             postgresql.JSONB(astext_type=sa.Text()),
             server_default=sa.text("'[]'::jsonb"),
+            nullable=False,
+        ),
+        sa.Column(
+            "is_stale",
+            sa.Boolean(),
+            server_default=sa.text("false"),
             nullable=False,
         ),
         sa.Column(
@@ -347,6 +359,11 @@ def upgrade() -> None:
         "ix_recruiter_screenings_job",
         "recruiter_application_screenings",
         ["job_id"],
+    )
+    op.create_index(
+        "ix_recruiter_screenings_cv",
+        "recruiter_application_screenings",
+        ["cv_id"],
     )
 
 

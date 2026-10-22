@@ -31,6 +31,7 @@ from aiokafka.errors import KafkaConnectionError  # type: ignore[attr-defined]
 from app.core.config import settings
 from app.kafka.application_event_handler import (
     handle_application_created,
+    handle_application_cv_updated,
     handle_application_status_changed,
 )
 
@@ -43,6 +44,8 @@ def _get_handler(event_type: str):
     """Dynamic handler resolution (allows mock patches in tests)."""
     if event_type == "APPLICATION_CREATED":
         return handle_application_created
+    if event_type == "APPLICATION_CV_UPDATED":
+        return handle_application_cv_updated
     if event_type == "APPLICATION_STATUS_CHANGED":
         return handle_application_status_changed
     return None

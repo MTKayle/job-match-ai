@@ -1,6 +1,7 @@
 package com.jobmatch.module.application.entity;
 
 import com.jobmatch.module.auth.entity.User;
+import com.jobmatch.module.candidate.entity.CV;
 import com.jobmatch.module.recruitment.entity.Job;
 import jakarta.persistence.*;
 import lombok.*;
@@ -37,6 +38,10 @@ public class RecruiterApplicationScreening {
     @JoinColumn(name = "job_id", nullable = false)
     private Job job;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "cv_id")
+    private CV cv;
+
     @Column(name = "jd_version", nullable = false)
     @Builder.Default
     private Integer jdVersion = 1;
@@ -56,6 +61,10 @@ public class RecruiterApplicationScreening {
     @Column(name = "suggested_interview_questions", columnDefinition = "jsonb", nullable = false)
     @Builder.Default
     private String suggestedInterviewQuestions = "[]";
+
+    @Column(name = "is_stale", nullable = false)
+    @Builder.Default
+    private Boolean isStale = false;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

@@ -78,6 +78,15 @@ public class EventPublisher {
         return sendEvent(KafkaTopics.APPLICATION_EVENTS, key, event);
     }
 
+    /**
+     * Publish APPLICATION_CV_UPDATED event to topic jobmatch.application-events.
+     * Partition key: jobId
+     */
+    public CompletableFuture<SendResult<String, Object>> publishApplicationCvUpdated(ApplicationCvUpdatedEvent event) {
+        String key = event.getJobId() != null ? event.getJobId().toString() : null;
+        return sendEvent(KafkaTopics.APPLICATION_EVENTS, key, event);
+    }
+
     // =========================================================================
     // Internal Helper
     // =========================================================================

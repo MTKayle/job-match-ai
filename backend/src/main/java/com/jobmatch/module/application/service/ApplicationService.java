@@ -2,8 +2,10 @@ package com.jobmatch.module.application.service;
 
 import com.jobmatch.core.client.AiServiceClient;
 import com.jobmatch.core.event.ApplicationCreatedEvent;
+import com.jobmatch.core.event.ApplicationCvUpdatedEvent;
 import com.jobmatch.core.event.ApplicationStatusChangedEvent;
 import com.jobmatch.core.event.EventPublisher;
+import com.jobmatch.core.exception.ApplicationLockedException;
 import com.jobmatch.core.exception.ConflictException;
 import com.jobmatch.core.exception.ForbiddenException;
 import com.jobmatch.core.exception.ResourceNotFoundException;
@@ -11,6 +13,7 @@ import com.jobmatch.module.application.dto.ApplicationRequest;
 import com.jobmatch.module.application.dto.ApplicationResponse;
 import com.jobmatch.module.application.dto.ApplicationStatusHistoryResponse;
 import com.jobmatch.module.application.dto.ApplicationStatusUpdateRequest;
+import com.jobmatch.module.application.dto.UpdateApplicationCvRequest;
 import com.jobmatch.module.application.entity.Application;
 import com.jobmatch.module.application.entity.ApplicationStatus;
 import com.jobmatch.module.application.entity.ApplicationStatusHistory;
@@ -132,6 +135,9 @@ public class ApplicationService {
         }
 
         application.setStatus(newStatus);
+        if (newStatus != ApplicationStatus.APPLIED) {
+            application.setIsLocked(true);
+        }
         application = applicationRepository.save(application);
 
         User user = userRepository.findById(userId)
@@ -159,6 +165,58 @@ public class ApplicationService {
                 .changedAt(java.time.Instant.now())
                 .build();
         eventPublisher.publishApplicationStatusChanged(event);
+
+        return mapToResponse(application);
+    }
+
+    @Transactional
+    public ApplicationResponse updateCv(UUID userId, UUID applicationId, UpdateApplicationCvRequest request) {
+        Application application = applicationRepository.findById(applicationId)
+                .orElseThrow(() -> new ResourceNotFoundException("Application", "id", applicationId));
+
+        CandidateProfile candidate = candidateProfileRepository.findByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Candidate profile not found"));
+
+        if (!application.getCandidate().getId().equals(candidate.getId())) {
+            throw new ForbiddenException("You don't have permission to modify this application");
+        }
+
+        if (Boolean.TRUE.equals(application.getIsLocked()) || application.getStatus() != ApplicationStatus.APPLIED) {
+            throw new ApplicationLockedException("Hồ sơ đã được tiếp nhận xét duyệt, không thể thay đổi CV.");
+        }
+
+        CV newCv = cvRepository.findById(request.getCvId())
+                .orElseThrow(() -> new ResourceNotFoundException("CV", "id", request.getCvId()));
+
+        if (!newCv.getCandidate().getId().equals(candidate.getId())) {
+            throw new ForbiddenException("You don't have permission to use this CV");
+        }
+
+        UUID oldCvId = application.getCv() != null ? application.getCv().getId() : null;
+        application.setCv(newCv);
+        application = applicationRepository.save(application);
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+
+        ApplicationStatusHistory history = ApplicationStatusHistory.builder()
+                .application(application)
+                .fromStatus(application.getStatus())
+                .toStatus(application.getStatus())
+                .changedBy(user)
+                .note("Candidate updated submitted CV from " + oldCvId + " to " + newCv.getId())
+                .build();
+        historyRepository.save(history);
+
+        ApplicationCvUpdatedEvent event = ApplicationCvUpdatedEvent.builder()
+                .applicationId(application.getId())
+                .candidateId(candidate.getId())
+                .jobId(application.getJob().getId())
+                .cvId(newCv.getId())
+                .oldCvId(oldCvId)
+                .updatedAt(java.time.Instant.now())
+                .build();
+        eventPublisher.publishApplicationCvUpdated(event);
 
         return mapToResponse(application);
     }
@@ -244,6 +302,7 @@ public class ApplicationService {
                 .jobTitle(application.getJob().getTitle())
                 .cvId(application.getCv() != null ? application.getCv().getId() : null)
                 .status(application.getStatus())
+                .isLocked(Boolean.TRUE.equals(application.getIsLocked()))
                 .createdAt(application.getCreatedAt())
                 .updatedAt(application.getUpdatedAt())
                 .build();

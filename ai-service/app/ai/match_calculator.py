@@ -386,6 +386,80 @@ class MatchCalculator:
         )
         return result
 
+    async def fast_match_cv(
+        self,
+        cv_id: UUID,
+        job_id: UUID,
+        candidate_id: UUID | None = None,
+    ) -> FastMatchResult:
+        """Compute deterministic cosine similarity using cv_embeddings and job_embeddings.
+
+        Args:
+            cv_id: UUID of the uploaded CV record.
+            job_id: UUID of the job posting.
+            candidate_id: Optional UUID of candidate for reporting / fallback.
+
+        Returns:
+            FastMatchResult with overall_score and per-section breakdown.
+        """
+        cv_embeddings = await self._embedding_svc.get_cv_embeddings(cv_id)
+        job_embeddings = await self._embedding_svc.get_job_embeddings(job_id)
+
+        # Fallback to candidate_profile_embeddings if cv_embeddings is empty (e.g. legacy/sync upload)
+        if not cv_embeddings and candidate_id:
+            cv_embeddings = await self._embedding_svc.get_candidate_profile_embeddings(candidate_id)
+
+        section_scores: list[SectionScore] = []
+        weighted_sum = 0.0
+        weight_total = 0.0
+
+        missing_candidate: set[str] = set()
+        missing_job: set[str] = set()
+
+        for (c_section, j_section), weight in _SECTION_WEIGHTS.items():
+            c_vec = cv_embeddings.get(c_section)
+            j_vec = job_embeddings.get(j_section)
+
+            if c_vec is None:
+                missing_candidate.add(c_section)
+                continue
+            if j_vec is None:
+                missing_job.add(j_section)
+                continue
+
+            score = _cosine_similarity(c_vec, j_vec)
+            section_scores.append(
+                SectionScore(
+                    candidate_section=c_section,
+                    job_section=j_section,
+                    score=score,
+                    weight=weight,
+                )
+            )
+            weighted_sum += score * weight
+            weight_total += weight
+
+        overall_score = weighted_sum / weight_total if weight_total > 0 else 0.0
+
+        result = FastMatchResult(
+            candidate_id=candidate_id or cv_id,
+            job_id=job_id,
+            overall_score=round(overall_score, 4),
+            section_scores=section_scores,
+            sections_missing_candidate=sorted(missing_candidate),
+            sections_missing_job=sorted(missing_job),
+        )
+
+        logger.info(
+            "fast_match_cv(cv=%s, job=%s): overall=%.4f, sections=%d/%d matched",
+            cv_id,
+            job_id,
+            overall_score,
+            len(section_scores),
+            len(_SECTION_WEIGHTS),
+        )
+        return result
+
     # ------------------------------------------------------------------
     # Deep Match
     # ------------------------------------------------------------------

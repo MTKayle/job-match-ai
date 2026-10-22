@@ -360,7 +360,7 @@ JobMatchAI/
 
 - [x] **R-1 Database Schema**: Tạo migration Flyway V4 & SQLAlchemy models (`cv_embeddings`, `application_matches`, `candidate_job_insights`, `recruiter_application_screenings`).
 - [x] **R-2 Vector Pipeline**: Tách `embed_candidate_profile` (dùng cho Recommendation & Lướt job) và `embed_cv` (dùng cho đơn nộp).
-- [ ] **R-3 Application Lifecycle & Locking**: Snapshot điểm Fast Match theo CV tại `APPLICATION_CREATED`, khóa sửa đổi khi hồ sơ chuyển sang `REVIEWING`.
+- [x] **R-3 Application Lifecycle & Locking**: Snapshot điểm Fast Match theo CV tại `APPLICATION_CREATED`, khóa sửa đổi khi hồ sơ chuyển sang `REVIEWING`.
 - [ ] **R-4 Dual-Perspective Deep Match**: Tách 2 prompt và 2 endpoint B2C (Cố vấn nghề nghiệp) & B2B (Thẩm định ứng viên), tối ưu token pruning với Fast Hint.
 - [ ] **R-5 Job Update & Cache Stale**: Xử lý event `JOB_UPDATED` gửi notification cho ứng viên, đánh dấu cache cũ là stale qua `jd_version`.
 - [ ] **R-6 Backend Java Integration**: Phân quyền bảo mật không rò rỉ dữ liệu, quản lý quota credit tuyển dụng và caching.

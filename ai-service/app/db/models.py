@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
+    Boolean,
     Column,
     DateTime,
     ForeignKey,
@@ -217,6 +218,12 @@ class RecruiterApplicationScreening(Base):
         nullable=False,
         index=True,
     )
+    cv_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("cvs.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     jd_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     hiring_recommendation: Mapped[str] = mapped_column(String(50), nullable=False)
     risk_analysis: Mapped[dict[str, Any]] = mapped_column(JSON_TYPE, default=dict, nullable=False)
@@ -224,6 +231,7 @@ class RecruiterApplicationScreening(Base):
     suggested_interview_questions: Mapped[list[Any]] = mapped_column(
         JSON_TYPE, default=list, nullable=False
     )
+    is_stale: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
     )
@@ -238,6 +246,7 @@ class RecruiterApplicationScreening(Base):
         UniqueConstraint("application_id", "jd_version", name="uq_recruiter_app_screenings"),
         Index("ix_recruiter_screenings_recruiter", "recruiter_id"),
         Index("ix_recruiter_screenings_job", "job_id"),
+        Index("ix_recruiter_screenings_cv", "cv_id"),
     )
 
 

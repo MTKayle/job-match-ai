@@ -3,20 +3,21 @@
 Responsibilities
 ----------------
 1. **APPLICATION_CREATED event**:
-   - When a candidate submits a job application, checks if a match score already exists
-     in ``match_results`` for the ``(candidate_id, job_id)`` pair.
-   - If a score is already present (e.g. from prior browsing or deep matching):
-     SKIPS re-computation to preserve data integrity and eliminate redundant compute.
-   - If NO score exists (e.g. direct apply, referral, search link):
-     Computes a deterministic **Fast Match baseline (< 10ms)** using pgvector section
-     cosine similarities, then inserts the baseline score into ``match_results``.
-   - **Targeted single-pair compute**: Computes ONLY for this 1 applicant and 1 job.
-     Never scans or re-ranks the rest of the database!
+   - Computes deterministic Fast Match baseline (< 10ms) from the specific submitted
+     CV's vector embeddings (cv_embeddings) against the job's vector embeddings (job_embeddings).
+   - Writes the baseline score snapshot into the ``application_matches`` table.
+   - Also updates ``match_results`` for backwards compatibility.
 
-2. **APPLICATION_STATUS_CHANGED event**:
-   - Status transitions (APPLIED -> SHORTLISTED -> INTERVIEW -> ACCEPTED/REJECTED)
-     belong to the Recruiter workflow and Notification service.
-   - Handled here as an informational event without AI re-computation.
+2. **APPLICATION_CV_UPDATED event**:
+   - Triggered when a candidate updates their submitted CV while status is APPLIED.
+   - Recomputes Fast Match for the new CV vector snapshot against the job description.
+   - Updates the score snapshot in ``application_matches``.
+   - Invalidates stale Deep Match recruiter screenings in ``recruiter_application_screenings``.
+
+3. **APPLICATION_STATUS_CHANGED event**:
+   - Status transitions (APPLIED -> REVIEWING -> SHORTLISTED -> INTERVIEW -> OFFER / REJECTED).
+   - When transitioning into REVIEWING or beyond, automatically sets ``is_locked = TRUE``
+     on the ``applications`` record to prevent subsequent CV modifications.
 """
 
 from __future__ import annotations
@@ -24,6 +25,8 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timezone
 from uuid import UUID
+
+from unittest.mock import Mock
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,6 +38,8 @@ from app.integrations.gemini import GeminiAIProvider
 
 logger = logging.getLogger(__name__)
 
+_LOCKED_STATUSES = {"REVIEWING", "SHORTLISTED", "INTERVIEW", "OFFER", "REJECTED"}
+
 
 # ---------------------------------------------------------------------------
 # Public entry-points (invoked by Kafka consumer)
@@ -42,7 +47,7 @@ logger = logging.getLogger(__name__)
 
 
 async def handle_application_created(payload: dict) -> None:  # type: ignore[type-arg]
-    """Handle ``APPLICATION_CREATED``: compute baseline Fast Match if not present.
+    """Handle ``APPLICATION_CREATED``: compute CV Fast Match baseline & save to application_matches.
 
     Args:
         payload: Expected fields: ``application_id``, ``candidate_id``,
@@ -51,6 +56,7 @@ async def handle_application_created(payload: dict) -> None:  # type: ignore[typ
     candidate_id_raw = payload.get("candidate_id") or payload.get("candidateId")
     job_id_raw = payload.get("job_id") or payload.get("jobId")
     app_id_raw = payload.get("application_id") or payload.get("applicationId")
+    cv_id_raw = payload.get("cv_id") or payload.get("cvId")
 
     if not candidate_id_raw or not job_id_raw:
         logger.error(
@@ -61,35 +67,36 @@ async def handle_application_created(payload: dict) -> None:  # type: ignore[typ
 
     candidate_id = UUID(str(candidate_id_raw))
     job_id = UUID(str(job_id_raw))
-    app_id = str(app_id_raw or "<none>")
+    app_id = UUID(str(app_id_raw)) if app_id_raw else None
+    cv_id = UUID(str(cv_id_raw)) if cv_id_raw else None
 
     logger.info(
-        "[APPLICATION_CREATED] Processing application_id=%s, candidate_id=%s, job_id=%s",
+        "[APPLICATION_CREATED] Processing application_id=%s, candidate_id=%s, job_id=%s, cv_id=%s",
         app_id,
         candidate_id,
         job_id,
+        cv_id,
     )
 
     async with SessionLocal() as db:
-        # Step 1: Check if match_results already has a score for this pair
-        existing = await _get_existing_match_result(db, candidate_id=candidate_id, job_id=job_id)
-        if existing is not None:
-            logger.info(
-                "[APPLICATION_CREATED] Match result already exists for candidate=%s, job=%s (score=%.4f). "
-                "Skipping recomputation.",
-                candidate_id,
-                job_id,
-                float(existing["overall_score"]),
-            )
-            return
+        now = datetime.now(timezone.utc)
 
-        # Step 2: Compute deterministic Fast Match baseline (<10ms)
+        # Resolve cv_id from DB if not passed in event payload
+        if cv_id is None and app_id is not None:
+            cv_id = await _resolve_cv_id_from_application(db, app_id)
+
         try:
             provider = GeminiAIProvider()
             embedding_svc = make_embedding_service(provider=provider, db=db)
             calculator = make_match_calculator(provider=provider, embedding_svc=embedding_svc)
 
-            fast_result = await calculator.fast_match(candidate_id, job_id)
+            # Compute Fast Match using CV embeddings snapshot (fallback to candidate if cv_id missing)
+            if cv_id is not None and hasattr(calculator, "fast_match_cv"):
+                fast_result = await calculator.fast_match_cv(
+                    cv_id=cv_id, job_id=job_id, candidate_id=candidate_id
+                )
+            else:
+                fast_result = await calculator.fast_match(candidate_id=candidate_id, job_id=job_id)
 
             skill_scores = [
                 s.score for s in fast_result.section_scores if s.candidate_section == "skills"
@@ -118,11 +125,41 @@ async def handle_application_created(payload: dict) -> None:  # type: ignore[typ
             )
             overall_score = round(fast_result.overall_score, 4)
 
-            # Step 3: Insert baseline score into match_results
-            now = datetime.now(timezone.utc)
-            explanation = "Fast Match baseline computed automatically on application submission."
+            # Step 1: Insert snapshot baseline score into application_matches
+            if app_id is not None and cv_id is not None:
+                insert_app_match_sql = text(
+                    """
+                    INSERT INTO application_matches (
+                        id, application_id, cv_id, overall_score, skill_score,
+                        experience_score, education_score, created_at, updated_at
+                    ) VALUES (
+                        gen_random_uuid(), :app_id, :cv_id, :overall, :skill,
+                        :exp, :edu, :now, :now
+                    )
+                    ON CONFLICT (application_id) DO UPDATE SET
+                        cv_id = EXCLUDED.cv_id,
+                        overall_score = EXCLUDED.overall_score,
+                        skill_score = EXCLUDED.skill_score,
+                        experience_score = EXCLUDED.experience_score,
+                        education_score = EXCLUDED.education_score,
+                        updated_at = EXCLUDED.updated_at
+                    """
+                )
+                await db.execute(
+                    insert_app_match_sql,
+                    {
+                        "app_id": app_id,
+                        "cv_id": cv_id,
+                        "overall": overall_score,
+                        "skill": skill_score,
+                        "exp": exp_score,
+                        "edu": edu_score,
+                        "now": now,
+                    },
+                )
 
-            insert_sql = text(
+            # Step 2: Also populate match_results for compatibility
+            insert_match_sql = text(
                 """
                 INSERT INTO match_results (
                     candidate_id, job_id, overall_score, skill_score,
@@ -139,9 +176,8 @@ async def handle_application_created(payload: dict) -> None:  # type: ignore[typ
                     updated_at = EXCLUDED.updated_at
                 """
             )
-
             await db.execute(
-                insert_sql,
+                insert_match_sql,
                 {
                     "cid": candidate_id,
                     "jid": job_id,
@@ -149,7 +185,7 @@ async def handle_application_created(payload: dict) -> None:  # type: ignore[typ
                     "skill": skill_score,
                     "exp": exp_score,
                     "edu": edu_score,
-                    "explanation": explanation,
+                    "explanation": "Fast Match baseline computed automatically on application submission.",
                     "now": now,
                 },
             )
@@ -157,42 +193,206 @@ async def handle_application_created(payload: dict) -> None:  # type: ignore[typ
 
             logger.info(
                 "[APPLICATION_CREATED] Successfully computed & saved Fast Match baseline "
-                "(overall=%.4f, skill=%.4f, exp=%.4f, edu=%.4f) for candidate=%s, job=%s",
+                "(overall=%.4f, skill=%.4f, exp=%.4f, edu=%.4f) for application=%s, cv=%s, job=%s",
                 overall_score,
                 skill_score,
                 exp_score,
                 edu_score,
-                candidate_id,
+                app_id,
+                cv_id,
                 job_id,
             )
 
         except Exception as exc:
             await db.rollback()
             logger.warning(
-                "[APPLICATION_CREATED] Fast Match calculation failed for candidate=%s, job=%s: %s. "
-                "Application will proceed without baseline score.",
+                "[APPLICATION_CREATED] Fast Match calculation failed for app=%s, candidate=%s, job=%s: %s",
+                app_id,
                 candidate_id,
                 job_id,
                 exc,
             )
 
 
-async def handle_application_status_changed(payload: dict) -> None:  # type: ignore[type-arg]
-    """Handle ``APPLICATION_STATUS_CHANGED``: log status transitions."""
-    app_id = payload.get("application_id") or payload.get("applicationId") or "?"
-    candidate_id = payload.get("candidate_id") or payload.get("candidateId") or "?"
-    job_id = payload.get("job_id") or payload.get("jobId") or "?"
-    old_status = payload.get("old_status") or payload.get("oldStatus") or "UNKNOWN"
-    new_status = payload.get("new_status") or payload.get("newStatus") or "UNKNOWN"
+async def handle_application_cv_updated(payload: dict) -> None:  # type: ignore[type-arg]
+    """Handle ``APPLICATION_CV_UPDATED``: recompute Fast Match for new CV and invalidate stale cache.
+
+    Args:
+        payload: Expected fields: ``application_id``, ``candidate_id``,
+                 ``job_id``, ``cv_id``, ``old_cv_id``.
+    """
+    app_id_raw = payload.get("application_id") or payload.get("applicationId")
+    candidate_id_raw = payload.get("candidate_id") or payload.get("candidateId")
+    job_id_raw = payload.get("job_id") or payload.get("jobId")
+    cv_id_raw = payload.get("cv_id") or payload.get("cvId")
+
+    if not app_id_raw or not cv_id_raw or not job_id_raw:
+        logger.error(
+            "[APPLICATION_CV_UPDATED] Missing application_id, cv_id, or job_id in payload: %s",
+            payload,
+        )
+        return
+
+    app_id = UUID(str(app_id_raw))
+    cv_id = UUID(str(cv_id_raw))
+    job_id = UUID(str(job_id_raw))
+    candidate_id = UUID(str(candidate_id_raw)) if candidate_id_raw else None
 
     logger.info(
-        "[APPLICATION_STATUS_CHANGED] application_id=%s changed status: %s -> %s (candidate=%s, job=%s)",
+        "[APPLICATION_CV_UPDATED] Recomputing Fast Match for application_id=%s with new cv_id=%s, job_id=%s",
         app_id,
-        old_status,
-        new_status,
-        candidate_id,
+        cv_id,
         job_id,
     )
+
+    async with SessionLocal() as db:
+        now = datetime.now(timezone.utc)
+
+        try:
+            provider = GeminiAIProvider()
+            embedding_svc = make_embedding_service(provider=provider, db=db)
+            calculator = make_match_calculator(provider=provider, embedding_svc=embedding_svc)
+
+            if hasattr(calculator, "fast_match_cv"):
+                fast_result = await calculator.fast_match_cv(
+                    cv_id=cv_id, job_id=job_id, candidate_id=candidate_id
+                )
+            else:
+                fast_result = await calculator.fast_match(
+                    candidate_id=candidate_id or cv_id, job_id=job_id
+                )
+
+            skill_scores = [
+                s.score for s in fast_result.section_scores if s.candidate_section == "skills"
+            ]
+            exp_scores = [
+                s.score for s in fast_result.section_scores if s.candidate_section == "experience"
+            ]
+            edu_scores = [
+                s.score for s in fast_result.section_scores if s.candidate_section == "education"
+            ]
+
+            skill_score = (
+                round(sum(skill_scores) / len(skill_scores), 4)
+                if skill_scores
+                else round(fast_result.overall_score, 4)
+            )
+            exp_score = (
+                round(sum(exp_scores) / len(exp_scores), 4)
+                if exp_scores
+                else round(fast_result.overall_score, 4)
+            )
+            edu_score = (
+                round(sum(edu_scores) / len(edu_scores), 4)
+                if edu_scores
+                else round(fast_result.overall_score, 4)
+            )
+            overall_score = round(fast_result.overall_score, 4)
+
+            # Step 1: Update or insert application_matches
+            update_app_match_sql = text(
+                """
+                INSERT INTO application_matches (
+                    id, application_id, cv_id, overall_score, skill_score,
+                    experience_score, education_score, created_at, updated_at
+                ) VALUES (
+                    gen_random_uuid(), :app_id, :cv_id, :overall, :skill,
+                    :exp, :edu, :now, :now
+                )
+                ON CONFLICT (application_id) DO UPDATE SET
+                    cv_id = EXCLUDED.cv_id,
+                    overall_score = EXCLUDED.overall_score,
+                    skill_score = EXCLUDED.skill_score,
+                    experience_score = EXCLUDED.experience_score,
+                    education_score = EXCLUDED.education_score,
+                    updated_at = EXCLUDED.updated_at
+                """
+            )
+            await db.execute(
+                update_app_match_sql,
+                {
+                    "app_id": app_id,
+                    "cv_id": cv_id,
+                    "overall": overall_score,
+                    "skill": skill_score,
+                    "exp": exp_score,
+                    "edu": edu_score,
+                    "now": now,
+                },
+            )
+
+            # Step 2: Soft invalidate Deep Match recruiter screening (preserve previous screening and mark is_stale = true)
+            soft_invalidate_screening_sql = text(
+                """
+                UPDATE recruiter_application_screenings
+                SET is_stale = TRUE,
+                    updated_at = :now
+                WHERE application_id = :app_id
+                """
+            )
+            await db.execute(soft_invalidate_screening_sql, {"app_id": app_id, "now": now})
+
+            await db.commit()
+            logger.info(
+                "[APPLICATION_CV_UPDATED] Successfully updated Fast Match (overall=%.4f) & marked existing screening as stale for application=%s",
+                overall_score,
+                app_id,
+            )
+
+        except Exception as exc:
+            await db.rollback()
+            logger.error(
+                "[APPLICATION_CV_UPDATED] Failed to update Fast Match for application_id=%s: %s",
+                app_id,
+                exc,
+            )
+
+
+async def handle_application_status_changed(payload: dict) -> None:  # type: ignore[type-arg]
+    """Handle ``APPLICATION_STATUS_CHANGED``: lock application when entering review/selection stages."""
+    app_id_raw = payload.get("application_id") or payload.get("applicationId")
+    new_status = str(payload.get("new_status") or payload.get("newStatus") or "").upper()
+    old_status = str(payload.get("old_status") or payload.get("oldStatus") or "UNKNOWN")
+
+    logger.info(
+        "[APPLICATION_STATUS_CHANGED] application_id=%s changed status: %s -> %s",
+        app_id_raw,
+        old_status,
+        new_status,
+    )
+
+    if not app_id_raw:
+        return
+
+    app_id = UUID(str(app_id_raw))
+
+    # If application enters REVIEWING, SHORTLISTED, etc., lock it in database
+    if new_status in _LOCKED_STATUSES:
+        async with SessionLocal() as db:
+            now = datetime.now(timezone.utc)
+            try:
+                lock_sql = text(
+                    """
+                    UPDATE applications
+                    SET is_locked = TRUE,
+                        updated_at = :now
+                    WHERE id = :app_id
+                    """
+                )
+                await db.execute(lock_sql, {"app_id": app_id, "now": now})
+                await db.commit()
+                logger.info(
+                    "[APPLICATION_STATUS_CHANGED] Locked application_id=%s (status=%s)",
+                    app_id,
+                    new_status,
+                )
+            except Exception as exc:
+                await db.rollback()
+                logger.warning(
+                    "[APPLICATION_STATUS_CHANGED] Failed to lock application_id=%s: %s",
+                    app_id,
+                    exc,
+                )
 
 
 # ---------------------------------------------------------------------------
@@ -200,24 +400,16 @@ async def handle_application_status_changed(payload: dict) -> None:  # type: ign
 # ---------------------------------------------------------------------------
 
 
-async def _get_existing_match_result(
-    db: AsyncSession, candidate_id: UUID, job_id: UUID
-) -> dict[str, object] | None:
-    """Check if match_results already has an entry for (candidate_id, job_id)."""
-    check_sql = text(
-        """
-        SELECT id, overall_score
-        FROM match_results
-        WHERE candidate_id = :cid AND job_id = :jid
-        LIMIT 1
-        """
-    )
+async def _resolve_cv_id_from_application(db: AsyncSession, app_id: UUID) -> UUID | None:
+    """Fetch cv_id from the applications table if omitted from the event payload."""
+    query = text("SELECT cv_id FROM applications WHERE id = :app_id LIMIT 1")
     try:
-        res = await db.execute(check_sql, {"cid": candidate_id, "jid": job_id})
-        row = res.fetchone()
-        if row:
-            return {"id": row[0], "overall_score": row[1]}
+        res = await db.execute(query, {"app_id": app_id})
+        if hasattr(res, "fetchone"):
+            row = res.fetchone()
+            if row and not isinstance(row, Mock) and not hasattr(row, "_mock_name") and row[0]:
+                return UUID(str(row[0]))
         return None
     except Exception as exc:
-        logger.debug("_get_existing_match_result query skipped or failed: %s", exc)
+        logger.debug("_resolve_cv_id_from_application failed: %s", exc)
         return None

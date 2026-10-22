@@ -5,6 +5,7 @@ import com.jobmatch.module.application.dto.ApplicationRequest;
 import com.jobmatch.module.application.dto.ApplicationResponse;
 import com.jobmatch.module.application.dto.ApplicationStatusHistoryResponse;
 import com.jobmatch.module.application.dto.ApplicationStatusUpdateRequest;
+import com.jobmatch.module.application.dto.UpdateApplicationCvRequest;
 import com.jobmatch.module.application.service.ApplicationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -86,5 +87,17 @@ public class ApplicationController {
             @Valid @RequestBody ApplicationStatusUpdateRequest request
     ) {
         return ResponseEntity.ok(applicationService.updateStatus(principal.getId(), id, request));
+    }
+
+    @Operation(summary = "Update CV for an application (Candidate only, while status is APPLIED)")
+    @PutMapping("/{id}/cv")
+    @SecurityRequirement(name = "BearerAuth")
+    @PreAuthorize("hasRole('CANDIDATE')")
+    public ResponseEntity<ApplicationResponse> updateCv(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable UUID id,
+            @Valid @RequestBody UpdateApplicationCvRequest request
+    ) {
+        return ResponseEntity.ok(applicationService.updateCv(principal.getId(), id, request));
     }
 }

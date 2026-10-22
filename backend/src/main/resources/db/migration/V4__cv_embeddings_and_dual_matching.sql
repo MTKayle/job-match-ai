@@ -108,11 +108,13 @@ CREATE TABLE IF NOT EXISTS recruiter_application_screenings (
     recruiter_id                    UUID            NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     application_id                  UUID            NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
     job_id                          UUID            NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+    cv_id                           UUID            REFERENCES cvs(id) ON DELETE SET NULL,
     jd_version                      INTEGER         NOT NULL DEFAULT 1,
     hiring_recommendation           VARCHAR(50)     NOT NULL,
     risk_analysis                   JSONB           NOT NULL DEFAULT '{}'::jsonb,
     technical_fit_summary           TEXT            NOT NULL,
     suggested_interview_questions   JSONB           NOT NULL DEFAULT '[]'::jsonb,
+    is_stale                        BOOLEAN         NOT NULL DEFAULT FALSE,
     created_at                      TIMESTAMPTZ     NOT NULL DEFAULT timezone('utc', now()),
     updated_at                      TIMESTAMPTZ     NOT NULL DEFAULT timezone('utc', now()),
     CONSTRAINT uq_recruiter_app_screenings UNIQUE (application_id, jd_version)
@@ -123,3 +125,7 @@ CREATE INDEX IF NOT EXISTS ix_recruiter_screenings_recruiter
 
 CREATE INDEX IF NOT EXISTS ix_recruiter_screenings_job 
     ON recruiter_application_screenings (job_id);
+
+CREATE INDEX IF NOT EXISTS ix_recruiter_screenings_cv 
+    ON recruiter_application_screenings (cv_id);
+
