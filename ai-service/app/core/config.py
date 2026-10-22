@@ -23,6 +23,14 @@ class Settings(BaseSettings):
     refresh_token_expire_days: int = 14
     cors_origins: list[str] = []
 
+    # Kafka consumer settings
+    kafka_bootstrap_servers: str = "localhost:9092"
+    kafka_consumer_group_id: str = "ai-service-job-events"
+    kafka_topic_job_events: str = "jobmatch.job-events"
+    kafka_topic_cv_events: str = "jobmatch.cv-events"
+    # Max candidates to scan for 2-way recommendation refresh after a job event
+    kafka_reco_refresh_limit: int = 100
+
     model_config = SettingsConfigDict(env_file=".env", env_ignore_empty=True, extra="ignore")
 
 

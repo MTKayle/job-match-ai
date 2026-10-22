@@ -348,7 +348,7 @@ JobMatchAI/
 - [ ] **P4-1** Kafka consumer lắng nghe topic `jobmatch.cv-events`:
   - `CV_UPLOADED`: Trích xuất văn bản CV, auto-fill profile, sinh candidate embeddings.
   - `CANDIDATE_PROFILE_UPDATED`: Cập nhật candidate embeddings khi sửa profile/skills/exp, quét 2-way recommendation refresh cho candidate.
-- [ ] **P4-2** Kafka consumer lắng nghe topic `jobmatch.job-events`:
+- [x] **P4-2** Kafka consumer lắng nghe topic `jobmatch.job-events`:
   - `JOB_PUBLISHED` / `JOB_UPDATED`: Trích xuất JD, sinh job embeddings, quét 2-way recommendation refresh cho job.
 - [ ] **P4-3** Kafka consumer lắng nghe topic `jobmatch.application-events`:
   - `APPLICATION_CREATED`: Kiểm tra nếu chưa có Fast Match score thì tính điểm nền cho riêng ứng viên đó (không tính lại cả bảng).

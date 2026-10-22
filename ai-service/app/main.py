@@ -1,11 +1,45 @@
 from __future__ import annotations
 
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+from typing import AsyncGenerator
+
 from fastapi import FastAPI
 
 from app.api.internal.router import internal_router
 from app.core.config import settings
+from app.kafka.job_events_consumer import consume_job_events
 
-app = FastAPI(title="JobMatch AI — AI Service", version="0.1.0", debug=settings.debug)
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    """Manage startup and graceful shutdown of background tasks."""
+    # ── Startup ──────────────────────────────────────────────────────────────
+    logger.info("JobMatch AI Service starting up…")
+    consumer_task = asyncio.create_task(consume_job_events(), name="kafka-job-events-consumer")
+    logger.info("Kafka job-events consumer started as background task.")
+
+    yield  # application is live — serve HTTP requests
+
+    # ── Shutdown ─────────────────────────────────────────────────────────────
+    logger.info("JobMatch AI Service shutting down — cancelling Kafka consumer…")
+    consumer_task.cancel()
+    try:
+        await asyncio.wait_for(asyncio.shield(consumer_task), timeout=5.0)
+    except (asyncio.CancelledError, asyncio.TimeoutError):
+        pass  # expected — consumer caught CancelledError and stopped cleanly
+    logger.info("Kafka consumer stopped. Shutdown complete.")
+
+
+app = FastAPI(
+    title="JobMatch AI — AI Service",
+    version="0.1.0",
+    debug=settings.debug,
+    lifespan=lifespan,
+)
 app.include_router(internal_router)
 
 
