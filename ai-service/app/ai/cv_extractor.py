@@ -190,13 +190,13 @@ class CVExtractedData(BaseModel):
         projects_text = "\n".join(project_parts)
 
         return CandidateSections(
-            summary=self.professional_summary,
-            skills=skills_text,
-            experience=experience_text,
-            education=education_text,
-            certifications=certifications_text,
-            projects=projects_text,
-            full=self.raw_text,
+            summary=(self.professional_summary or "").replace("\x00", ""),
+            skills=skills_text.replace("\x00", ""),
+            experience=experience_text.replace("\x00", ""),
+            education=education_text.replace("\x00", ""),
+            certifications=certifications_text.replace("\x00", ""),
+            projects=projects_text.replace("\x00", ""),
+            full=(self.raw_text or "").replace("\x00", ""),
         )
 
 
@@ -226,9 +226,9 @@ def extract_text_from_pdf(file_bytes: bytes) -> str:
         pages: list[str] = []
         for page in reader.pages:
             page_text = page.extract_text() or ""
-            pages.append(page_text)
+            pages.append(page_text.replace("\x00", ""))
 
-        full_text = "\n".join(pages).strip()
+        full_text = "\n".join(pages).replace("\x00", "").strip()
 
         if not full_text:
             logger.warning(

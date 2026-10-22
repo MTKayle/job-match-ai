@@ -258,6 +258,7 @@ async def handle_cv_uploaded(payload: dict) -> None:  # type: ignore[type-arg]
                         )
             except Exception as exc:
                 logger.warning("[CV_UPLOADED] embed_cv warning: %s", exc)
+                await db.rollback()
 
         # ------------------------------------------------------------------
         # Auto-fill Profile Rule: 1st CV vs Subsequent CVs
@@ -284,10 +285,18 @@ async def handle_cv_uploaded(payload: dict) -> None:  # type: ignore[type-arg]
                 candidate_id,
                 prior_cv_count,
             )
+            first_title = ""
+            experiences = getattr(cv_data, "experiences", []) or []
+            if experiences and len(experiences) > 0 and getattr(experiences[0], "title", None):
+                first_title = experiences[0].title
+
             await _auto_fill_profile_if_empty(
                 db=db,
                 candidate_id=candidate_id,
-                summary=cv_data.professional_summary,
+                summary=getattr(cv_data, "professional_summary", "") or "",
+                headline=first_title,
+                location=getattr(cv_data, "location", "") or "",
+                skills=getattr(cv_data, "skills", []) or [],
                 now=now,
             )
             try:
@@ -301,6 +310,7 @@ async def handle_cv_uploaded(payload: dict) -> None:  # type: ignore[type-arg]
                     candidate_id,
                     exc,
                 )
+                await db.rollback()
         else:
             logger.info(
                 "[CV_UPLOADED] Subsequent CV upload for candidate_id=%s (prior_cvs=%d). "
@@ -460,34 +470,74 @@ async def _mark_cv_status(cv_id: UUID, status: str, error: str = "") -> None:
 
 
 async def _auto_fill_profile_if_empty(
-    db: AsyncSession, candidate_id: UUID, summary: str, now: datetime
+    db: AsyncSession,
+    candidate_id: UUID,
+    summary: str,
+    headline: str = "",
+    location: str = "",
+    skills: list[str] | None = None,
+    now: datetime | None = None,
 ) -> None:
-    """Fill candidate_profiles summary if it is currently blank."""
-    if not summary.strip():
-        return
+    """Fill candidate_profiles summary, headline, location, and skills if currently blank."""
+    if not now:
+        now = datetime.now(timezone.utc)
+    summary = (summary or "").replace("\x00", "").strip()
+    headline = (headline or "").replace("\x00", "").strip()
+    location = (location or "").replace("\x00", "").strip()
 
     try:
-        # Check if profile summary is currently empty
+        # Check current profile state
         res = await db.execute(
-            text("SELECT summary FROM candidate_profiles WHERE id = :cid LIMIT 1"),
+            text("SELECT headline, location, summary FROM candidate_profiles WHERE id = :cid LIMIT 1"),
             {"cid": candidate_id},
         )
         row = res.fetchone()
-        if row and not row[0]:
-            await db.execute(
-                text(
-                    """
-                    UPDATE candidate_profiles
-                    SET summary = :summary,
-                        updated_at = :now
-                    WHERE id = :cid
-                    """
-                ),
-                {"summary": summary, "now": now, "cid": candidate_id},
+        if row:
+            curr_headline = (row[0] or "").strip()
+            curr_location = (row[1] or "").strip()
+            curr_summary = (row[2] or "").strip()
+
+            updates: list[str] = []
+            params: dict[str, Any] = {"cid": candidate_id, "now": now}
+
+            if not curr_summary and summary:
+                updates.append("summary = :summary")
+                params["summary"] = summary
+            if not curr_headline and headline:
+                updates.append("headline = :headline")
+                params["headline"] = headline[:255]
+            if not curr_location and location:
+                updates.append("location = :location")
+                params["location"] = location[:255]
+
+            if updates:
+                sql = f"UPDATE candidate_profiles SET {', '.join(updates)}, updated_at = :now WHERE id = :cid"
+                await db.execute(text(sql), params)
+                logger.info("Auto-filled candidate_profiles for candidate_id=%s: %s", candidate_id, updates)
+
+        # Auto-fill candidate_skills if currently empty
+        if skills:
+            existing_skills = await db.scalar(
+                text("SELECT COUNT(*) FROM candidate_skills WHERE candidate_id = :cid"),
+                {"cid": candidate_id},
             )
-            logger.info("Auto-filled candidate_profiles summary for candidate_id=%s", candidate_id)
+            if not existing_skills:
+                for skill_name in skills[:30]:
+                    cleaned_s = skill_name.replace("\x00", "").strip()[:100]
+                    if cleaned_s:
+                        await db.execute(
+                            text(
+                                """
+                                INSERT INTO candidate_skills (id, candidate_id, name, created_at, updated_at)
+                                VALUES (gen_random_uuid(), :cid, :name, :now, :now)
+                                ON CONFLICT (candidate_id, name) DO NOTHING
+                                """
+                            ),
+                            {"cid": candidate_id, "name": cleaned_s, "now": now},
+                        )
+                logger.info("Auto-filled candidate_skills for candidate_id=%s (%d skills)", candidate_id, len(skills[:30]))
     except Exception as exc:
-        logger.debug("Auto-fill profile check skipped or failed: %s", exc)
+        logger.warning("Auto-fill profile check skipped or failed: %s", exc)
 
 
 def _build_sections_from_profile_payload(payload: dict) -> CandidateSections:  # type: ignore[type-arg]

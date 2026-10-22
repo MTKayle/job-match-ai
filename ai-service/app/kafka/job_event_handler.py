@@ -117,14 +117,34 @@ async def _process_job_event(job_id: UUID, raw_jd_text: str, event_type: str) ->
                 job_id,
                 exc,
             )
+            try:
+                await db.execute(
+                    text("UPDATE jobs SET ai_processing_status = 'FAILED', updated_at = :now WHERE id = :job_id"),
+                    {"job_id": job_id, "now": datetime.now(timezone.utc)},
+                )
+                await db.commit()
+            except Exception:
+                await db.rollback()
             return
 
         # Stage 2: Embedding
         try:
             embed_result = await embedding_svc.embed_job(job_id, job_sections, replace=True)
+            now = datetime.now(timezone.utc)
+            await db.execute(
+                text(
+                    """
+                    UPDATE jobs
+                    SET ai_processing_status = 'COMPLETED',
+                        updated_at = :now
+                    WHERE id = :job_id
+                    """
+                ),
+                {"job_id": job_id, "now": now},
+            )
             await db.commit()
             logger.info(
-                "[%s] Embedded %d sections for job_id=%s: %s",
+                "[%s] Embedded %d sections for job_id=%s and marked COMPLETED: %s",
                 event_type,
                 len(embed_result.sections_processed),
                 job_id,
@@ -138,6 +158,14 @@ async def _process_job_event(job_id: UUID, raw_jd_text: str, event_type: str) ->
                 job_id,
                 exc,
             )
+            try:
+                await db.execute(
+                    text("UPDATE jobs SET ai_processing_status = 'FAILED', updated_at = :now WHERE id = :job_id"),
+                    {"job_id": job_id, "now": datetime.now(timezone.utc)},
+                )
+                await db.commit()
+            except Exception:
+                await db.rollback()
             return
 
         # Stage 3: 2-way Recommendation Refresh (Optional / Configurable)

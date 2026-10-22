@@ -82,13 +82,13 @@ class CandidateSections:
 
     def to_dict(self) -> dict[str, str]:
         return {
-            "summary": self.summary,
-            "skills": self.skills,
-            "experience": self.experience,
-            "education": self.education,
-            "certifications": self.certifications,
-            "projects": self.projects,
-            "full": self.full,
+            "summary": (self.summary or "").replace("\x00", ""),
+            "skills": (self.skills or "").replace("\x00", ""),
+            "experience": (self.experience or "").replace("\x00", ""),
+            "education": (self.education or "").replace("\x00", ""),
+            "certifications": (self.certifications or "").replace("\x00", ""),
+            "projects": (self.projects or "").replace("\x00", ""),
+            "full": (self.full or "").replace("\x00", ""),
         }
 
 
@@ -108,13 +108,13 @@ class JobSections:
 
     def to_dict(self) -> dict[str, str]:
         return {
-            "title": self.title,
-            "summary": self.summary,
-            "responsibilities": self.responsibilities,
-            "requirements": self.requirements,
-            "preferred": self.preferred,
-            "benefits": self.benefits,
-            "full": self.full,
+            "title": (self.title or "").replace("\x00", ""),
+            "summary": (self.summary or "").replace("\x00", ""),
+            "responsibilities": (self.responsibilities or "").replace("\x00", ""),
+            "requirements": (self.requirements or "").replace("\x00", ""),
+            "preferred": (self.preferred or "").replace("\x00", ""),
+            "benefits": (self.benefits or "").replace("\x00", ""),
+            "full": (self.full or "").replace("\x00", ""),
         }
 
 
@@ -197,7 +197,7 @@ class EmbeddingService:
             CandidateProfileEmbedding(
                 candidate_id=candidate_id,
                 section=section,
-                source_text=text,
+                source_text=text.replace("\x00", ""),
                 embedding=vector,
                 model_name=model_name,
             )
@@ -236,7 +236,7 @@ class EmbeddingService:
         Returns:
             EmbeddingResult summarising which sections were processed.
         """
-        section_map = {k: v for k, v in sections.to_dict().items() if v.strip()}
+        section_map = {k: v.replace("\x00", "") for k, v in sections.to_dict().items() if v.strip()}
         result = EmbeddingResult(
             entity_id=cv_id,
             entity_type="cv",
@@ -258,7 +258,7 @@ class EmbeddingService:
                 cv_id=cv_id,
                 candidate_id=candidate_id,
                 section=section,
-                source_text=text,
+                source_text=text.replace("\x00", ""),
                 embedding=vector,
                 model_name=model_name,
             )
@@ -330,7 +330,7 @@ class EmbeddingService:
             JobEmbedding(
                 job_id=job_id,
                 section=section,
-                source_text=text,
+                source_text=text.replace("\x00", ""),
                 embedding=vector,
                 model_name=model_name,
             )
