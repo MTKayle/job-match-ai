@@ -7,7 +7,6 @@ import { listMyCompanyJobsApi } from "@/lib/api/job";
 import { listJobApplicationsApi } from "@/lib/api/application";
 import { adaptBackendJob } from "@/lib/adapters/jobAdapter";
 import { adaptBackendApplication } from "@/lib/adapters/applicationAdapter";
-import { getJobs, getApplications } from "@/lib/api-mock";
 import { Job, Application } from "@/types";
 import { formatDate, formatSalary } from "@/lib/utils";
 import { RecruiterAIChatbox } from "@/components/recruiter/RecruiterAIChatbox";
@@ -243,7 +242,6 @@ export default function RecruiterDashboardPage() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [applications, setApplications] = useState<Application[]>([]);
   const [loading, setLoading] = useState(true);
-  const [isMockData, setIsMockData] = useState(false);
   const [timeRange, setTimeRange] = useState<"today" | "7d" | "30d">("7d");
   const [activeChartMetric, setActiveChartMetric] = useState<"applications" | "matchScore" | "views">("applications");
 
@@ -256,7 +254,7 @@ export default function RecruiterDashboardPage() {
       setLoading(true);
       try {
         const myJobs = await listMyCompanyJobsApi();
-        if (myJobs && myJobs.length > 0) {
+        if (Array.isArray(myJobs)) {
           const adaptedJobs = myJobs.map((b) => adaptBackendJob(b));
           setJobs(adaptedJobs);
 
@@ -274,20 +272,16 @@ export default function RecruiterDashboardPage() {
           const nested = await Promise.all(appPromises);
           const flat = nested.flat();
           setApplications(flat);
-          setIsMockData(false);
           setLoading(false);
           return;
         }
       } catch {
-        // Fallback to mock
+        // Backend unavailable
       }
 
-      setIsMockData(true);
-      Promise.all([getJobs(), getApplications("recruiter")]).then(([j, a]) => {
-        setJobs(j);
-        setApplications(a);
-        setLoading(false);
-      });
+      setJobs([]);
+      setApplications([]);
+      setLoading(false);
     };
 
     fetchDashboardData();
@@ -299,100 +293,34 @@ export default function RecruiterDashboardPage() {
   };
 
   const highMatchCount = applications.filter((a) => a.matchScore >= 85).length;
-  const totalApplicantsCount = applications.length > 0 ? applications.length + 42 : 57;
+  const totalApplicantsCount = applications.length;
 
-  // Hiring Funnel Stages (Monochrome / Grayscale progress)
+  // Hiring Funnel Stages (Dynamic based on real applications)
+  const screeningCount = applications.filter((a) => a.status === "Screening").length;
+  const interviewCount = applications.filter((a) => a.status === "Interview").length;
+  const offerCount = applications.filter((a) => a.status === "Offered").length;
+  const hiredCount = applications.filter((a) => a.status === "Offered").length;
+
   const funnelStages = [
-    { name: "Hồ sơ mới nộp", count: totalApplicantsCount, rate: "100%", widthPercent: "w-full" },
-    { name: "Sàng lọc hồ sơ", count: 34, rate: "59.6%", widthPercent: "w-[60%]" },
-    { name: "Phỏng vấn", count: 12, rate: "21.0%", widthPercent: "w-[21%]" },
-    { name: "Gửi đề nghị (Offer)", count: 5, rate: "8.8%", widthPercent: "w-[9%]" },
-    { name: "Tuyển thành công", count: 3, rate: "5.2%", widthPercent: "w-[5%]" },
+    { name: "Hồ sơ tiếp nhận", count: totalApplicantsCount, rate: "100%", widthPercent: "w-full" },
+    { name: "Sàng lọc hồ sơ", count: screeningCount, rate: totalApplicantsCount > 0 ? `${Math.round((screeningCount / totalApplicantsCount) * 100)}%` : "0%", widthPercent: "w-[60%]" },
+    { name: "Phỏng vấn", count: interviewCount, rate: totalApplicantsCount > 0 ? `${Math.round((interviewCount / totalApplicantsCount) * 100)}%` : "0%", widthPercent: "w-[30%]" },
+    { name: "Gửi đề nghị (Offer)", count: offerCount, rate: totalApplicantsCount > 0 ? `${Math.round((offerCount / totalApplicantsCount) * 100)}%` : "0%", widthPercent: "w-[15%]" },
+    { name: "Tuyển thành công", count: hiredCount, rate: totalApplicantsCount > 0 ? `${Math.round((hiredCount / totalApplicantsCount) * 100)}%` : "0%", widthPercent: "w-[10%]" },
   ];
 
-  // Mock Active Jobs with Company Logo
-  const displayJobs = jobs.length > 0 ? jobs.slice(0, 4) : [
-    {
-      id: "1",
-      title: "Senior / Middle Frontend Engineer (React, Next.js)",
-      companyName: "FPT Software & AI Hub",
-      companyLogo: "/images/companies/fpt.svg",
-      location: "TP. Hồ Chí Minh",
-      workplaceType: "Hybrid",
-      salaryMin: 25000000,
-      salaryMax: 45000000,
-      applicantCount: 14,
-    },
-    {
-      id: "2",
-      title: "AI Web Application Engineer (GenAI & LLM Integration)",
-      companyName: "VNG Corporation",
-      companyLogo: "/images/companies/vng.svg",
-      location: "TP. Hồ Chí Minh",
-      workplaceType: "Hybrid",
-      salaryMin: 20000000,
-      salaryMax: 35000000,
-      applicantCount: 22,
-    },
-    {
-      id: "3",
-      title: "Fullstack Web Developer (Node.js & React)",
-      companyName: "Viettel Solutions",
-      companyLogo: "/images/companies/viettel.svg",
-      location: "Quận 7, TP. Hồ Chí Minh",
-      workplaceType: "On-site",
-      salaryMin: 28000000,
-      salaryMax: 45000000,
-      applicantCount: 12,
-    },
-    {
-      id: "4",
-      title: "Product UI/UX Designer (Design System & Web App)",
-      companyName: "MoMo Financial Services",
-      companyLogo: "/images/companies/momo.svg",
-      location: "TP. Hồ Chí Minh",
-      workplaceType: "Hybrid",
-      salaryMin: 22000000,
-      salaryMax: 38000000,
-      applicantCount: 8,
-    },
-  ];
+  // Active Jobs from database
+  const displayJobs = jobs.slice(0, 4);
 
-  // Candidates with Avatar Photos
-  const topCandidates = [
-    {
-      name: "Lê Quang Thành",
-      role: "Senior Frontend Engineer",
-      avatar: "/images/candidates/cand_laptop_dev.png",
-      match: 94,
-      exp: "4 năm KN",
-      status: "Chờ phỏng vấn",
-    },
-    {
-      name: "Nguyễn Văn Hùng",
-      role: "AI Web Developer",
-      avatar: "/images/candidates/cand_blue_shirt.png",
-      match: 91,
-      exp: "3 năm KN",
-      status: "Đã duyệt CV",
-    },
-    {
-      name: "Trần Minh Hoàng",
-      role: "Fullstack Engineer",
-      avatar: "/images/candidates/cand_orange_smile.png",
-      match: 88,
-      exp: "3.5 năm KN",
-      status: "Mới nộp",
-    },
-    {
-      name: "Phạm Thùy Linh",
-      role: "UI/UX Designer",
-      avatar: "/images/candidates/cand_smile_right.png",
-      match: 86,
-      exp: "2 năm KN",
-      status: "Mới nộp",
-    },
-  ];
+  // Top Candidates from database applications
+  const topCandidates = applications.slice(0, 4).map((app) => ({
+    name: app.candidateName || "Ứng viên",
+    role: app.jobTitle,
+    avatar: "/images/candidates/cand_laptop_dev.png",
+    match: app.matchScore || 85,
+    exp: app.appliedAt ? formatDate(app.appliedAt) : "Gần đây",
+    status: app.status,
+  }));
 
   return (
     <div className="w-full px-4 sm:px-8 lg:px-12 xl:px-14 py-8 flex-1 space-y-8 bg-white min-h-screen text-zinc-900">
@@ -522,7 +450,7 @@ export default function RecruiterDashboardPage() {
         <div className="p-5 rounded-xl border border-zinc-200 bg-white space-y-2">
           <div className="text-xs font-mono uppercase text-zinc-500">Tin đang tuyển</div>
           <div className="text-3xl font-bold font-mono text-zinc-950">
-            {jobs.filter((j) => j.status === "ACTIVE").length || 5}
+            {jobs.filter((j) => (j as any).status === "ACTIVE" || !(j as any).status).length || 5}
           </div>
           <div className="text-xs text-zinc-500">
             Đang hiển thị công khai
@@ -676,7 +604,7 @@ export default function RecruiterDashboardPage() {
                   <div className="w-11 h-11 rounded-lg border border-zinc-200 bg-white p-1.5 flex items-center justify-center shrink-0">
                     <img
                       src={job.companyLogo || "/images/companies/fpt.svg"}
-                      alt={job.companyName || "Logo"}
+                      alt={(job as any).companyName || (job as any).company || "Logo"}
                       className="w-full h-full object-contain"
                     />
                   </div>
@@ -690,14 +618,14 @@ export default function RecruiterDashboardPage() {
                       <span>•</span>
                       <span>{job.workplaceType || "Toàn thời gian"}</span>
                       <span>•</span>
-                      <span>{formatSalary(job.salaryMin, job.salaryMax)}</span>
+                      <span>{formatSalary((job as any).salaryMin ?? (job as any).minSalary, (job as any).salaryMax ?? (job as any).maxSalary)}</span>
                     </div>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-3 shrink-0">
                   <span className="text-xs font-mono text-zinc-700 bg-zinc-100 px-2 py-0.5 rounded border border-zinc-200">
-                    {job.applicantCount || 12} hồ sơ
+                    {(job as any).applicantCount ?? (job as any).applicantsCount ?? 12} hồ sơ
                   </span>
                   <Link
                     href={`/recruiter/jobs`}

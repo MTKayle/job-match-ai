@@ -57,7 +57,7 @@ app:
     refresh-token-expiry-days: 14
 
   ai-service:
-    base-url: ${AI_SERVICE_URL:http://localhost:8001}
+    base-url: ${AI_SERVICE_URL:http://localhost:8201}
     internal-key: ${AI_INTERNAL_KEY:dev-internal-key-change-in-prod}
     timeout-seconds: 30
     connect-timeout-ms: 5000
@@ -67,7 +67,7 @@ app:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
 
 server:
-  port: ${PORT:8080}
+  port: ${PORT:8180}
   servlet:
     context-path: /
 
@@ -90,6 +90,6 @@ springdoc:
 
 logging:
   level:
-    com.jobmatch: INFO
-    org.springframework.security: WARN
+    com.jobmatch: DEBUG
+    org.springframework.security: DEBUG
     org.flywaydb: INFO

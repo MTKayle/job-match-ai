@@ -3,9 +3,10 @@
 import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { Application } from "@/types";
-import { listCandidateApplicationsApi } from "@/lib/api/application";
+import { listCandidateApplicationsApi, updateApplicationCvApi } from "@/lib/api/application";
+import { listCvsApi, BackendCvDto } from "@/lib/api/candidate";
 import { adaptBackendApplication } from "@/lib/adapters/applicationAdapter";
-import { getApplications } from "@/lib/api-mock";
+import { useAppStore } from "@/store/useAppStore";
 import { formatDate } from "@/lib/utils";
 import { resolveCompanyLogo } from "@/components/shared/RealtimeSearch";
 import {
@@ -27,7 +28,12 @@ import {
   ExternalLink,
   Bot,
   Zap,
-  Filter
+  Filter,
+  Lock,
+  RefreshCw,
+  X,
+  Check,
+  Loader2
 } from "lucide-react";
 
 type FilterStatus = "all" | "Applied" | "Screening" | "Interview" | "Offered" | "Rejected";
@@ -35,28 +41,33 @@ type FilterStatus = "all" | "Applied" | "Screening" | "Interview" | "Offered" | 
 export default function ApplicationsPage() {
   const [applications, setApplications] = useState<Application[]>([]);
   const [loading, setLoading] = useState(true);
-  const [isMockData, setIsMockData] = useState(false);
   const [selectedFilter, setSelectedFilter] = useState<FilterStatus>("all");
+
+  // Change CV Modal State
+  const [changeCvApp, setChangeCvApp] = useState<Application | null>(null);
+  const [candidateCvs, setCandidateCvs] = useState<{ id: string; title: string; fileName: string; isPrimary?: boolean }[]>([]);
+  const [selectedCvId, setSelectedCvId] = useState<string>("");
+  const [cvModalLoading, setCvModalLoading] = useState(false);
+  const [cvModalSubmitting, setCvModalSubmitting] = useState(false);
+  const [cvModalError, setCvModalError] = useState<string | null>(null);
+  const [cvModalSuccess, setCvModalSuccess] = useState<string | null>(null);
 
   useEffect(() => {
     const fetchApps = async () => {
       setLoading(true);
       try {
         const pageRes = await listCandidateApplicationsApi({ size: 50 });
-        if (pageRes && pageRes.content && pageRes.content.length > 0) {
+        if (pageRes && pageRes.content) {
           const adapted = pageRes.content.map((bApp) => adaptBackendApplication(bApp));
           setApplications(adapted);
-          setIsMockData(false);
           setLoading(false);
           return;
         }
       } catch {
-        // Fallback to mock
+        // Backend error
       }
 
-      setIsMockData(true);
-      const mockData = await getApplications("candidate");
-      setApplications(mockData);
+      setApplications([]);
       setLoading(false);
     };
 
@@ -78,6 +89,92 @@ export default function ApplicationsPage() {
     const avgScore = total > 0 ? Math.round(applications.reduce((acc, a) => acc + (a.matchScore || 0), 0) / total) : 0;
     return { total, interviewCount, screeningCount, offeredCount, avgScore };
   }, [applications]);
+
+  const openChangeCvModal = async (app: Application) => {
+    setChangeCvApp(app);
+    setSelectedCvId(app.cvId);
+    setCvModalError(null);
+    setCvModalSuccess(null);
+    setCvModalLoading(true);
+
+    try {
+      const cvList = await listCvsApi();
+      if (cvList && cvList.length > 0) {
+        setCandidateCvs(
+          cvList.map((c) => {
+            const fName = c.originalFilename || c.fileName || "Hồ sơ ứng viên.pdf";
+            return {
+              id: c.id,
+              title: fName.replace(/\.pdf$/i, ""),
+              fileName: fName,
+              isPrimary: c.isPrimary,
+            };
+          })
+        );
+        setCvModalLoading(false);
+        return;
+      }
+    } catch {
+      // Fallback to mock
+    }
+
+    try {
+      const storeCvs = useAppStore.getState().cvs;
+      setCandidateCvs(
+        storeCvs.map((c) => ({
+          id: c.id,
+          title: c.title,
+          fileName: c.fileName,
+          isPrimary: c.isPrimary,
+        }))
+      );
+    } catch {
+      setCandidateCvs([]);
+    }
+    setCvModalLoading(false);
+  };
+
+  const handleConfirmChangeCv = async () => {
+    if (!changeCvApp || !selectedCvId) return;
+    if (selectedCvId === changeCvApp.cvId) {
+      setCvModalError("Vui lòng chọn một CV khác với CV hiện tại của bạn.");
+      return;
+    }
+
+    setCvModalSubmitting(true);
+    setCvModalError(null);
+
+    try {
+      const updated = await updateApplicationCvApi(changeCvApp.id, selectedCvId);
+      const chosenCv = candidateCvs.find((c) => c.id === selectedCvId);
+      const newTitle = chosenCv?.title || "CV mới cập nhật";
+
+      setApplications((prev) =>
+        prev.map((a) =>
+          a.id === changeCvApp.id
+            ? { ...a, cvId: selectedCvId, cvTitle: newTitle, isLocked: updated.isLocked ?? false }
+            : a
+        )
+      );
+
+      setCvModalSuccess("Cập nhật CV thành công! AI sẽ tự động phân tích lại hồ sơ.");
+      setTimeout(() => {
+        setChangeCvApp(null);
+        setCvModalSubmitting(false);
+        setCvModalSuccess(null);
+      }, 1200);
+    } catch (err: any) {
+      if (err.status === 400 || err.status === 409 || err.message?.includes("khoá") || err.message?.includes("locked")) {
+        setCvModalError("Hồ sơ đã được nhà tuyển dụng tiếp nhận xét duyệt nên đã khóa, không thể thay đổi CV.");
+        setApplications((prev) =>
+          prev.map((a) => (a.id === changeCvApp.id ? { ...a, isLocked: true } : a))
+        );
+      } else {
+        setCvModalError(err.message || "Không thể cập nhật CV. Vui lòng thử lại sau.");
+      }
+      setCvModalSubmitting(false);
+    }
+  };
 
   const getStatusBadge = (status: Application["status"]) => {
     switch (status) {
@@ -187,11 +284,6 @@ export default function ApplicationsPage() {
                   <ShieldCheck className="w-3.5 h-3.5 text-zinc-900" />
                   <span>Hệ sinh thái ứng tuyển AI 2026</span>
                 </span>
-                {isMockData && (
-                  <span className="px-2 py-0.5 bg-red-600 text-white rounded-full text-[10px] font-black uppercase tracking-wider animate-pulse shadow-xs">
-                    MOCK DEMO
-                  </span>
-                )}
               </div>
 
               <h1 className="text-2xl sm:text-3xl lg:text-[34px] font-black text-slate-900 tracking-tight leading-tight">
@@ -448,6 +540,22 @@ export default function ApplicationsPage() {
                             <FileText className="w-3 h-3 text-slate-400" />
                             CV: <strong className="text-slate-700">{app.cvTitle}</strong>
                           </span>
+                          {app.isLocked ? (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200 shadow-2xs">
+                              <Lock className="w-3 h-3 text-amber-600" />
+                              Đã khóa xét duyệt
+                            </span>
+                          ) : app.status === "Applied" ? (
+                            <button
+                              type="button"
+                              onClick={() => openChangeCvModal(app)}
+                              className="inline-flex items-center gap-1.5 text-[11px] font-bold text-zinc-900 bg-zinc-100 hover:bg-zinc-200 px-2.5 py-0.5 rounded-lg border border-zinc-300 transition cursor-pointer hover:shadow-xs active:scale-95"
+                              title="Thay đổi bản CV đính kèm cho đơn này khi còn ở vòng nộp đơn"
+                            >
+                              <RefreshCw className="w-3 h-3 text-zinc-700" />
+                              <span>Đổi CV</span>
+                            </button>
+                          ) : null}
                         </div>
                       </div>
                     </div>
@@ -589,6 +697,132 @@ export default function ApplicationsPage() {
           </div>
         )}
       </div>
+
+      {/* ========================================================================= */}
+      {/* CHANGE CV MODAL                                                           */}
+      {/* ========================================================================= */}
+      {changeCvApp && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 relative">
+            <button
+              onClick={() => !cvModalSubmitting && setChangeCvApp(null)}
+              className="absolute top-5 right-5 p-2 text-slate-400 hover:text-slate-600 rounded-xl hover:bg-slate-100 transition"
+              disabled={cvModalSubmitting}
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-10 h-10 rounded-xl bg-zinc-100 border border-zinc-200 flex items-center justify-center text-zinc-900">
+                <RefreshCw className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Cập nhật CV ứng tuyển</h3>
+                <p className="text-xs text-slate-500 line-clamp-1">{changeCvApp.jobTitle}</p>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-600 mb-4 leading-relaxed">
+              Bạn có thể đổi bản CV nộp cho vị trí này khi hồ sơ vẫn ở trạng thái <strong>Đã nộp</strong>. Khi chuyển sang xét duyệt, hồ sơ sẽ được khóa cố định.
+            </p>
+
+            {cvModalError && (
+              <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-xl flex items-center gap-2 text-xs text-red-700 font-medium">
+                <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
+                <span>{cvModalError}</span>
+              </div>
+            )}
+
+            {cvModalSuccess && (
+              <div className="mb-4 p-3 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center gap-2 text-xs text-emerald-700 font-medium">
+                <Check className="w-4 h-4 shrink-0 text-emerald-600" />
+                <span>{cvModalSuccess}</span>
+              </div>
+            )}
+
+            {cvModalLoading ? (
+              <div className="py-8 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
+                <Loader2 className="w-4 h-4 animate-spin text-zinc-900" />
+                <span>Đang tải danh sách CV của bạn...</span>
+              </div>
+            ) : candidateCvs.length === 0 ? (
+              <div className="py-6 text-center text-xs text-slate-500">
+                Bạn chưa có bản CV nào khác trong hệ thống. Hãy tạo hoặc tải lên CV mới trong mục Quản lý CV.
+              </div>
+            ) : (
+              <div className="space-y-2.5 max-h-56 overflow-y-auto mb-5 pr-1">
+                {candidateCvs.map((cv) => {
+                  const isCurrent = cv.id === changeCvApp.cvId;
+                  const isSelected = cv.id === selectedCvId;
+
+                  return (
+                    <div
+                      key={cv.id}
+                      onClick={() => !cvModalSubmitting && setSelectedCvId(cv.id)}
+                      className={`p-3 rounded-2xl border text-xs cursor-pointer transition flex items-center justify-between ${
+                        isSelected
+                          ? "border-zinc-900 bg-zinc-50 ring-1 ring-zinc-900"
+                          : "border-slate-200 hover:border-zinc-300 bg-white"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <FileText className={`w-4 h-4 shrink-0 ${isSelected ? "text-zinc-900" : "text-slate-400"}`} />
+                        <div className="min-w-0">
+                          <p className="font-bold text-slate-900 truncate">{cv.title}</p>
+                          <div className="flex items-center gap-1.5 text-[10px] text-slate-500 mt-0.5">
+                            {isCurrent && (
+                              <span className="px-1.5 py-0.2 bg-zinc-200 text-zinc-800 rounded font-semibold">
+                                CV hiện tại
+                              </span>
+                            )}
+                            {cv.isPrimary && (
+                              <span className="px-1.5 py-0.2 bg-emerald-100 text-emerald-800 rounded font-semibold">
+                                Mặc định
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                        isSelected ? "border-zinc-900 bg-zinc-900 text-white" : "border-slate-300"
+                      }`}>
+                        {isSelected && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setChangeCvApp(null)}
+                disabled={cvModalSubmitting}
+                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmChangeCv}
+                disabled={cvModalSubmitting || cvModalLoading || selectedCvId === changeCvApp.cvId}
+                className="inline-flex items-center gap-2 px-5 py-2 bg-zinc-900 hover:bg-black text-white text-xs font-bold rounded-xl shadow-md transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              >
+                {cvModalSubmitting ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Đang lưu...</span>
+                  </>
+                ) : (
+                  <span>Lưu thay đổi CV</span>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

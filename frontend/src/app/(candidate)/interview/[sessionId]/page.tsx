@@ -2,8 +2,7 @@
 
 import React, { useState, useEffect, use } from "react";
 import { useRouter } from "next/navigation";
-import { useAppStore } from "@/store/useAppStore";
-import { getInterviewSession, submitInterviewAnswer } from "@/lib/api-mock";
+import { getInterviewSession, submitInterviewAnswer } from "@/lib/api/interview";
 import { InterviewSession, InterviewQuestion, InterviewAnswerFeedback } from "@/types";
 import {
   Sparkles,
@@ -144,8 +143,8 @@ export default function LiveInterviewSessionPage({
             <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-900">
               Phòng Phỏng vấn Trực tiếp JobMatch
             </span>
-            <span className="px-1.5 py-0.5 bg-red-600 text-white text-[9px] font-black rounded-full uppercase tracking-wider animate-pulse shadow-xs">
-              MOCK
+            <span className="px-2 py-0.5 bg-emerald-500/20 text-emerald-800 border border-emerald-500/30 text-[10px] font-bold rounded-full uppercase tracking-wider shadow-2xs">
+              AI SIMULATION
             </span>
           </div>
           <h1 className="text-base sm:text-lg font-bold text-zinc-900 mt-0.5">

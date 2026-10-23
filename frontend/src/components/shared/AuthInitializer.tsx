@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { useAppStore } from "@/store/useAppStore";
+import { getStoredAccessToken } from "@/lib/api-client";
 import { UserRole } from "@/types";
 
 /**
@@ -14,6 +15,7 @@ export function AuthInitializer() {
   const initAuth = useAppStore((state) => state.initAuth);
   const currentRole = useAppStore((state) => state.currentRole);
   const setRole = useAppStore((state) => state.setRole);
+  const switchDemoRole = useAppStore((state) => state.switchDemoRole);
   const initializedRef = useRef(false);
 
   // 1. Initial auth check
@@ -29,34 +31,38 @@ export function AuthInitializer() {
     if (typeof window === "undefined") return;
 
     try {
+      const token = getStoredAccessToken();
+      if (!token) return;
+
       const savedRole = localStorage.getItem("jobmatch_user_role") as UserRole | null;
 
       // Priority 1: If current page is strictly a recruiter route
       if (pathname.startsWith("/recruiter")) {
         if (currentRole !== "recruiter") {
-          setRole("recruiter");
+          switchDemoRole("recruiter");
         }
         localStorage.setItem("jobmatch_user_role", "recruiter");
         return;
       }
 
-      // Priority 2: If current page is strictly a candidate route
+      // Priority 2: If current page is candidate route (jobs, CV, interview, applications)
       if (
+        pathname.startsWith("/jobs") ||
         pathname.startsWith("/cv") ||
         pathname.startsWith("/interview") ||
         pathname.startsWith("/applications")
       ) {
         if (currentRole !== "candidate") {
-          setRole("candidate");
+          switchDemoRole("candidate");
         }
         localStorage.setItem("jobmatch_user_role", "candidate");
         return;
       }
 
-      // Priority 3: Shared routes (e.g., '/', '/jobs', '/profile') -> Restore saved role from localStorage
+      // Priority 3: Shared routes (e.g., '/', '/profile') -> Restore saved role from localStorage
       if (savedRole && (savedRole === "recruiter" || savedRole === "candidate")) {
         if (currentRole !== savedRole) {
-          setRole(savedRole);
+          switchDemoRole(savedRole);
         }
       }
     } catch (e) {

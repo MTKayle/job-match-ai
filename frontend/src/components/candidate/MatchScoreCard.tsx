@@ -133,8 +133,8 @@ export function MatchScoreCard({ jobId, jobTitle, match }: MatchScoreCardProps) 
           >
             <BookOpen className="w-4 h-4" />
             <span>Luyện phỏng vấn thông minh cho vị trí này</span>
-            <span className="px-1.5 py-0.5 bg-red-50 text-red-600 border border-red-200 text-[9px] font-bold rounded-full uppercase tracking-wider">
-              MOCK
+            <span className="px-1.5 py-0.5 bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-[9px] font-bold rounded-full uppercase tracking-wider">
+              AI STAR
             </span>
             <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition ml-auto sm:ml-0" />
           </Link>

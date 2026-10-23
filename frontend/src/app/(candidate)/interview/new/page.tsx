@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useAppStore } from "@/store/useAppStore";
 import { listPublicJobsApi } from "@/lib/api/job";
 import { adaptBackendJob } from "@/lib/adapters/jobAdapter";
-import { getJobs, startInterviewSession } from "@/lib/api-mock";
+import { startInterviewSession } from "@/lib/api/interview";
 import { resolveCompanyLogo } from "@/components/shared/RealtimeSearch";
 import { formatSalary } from "@/lib/utils";
 import { Job } from "@/types";
@@ -61,20 +61,10 @@ function InterviewSetupContent() {
           } else if (adapted.length > 0) {
             setSelectedJobId(adapted[0].id);
           }
-          return;
         }
-      } catch {
-        // Fallback to mock
+      } catch (err) {
+        console.warn("Could not load public jobs for interview setup:", err);
       }
-
-      getJobs().then((data) => {
-        setJobs(data);
-        if (preSelectedJobId && data.some((j) => j.id === preSelectedJobId)) {
-          setSelectedJobId(preSelectedJobId);
-        } else if (data.length > 0) {
-          setSelectedJobId(data[0].id);
-        }
-      });
     };
 
     fetchJobs();

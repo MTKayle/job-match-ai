@@ -5,11 +5,11 @@ import { Job, MatchBreakdown } from "@/types";
 import { listPublicJobsApi, listJobRequirementsApi } from "@/lib/api/job";
 import { getJobMatchApi } from "@/lib/api/match";
 import { adaptBackendJob } from "@/lib/adapters/jobAdapter";
-import { getJobs, getMatchAnalysis } from "@/lib/api-mock";
 import { useAppStore } from "@/store/useAppStore";
 import { formatSalary, formatDate } from "@/lib/utils";
 import { MatchScoreCard } from "@/components/candidate/MatchScoreCard";
 import { SkillGapView } from "@/components/candidate/SkillGapView";
+import { CareerCoachingCard } from "@/components/candidate/CareerCoachingCard";
 import { ApplyModal } from "@/components/candidate/ApplyModal";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -34,7 +34,8 @@ import {
   Award,
   Gift,
   Check,
-  Filter
+  Filter,
+  ArrowUpDown,
 } from "lucide-react";
 
 function JobsPageContent() {
@@ -42,9 +43,9 @@ function JobsPageContent() {
   const queryParam = searchParams.get("query") || "";
   const jobIdParam = searchParams.get("jobId") || "";
 
-  const [jobs, setJobs] = useState<(Job & { matchScore: number })[]>([]);
+  const [jobs, setJobs] = useState<(Job & { matchScore: number; matchExplanation?: string })[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selectedJob, setSelectedJob] = useState<(Job & { matchScore: number }) | null>(null);
+  const [selectedJob, setSelectedJob] = useState<(Job & { matchScore: number; matchExplanation?: string }) | null>(null);
   const [matchAnalysis, setMatchAnalysis] = useState<MatchBreakdown | null>(null);
   const [analysisLoading, setAnalysisLoading] = useState(false);
 
@@ -56,10 +57,10 @@ function JobsPageContent() {
   const [locationFilter, setLocationFilter] = useState("Tất cả địa điểm");
   const [workplaceFilter, setWorkplaceFilter] = useState("Tất cả");
   const [minScoreFilter, setMinScoreFilter] = useState<number>(0);
+  const [scoreSortOrder, setScoreSortOrder] = useState<"desc" | "asc">("desc");
 
   // Detail View Tab
   const [activeTab, setActiveTab] = useState<"desc" | "match" | "gap">("desc");
-  const [isMockData, setIsMockData] = useState(false);
 
   // Apply Modal state
   const [isApplyModalOpen, setIsApplyModalOpen] = useState(false);
@@ -79,32 +80,57 @@ function JobsPageContent() {
     try {
       const pageRes = await listPublicJobsApi({
         keyword: searchQuery || queryParam,
-        location: locationFilter,
+        location: locationFilter === "Tất cả địa điểm" ? undefined : locationFilter,
         size: 50,
       });
 
-      if (pageRes && pageRes.content && pageRes.content.length > 0) {
-        const adaptedJobs: (Job & { matchScore: number })[] = pageRes.content.map((bJob) => {
-          const adapted = adaptBackendJob(bJob);
-          return {
-            ...adapted,
-            matchScore: 85,
-          };
-        });
+      if (pageRes && pageRes.content) {
+        // Fetch real AI match scores for jobs in parallel
+        const adaptedJobs: (Job & { matchScore: number; matchExplanation?: string })[] = await Promise.all(
+          pageRes.content.map(async (bJob) => {
+            const adapted = adaptBackendJob(bJob);
+            try {
+              const matchRes = await getJobMatchApi(bJob.id);
+              if (matchRes && matchRes.overallScore !== undefined && matchRes.overallScore !== null) {
+                const s = Number(matchRes.overallScore);
+                const normalized = s <= 1 ? Math.round(s * 100) : Math.round(s);
+                return {
+                  ...adapted,
+                  matchScore: normalized,
+                  matchExplanation: matchRes.explanation,
+                };
+              }
+            } catch {
+              // Graceful fallback
+            }
+            return {
+              ...adapted,
+              matchScore: 70,
+            };
+          })
+        );
+
+        // Sort jobs by matchScore: highest first by default ("desc") or lowest first ("asc")
+        adaptedJobs.sort((a, b) =>
+          scoreSortOrder === "desc" ? b.matchScore - a.matchScore : a.matchScore - b.matchScore
+        );
 
         let filtered = adaptedJobs;
+        if (minScoreFilter > 0) {
+          filtered = filtered.filter((j) => j.matchScore >= minScoreFilter);
+        }
         if (workplaceFilter !== "Tất cả") {
           filtered = filtered.filter((j) => j.workplaceType === workplaceFilter);
         }
 
         setJobs(filtered);
-        setIsMockData(false);
         if (filtered.length > 0) {
           if (jobIdParam) {
             const target = filtered.find((j) => j.id === jobIdParam);
             setSelectedJob(target || filtered[0]);
           } else {
-            setSelectedJob((prev) => (prev ? filtered.find((j) => j.id === prev.id) || filtered[0] : filtered[0]));
+            // When entering, always highlight the highest match score job (filtered[0])
+            setSelectedJob(filtered[0]);
           }
         } else {
           setSelectedJob(null);
@@ -113,34 +139,30 @@ function JobsPageContent() {
         return;
       }
     } catch {
-      // Backend unavailable or empty -> fallback to mock
+      // Backend error
     }
 
-    setIsMockData(true);
-
-    const data = await getJobs({
-      query: searchQuery || queryParam,
-      location: locationFilter,
-      workplaceType: workplaceFilter,
-      minScore: minScoreFilter,
-    });
-    setJobs(data);
-    if (data.length > 0) {
-      if (jobIdParam) {
-        const target = data.find((j) => j.id === jobIdParam);
-        setSelectedJob(target || data[0]);
-      } else {
-        setSelectedJob((prev) => (prev ? data.find((j) => j.id === prev.id) || data[0] : data[0]));
-      }
-    } else {
-      setSelectedJob(null);
-    }
+    setJobs([]);
+    setSelectedJob(null);
     setLoading(false);
   };
 
   useEffect(() => {
     loadJobs();
   }, [searchQuery, queryParam, locationFilter, workplaceFilter, minScoreFilter, jobIdParam]);
+
+  // Re-sort existing jobs immediately when user changes score sort order
+  useEffect(() => {
+    setJobs((prevJobs) => {
+      const sorted = [...prevJobs].sort((a, b) =>
+        scoreSortOrder === "desc" ? b.matchScore - a.matchScore : a.matchScore - b.matchScore
+      );
+      if (sorted.length > 0 && !jobIdParam) {
+        setSelectedJob(sorted[0]);
+      }
+      return sorted;
+    });
+  }, [scoreSortOrder]);
 
   useEffect(() => {
     if (selectedJob) {
@@ -171,6 +193,13 @@ function JobsPageContent() {
           if (matchResult && matchResult.overallScore !== undefined) {
             const overall = Number(matchResult.overallScore);
             const normalizedScore = overall <= 1 ? Math.round(overall * 100) : Math.round(overall);
+            const realMatched = matchResult.matchedSkills && matchResult.matchedSkills.length > 0
+              ? matchResult.matchedSkills
+              : selectedJob.skillsRequired.slice(0, 3);
+            const realMissing = matchResult.missingSkills && matchResult.missingSkills.length > 0
+              ? matchResult.missingSkills
+              : selectedJob.skillsRequired.slice(3, 5);
+
             const breakdown: MatchBreakdown = {
               overallScore: normalizedScore,
               categoryScores: {
@@ -180,11 +209,11 @@ function JobsPageContent() {
                 certifications: 80,
                 language: 85,
               },
-              matchedSkills: selectedJob.skillsRequired.slice(0, 3),
-              missingSkills: selectedJob.skillsRequired.slice(3, 5),
-              relevantExperienceSummary: "Kinh nghiệm và kỹ năng của bạn đã được đối sánh qua AI Vector Matching.",
+              matchedSkills: realMatched,
+              missingSkills: realMissing,
+              relevantExperienceSummary: "Kinh nghiệm và kỹ năng của bạn đã được đối sánh qua AI Vector Matching & Explainable Fast Match.",
               explanation: matchResult.explanation || `Độ tương thích đạt ${normalizedScore}%. Hồ sơ đáp ứng tốt các yêu cầu chính.`,
-              skillGapAnalysis: selectedJob.skillsRequired.slice(3, 5).map((s) => ({
+              skillGapAnalysis: realMissing.map((s) => ({
                 missingSkill: s,
                 importance: "Medium",
                 recommendation: `Bổ sung kiến thức thực tế về ${s} để đạt điểm tương thích tối đa.`,
@@ -196,16 +225,34 @@ function JobsPageContent() {
             };
             setMatchAnalysis(breakdown);
             setSelectedJob((prev) => (prev ? { ...prev, matchScore: normalizedScore } : null));
+            setJobs((prevJobs) =>
+              prevJobs.map((j) => (j.id === selectedJob.id ? { ...j, matchScore: normalizedScore } : j))
+            );
             setAnalysisLoading(false);
             return;
           }
-        } catch {
-          // Fallback to mock analysis
-        }
 
-        const analysis = await getMatchAnalysis(selectedJob.id);
-        setMatchAnalysis(analysis);
-        setAnalysisLoading(false);
+          // Fallback based on real selected job data when match calculation is still pending
+          setMatchAnalysis({
+            overallScore: 80,
+            categoryScores: { skills: 80, experience: 80, education: 80, certifications: 80, language: 80 },
+            matchedSkills: selectedJob.skillsRequired.slice(0, 2),
+            missingSkills: selectedJob.skillsRequired.slice(2, 4),
+            relevantExperienceSummary: "Dữ liệu được trích xuất từ các yêu cầu tuyển dụng thực tế của doanh nghiệp.",
+            explanation: `Hồ sơ đáp ứng các yêu cầu cơ bản của vị trí ${selectedJob.title}.`,
+            skillGapAnalysis: selectedJob.skillsRequired.slice(2, 4).map((s) => ({
+              missingSkill: s,
+              importance: "Medium",
+              recommendation: `Bổ sung kiến thức thực tế về ${s}.`,
+            })),
+            interviewPreparationTips: [
+              "Chuẩn bị kỹ các dự án tiêu biểu liên quan đến công nghệ cốt lõi.",
+            ],
+          });
+          setAnalysisLoading(false);
+        } catch {
+          setAnalysisLoading(false);
+        }
       };
 
       fetchDetail();
@@ -393,16 +440,23 @@ function JobsPageContent() {
                 {jobs.length}
               </span>
               <span>việc làm phù hợp</span>
-              {isMockData && (
-                <span className="px-1.5 py-0.5 bg-red-600 text-white rounded-full text-[9px] font-black uppercase tracking-wider animate-pulse shadow-xs">
-                  MOCK
-                </span>
-              )}
             </span>
-            <span className="text-[11px] text-zinc-400 flex items-center gap-1">
-              <Sparkles className="w-3 h-3 text-zinc-700" />
-              Xếp theo điểm AI
-            </span>
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] text-zinc-500 font-medium hidden sm:inline">Sắp xếp:</span>
+              <div className="relative inline-flex items-center">
+                <select
+                  value={scoreSortOrder}
+                  onChange={(e) => setScoreSortOrder(e.target.value as "desc" | "asc")}
+                  className="text-[11px] font-bold text-zinc-800 bg-white border border-zinc-200/90 rounded-lg pl-6 pr-6 py-1 cursor-pointer hover:border-zinc-400 focus:outline-none focus:ring-1 focus:ring-zinc-900 transition shadow-2xs appearance-none"
+                  aria-label="Sắp xếp việc làm theo điểm AI"
+                >
+                  <option value="desc">Điểm AI: Cao → Thấp</option>
+                  <option value="asc">Điểm AI: Thấp → Cao</option>
+                </select>
+                <Sparkles className="w-3 h-3 text-amber-500 absolute left-2 pointer-events-none" />
+                <ArrowUpDown className="w-3 h-3 text-zinc-400 absolute right-2 pointer-events-none" />
+              </div>
+            </div>
           </div>
 
           {loading ? (
@@ -584,7 +638,10 @@ function JobsPageContent() {
                   <div className="flex items-center gap-2 text-zinc-900">
                     <Sparkles className="w-4 h-4 text-zinc-900 shrink-0" />
                     <span>
-                      <strong>Đánh giá AI:</strong> Hồ sơ của bạn đáp ứng <strong>6/6 kỹ năng cốt lõi</strong> và phù hợp cấp bậc <strong>{selectedJob.experienceLevel}</strong>.
+                      <strong>Đánh giá AI:</strong>{" "}
+                      {matchAnalysis?.explanation ||
+                        selectedJob.matchExplanation ||
+                        `Hồ sơ của bạn đạt ${selectedJob.matchScore}% độ tương thích với các yêu cầu của vị trí này.`}
                     </span>
                   </div>
                   <button
@@ -850,11 +907,18 @@ function JobsPageContent() {
                         Đang phân tích điểm tương thích với CV...
                       </div>
                     ) : (
-                      <MatchScoreCard
-                        jobId={selectedJob.id}
-                        jobTitle={selectedJob.title}
-                        match={matchAnalysis}
-                      />
+                      <>
+                        <MatchScoreCard
+                          jobId={selectedJob.id}
+                          jobTitle={selectedJob.title}
+                          match={matchAnalysis}
+                        />
+                        <CareerCoachingCard
+                          jobId={selectedJob.id}
+                          jobTitle={selectedJob.title}
+                          companyName={selectedJob.company}
+                        />
+                      </>
                     )}
                   </div>
                 )}

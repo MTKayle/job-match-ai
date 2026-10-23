@@ -778,15 +778,15 @@ export function Navbar() {
                         <div className="border-t border-zinc-100 my-1.5 pt-1.5">
                           {/* Role Switch */}
                           <button
-                            onClick={() => {
-                              const { setRole } = useAppStore.getState();
+                            onClick={async () => {
+                              const { switchDemoRole } = useAppStore.getState();
                               const nextRole = currentRole === "candidate" ? "recruiter" : "candidate";
-                              setRole(nextRole);
                               setShowUserMenu(false);
+                              await switchDemoRole(nextRole);
                               if (nextRole === "recruiter") {
-                                router.push("/recruiter/dashboard");
+                                router.push("/recruiter/jobs");
                               } else {
-                                router.push("/");
+                                router.push("/jobs");
                               }
                             }}
                             className="w-[calc(100%-8px)] text-left px-3.5 py-2 mx-1 rounded-lg text-zinc-900 hover:bg-zinc-100 font-medium flex items-center justify-between cursor-pointer transition group"
@@ -812,9 +812,10 @@ export function Navbar() {
 
                           {/* Log Out */}
                           <button
-                            onClick={() => {
-                              logout();
+                            onClick={async () => {
+                              await logout();
                               setShowUserMenu(false);
+                              window.location.href = "/";
                             }}
                             className="w-[calc(100%-8px)] text-left px-3.5 py-2 mx-1 rounded-lg text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100 font-medium flex items-center gap-2.5 cursor-pointer transition group"
                           >
@@ -882,15 +883,15 @@ export function Navbar() {
                   </div>
                 </div>
                 <button
-                  onClick={() => {
-                    const { setRole } = useAppStore.getState();
+                  onClick={async () => {
+                    const { switchDemoRole } = useAppStore.getState();
                     const nextRole = currentRole === "candidate" ? "recruiter" : "candidate";
-                    setRole(nextRole);
                     setMobileMenuOpen(false);
+                    await switchDemoRole(nextRole);
                     if (nextRole === "recruiter") {
-                      router.push("/recruiter/dashboard");
+                      router.push("/recruiter/jobs");
                     } else {
-                      router.push("/");
+                      router.push("/jobs");
                     }
                   }}
                   className="px-2.5 py-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg cursor-pointer hover:bg-emerald-100 transition"
@@ -1005,9 +1006,10 @@ export function Navbar() {
             {isAuthenticated && (
               <div className="pt-2 border-t border-slate-100">
                 <button
-                  onClick={() => {
-                    logout();
+                  onClick={async () => {
+                    await logout();
                     setMobileMenuOpen(false);
+                    window.location.href = "/";
                   }}
                   className="w-full flex items-center justify-center gap-2 py-2.5 px-4 text-xs font-bold text-red-600 bg-red-50 hover:bg-red-100 rounded-xl transition cursor-pointer"
                 >

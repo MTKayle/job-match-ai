@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, use } from "react";
 import Link from "next/link";
-import { getInterviewSession } from "@/lib/api-mock";
+import { getInterviewSession } from "@/lib/api/interview";
 import { InterviewSession } from "@/types";
 import {
   Award,
@@ -88,8 +88,8 @@ export default function InterviewReportPage({
           <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-white/10 backdrop-blur-md rounded-full text-xs font-bold text-zinc-200 mb-3 border border-white/20">
             <Award className="w-3.5 h-3.5" />
             <span>Báo cáo Đánh giá Phỏng vấn Cá nhân hóa</span>
-            <span className="px-1.5 py-0.5 bg-red-600 text-white text-[9px] font-black rounded-full uppercase tracking-wider animate-pulse shadow-xs">
-              MOCK
+            <span className="px-2 py-0.5 bg-emerald-500/20 text-emerald-300 text-[10px] font-bold rounded-full uppercase tracking-wider border border-emerald-500/30">
+              AI SIMULATION
             </span>
           </span>
           <h1 className="text-2xl sm:text-3xl font-bold">{session.jobTitle}</h1>

@@ -3,7 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { Flame, ChevronsDown } from "lucide-react";
-import { CATEGORY_DETAILS } from "@/mock/categoryDetails";
+import { CATEGORY_DETAILS } from "@/lib/constants/categoryDetails";
 
 interface CategoryDetailPanelProps {
   categoryKey: string;

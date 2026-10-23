@@ -113,7 +113,7 @@ export default function InterviewHubPage() {
   const activeMeta = categoryMeta[selectedCategory] || categoryMeta.all;
 
   // Curated Interview tracks for quick practice
-  const MOCK_TRACKS: InterviewTrack[] = [
+  const PRACTICE_TRACKS: InterviewTrack[] = [
     {
       id: "track-1",
       category: "tech",
@@ -198,8 +198,8 @@ export default function InterviewHubPage() {
   ];
 
   const filteredTracks = useMemo(() => {
-    if (selectedCategory === "all") return MOCK_TRACKS;
-    return MOCK_TRACKS.filter((t) => t.category === selectedCategory);
+    if (selectedCategory === "all") return PRACTICE_TRACKS;
+    return PRACTICE_TRACKS.filter((t) => t.category === selectedCategory);
   }, [selectedCategory]);
 
   const features = [
@@ -266,8 +266,8 @@ export default function InterviewHubPage() {
             <div className="inline-flex items-center gap-2 px-3 py-1 bg-zinc-100 text-zinc-800 rounded-full text-xs font-bold mb-3 border border-zinc-200 shadow-2xs">
               <Sparkles className="w-3.5 h-3.5 text-zinc-900" />
               <span>Giả lập phỏng vấn thích ứng thông minh</span>
-              <span className="px-2 py-0.5 bg-zinc-900 text-white text-[10px] font-black rounded-full uppercase tracking-wider shadow-2xs">
-                AI MOCK
+              <span className="px-2 py-0.5 bg-emerald-600 text-white text-[10px] font-bold rounded-full uppercase tracking-wider shadow-2xs">
+                AI SIMULATOR
               </span>
             </div>
 

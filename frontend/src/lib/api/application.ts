@@ -17,6 +17,7 @@ export interface BackendApplicationResponse {
   jobTitle: string;
   cvId: string;
   status: BackendApplicationStatus;
+  isLocked?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -131,3 +132,39 @@ export async function listJobApplicationsApi(
     requiresAuth: true,
   });
 }
+
+/**
+ * Candidate: Update CV for an existing application (only allowed while status is APPLIED and not locked)
+ */
+export async function updateApplicationCvApi(
+  id: string,
+  cvId: string
+): Promise<BackendApplicationResponse> {
+  return apiClient<BackendApplicationResponse>(`/api/v1/applications/${id}/cv`, {
+    method: "PUT",
+    requiresAuth: true,
+    body: JSON.stringify({ cvId }),
+  });
+}
+
+/**
+ * Recruiter: Get AI candidate screening & risk assessment (Bar-Raiser B2B Deep Match)
+ */
+export async function getApplicationScreeningApi(
+  id: string,
+  forceRefresh: boolean = false
+): Promise<import("@/types").RecruiterDeepMatchResult | null> {
+  try {
+    const endpoint = `/api/v1/applications/${id}/screening${forceRefresh ? "?forceRefresh=true" : ""}`;
+    return await apiClient<import("@/types").RecruiterDeepMatchResult>(endpoint, {
+      method: "GET",
+      requiresAuth: true,
+    });
+  } catch (err: any) {
+    if (err.status === 503 || err.status === 404) {
+      return null;
+    }
+    throw err;
+  }
+}
+

@@ -7,11 +7,10 @@ import { createJobApi, addJobRequirementApi, publishJobApi } from "@/lib/api/job
 import { mapFrontendJobTypeToBackend, mapFrontendExperienceLevelToBackend } from "@/lib/adapters/jobAdapter";
 import { listCompaniesApi, createCompanyApi } from "@/lib/api/company";
 import { getRecruiterProfileApi, updateRecruiterProfileApi } from "@/lib/api/recruiter";
-import { createJobPosting } from "@/lib/api-mock";
 import { useAppStore } from "@/store/useAppStore";
 import { WorkplaceType, EmploymentType, ExperienceLevel } from "@/types";
 import { formatSalary } from "@/lib/utils";
-import { ArrowLeft, Loader2, X } from "lucide-react";
+import { ArrowLeft, Loader2, X, AlertCircle } from "lucide-react";
 
 export default function NewJobPostingPage() {
   const router = useRouter();
@@ -48,6 +47,7 @@ export default function NewJobPostingPage() {
   const [loading, setLoading] = useState(false);
   const [isAiGenerating, setIsAiGenerating] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Common quick benefit chips
   const BENEFIT_CHIPS = [
@@ -234,26 +234,9 @@ export default function NewJobPostingPage() {
         router.push("/recruiter/jobs");
       }, 1000);
       return;
-    } catch {
-      // Fallback local mock store
-      createJobPosting({
-        title,
-        companyName: recruiter.companyName || "Doanh nghiệp",
-        location,
-        salaryMin: isSalaryNegotiable ? 0 : minSalary,
-        salaryMax: isSalaryNegotiable ? 0 : maxSalary,
-        workplaceType,
-        employmentType,
-        experienceLevel,
-        skillsRequired,
-        skillsPreferred: [],
-        description: fullDescription,
-      });
-
-      setSuccess(true);
-      setTimeout(() => {
-        router.push("/recruiter/jobs");
-      }, 1000);
+    } catch (err: any) {
+      console.error("Job creation failed:", err);
+      setErrorMessage(err.message || "Không thể đăng tin tuyển dụng vào cơ sở dữ liệu. Vui lòng kiểm tra lại thông tin.");
     } finally {
       setLoading(false);
     }
@@ -296,6 +279,20 @@ export default function NewJobPostingPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left Column: Form Fields (7 cols) */}
         <form onSubmit={handleSubmit} className="lg:col-span-7 space-y-8">
+          {errorMessage && (
+            <div className="p-4 bg-red-50 border border-red-200 rounded-xl flex items-start gap-3 text-red-800 text-xs">
+              <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+              <div className="flex-1 font-medium">{errorMessage}</div>
+              <button
+                type="button"
+                onClick={() => setErrorMessage(null)}
+                className="text-red-400 hover:text-red-600"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
           {/* Section 1: Thông tin cơ bản */}
           <div className="space-y-4">
             <div className="pb-2 border-b border-zinc-200">

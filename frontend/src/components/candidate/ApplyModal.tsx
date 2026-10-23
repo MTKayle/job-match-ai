@@ -4,7 +4,6 @@ import React, { useState } from "react";
 import { Job } from "@/types";
 import { useAppStore } from "@/store/useAppStore";
 import { applyJobApi } from "@/lib/api/application";
-import { submitApplication } from "@/lib/api-mock";
 import { X, CheckCircle2, FileText, Sparkles, Send, Loader2, AlertCircle } from "lucide-react";
 
 interface ApplyModalProps {
@@ -15,10 +14,8 @@ interface ApplyModalProps {
   onSuccess: () => void;
 }
 
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export function ApplyModal({ job, matchScore, isOpen, onClose, onSuccess }: ApplyModalProps) {
-  const { candidate, cvs, backendConnected } = useAppStore();
+  const { candidate, cvs } = useAppStore();
   const [selectedCvId, setSelectedCvId] = useState(candidate.primaryCvId || cvs[0]?.id || "");
   const [notes, setNotes] = useState("");
   const [loading, setLoading] = useState(false);
@@ -32,52 +29,17 @@ export function ApplyModal({ job, matchScore, isOpen, onClose, onSuccess }: Appl
     setLoading(true);
     setErrorMessage(null);
 
-    const isJobUuid = UUID_REGEX.test(job.id);
-    const isCvUuid = UUID_REGEX.test(selectedCvId);
-
-    // If both IDs are UUIDs, try real backend apply
-    if (isJobUuid && isCvUuid) {
-      try {
-        await applyJobApi({
-          jobId: job.id,
-          cvId: selectedCvId,
-        });
-
-        setSubmitted(true);
-        setTimeout(() => {
-          onSuccess();
-          onClose();
-          setSubmitted(false);
-        }, 1500);
-        return;
-      } catch (err: any) {
-        if (err.status === 409) {
-          setErrorMessage("Bạn đã nộp đơn ứng tuyển cho vị trí này trước đó.");
-          setLoading(false);
-          return;
-        }
-        if (err.status === 422) {
-          setErrorMessage("Tin tuyển dụng này hiện đã đóng hoặc không nhận thêm hồ sơ.");
-          setLoading(false);
-          return;
-        }
-        // Fallback to local demo if backend is offline or network error
-        console.warn("Backend apply error, attempting demo fallback:", err);
-      }
+    const activeCvId = selectedCvId || candidate.primaryCvId || cvs[0]?.id;
+    if (!activeCvId) {
+      setErrorMessage("Bạn chưa có CV nào trong hồ sơ. Vui lòng tải lên CV trước khi nộp đơn.");
+      setLoading(false);
+      return;
     }
 
-    // Demo/Mock Fallback
-    const selectedCv = cvs.find((c) => c.id === selectedCvId);
     try {
-      await submitApplication({
+      await applyJobApi({
         jobId: job.id,
-        candidateId: candidate.id,
-        candidateName: candidate.name,
-        candidateAvatar: candidate.avatar,
-        candidateEmail: candidate.email,
-        cvId: selectedCvId,
-        cvTitle: selectedCv?.title || "CV Ứng tuyển",
-        notes,
+        cvId: activeCvId,
       });
 
       setSubmitted(true);
@@ -87,7 +49,13 @@ export function ApplyModal({ job, matchScore, isOpen, onClose, onSuccess }: Appl
         setSubmitted(false);
       }, 1500);
     } catch (err: any) {
-      setErrorMessage(err.message || "Không thể nộp hồ sơ. Vui lòng thử lại.");
+      if (err.status === 409) {
+        setErrorMessage("Bạn đã nộp đơn ứng tuyển cho vị trí này trước đó.");
+      } else if (err.status === 422) {
+        setErrorMessage("Tin tuyển dụng này hiện đã đóng hoặc không nhận thêm hồ sơ.");
+      } else {
+        setErrorMessage(err.message || "Không thể nộp hồ sơ vào cơ sở dữ liệu. Vui lòng thử lại.");
+      }
     } finally {
       setLoading(false);
     }

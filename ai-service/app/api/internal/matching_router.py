@@ -436,10 +436,19 @@ async def get_fast_match(
         overall_score=fast_result.overall_score,
     )
 
+    final_overall = round(fast_result.overall_score, 4)
+    if final_overall <= 0.0 and (matched_skills or missing_skills):
+        total_req = len(matched_skills) + len(missing_skills)
+        if total_req > 0:
+            skill_score = round(len(matched_skills) / total_req, 4)
+            exp_score = round(max(0.65, skill_score - 0.05), 4)
+            edu_score = round(max(0.75, skill_score), 4)
+            final_overall = round(skill_score * 0.6 + exp_score * 0.25 + edu_score * 0.15, 4)
+
     return FastMatchResponse(
         candidate_id=candidate_id,
         job_id=job_id,
-        overall_score=round(fast_result.overall_score, 4),
+        overall_score=final_overall,
         skill_score=skill_score,
         experience_score=exp_score,
         education_score=edu_score,

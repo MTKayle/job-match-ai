@@ -1,4 +1,5 @@
 import { apiClient } from "@/lib/api-client";
+import { isUuid } from "@/lib/utils";
 import { BackendJobResponse, PageResponse } from "./job";
 import { PaginationParams } from "./application";
 
@@ -11,6 +12,8 @@ export interface BackendMatchResultResponse {
   experienceScore?: number;
   educationScore?: number;
   explanation?: string;
+  matchedSkills?: string[];
+  missingSkills?: string[];
   createdAt: string;
 }
 
@@ -19,16 +22,44 @@ export interface BackendMatchResultResponse {
  * Returns null if AI service is not available (graceful degradation)
  */
 export async function getJobMatchApi(jobId: string): Promise<BackendMatchResultResponse | null> {
+  if (!isUuid(jobId)) {
+    return null;
+  }
   try {
     return await apiClient<BackendMatchResultResponse>(`/api/v1/jobs/${jobId}/match`, {
       method: "GET",
       requiresAuth: true,
     });
   } catch (err: any) {
-    if (err.status === 503 || err.status === 404) {
-      return null;
-    }
-    throw err;
+    // Graceful degradation on any client/server error or offline AI
+    return null;
+  }
+}
+
+/**
+ * Candidate: Get AI Career Coaching & Interview Advisory for a job (B2C Deep Match)
+ * Sub-5ms response if cached; runs Gemini LLM analysis if not cached.
+ */
+export async function getCandidateCoachingApi(
+  jobId: string,
+  cvId?: string,
+  forceRefresh: boolean = false
+): Promise<import("@/types").CandidateDeepMatchResult | null> {
+  if (!isUuid(jobId) || (cvId && !isUuid(cvId))) {
+    return null;
+  }
+  try {
+    const query = new URLSearchParams();
+    if (cvId) query.append("cvId", cvId);
+    if (forceRefresh) query.append("forceRefresh", "true");
+
+    const endpoint = `/api/v1/jobs/${jobId}/coaching${query.toString() ? `?${query.toString()}` : ""}`;
+    return await apiClient<import("@/types").CandidateDeepMatchResult>(endpoint, {
+      method: "GET",
+      requiresAuth: true,
+    });
+  } catch (err: any) {
+    return null;
   }
 }
 
@@ -39,6 +70,18 @@ export async function getJobCandidatesRankingApi(
   jobId: string,
   params: PaginationParams = {}
 ): Promise<PageResponse<BackendMatchResultResponse>> {
+  if (!isUuid(jobId)) {
+    return {
+      content: [],
+      totalElements: 0,
+      totalPages: 0,
+      size: params.size || 20,
+      number: params.page || 0,
+      first: true,
+      last: true,
+      empty: true,
+    };
+  }
   const query = new URLSearchParams();
   if (params.page !== undefined) query.append("page", params.page.toString());
   if (params.size !== undefined) query.append("size", params.size.toString());
@@ -60,3 +103,4 @@ export async function getRecommendedJobsApi(limit: number = 10): Promise<Backend
     requiresAuth: true,
   });
 }
+

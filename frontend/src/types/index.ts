@@ -28,6 +28,11 @@ export interface Job {
   recruiterId: string;
   applicantsCount: number;
   isFeatured?: boolean;
+  companyName?: string;
+  salaryMin?: number;
+  salaryMax?: number;
+  applicantCount?: number;
+  status?: string;
 }
 
 export interface MatchBreakdown {
@@ -117,6 +122,44 @@ export interface Application {
   status: ApplicationStatus;
   matchScore: number;
   notes?: string;
+  isLocked?: boolean;
+}
+
+export interface CandidateDeepMatchResult {
+  candidateId: string;
+  jobId: string;
+  matchScore: number;
+  strengths: string[];
+  skillGaps: string[];
+  preparationAdvice: string;
+  interviewTips: string[];
+}
+
+export interface RecruiterRiskAnalysis {
+  overallRiskLevel: "LOW" | "MEDIUM" | "HIGH" | string;
+  risks: string[];
+  mitigations: string[];
+}
+
+export interface SuggestedInterviewQuestion {
+  question: string;
+  purpose: string;
+  expectedAnswerPoints: string[];
+}
+
+export interface RecruiterDeepMatchResult {
+  id?: string;
+  recruiterId?: string;
+  applicationId: string;
+  jobId: string;
+  cvId?: string;
+  jdVersion?: number;
+  hiringRecommendation: "STRONG_HIRE" | "HIRE" | "HOLD" | "REJECT" | string;
+  riskAnalysis: RecruiterRiskAnalysis;
+  technicalFitSummary: string;
+  suggestedInterviewQuestions: SuggestedInterviewQuestion[];
+  isStale?: boolean;
+  cached?: boolean;
 }
 
 export type QuestionCategory = "Technical" | "Behavioral" | "Situational" | "Skill Gap Deep-dive";

@@ -19,11 +19,12 @@ export interface CandidateProfileUpdateParams {
 export interface BackendCvDto {
   id: string;
   candidateId: string;
-  fileName: string;
-  fileUrl: string;
-  fileSize: number;
+  originalFilename?: string;
+  fileName?: string;
+  fileUrl?: string;
+  fileSize?: number;
   status: "ACTIVE" | "ARCHIVED";
-  isPrimary: boolean;
+  isPrimary?: boolean;
   aiProcessingStatus: "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED";
   createdAt: string;
   updatedAt: string;

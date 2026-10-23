@@ -18,7 +18,6 @@ import {
   ExternalLink,
   Layers
 } from "lucide-react";
-import { MOCK_JOBS } from "@/mock/data";
 import { useAppStore } from "@/store/useAppStore";
 import { formatSalary } from "@/lib/utils";
 

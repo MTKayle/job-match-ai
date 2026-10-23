@@ -54,7 +54,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 }
             }
         } catch (Exception ex) {
-            log.debug("Could not set user authentication in security context: {}", ex.getMessage());
+            log.warn("Could not set user authentication in security context for URI {}: {}", request.getRequestURI(), ex.getMessage(), ex);
             // Clear context if invalid token
             SecurityContextHolder.clearContext();
         }

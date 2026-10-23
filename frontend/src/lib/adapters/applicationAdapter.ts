@@ -67,5 +67,6 @@ export function adaptBackendApplication(
     appliedAt: backendApp.createdAt,
     status: mapBackendApplicationStatus(backendApp.status),
     matchScore: extra?.matchScore ?? 85,
+    isLocked: backendApp.isLocked ?? false,
   };
 }

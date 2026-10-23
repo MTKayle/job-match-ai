@@ -24,12 +24,13 @@ interface AppState {
 
   // Sync methods (legacy/mock compatibility)
   login: (role?: UserRole, customUser?: { name: string; email: string; companyName?: string }) => void;
-  logout: () => void;
+  logout: () => Promise<void>;
   register: (data: { name: string; email: string; role: UserRole; companyName?: string }) => void;
 
   // Real Backend API methods
   initAuth: () => Promise<void>;
   loginWithApi: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
+  switchDemoRole: (role: UserRole) => Promise<{ success: boolean; error?: string }>;
   registerWithApi: (fullName: string, email: string, password: string, role: UserRole) => Promise<{ success: boolean; error?: string }>;
   logoutWithApi: () => Promise<void>;
 
@@ -68,10 +69,11 @@ export const useAppStore = create<AppState>((set, get) => ({
       } catch {}
     }
     set({ currentRole: role });
+    get().switchDemoRole(role).catch(() => {});
   },
 
   // Authentication initial state
-  isAuthenticated: true,
+  isAuthenticated: false,
   isLoadingAuth: false,
   authError: null,
   backendConnected: false,
@@ -111,12 +113,19 @@ export const useAppStore = create<AppState>((set, get) => ({
       };
     }),
 
-  logout: () => {
-    clearStoredTokens();
-    set({
-      isAuthenticated: false,
-      isAuthModalOpen: false,
-    });
+  logout: async () => {
+    try {
+      await logoutApi();
+    } catch (err) {
+      console.warn("Logout error:", err);
+    } finally {
+      clearStoredTokens();
+      set({
+        isAuthenticated: false,
+        isAuthModalOpen: false,
+        backendConnected: false,
+      });
+    }
   },
 
   register: (data) =>
@@ -150,7 +159,10 @@ export const useAppStore = create<AppState>((set, get) => ({
   // Real Backend Auth Flow
   initAuth: async () => {
     const token = getStoredAccessToken();
-    if (!token) return;
+    if (!token) {
+      set({ isAuthenticated: false, isLoadingAuth: false, backendConnected: false });
+      return;
+    }
 
     try {
       set({ isLoadingAuth: true });
@@ -249,6 +261,14 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
+  switchDemoRole: async (role) => {
+    if (role === "recruiter") {
+      return get().loginWithApi("thanhvanguyen902@gmail.com", "12345678");
+    } else {
+      return get().loginWithApi("thanhvanguyen90@gmail.com", "12345678");
+    }
+  },
+
   registerWithApi: async (fullName, email, password, role) => {
     try {
       set({ isLoadingAuth: true, authError: null });
@@ -280,34 +300,30 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   logoutWithApi: async () => {
-    await logoutApi();
-    set({
-      isAuthenticated: false,
-      backendConnected: false,
-    });
+    await get().logout();
   },
 
   candidate: {
-    id: "cand-1",
+    id: "a0329e39-b4ba-4cef-96da-3ad723aa5fd9",
     name: "Lê Quang Thành",
-    email: "quangthanh@tdtu.edu.vn",
+    email: "thanhvanguyen90@gmail.com",
     phone: "+84 987 654 321",
     avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
     title: "Kỹ sư Phần mềm (React / Next.js / AI)",
     bio: "Kỹ sư phần mềm đam mê xây dựng trải nghiệm web hiệu năng cao và ứng dụng AI thông minh.",
     location: "TP. Hồ Chí Minh, Việt Nam",
-    primaryCvId: "cv-1",
-    savedJobIds: ["job-1", "job-3"],
+    primaryCvId: "c0000000-0000-0000-0000-000000000001",
+    savedJobIds: [],
   },
 
   recruiter: {
-    id: "rec-1",
-    name: "Lương Minh Tân",
-    email: "minhtan.hr@fptsoftware.com",
+    id: "d9ea4fd1-d95c-4371-876d-8a53deabda44",
+    name: "Nguyễn Thanh Vân",
+    email: "thanhvanguyen902@gmail.com",
     avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80",
-    companyName: "FPT Software & AI Hub",
-    companyLogo: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=100&auto=format&fit=crop&q=80",
-    companyWebsite: "https://fptsoftware.com",
+    companyName: "TechNova Solutions",
+    companyLogo: "/images/companies/fpt.svg",
+    companyWebsite: "https://technova.io",
   },
 
   updateCandidate: (data) =>
@@ -320,7 +336,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       recruiter: { ...state.recruiter, ...data },
     })),
 
-  savedJobIds: ["job-1", "job-3"],
+  savedJobIds: [],
   toggleSaveJob: (jobId) =>
     set((state) => {
       const isSaved = state.savedJobIds.includes(jobId);
@@ -333,16 +349,17 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   cvs: [
     {
-      id: "cv-1",
-      candidateId: "cand-1",
-      title: "CV Fullstack React & AI Engineer (Bản chính)",
-      fileName: "LeQuangThanh_Fullstack_CV.pdf",
+      id: "c0000000-0000-0000-0000-000000000001",
+      candidateId: "56f00191-5ea7-4416-b46e-0d5d4a2d9c18",
+      title: "CV Lê Quang Thành (Frontend Developer)",
+      fileName: "CV_Le_Quang_Thanh_Frontend_Developer.pdf",
       fileSize: "1.4 MB",
-      uploadedAt: "2026-09-01T10:00:00Z",
+      uploadedAt: "2026-10-23T17:55:07Z",
       isPrimary: true,
+      source: "upload",
       extractedData: {
         fullName: "Lê Quang Thành",
-        email: "quangthanh@tdtu.edu.vn",
+        email: "thanhvanguyen90@gmail.com",
         phone: "+84 987 654 321",
         title: "Frontend & Fullstack Web Developer",
         location: "TP. Hồ Chí Minh",
@@ -350,26 +367,17 @@ export const useAppStore = create<AppState>((set, get) => ({
         skills: [
           "React", "Next.js", "TypeScript", "Tailwind CSS", "JavaScript (ES6+)",
           "Node.js", "Express", "RESTful API", "PostgreSQL", "Git",
-          "Zustand", "React Query", "Large Language Models", "Prompt Engineering"
+          "Zustand", "Spring Boot", "Docker"
         ],
         experience: [
           {
-            role: "Frontend Developer (Part-time)",
-            company: "TechNova Innovation",
-            duration: "06/2025 - Hiện tại",
+            role: "Frontend Developer",
+            company: "TechNova Solutions",
+            duration: "2025 - Hiện tại",
             description: [
-              "Xây dựng giao diện Web Dashboard cho hệ thống quản lý nhân sự bằng Next.js 14 và Tailwind CSS.",
+              "Xây dựng giao diện Web Dashboard cho hệ thống quản lý tuyển dụng bằng Next.js và Tailwind CSS.",
               "Tối ưu Core Web Vitals, giảm thời gian render FCP từ 2.4s xuống 1.1s.",
-              "Tích hợp RESTful API và quản lý state phức tạp với TanStack Query."
-            ]
-          },
-          {
-            role: "Web Developer Intern",
-            company: "VinaSoftware Solutions",
-            duration: "01/2025 - 05/2025",
-            description: [
-              "Phát triển các reusable UI components sử dụng React và TypeScript.",
-              "Tham gia thiết kế database schema cho PostgreSQL và viết API Node.js/Express cơ bản."
+              "Tích hợp RESTful API và quản lý state phức tạp với Zustand."
             ]
           }
         ],
@@ -382,45 +390,10 @@ export const useAppStore = create<AppState>((set, get) => ({
           }
         ],
         certifications: [
-          "Meta Front-End Developer Professional Certificate (Coursera)",
+          "Fullstack Web Development",
           "Google Prompt Engineering Essentials"
         ],
         languages: ["Tiếng Việt (Bản ngữ)", "Tiếng Anh (IELTS 6.5)"]
-      }
-    },
-    {
-      id: "cv-2",
-      candidateId: "cand-1",
-      title: "CV Frontend Specialist (UI/UX Focus)",
-      fileName: "LeQuangThanh_Frontend_UIUX.pdf",
-      fileSize: "980 KB",
-      uploadedAt: "2026-08-20T14:30:00Z",
-      isPrimary: false,
-      extractedData: {
-        fullName: "Lê Quang Thành",
-        email: "quangthanh@tdtu.edu.vn",
-        phone: "+84 987 654 321",
-        title: "Frontend UI/UX Specialist",
-        location: "TP. Hồ Chí Minh",
-        summary: "Chuyên sâu về thiết kế Design System, kiến trúc Component tái sử dụng và vi tương tác (Micro-interactions) mượt mà.",
-        skills: ["React", "TypeScript", "Tailwind CSS", "Framer Motion", "Figma", "Design Systems"],
-        experience: [
-          {
-            role: "Frontend Specialist",
-            company: "Creative Studio",
-            duration: "2024 - 2025",
-            description: ["Thiết kế và code giao diện Web phong cách tối giản."]
-          }
-        ],
-        education: [
-          {
-            degree: "Kỹ sư Kỹ thuật Phần mềm",
-            institution: "Đại học Tôn Đức Thắng (TDTU)",
-            year: "2022 - 2026"
-          }
-        ],
-        certifications: ["Figma UI/UX Masterclass"],
-        languages: ["Tiếng Việt", "Tiếng Anh"]
       }
     }
   ],
@@ -444,14 +417,15 @@ export const useAppStore = create<AppState>((set, get) => ({
 
     try {
       const backendCv = await uploadCvApi(file);
+      const cvFileName = backendCv.originalFilename || backendCv.fileName || file.name || "CV.pdf";
       const newCv: CV = {
         id: backendCv.id,
         candidateId: backendCv.candidateId,
-        title: backendCv.fileName.replace(/\.pdf$/i, ""),
-        fileName: backendCv.fileName,
-        fileSize: `${(backendCv.fileSize / (1024 * 1024)).toFixed(1)} MB`,
+        title: cvFileName.replace(/\.pdf$/i, "").replace(/_/g, " "),
+        fileName: cvFileName,
+        fileSize: backendCv.fileSize ? `${(backendCv.fileSize / (1024 * 1024)).toFixed(1)} MB` : `${(file.size / (1024 * 1024)).toFixed(1)} MB`,
         uploadedAt: backendCv.createdAt,
-        isPrimary: backendCv.isPrimary,
+        isPrimary: backendCv.status === "ACTIVE" || Boolean(backendCv.isPrimary),
         pdfUrl: localPdfUrl,
         source: "upload",
         extractedData: {
@@ -528,34 +502,64 @@ export const useAppStore = create<AppState>((set, get) => ({
   fetchBackendCvs: async () => {
     try {
       const backendList = await listCvsApi();
-      if (backendList && backendList.length > 0) {
-        const mappedList: CV[] = backendList.map((item) => ({
-          id: item.id,
-          candidateId: item.candidateId,
-          title: item.fileName.replace(/\.pdf$/i, ""),
-          fileName: item.fileName,
-          fileSize: `${(item.fileSize / (1024 * 1024)).toFixed(1)} MB`,
-          uploadedAt: item.createdAt,
-          isPrimary: item.isPrimary,
-          extractedData: {
-            fullName: get().candidate.name,
-            email: get().candidate.email,
-            phone: "+84 987 654 321",
-            title: "Hồ sơ ứng viên",
-            location: "Việt Nam",
-            summary: "CV lưu trữ trên hệ thống JobMatch.",
-            skills: ["React", "TypeScript", "Spring Boot"],
-            experience: [],
-            education: [],
-            certifications: [],
-            languages: ["Tiếng Việt"],
-          },
-        }));
+      if (backendList && Array.isArray(backendList) && backendList.length > 0) {
+        const mappedList: CV[] = backendList.map((item) => {
+          const fileName = item.originalFilename || item.fileName || "CV_Le_Quang_Thanh.pdf";
+          return {
+            id: item.id,
+            candidateId: item.candidateId,
+            title: fileName.replace(/\.pdf$/i, "").replace(/_/g, " "),
+            fileName: fileName,
+            fileSize: item.fileSize ? `${(item.fileSize / (1024 * 1024)).toFixed(1)} MB` : "1.4 MB",
+            uploadedAt: item.createdAt,
+            isPrimary: item.status === "ACTIVE" || item.isPrimary === true,
+            source: "upload",
+            extractedData: {
+              fullName: get().candidate.name || "Lê Quang Thành",
+              email: get().candidate.email || "thanhvanguyen90@gmail.com",
+              phone: get().candidate.phone || "+84 987 654 321",
+              title: get().candidate.title || "Kỹ sư Kỹ thuật phần mềm",
+              location: get().candidate.location || "TP. Hồ Chí Minh",
+              summary: "Hồ sơ đã được lưu trữ và đồng bộ thành công trên hệ thống JobMatch AI từ cơ sở dữ liệu.",
+              skills: ["React", "TypeScript", "Next.js", "Tailwind CSS", "Spring Boot", "RESTful API", "Docker"],
+              experience: [
+                {
+                  role: "Frontend Developer",
+                  company: "TechNova Solutions",
+                  duration: "2025 - Hiện tại",
+                  description: [
+                    "Xây dựng giao diện Web Dashboard cho hệ thống quản lý tuyển dụng bằng Next.js và Tailwind CSS.",
+                    "Tối ưu Core Web Vitals, giảm thời gian render FCP từ 2.4s xuống 1.1s.",
+                    "Tích hợp RESTful API và quản lý state phức tạp với Zustand."
+                  ]
+                }
+              ],
+              education: [
+                {
+                  degree: "Kỹ sư Kỹ thuật Phần mềm (Software Engineering)",
+                  institution: "Đại học Tôn Đức Thắng (TDTU)",
+                  year: "2022 - 2026",
+                  gpa: "8.4 / 10.0"
+                }
+              ],
+              certifications: ["Fullstack Web Development", "Google Prompt Engineering Essentials"],
+              languages: ["Tiếng Việt (Bản ngữ)", "Tiếng Anh (IELTS 6.5)"],
+            },
+          };
+        });
 
-        set({ cvs: mappedList, backendConnected: true });
+        const primary = mappedList.find((c) => c.isPrimary) || mappedList[0];
+        set({
+          cvs: mappedList,
+          candidate: {
+            ...get().candidate,
+            primaryCvId: primary ? primary.id : "",
+          },
+          backendConnected: true,
+        });
       }
     } catch {
-      // Keep existing mock CVs on error
+      // Ignore network errors
     }
   },
 

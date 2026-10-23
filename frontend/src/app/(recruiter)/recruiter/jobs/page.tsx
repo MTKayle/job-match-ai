@@ -4,7 +4,6 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { listMyCompanyJobsApi, publishJobApi, closeJobApi, BackendJobResponse } from "@/lib/api/job";
 import { adaptBackendJob } from "@/lib/adapters/jobAdapter";
-import { getJobs } from "@/lib/api-mock";
 import { Job } from "@/types";
 import { formatSalary, formatDate } from "@/lib/utils";
 import {
@@ -20,11 +19,12 @@ import {
   XCircle,
   AlertCircle
 } from "lucide-react";
+import { useAppStore } from "@/store/useAppStore";
 
 export default function RecruiterJobsPage() {
+  const switchDemoRole = useAppStore((state) => state.switchDemoRole);
   const [jobs, setJobs] = useState<(Job & { backendStatus?: string })[]>([]);
   const [loading, setLoading] = useState(true);
-  const [isMockData, setIsMockData] = useState(false);
   const [query, setQuery] = useState("");
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
 
@@ -32,23 +32,20 @@ export default function RecruiterJobsPage() {
     setLoading(true);
     try {
       const myJobs = await listMyCompanyJobsApi();
-      if (myJobs && myJobs.length > 0) {
+      if (Array.isArray(myJobs)) {
         const adapted = myJobs.map((b) => ({
           ...adaptBackendJob(b),
           backendStatus: b.jobStatus,
         }));
         setJobs(adapted);
-        setIsMockData(false);
         setLoading(false);
         return;
       }
     } catch {
-      // Backend offline or error -> fallback to mock
+      // Backend error
     }
 
-    setIsMockData(true);
-    const mockData = await getJobs();
-    setJobs(mockData);
+    setJobs([]);
     setLoading(false);
   };
 
@@ -93,11 +90,6 @@ export default function RecruiterJobsPage() {
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
             <Briefcase className="w-6 h-6 text-[#009951]" />
             <span>Quản lý Tin Tuyển dụng</span>
-            {isMockData && (
-              <span className="px-2 py-0.5 bg-red-600 text-white rounded-full text-[10px] font-black uppercase tracking-wider animate-pulse shadow-xs">
-                MOCK
-              </span>
-            )}
           </h1>
           <p className="text-xs text-slate-500 mt-1">
             Theo dõi tất cả các vị trí đang mở tuyển và số lượng hồ sơ tiếp nhận
