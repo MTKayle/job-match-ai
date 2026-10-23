@@ -3,8 +3,15 @@
 -- =============================================================
 
 -- 1. Create Enums for precise typing
-CREATE TYPE job_status AS ENUM ('DRAFT', 'PUBLISHED', 'CLOSED', 'ARCHIVED');
-CREATE TYPE cv_status AS ENUM ('UPLOADED', 'ACTIVE', 'ARCHIVED', 'PARSING', 'PARSED', 'FAILED');
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'job_status') THEN
+        CREATE TYPE job_status AS ENUM ('DRAFT', 'PUBLISHED', 'CLOSED', 'ARCHIVED');
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_type WHERE typname = 'cv_status') THEN
+        CREATE TYPE cv_status AS ENUM ('UPLOADED', 'ACTIVE', 'ARCHIVED', 'PARSING', 'PARSED', 'FAILED');
+    END IF;
+END $$;
 
 -- Convert jobs.job_status from VARCHAR to ENUM
 ALTER TABLE jobs ALTER COLUMN job_status DROP DEFAULT;

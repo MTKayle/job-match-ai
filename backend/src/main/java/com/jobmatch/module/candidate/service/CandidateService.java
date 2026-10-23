@@ -1,6 +1,9 @@
 package com.jobmatch.module.candidate.service;
 
 import com.jobmatch.core.client.AiServiceClient;
+import com.jobmatch.core.event.CandidateProfileUpdatedEvent;
+import com.jobmatch.core.event.CvUploadedEvent;
+import com.jobmatch.core.event.EventPublisher;
 import com.jobmatch.core.exception.ConflictException;
 import com.jobmatch.core.exception.ResourceNotFoundException;
 import com.jobmatch.module.auth.entity.User;
@@ -41,6 +44,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 
@@ -59,6 +64,7 @@ public class CandidateService {
     private final UserRepository userRepository;
     private final StorageService storageService;
     private final AiServiceClient aiServiceClient;
+    private final EventPublisher eventPublisher;
 
     // ==========================================
     // PROFILE
@@ -97,6 +103,10 @@ public class CandidateService {
             profile.setSummary(request.getSummary());
         }
         profile = profileRepository.save(profile);
+
+        // J5-3: Publish CandidateProfileUpdatedEvent so AI service can refresh candidate embedding
+        publishCandidateProfileUpdatedEvent(profile);
+
         return CandidateProfileResponse.fromEntity(profile);
     }
 
@@ -132,6 +142,16 @@ public class CandidateService {
 
         cv = cvRepository.save(cv);
         log.info("Uploaded new CV with id: {} for candidate: {}", cv.getId(), candidate.getId());
+
+        // J5-3: Publish CvUploadedEvent — replaces direct aiServiceClient.processCv call
+        CvUploadedEvent event = CvUploadedEvent.builder()
+                .cvId(cv.getId())
+                .candidateId(candidate.getId())
+                .objectKey(objectKey)
+                .originalFilename(cv.getOriginalFilename())
+                .build();
+        eventPublisher.publishCvUploaded(event);
+
         return CvResponse.fromEntity(cv);
     }
 
@@ -223,6 +243,10 @@ public class CandidateService {
                 .build();
 
         exp = experienceRepository.save(exp);
+
+        // J5-3: Publish CandidateProfileUpdatedEvent — experience affects AI embedding
+        publishCandidateProfileUpdatedEvent(candidate);
+
         return ExperienceResponse.fromEntity(exp);
     }
 
@@ -239,6 +263,10 @@ public class CandidateService {
         exp.setDescription(request.getDescription());
 
         exp = experienceRepository.save(exp);
+
+        // J5-3: Publish CandidateProfileUpdatedEvent — experience affects AI embedding
+        publishCandidateProfileUpdatedEvent(candidate);
+
         return ExperienceResponse.fromEntity(exp);
     }
 
@@ -248,6 +276,9 @@ public class CandidateService {
         Experience exp = experienceRepository.findByIdAndCandidateId(expId, candidate.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Experience", "id", expId));
         experienceRepository.delete(exp);
+
+        // J5-3: Publish CandidateProfileUpdatedEvent — experience removal affects AI embedding
+        publishCandidateProfileUpdatedEvent(candidate);
     }
 
     // ==========================================
@@ -332,6 +363,10 @@ public class CandidateService {
                 .build();
 
         skill = skillRepository.save(skill);
+
+        // J5-3: Publish CandidateProfileUpdatedEvent — skills are core AI matching features
+        publishCandidateProfileUpdatedEvent(candidate);
+
         return SkillResponse.fromEntity(skill);
     }
 
@@ -346,6 +381,10 @@ public class CandidateService {
         skill.setYearsExperience(request.getYearsExperience());
 
         skill = skillRepository.save(skill);
+
+        // J5-3: Publish CandidateProfileUpdatedEvent — skills are core AI matching features
+        publishCandidateProfileUpdatedEvent(candidate);
+
         return SkillResponse.fromEntity(skill);
     }
 
@@ -355,6 +394,9 @@ public class CandidateService {
         CandidateSkill skill = skillRepository.findByIdAndCandidateId(skillId, candidate.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Skill", "id", skillId));
         skillRepository.delete(skill);
+
+        // J5-3: Publish CandidateProfileUpdatedEvent — skill removal affects AI embedding
+        publishCandidateProfileUpdatedEvent(candidate);
     }
 
     // ==========================================
@@ -462,5 +504,42 @@ public class CandidateService {
         Language lang = languageRepository.findByIdAndCandidateId(langId, candidate.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Language", "id", langId));
         languageRepository.delete(lang);
+    }
+
+    // ==========================================
+    // PRIVATE HELPERS
+    // ==========================================
+
+    /**
+     * J5-3: Build and publish a CandidateProfileUpdatedEvent for the given candidate profile.
+     * Collects current skills and computes total experience months from persisted data.
+     * Called after any mutation that affects the candidate's AI embedding.
+     */
+    private void publishCandidateProfileUpdatedEvent(CandidateProfile candidate) {
+        List<String> skillNames = skillRepository.findByCandidateIdOrderByNameAsc(candidate.getId())
+                .stream()
+                .map(CandidateSkill::getName)
+                .toList();
+
+        List<Experience> experiences = experienceRepository
+                .findByCandidateIdOrderByStartedOnDesc(candidate.getId());
+
+        int totalExperienceMonths = experiences.stream()
+                .mapToInt(exp -> {
+                    LocalDate start = exp.getStartedOn();
+                    LocalDate end = exp.getEndedOn() != null ? exp.getEndedOn() : LocalDate.now();
+                    return start != null ? (int) ChronoUnit.MONTHS.between(start, end) : 0;
+                })
+                .sum();
+
+        CandidateProfileUpdatedEvent event = CandidateProfileUpdatedEvent.builder()
+                .candidateId(candidate.getId())
+                .headline(candidate.getHeadline())
+                .summary(candidate.getSummary())
+                .skills(skillNames)
+                .totalExperienceMonths(totalExperienceMonths)
+                .build();
+
+        eventPublisher.publishCandidateProfileUpdated(event);
     }
 }

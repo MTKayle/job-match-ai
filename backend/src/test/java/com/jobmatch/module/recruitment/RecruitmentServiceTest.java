@@ -53,6 +53,7 @@ class RecruitmentServiceTest {
     @Mock private SkillRepository skillRepository;
     @Mock private UserRepository userRepository;
     @Mock private AiServiceClient aiServiceClient;
+    @Mock private com.jobmatch.core.event.EventPublisher eventPublisher;
 
     @InjectMocks
     private RecruitmentService recruitmentService;
@@ -186,7 +187,7 @@ class RecruitmentServiceTest {
         JobResponse response = recruitmentService.publishJob(userId, jobId);
 
         assertThat(response.getJobStatus()).isEqualTo(JobStatus.PUBLISHED);
-        verify(aiServiceClient).triggerJdProcessing(jobId);
+        verify(eventPublisher).publishJobPublished(any(com.jobmatch.core.event.JobPublishedEvent.class));
     }
 
     @Test
@@ -203,7 +204,7 @@ class RecruitmentServiceTest {
                 .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("Only DRAFT");
 
-        verify(aiServiceClient, never()).triggerJdProcessing(any());
+        verify(eventPublisher, never()).publishJobPublished(any());
     }
 
     @Test

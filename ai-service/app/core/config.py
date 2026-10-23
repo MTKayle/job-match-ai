@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -15,11 +14,36 @@ class Settings(BaseSettings):
     ai_internal_key: str = "dev-internal-key-change-in-prod"
     java_core_url: str = "http://localhost:8080"
     gemini_api_key: str = ""
+    gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_embedding_model: str = "gemini-embedding-001"
+    gemini_timeout_seconds: float = 30.0
     jwt_secret_key: str = "default-secret-key-at-least-32-characters-long"
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 15
     refresh_token_expire_days: int = 14
     cors_origins: list[str] = []
+
+    # Kafka consumer settings
+    kafka_bootstrap_servers: str = "localhost:9092"
+    kafka_consumer_group_id: str = "ai-service-job-events"
+    kafka_consumer_group_id_cv: str = "ai-service-cv-events"
+    kafka_consumer_group_id_application: str = "ai-service-application-events"
+    kafka_topic_job_events: str = "jobmatch.job-events"
+    kafka_topic_cv_events: str = "jobmatch.cv-events"
+    kafka_topic_application_events: str = "jobmatch.application-events"
+    # Max candidates to scan for 2-way recommendation refresh after a job event (when enabled)
+    kafka_reco_refresh_limit: int = 100
+
+    # Storage settings (for uploaded CV PDFs)
+    storage_local_dir: str = "./uploads"
+
+    # Hybrid Recommendation Engine Settings
+    # False (recommended in production): Skip real-time fan-out write.
+    # On-demand HNSW queries serve live users, batch cron serves digests.
+    enable_realtime_reco_refresh: bool = False
+    batch_reco_days_active: int = 30
+    batch_reco_top_k: int = 50
+    batch_reco_candidate_batch_size: int = 200
 
     model_config = SettingsConfigDict(env_file=".env", env_ignore_empty=True, extra="ignore")
 

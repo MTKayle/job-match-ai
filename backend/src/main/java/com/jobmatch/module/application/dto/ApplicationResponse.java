@@ -21,6 +21,7 @@ public class ApplicationResponse {
     private String jobTitle;
     private UUID cvId;
     private ApplicationStatus status;
+    private Boolean isLocked;
     private ZonedDateTime createdAt;
     private ZonedDateTime updatedAt;
 }

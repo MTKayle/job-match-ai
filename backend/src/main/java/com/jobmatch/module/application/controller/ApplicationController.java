@@ -1,10 +1,12 @@
 package com.jobmatch.module.application.controller;
 
+import com.jobmatch.core.client.dto.RecruiterDeepMatchResult;
 import com.jobmatch.core.security.UserPrincipal;
 import com.jobmatch.module.application.dto.ApplicationRequest;
 import com.jobmatch.module.application.dto.ApplicationResponse;
 import com.jobmatch.module.application.dto.ApplicationStatusHistoryResponse;
 import com.jobmatch.module.application.dto.ApplicationStatusUpdateRequest;
+import com.jobmatch.module.application.dto.UpdateApplicationCvRequest;
 import com.jobmatch.module.application.service.ApplicationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -86,5 +88,33 @@ public class ApplicationController {
             @Valid @RequestBody ApplicationStatusUpdateRequest request
     ) {
         return ResponseEntity.ok(applicationService.updateStatus(principal.getId(), id, request));
+    }
+
+    @Operation(summary = "Update CV for an application (Candidate only, while status is APPLIED)")
+    @PutMapping("/{id}/cv")
+    @SecurityRequirement(name = "BearerAuth")
+    @PreAuthorize("hasRole('CANDIDATE')")
+    public ResponseEntity<ApplicationResponse> updateCv(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable UUID id,
+            @Valid @RequestBody UpdateApplicationCvRequest request
+    ) {
+        return ResponseEntity.ok(applicationService.updateCv(principal.getId(), id, request));
+    }
+
+    @Operation(summary = "Get AI candidate screening & risk assessment (Bar-Raiser B2B Deep Match)")
+    @GetMapping("/{id}/screening")
+    @SecurityRequirement(name = "BearerAuth")
+    @PreAuthorize("hasRole('RECRUITER')")
+    public ResponseEntity<RecruiterDeepMatchResult> getApplicationScreening(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable UUID id,
+            @RequestParam(required = false, defaultValue = "false") boolean forceRefresh
+    ) {
+        RecruiterDeepMatchResult result = applicationService.getApplicationScreening(principal.getId(), id, forceRefresh);
+        if (result == null) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+        }
+        return ResponseEntity.ok(result);
     }
 }

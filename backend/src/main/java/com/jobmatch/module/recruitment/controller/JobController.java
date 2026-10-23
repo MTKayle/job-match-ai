@@ -1,5 +1,6 @@
 package com.jobmatch.module.recruitment.controller;
 
+import com.jobmatch.core.client.dto.CandidateDeepMatchResult;
 import com.jobmatch.core.security.UserPrincipal;
 import com.jobmatch.module.application.dto.ApplicationResponse;
 import com.jobmatch.module.application.dto.MatchResultResponse;
@@ -170,6 +171,23 @@ public class JobController {
             @PathVariable("id") UUID jobId
     ) {
         MatchResultResponse response = matchService.getMatchResult(principal.getId(), jobId);
+        if (response == null) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+        }
+        return ResponseEntity.ok(response);
+    }
+
+    @Operation(summary = "Get AI Career Coaching & Interview Tips for a job (Candidate B2C Deep Match)")
+    @GetMapping("/{id}/coaching")
+    @SecurityRequirement(name = "BearerAuth")
+    @PreAuthorize("hasRole('CANDIDATE')")
+    public ResponseEntity<CandidateDeepMatchResult> getCandidateCoaching(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable("id") UUID jobId,
+            @RequestParam(required = false) UUID cvId,
+            @RequestParam(required = false, defaultValue = "false") boolean forceRefresh
+    ) {
+        CandidateDeepMatchResult response = matchService.getCandidateCoaching(principal.getId(), jobId, cvId, forceRefresh);
         if (response == null) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
         }

@@ -76,6 +76,12 @@ class CandidateServiceTest {
     @Mock
     private StorageService storageService;
 
+    @Mock
+    private com.jobmatch.core.client.AiServiceClient aiServiceClient;
+
+    @Mock
+    private com.jobmatch.core.event.EventPublisher eventPublisher;
+
     @InjectMocks
     private CandidateService candidateService;
 
@@ -170,6 +176,7 @@ class CandidateServiceTest {
         assertThat(response.getVersion()).isEqualTo(1);
         verify(storageService).store(file, candidateId);
         verify(cvRepository).save(any(CV.class));
+        verify(eventPublisher).publishCvUploaded(any(com.jobmatch.core.event.CvUploadedEvent.class));
     }
 
     @Test

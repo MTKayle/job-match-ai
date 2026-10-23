@@ -5,10 +5,9 @@ Revises: 0001_baseline
 Create Date: 2026-09-09
 """
 
-from typing import Sequence
+from collections.abc import Sequence
 
 from alembic import op
-import sqlalchemy as sa
 
 revision: str = "0002_schema_v1"
 down_revision: str | None = "0001_baseline"
@@ -22,4 +21,3 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.execute("DROP EXTENSION IF EXISTS vector")
-

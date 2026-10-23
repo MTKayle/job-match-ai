@@ -19,4 +19,10 @@ public class AiServiceProperties {
 
     /** HTTP timeout in seconds for synchronous AI calls. */
     private int timeoutSeconds = 30;
+
+    /** Connection timeout in milliseconds. */
+    private int connectTimeoutMs = 5000;
+
+    /** Read timeout in milliseconds for synchronous calls. */
+    private int readTimeoutMs = 30000;
 }
