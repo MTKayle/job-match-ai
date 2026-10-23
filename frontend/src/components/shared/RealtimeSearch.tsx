@@ -243,7 +243,7 @@ function HighlightText({ text, query }: { text: string; query: string }) {
     <span>
       {parts.map((part, idx) =>
         part.toLowerCase() === query.toLowerCase() ? (
-          <span key={idx} className="text-emerald-600 bg-emerald-100/70 font-black rounded-xs px-0.5">
+          <span key={idx} className="text-zinc-900 bg-emerald-100/70 font-black rounded-xs px-0.5">
             {part}
           </span>
         ) : (
@@ -318,15 +318,15 @@ export function RealtimeSearchDropdownContent({
     return (
       <div className="text-slate-800">
         {/* Realtime Live Header Status */}
-        <div className="px-3.5 py-2 bg-gradient-to-r from-emerald-50/80 to-teal-50/50 border-b border-emerald-100 flex items-center justify-between">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-800 uppercase tracking-wider">
+        <div className="px-3.5 py-2 bg-gradient-to-r from-zinc-100 to-zinc-50 border-b border-zinc-200 flex items-center justify-between">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold text-zinc-950 uppercase tracking-wider">
             <span className="relative flex h-2 w-2">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600"></span>
             </span>
             <span>{isVi ? "Kết quả tìm kiếm trực tiếp" : "Realtime Search Results"}</span>
           </div>
-          <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded-full">
+          <span className="text-[11px] font-semibold text-zinc-900 bg-zinc-100 border border-zinc-200 px-2 py-0.5 rounded-full">
             {filteredJobs.length} {isVi ? "việc làm" : "jobs"}
           </span>
         </div>
@@ -336,7 +336,7 @@ export function RealtimeSearchDropdownContent({
           {matchingCompanies.length > 0 && (
             <div className="p-2.5 bg-slate-50/60">
               <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1 px-1">
-                <Building2 className="w-3 h-3 text-emerald-600" />
+                <Building2 className="w-3 h-3 text-zinc-900" />
                 <span>{isVi ? "Doanh nghiệp phù hợp" : "Matching Companies"}</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -344,20 +344,20 @@ export function RealtimeSearchDropdownContent({
                   <div
                     key={idx}
                     onClick={() => onSelectCompany(comp.name)}
-                    className="p-2 bg-white rounded-xl border border-slate-200/90 hover:border-emerald-500 hover:shadow-xs transition cursor-pointer flex items-center gap-2.5 group"
+                    className="p-2 bg-white rounded-xl border border-slate-200/90 hover:border-zinc-900 hover:shadow-xs transition cursor-pointer flex items-center gap-2.5 group"
                   >
                     <div className="w-9 h-9 rounded-lg bg-white border border-slate-200/80 p-1 shrink-0 flex items-center justify-center shadow-2xs group-hover:scale-105 transition">
                       <img src={comp.logo} alt={comp.name} className="w-full h-full object-contain" />
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1">
-                        <p className="text-xs font-bold text-slate-900 group-hover:text-emerald-700 transition truncate">
+                        <p className="text-xs font-bold text-slate-900 group-hover:text-black transition truncate">
                           {comp.name}
                         </p>
-                        <ShieldCheck className="w-3 h-3 text-emerald-600 shrink-0" />
+                        <ShieldCheck className="w-3 h-3 text-zinc-900 shrink-0" />
                       </div>
                       <p className="text-[10px] text-slate-500 truncate">{comp.field}</p>
-                      <span className="text-[9px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded inline-block mt-0.5">
+                      <span className="text-[9px] font-semibold text-zinc-900 bg-zinc-100 px-1.5 py-0.2 rounded inline-block mt-0.5">
                         {comp.jobsCount} {isVi ? "vị trí đang tuyển" : "openings"}
                       </span>
                     </div>
@@ -371,17 +371,17 @@ export function RealtimeSearchDropdownContent({
           {filteredJobs.length > 0 ? (
             <div className="p-1 space-y-1">
               <div className="px-3 pt-2 pb-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
-                <Briefcase className="w-3 h-3 text-emerald-600" />
+                <Briefcase className="w-3 h-3 text-zinc-900" />
                 <span>{isVi ? "Vị trí việc làm gợi ý" : "Suggested Job Positions"}</span>
               </div>
               {filteredJobs.map((job) => (
                 <div
                   key={job.id}
                   onClick={() => onSelectJob(job.id, job.title)}
-                  className="p-2.5 hover:bg-emerald-50/50 rounded-xl transition cursor-pointer flex items-start gap-3 group border border-transparent hover:border-emerald-200/60"
+                  className="p-2.5 hover:bg-zinc-50 rounded-xl transition cursor-pointer flex items-start gap-3 group border border-transparent hover:border-zinc-300"
                 >
                   {/* Company Logo Image (Authentic .svg / .png) */}
-                  <div className="w-11 h-11 rounded-xl bg-white border border-slate-200/90 shadow-2xs p-1.5 shrink-0 flex items-center justify-center overflow-hidden group-hover:border-emerald-400/60 group-hover:shadow-xs transition">
+                  <div className="w-11 h-11 rounded-xl bg-white border border-slate-200/90 shadow-2xs p-1.5 shrink-0 flex items-center justify-center overflow-hidden group-hover:border-zinc-800/60 group-hover:shadow-xs transition">
                     <img
                       src={job.logo}
                       alt={job.company}
@@ -393,10 +393,10 @@ export function RealtimeSearchDropdownContent({
                   {/* Job Details */}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-start justify-between gap-2">
-                      <p className="text-xs font-bold text-slate-900 group-hover:text-emerald-700 transition line-clamp-1">
+                      <p className="text-xs font-bold text-slate-900 group-hover:text-black transition line-clamp-1">
                         <HighlightText text={job.title} query={cleanQuery} />
                       </p>
-                      <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200/60 px-2 py-0.5 rounded-md shrink-0">
+                      <span className="text-[10px] font-extrabold text-zinc-900 bg-zinc-100 border border-zinc-300 px-2 py-0.5 rounded-md shrink-0">
                         {job.salary}
                       </span>
                     </div>
@@ -405,7 +405,7 @@ export function RealtimeSearchDropdownContent({
                       <span className="font-semibold text-slate-700">
                         <HighlightText text={job.company} query={cleanQuery} />
                       </span>
-                      <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+                      <CheckCircle2 className="w-3 h-3 text-zinc-900 shrink-0" />
                       <span>•</span>
                       <span className="flex items-center gap-0.5 text-slate-500">
                         <MapPin className="w-2.5 h-2.5 text-slate-400 shrink-0" />
@@ -434,7 +434,7 @@ export function RealtimeSearchDropdownContent({
                     </div>
                   </div>
 
-                  <ArrowRight className="w-4 h-4 text-slate-300 group-hover:text-emerald-600 group-hover:translate-x-0.5 transition shrink-0 mt-2" />
+                  <ArrowRight className="w-4 h-4 text-slate-300 group-hover:text-zinc-900 group-hover:translate-x-0.5 transition shrink-0 mt-2" />
                 </div>
               ))}
             </div>
@@ -458,7 +458,7 @@ export function RealtimeSearchDropdownContent({
           {matchingCategories.length > 0 && (
             <div className="p-3 bg-slate-50/70">
               <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1">
-                <Layers className="w-3 h-3 text-emerald-600" />
+                <Layers className="w-3 h-3 text-zinc-900" />
                 <span>{isVi ? "Lĩnh vực ngành nghề phù hợp:" : "Matching Categories:"}</span>
               </p>
               <div className="grid grid-cols-2 gap-2">
@@ -466,13 +466,13 @@ export function RealtimeSearchDropdownContent({
                   <div
                     key={idx}
                     onClick={() => onSelectCategory(cat.query)}
-                    className="flex items-center gap-2 p-1.5 bg-white rounded-xl border border-slate-200 hover:border-emerald-400 cursor-pointer transition group"
+                    className="flex items-center gap-2 p-1.5 bg-white rounded-xl border border-slate-200 hover:border-zinc-800 cursor-pointer transition group"
                   >
                     <div className="w-9 h-9 rounded-lg overflow-hidden shrink-0 border border-slate-200">
                       <img src={cat.image} alt={cat.name} className="w-full h-full object-cover group-hover:scale-105 transition" />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-slate-800 group-hover:text-emerald-700 truncate">
+                      <p className="text-xs font-bold text-slate-800 group-hover:text-black truncate">
                         {cat.name}
                       </p>
                       <p className="text-[10px] text-slate-400">{cat.count}</p>
@@ -487,7 +487,7 @@ export function RealtimeSearchDropdownContent({
           {matchingSkills.length > 0 && (
             <div className="p-3 bg-white">
               <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5 flex items-center gap-1">
-                <Tag className="w-3 h-3 text-emerald-600" />
+                <Tag className="w-3 h-3 text-zinc-900" />
                 <span>{isVi ? "Kỹ năng liên quan:" : "Matching Skills:"}</span>
               </p>
               <div className="flex flex-wrap gap-1.5">
@@ -496,7 +496,7 @@ export function RealtimeSearchDropdownContent({
                     key={idx}
                     type="button"
                     onClick={() => onSelectKeyword(skill)}
-                    className="px-2.5 py-1 bg-slate-50 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border border-slate-200 hover:border-emerald-300 rounded-lg text-xs font-medium transition cursor-pointer flex items-center gap-1"
+                    className="px-2.5 py-1 bg-slate-50 hover:bg-zinc-100 text-slate-700 hover:text-zinc-900 border border-slate-200 hover:border-zinc-400 rounded-lg text-xs font-medium transition cursor-pointer flex items-center gap-1"
                   >
                     <span>#{skill}</span>
                   </button>
@@ -511,7 +511,7 @@ export function RealtimeSearchDropdownContent({
           <button
             type="button"
             onClick={() => onViewAll(query)}
-            className="w-full py-2.5 px-4 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold rounded-xl transition shadow-xs flex items-center justify-center gap-2 cursor-pointer group"
+            className="w-full py-2.5 px-4 bg-gradient-to-r from-zinc-900 to-black hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold rounded-xl transition shadow-xs flex items-center justify-center gap-2 cursor-pointer group"
           >
             <span>
               {isVi ? `Xem tất cả kết quả việc làm cho "${query}"` : `View all results for "${query}"`}
@@ -527,11 +527,11 @@ export function RealtimeSearchDropdownContent({
   // STATE 1: INITIAL STATE (QUERY IS EMPTY) - FULL IMAGES, BRANDS, AND CATEGORIES
   // =========================================================================
   return (
-    <div className="text-slate-800 divide-y divide-slate-100/90 max-h-[500px] overflow-y-auto">
+    <div className="text-slate-800 divide-y divide-slate-100/90 max-h-[440px] overflow-y-auto">
       {/* 1. Popular Keywords with Icons */}
       <div className="p-3">
         <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5 mb-2 px-1">
-          <TrendingUp className="w-3.5 h-3.5 text-emerald-600" />
+          <TrendingUp className="w-3.5 h-3.5 text-zinc-900" />
           <span>{isVi ? "Từ khóa tìm kiếm phổ biến" : "Popular Searches"}</span>
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -540,7 +540,7 @@ export function RealtimeSearchDropdownContent({
               key={idx}
               type="button"
               onClick={() => onSelectKeyword(kw.query)}
-              className="px-2.5 py-1 bg-slate-50 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border border-slate-200/80 hover:border-emerald-300 rounded-lg text-xs font-medium transition cursor-pointer flex items-center gap-1.5 shadow-2xs group"
+              className="px-2.5 py-1 bg-slate-50 hover:bg-zinc-100 text-slate-700 hover:text-zinc-900 border border-slate-200/80 hover:border-zinc-400 rounded-lg text-xs font-medium transition cursor-pointer flex items-center gap-1.5 shadow-2xs group"
             >
               <span className="text-[11px] group-hover:scale-110 transition">{kw.icon}</span>
               <span>{kw.label}</span>
@@ -553,10 +553,10 @@ export function RealtimeSearchDropdownContent({
       <div className="p-3 bg-slate-50/50">
         <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center justify-between mb-2 px-1">
           <div className="flex items-center gap-1">
-            <Building2 className="w-3.5 h-3.5 text-emerald-600" />
+            <Building2 className="w-3.5 h-3.5 text-zinc-900" />
             <span>{isVi ? "Doanh nghiệp hàng đầu tuyển dụng" : "Top Hiring Brands"}</span>
           </div>
-          <span className="text-[9px] font-bold text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded-full">
+          <span className="text-[9px] font-bold text-zinc-900 bg-zinc-100 border border-zinc-200 px-2 py-0.5 rounded-full">
             {isVi ? "Xác thực 100%" : "Verified"}
           </span>
         </div>
@@ -566,16 +566,16 @@ export function RealtimeSearchDropdownContent({
               key={idx}
               type="button"
               onClick={() => onSelectCompany(comp.name)}
-              className="p-2 bg-white rounded-xl border border-slate-200/90 hover:border-emerald-500 hover:shadow-xs transition cursor-pointer flex items-center gap-2 group text-left"
+              className="p-2 bg-white rounded-xl border border-slate-200/90 hover:border-zinc-900 hover:shadow-xs transition cursor-pointer flex items-center gap-2 group text-left"
             >
               <div className="w-8 h-8 rounded-lg bg-white border border-slate-100 p-1 shrink-0 flex items-center justify-center shadow-2xs group-hover:scale-105 transition">
                 <img src={comp.logo} alt={comp.name} className="w-full h-full object-contain" />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-[11px] font-bold text-slate-800 group-hover:text-emerald-700 transition truncate">
+                <p className="text-[11px] font-bold text-slate-800 group-hover:text-black transition truncate">
                   {comp.name}
                 </p>
-                <p className="text-[9px] text-emerald-700 font-semibold truncate">
+                <p className="text-[9px] text-zinc-900 font-semibold truncate">
                   {comp.jobsCount} {isVi ? "việc" : "jobs"}
                 </p>
               </div>
@@ -598,7 +598,7 @@ export function RealtimeSearchDropdownContent({
             <div
               key={j.id}
               onClick={() => onSelectJob(j.id, j.title)}
-              className="p-2.5 bg-white rounded-xl border border-slate-200/70 hover:border-emerald-400 hover:bg-emerald-50/30 transition cursor-pointer flex items-center justify-between gap-2 group shadow-2xs"
+              className="p-2.5 bg-white rounded-xl border border-slate-200/70 hover:border-zinc-800 hover:bg-zinc-50 transition cursor-pointer flex items-center justify-between gap-2 group shadow-2xs"
             >
               <div className="flex items-center gap-2.5 min-w-0 flex-1">
                 {/* Real Company Logo Image */}
@@ -606,18 +606,18 @@ export function RealtimeSearchDropdownContent({
                   <img src={j.logo} alt={j.company} className="w-full h-full object-contain" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold text-slate-900 group-hover:text-emerald-700 transition truncate">
+                  <p className="text-xs font-bold text-slate-900 group-hover:text-black transition truncate">
                     {j.title}
                   </p>
                   <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-slate-500 truncate">
                     <span className="font-semibold text-slate-700">{j.company}</span>
-                    <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
+                    <CheckCircle2 className="w-2.5 h-2.5 text-zinc-900 shrink-0" />
                     <span>•</span>
                     <span>{j.location}</span>
                   </div>
                 </div>
               </div>
-              <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/60 px-2 py-0.5 rounded-md shrink-0">
+              <span className="text-[10px] font-bold text-zinc-900 bg-zinc-100 border border-zinc-300 px-2 py-0.5 rounded-md shrink-0">
                 {j.salary}
               </span>
             </div>
@@ -628,7 +628,7 @@ export function RealtimeSearchDropdownContent({
       {/* 4. Hot Career Categories (WITH REAL .WEBP IMAGES!) */}
       <div className="p-3 bg-slate-50/50">
         <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1 px-1">
-          <Layers className="w-3.5 h-3.5 text-emerald-600" />
+          <Layers className="w-3.5 h-3.5 text-zinc-900" />
           <span>{isVi ? "Ngành nghề tuyển dụng sôi động" : "Hot Career Fields"}</span>
         </div>
         <div className="grid grid-cols-2 gap-2">
@@ -636,13 +636,13 @@ export function RealtimeSearchDropdownContent({
             <div
               key={idx}
               onClick={() => onSelectCategory(cat.query)}
-              className="flex items-center gap-2 p-1.5 bg-white rounded-xl border border-slate-200 hover:border-emerald-400 cursor-pointer transition group shadow-2xs"
+              className="flex items-center gap-2 p-1.5 bg-white rounded-xl border border-slate-200 hover:border-zinc-800 cursor-pointer transition group shadow-2xs"
             >
               <div className="w-9 h-9 rounded-lg overflow-hidden shrink-0 border border-slate-200">
                 <img src={cat.image} alt={cat.name} className="w-full h-full object-cover group-hover:scale-105 transition" />
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-bold text-slate-800 group-hover:text-emerald-700 truncate">
+                <p className="text-xs font-bold text-slate-800 group-hover:text-black truncate">
                   {cat.name}
                 </p>
                 <p className="text-[10px] text-slate-400 font-medium">{cat.count}</p>

@@ -49,11 +49,16 @@ export default function HomePage() {
         setIsHeroSearchOpen(false);
       }
     };
+    const handleScroll = () => {
+      setIsHeroSearchOpen(false);
+    };
     document.addEventListener("mousedown", handleClickOutside);
     document.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("scroll", handleScroll, { passive: true });
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
       document.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("scroll", handleScroll);
     };
   }, []);
 
@@ -538,7 +543,12 @@ export default function HomePage() {
             </h1>
 
           {/* Unified Minimalist Search Bar */}
-          <div ref={heroSearchContainerRef} className="relative max-w-4xl mx-auto mb-8">
+          <div
+            ref={heroSearchContainerRef}
+            className={`relative max-w-4xl mx-auto mb-8 transition-all duration-200 ${
+              isHeroSearchOpen ? "z-40" : "z-20"
+            }`}
+          >
             <form
               onSubmit={handleSearch}
               className="bg-white rounded-full p-1.5 sm:p-2 border border-zinc-300 shadow-sm hover:shadow-md focus-within:shadow-md focus-within:border-zinc-900 focus-within:ring-4 focus-within:ring-zinc-900/5 flex items-center transition-all"
@@ -599,7 +609,7 @@ export default function HomePage() {
 
             {/* Realtime Autocomplete Dropdown */}
             {isHeroSearchOpen && (
-              <div className="absolute left-0 right-0 top-full mt-2 bg-white rounded-xl shadow-xl border border-zinc-200 py-1 z-30 overflow-hidden text-left">
+              <div className="absolute left-0 right-0 top-full mt-2.5 bg-white rounded-2xl shadow-2xl border border-zinc-200/90 py-1 z-50 overflow-hidden text-left max-h-[440px] flex flex-col">
                 <RealtimeSearchDropdownContent
                   query={searchTitle}
                   onSelectJob={(jobId, title) => {
@@ -633,7 +643,7 @@ export default function HomePage() {
 
           {/* 2-Card Row: Left Category Sidebar & Right Feature Carousel */}
           <div
-            className="grid grid-cols-12 gap-5 items-stretch"
+            className="grid grid-cols-12 gap-5 items-stretch relative z-10"
             onMouseLeave={() => setHoveredCategory(null)}
           >
             {/* Left Card: Categories with Pagination */}
@@ -1247,19 +1257,33 @@ export default function HomePage() {
           </div>
         )}
 
-        {/* Sleek Tactile Floating Trigger Button */}
+        {/* Sleek Compact Circular Robot Avatar Trigger */}
         <button
           type="button"
           onClick={() => setIsMascotOpen(!isMascotOpen)}
-          className="flex items-center gap-2.5 px-4 py-2.5 rounded-full bg-zinc-900 hover:bg-black text-white shadow-xl hover:shadow-2xl border border-zinc-700/60 hover:border-zinc-500 transition-all hover:scale-102 active:scale-95 cursor-pointer text-xs font-semibold group"
+          className="w-12 h-12 rounded-full bg-zinc-950 hover:bg-black text-white shadow-xl hover:shadow-2xl border border-zinc-700/80 hover:border-zinc-500 transition-all duration-200 hover:scale-105 active:scale-90 cursor-pointer flex items-center justify-center relative group"
           title="Trợ lý AI JobMatch"
+          aria-label="Trợ lý AI JobMatch"
         >
-          <span className="relative flex h-2 w-2">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+          {/* Subtle Hover Tooltip to the left */}
+          <span className="absolute right-full mr-3 px-2.5 py-1 bg-zinc-900/95 backdrop-blur-xs text-white text-[11px] font-medium rounded-lg whitespace-nowrap opacity-0 group-hover:opacity-100 transition-all duration-150 pointer-events-none shadow-lg border border-zinc-800 -translate-x-1 group-hover:translate-x-0">
+            Hỏi AI Assistant
           </span>
-          <Bot className="w-4 h-4 text-white group-hover:rotate-12 transition-transform" />
-          <span>Hỏi AI Assistant</span>
+
+          {/* Active Online Indicator in Top-Right Corner */}
+          <span className="absolute top-1 right-1 flex h-2.5 w-2.5">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500 border-2 border-zinc-950"></span>
+          </span>
+
+          {/* Animated Icon: Bot Avatar / Close X */}
+          {isMascotOpen ? (
+            <X className="w-5 h-5 text-white transition-transform duration-200 rotate-0 hover:rotate-90" />
+          ) : (
+            <div className="relative flex items-center justify-center">
+              <Bot className="w-5 h-5 text-white group-hover:scale-110 transition-transform duration-200" />
+            </div>
+          )}
         </button>
       </div>
     </div>

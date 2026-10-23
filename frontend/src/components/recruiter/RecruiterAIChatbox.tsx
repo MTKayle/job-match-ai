@@ -220,7 +220,7 @@ export function RecruiterAIChatbox({
                   {msg.link && (
                     <Link
                       href={msg.link}
-                      onClick={() => setIsMascotOpen(false)}
+                      onClick={handleClose}
                       className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-medium text-zinc-900 underline underline-offset-2 hover:text-zinc-600"
                     >
                       <span>{msg.linkText}</span>
@@ -301,11 +301,22 @@ export function RecruiterAIChatbox({
       <button
         type="button"
         onClick={handleToggle}
-        className="flex items-center gap-2 px-3.5 py-2.5 rounded-full bg-zinc-950 hover:bg-zinc-800 text-white shadow-lg border border-zinc-800 transition-all cursor-pointer text-xs font-medium"
+        className="w-12 h-12 rounded-full bg-zinc-950 hover:bg-black text-white shadow-xl hover:shadow-2xl border border-zinc-800 hover:border-zinc-600 transition-all duration-200 hover:scale-105 active:scale-90 cursor-pointer flex items-center justify-center relative group"
         title="Trợ lý AI tuyển dụng"
+        aria-label="Trợ lý AI tuyển dụng"
       >
-        <Bot className="w-4 h-4 text-white" />
-        <span>Hỏi AI Assistant</span>
+        <span className="absolute right-full mr-3 px-2.5 py-1 bg-zinc-900/95 backdrop-blur-xs text-white text-[11px] font-medium rounded-lg whitespace-nowrap opacity-0 group-hover:opacity-100 transition-all duration-150 pointer-events-none shadow-lg border border-zinc-800 -translate-x-1 group-hover:translate-x-0">
+          Hỏi AI Assistant
+        </span>
+        <span className="absolute top-1 right-1 flex h-2.5 w-2.5">
+          <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+          <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500 border-2 border-zinc-950"></span>
+        </span>
+        {isMascotOpen ? (
+          <X className="w-5 h-5 text-white transition-transform duration-200 rotate-0 hover:rotate-90" />
+        ) : (
+          <Bot className="w-5 h-5 text-white group-hover:scale-110 transition-transform duration-200" />
+        )}
       </button>
     </div>
   );
