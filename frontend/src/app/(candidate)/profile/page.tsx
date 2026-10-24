@@ -228,9 +228,16 @@ function ProfileContent() {
       if (skills.length === 0 && ext.skills && ext.skills.length > 0) {
         setSkills(ext.skills);
         updateCandidate({ skills: ext.skills });
-        ext.skills.forEach((s) => {
-          addSkillApi({ name: s }).catch(() => {});
-        });
+        listSkillsApi()
+          .then((backendSkills) => {
+            const existingNames = new Set((backendSkills || []).map((s) => (s.name || "").toLowerCase()));
+            ext.skills.forEach((s) => {
+              if (!existingNames.has(s.toLowerCase())) {
+                addSkillApi({ name: s }).catch(() => {});
+              }
+            });
+          })
+          .catch(() => {});
       }
 
       if (experiences.length === 0 && ext.experience && ext.experience.length > 0) {
@@ -241,13 +248,20 @@ function ProfileContent() {
         }));
         setExperiences(mappedExp);
         updateCandidate({ experiences: mappedExp });
-        mappedExp.forEach((e) => {
-          addExperienceApi({
-            companyName: e.company,
-            title: e.role,
-            startedOn: "2023-01-01",
-          }).catch(() => {});
-        });
+        listExperiencesApi()
+          .then((backendExps) => {
+            const existingKeys = new Set((backendExps || []).map((b) => `${b.companyName}_${b.title}`.toLowerCase()));
+            mappedExp.forEach((e) => {
+              if (!existingKeys.has(`${e.company}_${e.role}`.toLowerCase())) {
+                addExperienceApi({
+                  companyName: e.company,
+                  title: e.role,
+                  startedOn: "2023-01-01",
+                }).catch(() => {});
+              }
+            });
+          })
+          .catch(() => {});
       }
 
       if (educations.length === 0 && ext.education && ext.education.length > 0) {
@@ -260,21 +274,28 @@ function ProfileContent() {
         }));
         setEducations(mappedEdu);
         updateCandidate({ educations: mappedEdu });
-        mappedEdu.forEach((ed) => {
-          addEducationApi({
-            institution: ed.institution,
-            degree: ed.degree,
-            fieldOfStudy: ed.fieldOfStudy,
-            startedOn: "2018-09-01",
-            endedOn: "2022-06-30",
-          }).catch(() => {});
-        });
+        listEducationsApi()
+          .then((backendEdus) => {
+            const existingKeys = new Set((backendEdus || []).map((b) => `${b.institution}_${b.degree}`.toLowerCase()));
+            mappedEdu.forEach((ed) => {
+              if (!existingKeys.has(`${ed.institution}_${ed.degree}`.toLowerCase())) {
+                addEducationApi({
+                  institution: ed.institution,
+                  degree: ed.degree,
+                  fieldOfStudy: ed.fieldOfStudy,
+                  startedOn: "2018-09-01",
+                  endedOn: "2022-06-30",
+                }).catch(() => {});
+              }
+            });
+          })
+          .catch(() => {});
       }
     }
   }, [primaryCv, currentRole]);
 
   // Explicit sync from CV button handler
-  const handleSyncFromCv = () => {
+  const handleSyncFromCv = async () => {
     if (!primaryCv || !primaryCv.extractedData) {
       alert(isVi ? "Chưa có dữ liệu CV để đồng bộ!" : "No CV data available to sync!");
       return;
@@ -288,9 +309,15 @@ function ProfileContent() {
 
     if (ext.skills && ext.skills.length > 0) {
       setSkills(ext.skills);
-      ext.skills.forEach((s) => {
-        addSkillApi({ name: s }).catch(() => {});
-      });
+      try {
+        const backendSkills = await listSkillsApi();
+        const existingNames = new Set((backendSkills || []).map((s) => (s.name || "").toLowerCase()));
+        ext.skills.forEach((s) => {
+          if (!existingNames.has(s.toLowerCase())) {
+            addSkillApi({ name: s }).catch(() => {});
+          }
+        });
+      } catch {}
     }
 
     let mappedExp: CandidateExperienceItem[] = [];
@@ -301,13 +328,19 @@ function ProfileContent() {
         duration: e.duration || "1 năm",
       }));
       setExperiences(mappedExp);
-      mappedExp.forEach((e) => {
-        addExperienceApi({
-          companyName: e.company,
-          title: e.role,
-          startedOn: "2023-01-01",
-        }).catch(() => {});
-      });
+      try {
+        const backendExps = await listExperiencesApi();
+        const existingKeys = new Set((backendExps || []).map((b) => `${b.companyName}_${b.title}`.toLowerCase()));
+        mappedExp.forEach((e) => {
+          if (!existingKeys.has(`${e.company}_${e.role}`.toLowerCase())) {
+            addExperienceApi({
+              companyName: e.company,
+              title: e.role,
+              startedOn: "2023-01-01",
+            }).catch(() => {});
+          }
+        });
+      } catch {}
     }
 
     let mappedEdu: CandidateEducationItem[] = [];
@@ -320,15 +353,21 @@ function ProfileContent() {
         gpa: ed.gpa || "",
       }));
       setEducations(mappedEdu);
-      mappedEdu.forEach((ed) => {
-        addEducationApi({
-          institution: ed.institution,
-          degree: ed.degree,
-          fieldOfStudy: ed.fieldOfStudy,
-          startedOn: "2018-09-01",
-          endedOn: "2022-06-30",
-        }).catch(() => {});
-      });
+      try {
+        const backendEdus = await listEducationsApi();
+        const existingKeys = new Set((backendEdus || []).map((b) => `${b.institution}_${b.degree}`.toLowerCase()));
+        mappedEdu.forEach((ed) => {
+          if (!existingKeys.has(`${ed.institution}_${ed.degree}`.toLowerCase())) {
+            addEducationApi({
+              institution: ed.institution,
+              degree: ed.degree,
+              fieldOfStudy: ed.fieldOfStudy,
+              startedOn: "2018-09-01",
+              endedOn: "2022-06-30",
+            }).catch(() => {});
+          }
+        });
+      } catch {}
     }
 
     updateCandidate({
@@ -582,21 +621,6 @@ function ProfileContent() {
           educations: educations,
         });
 
-        // Ensure skills are persisted to backend
-        skills.forEach((s) => {
-          addSkillApi({ name: s }).catch(() => {});
-        });
-
-        // Ensure educations are persisted to backend
-        educations.forEach((ed) => {
-          addEducationApi({
-            institution: ed.institution,
-            degree: ed.degree,
-            fieldOfStudy: ed.fieldOfStudy,
-            startedOn: "2018-09-01",
-            endedOn: "2022-06-30",
-          }).catch(() => {});
-        });
       } else {
         updateRecruiter({
           name: name.trim(),

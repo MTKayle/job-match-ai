@@ -248,11 +248,9 @@ public class ApplicationService {
 
     @Transactional(readOnly = true)
     public Page<ApplicationResponse> listCandidateApplications(UUID userId, Pageable pageable) {
-        CandidateProfile candidate = candidateProfileRepository.findByUserId(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("Candidate profile not found"));
-
-        return applicationRepository.findByCandidateId(candidate.getId(), pageable)
-                .map(this::mapToResponse);
+        return candidateProfileRepository.findByUserId(userId)
+                .map(candidate -> applicationRepository.findByCandidateId(candidate.getId(), pageable).map(this::mapToResponse))
+                .orElseGet(() -> Page.empty(pageable));
     }
 
     @Transactional(readOnly = true)
