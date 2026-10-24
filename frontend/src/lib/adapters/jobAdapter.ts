@@ -84,6 +84,26 @@ const DEFAULT_COMPANY_LOGOS = [
 ];
 
 export function getCompanyLogoFallback(companyName: string = ""): string {
+  const lower = companyName.toLowerCase();
+  if (lower.includes("fpt")) return "/images/companies/fpt.svg";
+  if (lower.includes("shopee")) return "/images/companies/shopee.svg";
+  if (lower.includes("viettel")) return "/images/companies/viettel.svg";
+  if (lower.includes("vinfast")) return "/images/companies/vinfast.svg";
+  if (lower.includes("techcombank")) return "/images/companies/techcombank.png";
+  if (lower.includes("mbbank") || lower.includes("quân đội")) return "/images/companies/mbbank.png";
+  if (lower.includes("vng")) return "/images/companies/vng.svg";
+  if (lower.includes("momo")) return "/images/companies/momo.svg";
+  if (lower.includes("samsung")) return "/images/companies/samsung.svg";
+  if (lower.includes("grab")) return "/images/companies/grab.svg";
+  if (lower.includes("vietcombank") || lower.includes("ngoại thương")) return "/images/companies/vietcombank.svg";
+  if (lower.includes("vpbank") || lower.includes("thịnh vượng")) return "/images/companies/vpbank.svg";
+  if (lower.includes("mwg") || lower.includes("thế giới di động") || lower.includes("bách hóa xanh")) return "/images/companies/mwg.png";
+  if (lower.includes("tiki")) return "/images/companies/tiki.png";
+  if (lower.includes("highlands")) return "/images/companies/highlands.svg";
+  if (lower.includes("pharmacity")) return "/images/companies/pharmacity.svg";
+  if (lower.includes("unilever")) return "/images/companies/unilever.svg";
+  if (lower.includes("honda")) return "/images/companies/honda.svg";
+
   let hash = 0;
   for (let i = 0; i < companyName.length; i++) {
     hash = companyName.charCodeAt(i) + ((hash << 5) - hash);

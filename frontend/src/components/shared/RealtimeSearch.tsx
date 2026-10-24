@@ -111,7 +111,7 @@ export interface UnifiedSearchJob {
 // Pool of jobs combining top enterprises and mock data
 export const SEARCH_JOBS_POOL: UnifiedSearchJob[] = [
   {
-    id: "fj-1",
+    id: "f0000000-0000-0000-0000-000000000001",
     title: "Senior Data Analyst - Growth & E-Commerce Campaign Analytics",
     company: "Shopee Vietnam Pte. Ltd.",
     brand: "shopee",
@@ -123,7 +123,7 @@ export const SEARCH_JOBS_POOL: UnifiedSearchJob[] = [
     isHot: true,
   },
   {
-    id: "fj-2",
+    id: "f0000000-0000-0000-0000-000000000002",
     title: "Senior UI/UX Designer - Smart Wallet & FinTech Ecosystem",
     company: "Ví Điện Tử MoMo (M-Service)",
     brand: "momo",
@@ -136,7 +136,7 @@ export const SEARCH_JOBS_POOL: UnifiedSearchJob[] = [
     isAiMatch: true,
   },
   {
-    id: "fj-3",
+    id: "f0000000-0000-0000-0000-000000000003",
     title: "Senior Fullstack AI Engineer (Next.js 15, Python & LLM Pipelines)",
     company: "Tập Đoàn FPT - FPT Software Global",
     brand: "fpt",
@@ -149,7 +149,7 @@ export const SEARCH_JOBS_POOL: UnifiedSearchJob[] = [
     isAiMatch: true,
   },
   {
-    id: "fj-4",
+    id: "f0000000-0000-0000-0000-000000000004",
     title: "Chuyên Viên Giải Pháp Cloud & An Ninh Mạng SOC L2",
     company: "Tập Đoàn Công Nghiệp - Viễn Thông Quân Đội (Viettel)",
     brand: "viettel",
@@ -161,7 +161,7 @@ export const SEARCH_JOBS_POOL: UnifiedSearchJob[] = [
     isHot: false,
   },
   {
-    id: "fj-5",
+    id: "f0000000-0000-0000-0000-000000000005",
     title: "Giám Đốc Khách Hàng Ưu Tiên (Priority Banking Relationship Manager)",
     company: "Ngân Hàng TMCP Kỹ Thương Việt Nam (Techcombank)",
     brand: "techcombank",
@@ -173,7 +173,7 @@ export const SEARCH_JOBS_POOL: UnifiedSearchJob[] = [
     isHot: true,
   },
   {
-    id: "fj-6",
+    id: "f0000000-0000-0000-0000-000000000006",
     title: "Kỹ Sư Nghiên Cứu & Phát Triển Xe Điện Thông Minh (Smart EV Systems)",
     company: "VinFast Auto Global - Tập Đoàn Vingroup",
     brand: "vinfast",
@@ -185,7 +185,7 @@ export const SEARCH_JOBS_POOL: UnifiedSearchJob[] = [
     isHot: true,
   },
   {
-    id: "fj-7",
+    id: "f0000000-0000-0000-0000-000000000007",
     title: "Trưởng Nhóm Phát Triển Sản Phẩm Số (Digital Product Owner)",
     company: "Ngân Hàng TMCP Quân Đội (MBBank)",
     brand: "mbbank",
@@ -197,7 +197,7 @@ export const SEARCH_JOBS_POOL: UnifiedSearchJob[] = [
     isHot: false,
   },
   {
-    id: "fj-8",
+    id: "f0000000-0000-0000-0000-000000000008",
     title: "Senior Backend Game Engineer (Golang, Microservices & High-Load)",
     company: "VNG Corporation - Zalo & ZingPlay Studios",
     brand: "vng",

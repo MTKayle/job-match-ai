@@ -222,6 +222,24 @@ export interface InterviewSession {
   };
 }
 
+export interface CandidateExperienceItem {
+  id?: string;
+  role: string;
+  company: string;
+  duration?: string;
+  years?: number;
+  description?: string;
+}
+
+export interface CandidateEducationItem {
+  id?: string;
+  institution: string;
+  degree: string;
+  fieldOfStudy?: string;
+  year?: string;
+  gpa?: string;
+}
+
 export interface CandidateUser {
   id: string;
   name: string;
@@ -233,6 +251,9 @@ export interface CandidateUser {
   location: string;
   primaryCvId: string;
   savedJobIds: string[];
+  skills?: string[];
+  experiences?: CandidateExperienceItem[];
+  educations?: CandidateEducationItem[];
 }
 
 export interface RecruiterUser {

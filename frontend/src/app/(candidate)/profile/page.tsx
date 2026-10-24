@@ -4,13 +4,27 @@ import React, { useState, useRef, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useAppStore } from "@/store/useAppStore";
-import { getProfileApi, updateProfileApi } from "@/lib/api/candidate";
+import {
+  getProfileApi,
+  updateProfileApi,
+  addSkillApi,
+  deleteSkillApi,
+  listSkillsApi,
+  addExperienceApi,
+  deleteExperienceApi,
+  listExperiencesApi,
+  listEducationsApi,
+  addEducationApi,
+  deleteEducationApi,
+} from "@/lib/api/candidate";
+import { CandidateExperienceItem, CandidateEducationItem } from "@/types";
 import {
   User,
   Mail,
   Phone,
   MapPin,
   Briefcase,
+  GraduationCap,
   Camera,
   Upload,
   Trash2,
@@ -78,9 +92,25 @@ function ProfileContent() {
   const [bio, setBio] = useState(candidate.bio || "");
 
   // Career & skills preferences
-  const [skills, setSkills] = useState<string[]>([]);
+  const [skills, setSkills] = useState<string[]>(candidate.skills || []);
   const [newSkill, setNewSkill] = useState("");
-  const [experienceLevel, setExperienceLevel] = useState("");
+  const [experiences, setExperiences] = useState<CandidateExperienceItem[]>(candidate.experiences || []);
+  const [educations, setEducations] = useState<CandidateEducationItem[]>(candidate.educations || []);
+
+  // Form for adding experience (vị trí và số năm làm việc tại công ty)
+  const [showAddExp, setShowAddExp] = useState(false);
+  const [expRole, setExpRole] = useState("");
+  const [expCompany, setExpCompany] = useState("");
+  const [expDuration, setExpDuration] = useState("");
+
+  // Form for adding education
+  const [showAddEdu, setShowAddEdu] = useState(false);
+  const [eduDegree, setEduDegree] = useState("");
+  const [eduInstitution, setEduInstitution] = useState("");
+  const [eduFieldOfStudy, setEduFieldOfStudy] = useState("");
+  const [eduYear, setEduYear] = useState("");
+  const [eduGpa, setEduGpa] = useState("");
+
   const [salaryExpectation, setSalaryExpectation] = useState("");
   const [workPreference, setWorkPreference] = useState("Toàn thời gian (Full-time)");
 
@@ -103,6 +133,8 @@ function ProfileContent() {
   const [saveMessage, setSaveMessage] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
+  const primaryCv = cvs.find((c) => c.isPrimary) || cvs[0];
+
   // Synchronize state with store candidate / recruiter updates
   useEffect(() => {
     if (currentRole === "candidate" && candidate.id) {
@@ -113,6 +145,9 @@ function ProfileContent() {
       if (candidate.title) setTitle(candidate.title);
       if (candidate.location) setLocation(candidate.location);
       if (candidate.bio) setBio(candidate.bio);
+      if (candidate.skills && candidate.skills.length > 0) setSkills(candidate.skills);
+      if (candidate.experiences && candidate.experiences.length > 0) setExperiences(candidate.experiences);
+      if (candidate.educations && candidate.educations.length > 0) setEducations(candidate.educations);
     } else if (currentRole === "recruiter" && recruiter.id) {
       if (recruiter.name) setName(recruiter.name);
       if (recruiter.email) setEmail(recruiter.email);
@@ -122,7 +157,7 @@ function ProfileContent() {
     }
   }, [candidate, recruiter, currentRole]);
 
-  // Fetch real candidate profile from backend on mount
+  // Fetch real candidate profile & skills & experiences & educations from backend on mount
   useEffect(() => {
     if (currentRole === "candidate") {
       getProfileApi()
@@ -134,8 +169,191 @@ function ProfileContent() {
           }
         })
         .catch(() => {});
+
+      listSkillsApi()
+        .then((sList) => {
+          if (sList && sList.length > 0) {
+            const skillNames = sList.map((s) => s.name || "").filter(Boolean);
+            if (skillNames.length > 0) {
+              setSkills((prev) => Array.from(new Set([...prev, ...skillNames])));
+            }
+          }
+        })
+        .catch(() => {});
+
+      listExperiencesApi()
+        .then((eList) => {
+          if (eList && eList.length > 0) {
+            const mapped = eList.map((e) => ({
+              id: e.id,
+              role: e.title || "Chuyên viên",
+              company: e.companyName,
+              duration: [e.startedOn, e.endedOn].filter(Boolean).join(" - ") || "Đang làm việc",
+              description: e.description,
+            }));
+            setExperiences((prev) => (prev.length > 0 ? prev : mapped));
+          }
+        })
+        .catch(() => {});
+
+      listEducationsApi()
+        .then((edList) => {
+          if (edList && edList.length > 0) {
+            const mapped = edList.map((ed) => ({
+              id: ed.id,
+              institution: ed.institution,
+              degree: ed.degree,
+              fieldOfStudy: ed.fieldOfStudy || "",
+              year: [ed.startedOn, ed.endedOn].filter((d): d is string => Boolean(d)).map((d) => d.slice(0, 4)).join(" - ") || "",
+              gpa: ed.gpa ? String(ed.gpa) : undefined,
+            }));
+            setEducations((prev) => (prev.length > 0 ? prev : mapped));
+          }
+        })
+        .catch(() => {});
     }
   }, [currentRole]);
+
+  // Auto-fill from active CV if profile data, skills, experiences, or educations are missing
+  useEffect(() => {
+    if (currentRole === "candidate" && primaryCv && primaryCv.extractedData) {
+      const ext = primaryCv.extractedData;
+      
+      setName((prev) => (!prev || prev === "Ứng viên" ? (ext.fullName || prev) : prev));
+      setTitle((prev) => (!prev ? (ext.title || prev) : prev));
+      setPhone((prev) => (!prev ? (ext.phone || prev) : prev));
+      setLocation((prev) => (!prev ? (ext.location || prev) : prev));
+      setBio((prev) => (!prev ? (ext.summary || prev) : prev));
+
+      if (skills.length === 0 && ext.skills && ext.skills.length > 0) {
+        setSkills(ext.skills);
+        updateCandidate({ skills: ext.skills });
+        ext.skills.forEach((s) => {
+          addSkillApi({ name: s }).catch(() => {});
+        });
+      }
+
+      if (experiences.length === 0 && ext.experience && ext.experience.length > 0) {
+        const mappedExp: CandidateExperienceItem[] = ext.experience.map((e) => ({
+          role: e.role || "Chuyên viên",
+          company: e.company || "",
+          duration: e.duration || "1 năm",
+        }));
+        setExperiences(mappedExp);
+        updateCandidate({ experiences: mappedExp });
+        mappedExp.forEach((e) => {
+          addExperienceApi({
+            companyName: e.company,
+            title: e.role,
+            startedOn: "2023-01-01",
+          }).catch(() => {});
+        });
+      }
+
+      if (educations.length === 0 && ext.education && ext.education.length > 0) {
+        const mappedEdu: CandidateEducationItem[] = ext.education.map((ed) => ({
+          institution: ed.institution || "",
+          degree: ed.degree || "Đại học",
+          fieldOfStudy: ed.degree?.includes("-") ? ed.degree.split("-")[1].trim() : "",
+          year: ed.year || "",
+          gpa: ed.gpa || "",
+        }));
+        setEducations(mappedEdu);
+        updateCandidate({ educations: mappedEdu });
+        mappedEdu.forEach((ed) => {
+          addEducationApi({
+            institution: ed.institution,
+            degree: ed.degree,
+            fieldOfStudy: ed.fieldOfStudy,
+            startedOn: "2018-09-01",
+            endedOn: "2022-06-30",
+          }).catch(() => {});
+        });
+      }
+    }
+  }, [primaryCv, currentRole]);
+
+  // Explicit sync from CV button handler
+  const handleSyncFromCv = () => {
+    if (!primaryCv || !primaryCv.extractedData) {
+      alert(isVi ? "Chưa có dữ liệu CV để đồng bộ!" : "No CV data available to sync!");
+      return;
+    }
+    const ext = primaryCv.extractedData;
+    if (ext.fullName) setName(ext.fullName);
+    if (ext.title) setTitle(ext.title);
+    if (ext.phone) setPhone(ext.phone);
+    if (ext.location) setLocation(ext.location);
+    if (ext.summary) setBio(ext.summary);
+
+    if (ext.skills && ext.skills.length > 0) {
+      setSkills(ext.skills);
+      ext.skills.forEach((s) => {
+        addSkillApi({ name: s }).catch(() => {});
+      });
+    }
+
+    let mappedExp: CandidateExperienceItem[] = [];
+    if (ext.experience && ext.experience.length > 0) {
+      mappedExp = ext.experience.map((e) => ({
+        role: e.role || "Chuyên viên",
+        company: e.company || "",
+        duration: e.duration || "1 năm",
+      }));
+      setExperiences(mappedExp);
+      mappedExp.forEach((e) => {
+        addExperienceApi({
+          companyName: e.company,
+          title: e.role,
+          startedOn: "2023-01-01",
+        }).catch(() => {});
+      });
+    }
+
+    let mappedEdu: CandidateEducationItem[] = [];
+    if (ext.education && ext.education.length > 0) {
+      mappedEdu = ext.education.map((ed) => ({
+        institution: ed.institution || "",
+        degree: ed.degree || "Đại học",
+        fieldOfStudy: ed.degree?.includes("-") ? ed.degree.split("-")[1].trim() : "",
+        year: ed.year || "",
+        gpa: ed.gpa || "",
+      }));
+      setEducations(mappedEdu);
+      mappedEdu.forEach((ed) => {
+        addEducationApi({
+          institution: ed.institution,
+          degree: ed.degree,
+          fieldOfStudy: ed.fieldOfStudy,
+          startedOn: "2018-09-01",
+          endedOn: "2022-06-30",
+        }).catch(() => {});
+      });
+    }
+
+    updateCandidate({
+      name: ext.fullName || name,
+      title: ext.title || title,
+      phone: ext.phone || phone,
+      location: ext.location || location,
+      bio: ext.summary || bio,
+      skills: ext.skills || skills,
+      experiences: mappedExp.length > 0 ? mappedExp : experiences,
+      educations: mappedEdu.length > 0 ? mappedEdu : educations,
+    });
+
+    try {
+      updateProfileApi({
+        headline: ext.title || title,
+        location: ext.location || location,
+        summary: ext.summary || bio,
+      }).catch(() => {});
+    } catch {}
+
+    setSaveMessage(isVi ? "Đã đồng bộ toàn bộ dữ liệu từ CV (thông tin cá nhân, học vấn, vị trí làm việc & kỹ năng)!" : "Synced profile and educations from CV successfully!");
+    setSaveSuccess(true);
+    setTimeout(() => setSaveSuccess(false), 3000);
+  };
 
   // Handle local image file upload and convert to base64 Data URL
   const handleAvatarFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -163,16 +381,162 @@ function ProfileContent() {
     e.target.value = "";
   };
 
-  const handleAddSkill = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (newSkill.trim() && !skills.includes(newSkill.trim())) {
-      setSkills([...skills, newSkill.trim()]);
+  const handleAddSkill = async (e?: React.FormEvent | React.MouseEvent | React.KeyboardEvent) => {
+    if (e) e.preventDefault();
+    const trimmed = newSkill.trim();
+    if (trimmed && !skills.includes(trimmed)) {
+      const updated = [...skills, trimmed];
+      setSkills(updated);
       setNewSkill("");
+      // Immediately save to candidate store & localStorage
+      updateCandidate({ skills: updated });
+      // Save to backend API
+      try {
+        await addSkillApi({ name: trimmed });
+      } catch (err: any) {
+        if (err?.status !== 409 && !err?.message?.includes("already")) {
+          console.warn("Backend addSkillApi error:", err);
+        }
+      }
+      setSaveMessage(isVi ? `Đã lưu kỹ năng "${trimmed}"!` : `Saved skill "${trimmed}"!`);
+      setSaveSuccess(true);
+      setTimeout(() => setSaveSuccess(false), 2000);
     }
   };
 
-  const handleRemoveSkill = (skillToRemove: string) => {
-    setSkills(skills.filter((s) => s !== skillToRemove));
+  const handleRemoveSkill = async (skillToRemove: string) => {
+    const updated = skills.filter((s) => s !== skillToRemove);
+    setSkills(updated);
+    updateCandidate({ skills: updated });
+    try {
+      const backendSkills = await listSkillsApi();
+      const match = backendSkills.find((s) => s.name === skillToRemove);
+      if (match && match.id) {
+        await deleteSkillApi(match.id);
+      }
+    } catch (err) {
+      console.warn("Backend deleteSkillApi error:", err);
+    }
+  };
+
+  const handleAddExperience = async (e?: React.FormEvent | React.MouseEvent) => {
+    if (e) e.preventDefault();
+    if (!expRole.trim() || !expCompany.trim()) {
+      alert(isVi ? "Vui lòng nhập vị trí và tên công ty!" : "Please provide role and company name!");
+      return;
+    }
+
+    const newExp: CandidateExperienceItem = {
+      role: expRole.trim(),
+      company: expCompany.trim(),
+      duration: expDuration.trim() || "1 năm",
+    };
+
+    const updated = [...experiences, newExp];
+    setExperiences(updated);
+    updateCandidate({ experiences: updated });
+
+    setExpRole("");
+    setExpCompany("");
+    setExpDuration("");
+    setShowAddExp(false);
+
+    try {
+      await addExperienceApi({
+        companyName: newExp.company,
+        title: newExp.role,
+        startedOn: "2023-01-01",
+      });
+    } catch (err) {
+      console.warn("Backend addExperienceApi error:", err);
+    }
+
+    setSaveMessage(isVi ? "Đã lưu vị trí & số năm làm việc tại công ty!" : "Saved work experience!");
+    setSaveSuccess(true);
+    setTimeout(() => setSaveSuccess(false), 2500);
+  };
+
+  const handleRemoveExperience = async (index: number) => {
+    const itemToRemove = experiences[index];
+    const updated = experiences.filter((_, idx) => idx !== index);
+    setExperiences(updated);
+    updateCandidate({ experiences: updated });
+
+    if (itemToRemove) {
+      try {
+        const backendExps = await listExperiencesApi();
+        const match = backendExps.find((b) => b.companyName === itemToRemove.company && b.title === itemToRemove.role);
+        if (match && match.id) {
+          await deleteExperienceApi(match.id);
+        }
+      } catch (err) {
+        console.warn("Backend deleteExperienceApi error:", err);
+      }
+    }
+  };
+
+  const handleAddEducation = async (e?: React.FormEvent | React.MouseEvent) => {
+    if (e) e.preventDefault();
+    if (!eduDegree.trim() || !eduInstitution.trim()) {
+      alert(isVi ? "Vui lòng nhập bằng cấp và tên trường!" : "Please provide degree and institution!");
+      return;
+    }
+
+    const newEdu: CandidateEducationItem = {
+      degree: eduDegree.trim(),
+      institution: eduInstitution.trim(),
+      fieldOfStudy: eduFieldOfStudy.trim(),
+      year: eduYear.trim() || "2020 - 2024",
+      gpa: eduGpa.trim(),
+    };
+
+    const updated = [...educations, newEdu];
+    setEducations(updated);
+    updateCandidate({ educations: updated });
+
+    setEduDegree("");
+    setEduInstitution("");
+    setEduFieldOfStudy("");
+    setEduYear("");
+    setEduGpa("");
+    setShowAddEdu(false);
+
+    try {
+      await addEducationApi({
+        institution: newEdu.institution,
+        degree: newEdu.degree,
+        fieldOfStudy: newEdu.fieldOfStudy,
+        startedOn: "2020-09-01",
+        endedOn: "2024-06-30",
+      });
+    } catch (err) {
+      console.warn("Backend addEducationApi error:", err);
+    }
+
+    setSaveMessage(isVi ? "Đã lưu thông tin học vấn mới!" : "Saved new education!");
+    setSaveSuccess(true);
+    setTimeout(() => setSaveSuccess(false), 2500);
+  };
+
+  const handleRemoveEducation = async (index: number) => {
+    const itemToRemove = educations[index];
+    const updated = educations.filter((_, idx) => idx !== index);
+    setEducations(updated);
+    updateCandidate({ educations: updated });
+
+    if (itemToRemove) {
+      try {
+        const backendEdus = await listEducationsApi();
+        const match = backendEdus.find(
+          (b) => b.institution === itemToRemove.institution && b.degree === itemToRemove.degree
+        );
+        if (match && match.id) {
+          await deleteEducationApi(match.id);
+        }
+      } catch (err) {
+        console.warn("Backend deleteEducationApi error:", err);
+      }
+    }
   };
 
   // Dynamic Completeness Calculation
@@ -213,6 +577,25 @@ function ProfileContent() {
           title: title.trim(),
           location: location.trim(),
           bio: bio.trim(),
+          skills: skills,
+          experiences: experiences,
+          educations: educations,
+        });
+
+        // Ensure skills are persisted to backend
+        skills.forEach((s) => {
+          addSkillApi({ name: s }).catch(() => {});
+        });
+
+        // Ensure educations are persisted to backend
+        educations.forEach((ed) => {
+          addEducationApi({
+            institution: ed.institution,
+            degree: ed.degree,
+            fieldOfStudy: ed.fieldOfStudy,
+            startedOn: "2018-09-01",
+            endedOn: "2022-06-30",
+          }).catch(() => {});
         });
       } else {
         updateRecruiter({
@@ -233,8 +616,6 @@ function ProfileContent() {
       setIsSaving(false);
     }
   };
-
-  const primaryCv = cvs.find((c) => c.isPrimary) || cvs[0];
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full flex-1">
@@ -345,6 +726,17 @@ function ProfileContent() {
               <FileText className="w-3.5 h-3.5 text-zinc-900" />
               <span>Quản lý CV ({cvs.length})</span>
             </Link>
+
+            {currentRole === "candidate" && primaryCv && (
+              <button
+                type="button"
+                onClick={handleSyncFromCv}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold rounded-xl transition shadow-2xs border border-amber-200 cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                <span>Đồng bộ từ CV</span>
+              </button>
+            )}
 
             <button
               onClick={() => handleSave()}
@@ -728,26 +1120,309 @@ function ProfileContent() {
                   </div>
                 </div>
 
-                {/* Experience & Salary Fields */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-zinc-200">
-                  <div>
-                    <label className="block text-xs font-bold text-zinc-700 mb-1.5">
-                      Kinh nghiệm làm việc
-                    </label>
-                    <select
-                      value={experienceLevel}
-                      onChange={(e) => setExperienceLevel(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-xs sm:text-sm font-semibold bg-white focus:outline-none focus:border-zinc-900"
+                {/* Vị trí & Số năm làm việc tại các công ty */}
+                <div className="pt-4 border-t border-zinc-200 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <label className="block text-xs font-bold text-zinc-700">
+                        Vị trí & Số năm làm việc tại công ty ({experiences.length})
+                      </label>
+                      <p className="text-[11px] text-zinc-400 mt-0.5">
+                        Tóm lược các vị trí và số năm bạn từng công tác tại các doanh nghiệp
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowAddExp(!showAddExp)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-xs font-bold rounded-xl transition cursor-pointer border border-zinc-200"
                     >
-                      <option>Mới tốt nghiệp / Chưa có kinh nghiệm</option>
-                      <option>Dưới 1 năm kinh nghiệm</option>
-                      <option>1 - 2 năm kinh nghiệm</option>
-                      <option>2 - 3 năm kinh nghiệm</option>
-                      <option>3 - 5 năm kinh nghiệm</option>
-                      <option>Trên 5 năm kinh nghiệm (Senior)</option>
-                    </select>
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Thêm vị trí công tác</span>
+                    </button>
                   </div>
 
+                  {/* Add Experience Form (Clean: Role, Company, Duration) */}
+                  {showAddExp && (
+                    <div className="p-4 rounded-xl bg-zinc-50 border border-zinc-200 space-y-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <label className="block text-[11px] font-bold text-zinc-600 mb-1">
+                            Vị trí / Chức danh <span className="text-red-500">*</span>
+                          </label>
+                          <input
+                            type="text"
+                            value={expRole}
+                            onChange={(e) => setExpRole(e.target.value)}
+                            placeholder="VD: Business Development Executive"
+                            className="w-full px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold focus:outline-none focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-zinc-600 mb-1">
+                            Tên công ty <span className="text-red-500">*</span>
+                          </label>
+                          <input
+                            type="text"
+                            value={expCompany}
+                            onChange={(e) => setExpCompany(e.target.value)}
+                            placeholder="VD: Công ty TNHH ABC"
+                            className="w-full px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold focus:outline-none focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-zinc-600 mb-1">
+                            Số năm làm việc
+                          </label>
+                          <input
+                            type="text"
+                            value={expDuration}
+                            onChange={(e) => setExpDuration(e.target.value)}
+                            placeholder="VD: 2 năm hoặc 2021 - 2023"
+                            className="w-full px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold focus:outline-none focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900"
+                          />
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={handleAddExperience}
+                          className="px-4 py-2 bg-zinc-900 hover:bg-black text-white text-xs font-bold rounded-lg transition cursor-pointer"
+                        >
+                          Lưu vị trí
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowAddExp(false);
+                            setExpRole("");
+                            setExpCompany("");
+                            setExpDuration("");
+                          }}
+                          className="px-4 py-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-xs font-bold rounded-lg transition cursor-pointer border border-zinc-200"
+                        >
+                          Hủy
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Experience Cards List */}
+                  {experiences.length > 0 ? (
+                    <div className="space-y-2">
+                      {experiences.map((exp, idx) => (
+                        <div
+                          key={idx}
+                          className="p-3.5 rounded-xl bg-white border border-zinc-200 shadow-2xs flex items-center justify-between gap-3 group hover:border-zinc-300 transition"
+                        >
+                          <div className="flex items-center gap-3 flex-1 min-w-0">
+                            <div className="w-9 h-9 rounded-lg bg-zinc-100 border border-zinc-200 flex items-center justify-center shrink-0">
+                              <Briefcase className="w-4 h-4 text-zinc-700" />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-sm font-bold text-zinc-900 truncate">{exp.role}</p>
+                              <div className="flex items-center gap-2 text-xs text-zinc-600 mt-0.5 flex-wrap">
+                                <span className="flex items-center gap-1 font-medium">
+                                  <Building2 className="w-3.5 h-3.5 text-zinc-400" />
+                                  {exp.company}
+                                </span>
+                                <span>•</span>
+                                <span className="px-2 py-0.5 bg-zinc-100 text-zinc-700 text-[10px] font-bold rounded-md border border-zinc-200">
+                                  {exp.duration || "1 năm"}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveExperience(idx)}
+                            className="text-slate-300 hover:text-red-500 transition opacity-0 group-hover:opacity-100 p-1 shrink-0 cursor-pointer"
+                            title="Xóa vị trí"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-center py-5 bg-zinc-50 rounded-xl border border-dashed border-zinc-200">
+                      <Briefcase className="w-7 h-7 text-zinc-300 mx-auto mb-1.5" />
+                      <p className="text-xs text-zinc-500 font-medium">Chưa có thông tin vị trí làm việc</p>
+                      <p className="text-[11px] text-zinc-400">Bấm "Thêm vị trí công tác" hoặc "Đồng bộ từ CV" để tự động điền</p>
+                    </div>
+                  )}
+                </div>
+
+                {/* Học vấn & Trình độ đào tạo (Educations) */}
+                <div className="pt-4 border-t border-zinc-200 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <label className="block text-xs font-bold text-zinc-700">
+                        Học vấn & Trình độ đào tạo ({educations.length})
+                      </label>
+                      <p className="text-[11px] text-zinc-400 mt-0.5">
+                        Trình độ học vấn, trường đại học/cao đẳng và chuyên ngành đào tạo
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowAddEdu(!showAddEdu)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-xs font-bold rounded-xl transition cursor-pointer border border-zinc-200"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Thêm học vấn</span>
+                    </button>
+                  </div>
+
+                  {/* Add Education Form */}
+                  {showAddEdu && (
+                    <div className="p-4 rounded-xl bg-zinc-50 border border-zinc-200 space-y-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[11px] font-bold text-zinc-600 mb-1">
+                            Bằng cấp / Trình độ <span className="text-red-500">*</span>
+                          </label>
+                          <input
+                            type="text"
+                            value={eduDegree}
+                            onChange={(e) => setEduDegree(e.target.value)}
+                            placeholder="VD: Cử nhân, Kỹ sư, Thạc sĩ..."
+                            className="w-full px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold focus:outline-none focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-zinc-600 mb-1">
+                            Tên trường / Cơ sở đào tạo <span className="text-red-500">*</span>
+                          </label>
+                          <input
+                            type="text"
+                            value={eduInstitution}
+                            onChange={(e) => setEduInstitution(e.target.value)}
+                            placeholder="VD: Trường Đại học Ngoại Thương, ĐH Bách Khoa..."
+                            className="w-full px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold focus:outline-none focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-zinc-600 mb-1">
+                            Chuyên ngành đào tạo
+                          </label>
+                          <input
+                            type="text"
+                            value={eduFieldOfStudy}
+                            onChange={(e) => setEduFieldOfStudy(e.target.value)}
+                            placeholder="VD: Quản trị Kinh doanh, CNTT, Kinh tế..."
+                            className="w-full px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold focus:outline-none focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900"
+                          />
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-[11px] font-bold text-zinc-600 mb-1">
+                              Niên khóa / Năm tốt nghiệp
+                            </label>
+                            <input
+                              type="text"
+                              value={eduYear}
+                              onChange={(e) => setEduYear(e.target.value)}
+                              placeholder="VD: 2016 - 2020"
+                              className="w-full px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold focus:outline-none focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-zinc-600 mb-1">
+                              Điểm GPA (tùy chọn)
+                            </label>
+                            <input
+                              type="text"
+                              value={eduGpa}
+                              onChange={(e) => setEduGpa(e.target.value)}
+                              placeholder="VD: 3.4 / 4.0"
+                              className="w-full px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold focus:outline-none focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={handleAddEducation}
+                          className="px-4 py-2 bg-zinc-900 hover:bg-black text-white text-xs font-bold rounded-lg transition cursor-pointer"
+                        >
+                          Lưu học vấn
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowAddEdu(false);
+                            setEduDegree("");
+                            setEduInstitution("");
+                            setEduFieldOfStudy("");
+                            setEduYear("");
+                            setEduGpa("");
+                          }}
+                          className="px-4 py-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-xs font-bold rounded-lg transition cursor-pointer border border-zinc-200"
+                        >
+                          Hủy
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Education Cards List */}
+                  {educations.length > 0 ? (
+                    <div className="space-y-2">
+                      {educations.map((edu, idx) => (
+                        <div
+                          key={idx}
+                          className="p-3.5 rounded-xl bg-white border border-zinc-200 shadow-2xs flex items-center justify-between gap-3 group hover:border-zinc-300 transition"
+                        >
+                          <div className="flex items-center gap-3 flex-1 min-w-0">
+                            <div className="w-9 h-9 rounded-lg bg-zinc-100 border border-zinc-200 flex items-center justify-center shrink-0">
+                              <GraduationCap className="w-4 h-4 text-zinc-700" />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-sm font-bold text-zinc-900 truncate">
+                                {edu.degree} {edu.fieldOfStudy ? `• ${edu.fieldOfStudy}` : ""}
+                              </p>
+                              <div className="flex items-center gap-2 text-xs text-zinc-600 mt-0.5 flex-wrap">
+                                <span className="font-medium text-zinc-700">{edu.institution}</span>
+                                {edu.year && (
+                                  <>
+                                    <span>•</span>
+                                    <span className="text-zinc-500">{edu.year}</span>
+                                  </>
+                                )}
+                                {edu.gpa && (
+                                  <>
+                                    <span>•</span>
+                                    <span className="px-2 py-0.5 bg-emerald-50 text-emerald-700 text-[10px] font-bold rounded-md border border-emerald-200">
+                                      GPA: {edu.gpa}
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveEducation(idx)}
+                            className="text-slate-300 hover:text-red-500 transition opacity-0 group-hover:opacity-100 p-1 shrink-0 cursor-pointer"
+                            title="Xóa học vấn"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-center py-5 bg-zinc-50 rounded-xl border border-dashed border-zinc-200">
+                      <GraduationCap className="w-7 h-7 text-zinc-300 mx-auto mb-1.5" />
+                      <p className="text-xs text-zinc-500 font-medium">Chưa có thông tin trình độ học vấn</p>
+                      <p className="text-[11px] text-zinc-400">Bấm "Thêm học vấn" hoặc "Đồng bộ từ CV" để tự động điền</p>
+                    </div>
+                  )}
+                </div>
+
+                {/* Salary & Work Preference Fields */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-zinc-200">
                   <div>
                     <label className="block text-xs font-bold text-zinc-700 mb-1.5">
                       Mức lương mong muốn
@@ -761,7 +1436,7 @@ function ProfileContent() {
                     />
                   </div>
 
-                  <div className="sm:col-span-2">
+                  <div>
                     <label className="block text-xs font-bold text-zinc-700 mb-1.5">
                       Hình thức làm việc ưu tiên
                     </label>

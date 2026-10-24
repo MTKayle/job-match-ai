@@ -86,6 +86,10 @@ services:
       AI_INTERNAL_KEY: ${AI_INTERNAL_KEY:-dev-internal-key-change-in-prod}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       JAVA_CORE_URL: http://backend:8080
+      STORAGE_LOCAL_DIR: /app/backend/uploads
+    volumes:
+      - ./backend/uploads:/app/backend/uploads
+      - ./backend/uploads:/app/uploads
     depends_on:
       postgres:
         condition: service_healthy

@@ -3,7 +3,7 @@
  * Handles JWT Authorization headers, role-aware token routing, automatic Token Refresh, and error wrapping.
  */
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8180";
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8180";
 
 export const ACCESS_TOKEN_KEY = "jobmatch_access_token";
 export const REFRESH_TOKEN_KEY = "jobmatch_refresh_token";

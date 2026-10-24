@@ -93,7 +93,7 @@ function JobsPageContent() {
       const pageRes = await listPublicJobsApi({
         keyword: searchQuery || queryParam,
         location: locationFilter === "Tất cả địa điểm" ? undefined : locationFilter,
-        size: 50,
+        size: 100,
       });
 
       if (pageRes && pageRes.content) {

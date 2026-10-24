@@ -6,6 +6,7 @@ import { useAppStore } from "@/store/useAppStore";
 import { CV } from "@/types";
 import { formatDate } from "@/lib/utils";
 import { CVRenderView } from "@/components/candidate/CVTemplates";
+import { getStoredAccessToken, API_BASE_URL } from "@/lib/api-client";
 import {
   FileText,
   UploadCloud,
@@ -42,7 +43,8 @@ export default function CVManagementPage() {
     addCV,
     uploadCvFile,
     deleteCvBackend,
-    activateCvBackend
+    activateCvBackend,
+    fetchBackendCvs
   } = useAppStore();
 
   const [selectedCv, setSelectedCv] = useState<CV | null>(cvs[0] || null);
@@ -50,6 +52,12 @@ export default function CVManagementPage() {
   const [zoomScale, setZoomScale] = useState<number>(100);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
+  const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
+
+  // Initial fetch on mount
+  useEffect(() => {
+    fetchBackendCvs();
+  }, [fetchBackendCvs]);
 
   // Sync selectedCv if cvs list updates
   useEffect(() => {
@@ -61,6 +69,58 @@ export default function CVManagementPage() {
       else if (cvs.length > 0) setSelectedCv(cvs[0]);
     }
   }, [cvs]);
+
+  // Auto poll if selectedCv skills haven't been parsed yet
+  useEffect(() => {
+    if (selectedCv && selectedCv.extractedData.skills.length === 0) {
+      const pollTimer = setTimeout(() => {
+        fetchBackendCvs();
+      }, 3500);
+      return () => clearTimeout(pollTimer);
+    }
+  }, [selectedCv, fetchBackendCvs]);
+
+  // Load PDF as blob URL for secure, authentic in-browser preview
+  useEffect(() => {
+    if (!selectedCv) {
+      setPdfBlobUrl(null);
+      return;
+    }
+
+    if (selectedCv.pdfUrl?.startsWith("blob:")) {
+      setPdfBlobUrl(selectedCv.pdfUrl);
+      return;
+    }
+
+    let active = true;
+    async function loadPdf() {
+      try {
+        const token = getStoredAccessToken();
+        const targetUrl = selectedCv?.pdfUrl || `/api/v1/candidates/me/cvs/${selectedCv?.id}/file`;
+        const fullUrl = targetUrl.startsWith("http") ? targetUrl : `${API_BASE_URL}${targetUrl}`;
+        const res = await fetch(fullUrl, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (res.ok) {
+          const blob = await res.blob();
+          if (active) {
+            const objectUrl = URL.createObjectURL(blob);
+            setPdfBlobUrl(objectUrl);
+          }
+        } else {
+          if (active && selectedCv?.pdfUrl) setPdfBlobUrl(selectedCv.pdfUrl);
+        }
+      } catch {
+        if (active && selectedCv?.pdfUrl) setPdfBlobUrl(selectedCv.pdfUrl);
+      }
+    }
+
+    loadPdf();
+
+    return () => {
+      active = false;
+    };
+  }, [selectedCv?.id, selectedCv?.pdfUrl]);
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -366,39 +426,44 @@ export default function CVManagementPage() {
                 </div>
 
                 {/* Primary Action Buttons */}
-                <div className="flex items-center gap-2 flex-wrap shrink-0">
-                  {selectedCv.pdfUrl ? (
-                    <a
-                      href={selectedCv.pdfUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-zinc-50 text-slate-700 text-xs font-semibold rounded-xl border border-slate-200 shadow-2xs transition"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5 text-slate-500" />
-                      <span>Mở PDF</span>
-                    </a>
-                  ) : null}
+                {(() => {
+                  const effectivePdfUrl = pdfBlobUrl || selectedCv.pdfUrl;
+                  return (
+                    <div className="flex items-center gap-2 flex-wrap shrink-0">
+                      {effectivePdfUrl ? (
+                        <a
+                          href={effectivePdfUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-zinc-50 text-slate-700 text-xs font-semibold rounded-xl border border-slate-200 shadow-2xs transition"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5 text-slate-500" />
+                          <span>Mở PDF</span>
+                        </a>
+                      ) : null}
 
-                  <Link
-                    href={`/cv/builder?id=${selectedCv.id}`}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-900 text-xs font-bold rounded-xl border border-zinc-300 transition cursor-pointer shadow-2xs"
-                  >
-                    <Edit3 className="w-3.5 h-3.5" />
-                    <span>Mở trong Studio CV</span>
-                  </Link>
+                      <Link
+                        href={`/cv/builder?id=${selectedCv.id}`}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-900 text-xs font-bold rounded-xl border border-zinc-300 transition cursor-pointer shadow-2xs"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>Mở trong Studio CV</span>
+                      </Link>
 
-                  {!selectedCv.isPrimary && (
-                    <button
-                      onClick={async () => {
-                        await activateCvBackend(selectedCv.id);
-                      }}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 bg-zinc-900 hover:bg-black text-white text-xs font-bold rounded-xl shadow-sm cursor-pointer transition"
-                    >
-                      <Star className="w-3.5 h-3.5" />
-                      <span>Đặt làm bản chính</span>
-                    </button>
-                  )}
-                </div>
+                      {!selectedCv.isPrimary && (
+                        <button
+                          onClick={async () => {
+                            await activateCvBackend(selectedCv.id);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 bg-zinc-900 hover:bg-black text-white text-xs font-bold rounded-xl shadow-sm cursor-pointer transition"
+                        >
+                          <Star className="w-3.5 h-3.5" />
+                          <span>Đặt làm bản chính</span>
+                        </button>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* View Switcher Tabs & Desk Controls */}
@@ -430,7 +495,7 @@ export default function CVManagementPage() {
                 </div>
 
                 {/* Desk zoom toolbar for preview mode */}
-                {activeTab === "preview" && !selectedCv.pdfUrl && (
+                {activeTab === "preview" && !(pdfBlobUrl || selectedCv.pdfUrl) && (
                   <div className="flex items-center gap-1 pb-2">
                     <button
                       onClick={() => setZoomScale((prev) => Math.max(75, prev - 10))}
@@ -463,7 +528,7 @@ export default function CVManagementPage() {
               {/* Tab 1: Visual CV Preview Stage */}
               {activeTab === "preview" && (
                 <div className="p-4 sm:p-8 bg-[#eef2f6] min-h-[650px] flex flex-col items-center justify-start overflow-x-auto">
-                  {selectedCv.pdfUrl ? (
+                  {(pdfBlobUrl || selectedCv.pdfUrl) ? (
                     <div className="w-full flex flex-col items-center space-y-3">
                       <div className="w-full flex items-center justify-between text-xs text-slate-600 bg-white px-4 py-2.5 rounded-xl border border-slate-200 shadow-2xs">
                         <span className="flex items-center gap-2 font-medium text-slate-700">
@@ -471,7 +536,7 @@ export default function CVManagementPage() {
                           Hiển thị tệp PDF CV gốc ({selectedCv.fileName})
                         </span>
                         <a
-                          href={selectedCv.pdfUrl}
+                          href={pdfBlobUrl || selectedCv.pdfUrl}
                           download={selectedCv.fileName}
                           className="inline-flex items-center gap-1.5 text-zinc-900 hover:underline font-bold"
                         >
@@ -479,7 +544,7 @@ export default function CVManagementPage() {
                         </a>
                       </div>
                       <iframe
-                        src={selectedCv.pdfUrl}
+                        src={pdfBlobUrl || selectedCv.pdfUrl}
                         className="w-full h-[850px] rounded-2xl border border-slate-300/80 bg-white shadow-xl"
                         title={selectedCv.title}
                       />

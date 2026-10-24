@@ -3,7 +3,7 @@ import { UserRole, CandidateUser, RecruiterUser, CV, InterviewSession, AppNotifi
 import { loginApi, registerApi, logoutApi, getMeApi } from "@/lib/api/auth";
 import { uploadCvApi, listCvsApi, deleteCvApi, activateCvApi } from "@/lib/api/candidate";
 import { getRecruiterProfileApi } from "@/lib/api/recruiter";
-import { getStoredAccessToken, clearStoredTokens } from "@/lib/api-client";
+import { getStoredAccessToken, clearStoredTokens, API_BASE_URL } from "@/lib/api-client";
 import { listCompanyApplicationsApi, listCandidateApplicationsApi } from "@/lib/api/application";
 
 interface AppState {
@@ -89,10 +89,27 @@ const getInitialAppliedJobs = (): string[] => {
   }
 };
 
+function getUserNotifStorageKey(): string {
+  if (typeof window === "undefined") return "jobmatch_notifs_guest";
+  try {
+    const token = localStorage.getItem("jobmatch_access_token");
+    if (token) {
+      const parts = token.split(".");
+      if (parts.length === 3) {
+        const payload = JSON.parse(atob(parts[1]));
+        const key = payload.email || payload.sub;
+        if (key) return `jobmatch_notifs_${key.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+      }
+    }
+  } catch {}
+  return "jobmatch_notifs_guest";
+}
+
 const getInitialReadNotifIds = (): string[] => {
   if (typeof window === "undefined") return [];
   try {
-    const raw = localStorage.getItem("jobmatch_read_notif_ids");
+    const key = `${getUserNotifStorageKey()}_read`;
+    const raw = localStorage.getItem(key);
     return raw ? JSON.parse(raw) : [];
   } catch {
     return [];
@@ -102,7 +119,10 @@ const getInitialReadNotifIds = (): string[] => {
 const getInitialNotifications = (): AppNotification[] => {
   if (typeof window === "undefined") return [];
   try {
-    const raw = localStorage.getItem("jobmatch_notifications");
+    // Purge legacy global key so old accounts cannot bleed notifications
+    localStorage.removeItem("jobmatch_notifications");
+    const key = getUserNotifStorageKey();
+    const raw = localStorage.getItem(key);
     if (raw) return JSON.parse(raw);
   } catch {}
   return [];
@@ -120,6 +140,98 @@ function formatRelativeTime(dateStr?: string): string {
   if (diffHour < 24) return `${diffHour} giờ trước`;
   const diffDay = Math.floor(diffHour / 24);
   return `${diffDay} ngày trước`;
+}
+
+function parseCvMetadataToExtractedData(
+  metadataRaw: any,
+  fallbackUser: { name?: string; email?: string; phone?: string; title?: string; location?: string; bio?: string }
+): CV["extractedData"] {
+  let meta: any = {};
+  if (typeof metadataRaw === "string") {
+    try {
+      meta = JSON.parse(metadataRaw);
+    } catch {
+      meta = {};
+    }
+  } else if (typeof metadataRaw === "object" && metadataRaw !== null) {
+    meta = metadataRaw;
+  }
+
+  // Skills & Programming Languages
+  const rawSkills: any[] = Array.isArray(meta.skills) ? meta.skills : [];
+  const progLangs: any[] = Array.isArray(meta.programming_languages) ? meta.programming_languages : [];
+  const mergedSkills = Array.from(new Set([...rawSkills, ...progLangs])).map(String).filter(Boolean);
+
+  // Experience
+  const rawExp: any[] = Array.isArray(meta.experiences)
+    ? meta.experiences
+    : (Array.isArray(meta.experience) ? meta.experience : []);
+  const mappedExp = rawExp.map((e: any) => ({
+    role: e.title || e.role || "Chuyên viên",
+    company: e.company || e.companyName || "",
+    duration: [e.start_date, e.end_date].filter(Boolean).join(" - ") || e.duration || "",
+    description: Array.isArray(e.description)
+      ? e.description.map(String)
+      : (e.description ? [String(e.description)] : []),
+  }));
+
+  // Education
+  const rawEdu: any[] = Array.isArray(meta.educations)
+    ? meta.educations
+    : (Array.isArray(meta.education) ? meta.education : []);
+  const mappedEdu = rawEdu.map((ed: any) => ({
+    degree: [ed.degree, ed.field_of_study].filter(Boolean).join(" - ") || ed.degree || "Đại học",
+    institution: ed.institution || "",
+    year: [ed.start_date, ed.end_date].filter(Boolean).join(" - ") || ed.year || "",
+    gpa: ed.gpa ? String(ed.gpa) : undefined,
+  }));
+
+  // Certifications
+  const rawCerts: any[] = Array.isArray(meta.certifications)
+    ? meta.certifications
+    : (Array.isArray(meta.certificates) ? meta.certificates : (Array.isArray(meta.certs) ? meta.certs : []));
+  const mappedCerts = rawCerts
+    .map((c: any) => {
+      if (typeof c === "string") return c;
+      if (c && typeof c === "object" && c.name) {
+        return c.issuer ? `${c.name} (${c.issuer})` : c.name;
+      }
+      return "";
+    })
+    .filter(Boolean);
+
+  // Languages
+  const rawLangs: any[] = Array.isArray(meta.languages)
+    ? meta.languages
+    : (Array.isArray(meta.language) ? meta.language : []);
+  const mappedLangs = rawLangs.map((l: any) => (typeof l === "string" ? l : (l.language || l.name || ""))).filter(Boolean);
+
+  // Projects
+  const rawProjects: any[] = Array.isArray(meta.projects)
+    ? meta.projects
+    : (Array.isArray(meta.project) ? meta.project : []);
+  const mappedProjects = rawProjects.map((p: any) => ({
+    name: p.name || "Dự án",
+    role: p.role || "",
+    technologies: Array.isArray(p.technologies) ? p.technologies.join(", ") : (p.technologies || ""),
+    description: p.description || "",
+    link: p.link || "",
+  }));
+
+  return {
+    fullName: meta.full_name || fallbackUser.name || "Ứng viên",
+    email: meta.email || fallbackUser.email || "",
+    phone: meta.phone || fallbackUser.phone || "",
+    title: meta.title || fallbackUser.title || "Chuyên viên",
+    location: meta.location || fallbackUser.location || "Việt Nam",
+    summary: meta.summary || fallbackUser.bio || "Hồ sơ đã được lưu trữ và bóc tách thành công qua hệ thống JobMatch AI.",
+    skills: mergedSkills,
+    experience: mappedExp,
+    education: mappedEdu,
+    certifications: mappedCerts,
+    languages: mappedLangs.length > 0 ? mappedLangs : ["Tiếng Việt"],
+    projects: mappedProjects,
+  };
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
@@ -162,7 +274,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       const updated = [newNotif, ...state.notifications.filter((n) => n.id !== newNotif.id)];
       if (typeof window !== "undefined") {
         try {
-          localStorage.setItem("jobmatch_notifications", JSON.stringify(updated.slice(0, 50)));
+          const key = getUserNotifStorageKey();
+          localStorage.setItem(key, JSON.stringify(updated.slice(0, 50)));
         } catch {}
       }
       const currentUnread = updated.filter(
@@ -185,8 +298,9 @@ export const useAppStore = create<AppState>((set, get) => ({
       });
       if (typeof window !== "undefined") {
         try {
-          localStorage.setItem("jobmatch_read_notif_ids", JSON.stringify(readIds));
-          localStorage.setItem("jobmatch_notifications", JSON.stringify(updated));
+          const key = getUserNotifStorageKey();
+          localStorage.setItem(`${key}_read`, JSON.stringify(readIds));
+          localStorage.setItem(key, JSON.stringify(updated));
         } catch {}
       }
       return { notifications: updated, unreadNotificationCount: 0 };
@@ -200,8 +314,9 @@ export const useAppStore = create<AppState>((set, get) => ({
       const updated = state.notifications.map((n) => (n.id === id ? { ...n, unread: false } : n));
       if (typeof window !== "undefined") {
         try {
-          localStorage.setItem("jobmatch_read_notif_ids", JSON.stringify(readIds));
-          localStorage.setItem("jobmatch_notifications", JSON.stringify(updated));
+          const key = getUserNotifStorageKey();
+          localStorage.setItem(`${key}_read`, JSON.stringify(readIds));
+          localStorage.setItem(key, JSON.stringify(updated));
         } catch {}
       }
       const unread = updated.filter(
@@ -214,6 +329,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   syncNotifications: async () => {
     const role = get().currentRole;
     const readIds = getInitialReadNotifIds();
+    const notifKey = getUserNotifStorageKey();
+
     try {
       if (role === "recruiter") {
         const res = await listCompanyApplicationsApi({ size: 30 });
@@ -236,23 +353,18 @@ export const useAppStore = create<AppState>((set, get) => ({
             };
           });
 
-          set((state) => {
-            const mergedMap = new Map<string, AppNotification>();
-            backendNotifs.forEach((n) => mergedMap.set(n.id, n));
-            state.notifications.forEach((n) => {
-              if (!mergedMap.has(n.id)) mergedMap.set(n.id, n);
-            });
-            const mergedList = Array.from(mergedMap.values()).sort((a, b) => b.timestamp - a.timestamp);
-            const unread = mergedList.filter(
-              (n) => n.unread && (n.recipientRole === "recruiter" || n.recipientRole === "all")
-            ).length;
+          set(() => {
+            const unread = backendNotifs.filter((n) => n.unread).length;
             if (typeof window !== "undefined") {
               try {
-                localStorage.setItem("jobmatch_notifications", JSON.stringify(mergedList.slice(0, 50)));
+                localStorage.setItem(notifKey, JSON.stringify(backendNotifs.slice(0, 50)));
               } catch {}
             }
-            return { notifications: mergedList, unreadNotificationCount: unread };
+            return { notifications: backendNotifs, unreadNotificationCount: unread };
           });
+          return;
+        } else {
+          set({ notifications: [], unreadNotificationCount: 0 });
           return;
         }
       } else {
@@ -275,18 +387,18 @@ export const useAppStore = create<AppState>((set, get) => ({
             };
           });
 
-          set((state) => {
-            const mergedMap = new Map<string, AppNotification>();
-            candNotifs.forEach((n) => mergedMap.set(n.id, n));
-            state.notifications.forEach((n) => {
-              if (!mergedMap.has(n.id)) mergedMap.set(n.id, n);
-            });
-            const mergedList = Array.from(mergedMap.values()).sort((a, b) => b.timestamp - a.timestamp);
-            const unread = mergedList.filter(
-              (n) => n.unread && (n.recipientRole === "candidate" || n.recipientRole === "all")
-            ).length;
-            return { notifications: mergedList, unreadNotificationCount: unread };
+          set(() => {
+            const unread = candNotifs.filter((n) => n.unread).length;
+            if (typeof window !== "undefined") {
+              try {
+                localStorage.setItem(notifKey, JSON.stringify(candNotifs.slice(0, 50)));
+              } catch {}
+            }
+            return { notifications: candNotifs, unreadNotificationCount: unread };
           });
+          return;
+        } else {
+          set({ notifications: [], unreadNotificationCount: 0 });
           return;
         }
       }
@@ -341,10 +453,40 @@ export const useAppStore = create<AppState>((set, get) => ({
       console.warn("Logout error:", err);
     } finally {
       clearStoredTokens();
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.removeItem("jobmatch_notifications");
+        } catch {}
+      }
       set({
         isAuthenticated: false,
         isAuthModalOpen: false,
         backendConnected: false,
+        notifications: [],
+        unreadNotificationCount: 0,
+        candidate: {
+          id: "",
+          name: "",
+          email: "",
+          phone: "",
+          avatar: "",
+          title: "",
+          bio: "",
+          location: "",
+          primaryCvId: "",
+          savedJobIds: [],
+          skills: [],
+          experiences: [],
+        },
+        recruiter: {
+          id: "",
+          name: "",
+          email: "",
+          avatar: "",
+          companyName: "",
+          companyLogo: "",
+          companyWebsite: "",
+        },
       });
     }
   },
@@ -414,6 +556,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         currentRole: role,
         backendConnected: true,
         isLoadingAuth: false,
+        notifications: [],
+        unreadNotificationCount: 0,
         candidate:
           role === "candidate"
             ? {
@@ -428,6 +572,32 @@ export const useAppStore = create<AppState>((set, get) => ({
                 avatar:
                   localCandData.avatar ||
                   `https://ui-avatars.com/api/?name=${encodeURIComponent(user.fullName || "User")}&background=0D8ABC&color=fff`,
+                skills:
+                  candProfile?.skills && candProfile.skills.length > 0
+                    ? candProfile.skills.map((s: any) => s.name || s)
+                    : localCandData.skills || [],
+                experiences:
+                  candProfile?.experiences && candProfile.experiences.length > 0
+                    ? candProfile.experiences.map((e: any) => ({
+                        id: e.id,
+                        role: e.title || "Chuyên viên",
+                        company: e.companyName || "",
+                        duration: [e.startedOn, e.endedOn].filter(Boolean).join(" - ") || "Đang làm việc",
+                        years: e.years,
+                        description: e.description,
+                      }))
+                    : localCandData.experiences || [],
+                educations:
+                  candProfile?.educations && candProfile.educations.length > 0
+                    ? candProfile.educations.map((ed: any) => ({
+                        id: ed.id,
+                        institution: ed.institution || "",
+                        degree: ed.degree || "",
+                        fieldOfStudy: ed.fieldOfStudy || "",
+                        year: [ed.startedOn, ed.endedOn].filter(Boolean).join(" - ") || "",
+                        gpa: ed.gpa,
+                      }))
+                    : localCandData.educations || [],
               }
             : state.candidate,
         recruiter:
@@ -492,6 +662,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         backendConnected: true,
         isLoadingAuth: false,
         isAuthModalOpen: false,
+        notifications: [],
+        unreadNotificationCount: 0,
         candidate:
           role === "candidate"
             ? {
@@ -506,6 +678,32 @@ export const useAppStore = create<AppState>((set, get) => ({
                 avatar:
                   localCandData.avatar ||
                   `https://ui-avatars.com/api/?name=${encodeURIComponent(res.user.fullName || "User")}&background=0D8ABC&color=fff`,
+                skills:
+                  candProfile?.skills && candProfile.skills.length > 0
+                    ? candProfile.skills.map((s: any) => s.name || s)
+                    : localCandData.skills || [],
+                experiences:
+                  candProfile?.experiences && candProfile.experiences.length > 0
+                    ? candProfile.experiences.map((e: any) => ({
+                        id: e.id,
+                        role: e.title || "Chuyên viên",
+                        company: e.companyName || "",
+                        duration: [e.startedOn, e.endedOn].filter(Boolean).join(" - ") || "Đang làm việc",
+                        years: e.years,
+                        description: e.description,
+                      }))
+                    : localCandData.experiences || [],
+                educations:
+                  candProfile?.educations && candProfile.educations.length > 0
+                    ? candProfile.educations.map((ed: any) => ({
+                        id: ed.id,
+                        institution: ed.institution || "",
+                        degree: ed.degree || "",
+                        fieldOfStudy: ed.fieldOfStudy || "",
+                        year: [ed.startedOn, ed.endedOn].filter(Boolean).join(" - ") || "",
+                        gpa: ed.gpa,
+                      }))
+                    : localCandData.educations || [],
               }
             : state.candidate,
         recruiter:
@@ -564,6 +762,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         isLoadingAuth: false,
         isAuthModalOpen: false,
         cvs: [],
+        notifications: [],
+        unreadNotificationCount: 0,
         candidate:
           role === "candidate"
             ? {
@@ -593,6 +793,7 @@ export const useAppStore = create<AppState>((set, get) => ({
             : state.recruiter,
       }));
 
+      get().syncNotifications().catch(() => {});
       return { success: true };
     } catch (err: any) {
       const msg = err.message || "Đăng ký thất bại";
@@ -616,6 +817,9 @@ export const useAppStore = create<AppState>((set, get) => ({
     location: "",
     primaryCvId: "",
     savedJobIds: [],
+    skills: [],
+    experiences: [],
+    educations: [],
   },
 
   recruiter: {
@@ -631,18 +835,23 @@ export const useAppStore = create<AppState>((set, get) => ({
   updateCandidate: (data) =>
     set((state) => {
       const nextCand = { ...state.candidate, ...data };
-      if (typeof window !== "undefined" && nextCand.id) {
+      if (typeof window !== "undefined") {
         try {
-          localStorage.setItem(
-            `jobmatch_cand_${nextCand.id}`,
-            JSON.stringify({
-              phone: nextCand.phone,
-              avatar: nextCand.avatar,
-              title: nextCand.title,
-              bio: nextCand.bio,
-              location: nextCand.location,
-            })
-          );
+          const payload = JSON.stringify({
+            name: nextCand.name,
+            phone: nextCand.phone,
+            avatar: nextCand.avatar,
+            title: nextCand.title,
+            bio: nextCand.bio,
+            location: nextCand.location,
+            skills: nextCand.skills || [],
+            experiences: nextCand.experiences || [],
+            educations: nextCand.educations || [],
+          });
+          if (nextCand.id) {
+            localStorage.setItem(`jobmatch_cand_${nextCand.id}`, payload);
+          }
+          localStorage.setItem("jobmatch_cand_latest", payload);
         } catch {}
       }
       return { candidate: nextCand };
@@ -727,6 +936,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     try {
       const backendCv = await uploadCvApi(file);
       const cvFileName = backendCv.originalFilename || backendCv.fileName || file.name || "CV.pdf";
+      const token = getStoredAccessToken();
+      const fileUrl = backendCv.fileUrl || `/api/v1/candidates/me/cvs/${backendCv.id}/file`;
+      const fullPdfUrl = localPdfUrl || `${API_BASE_URL}${fileUrl}${token ? `?token=${encodeURIComponent(token)}` : ""}`;
+      const extracted = parseCvMetadataToExtractedData(backendCv.metadata, get().candidate);
+
       const newCv: CV = {
         id: backendCv.id,
         candidateId: backendCv.candidateId,
@@ -735,21 +949,9 @@ export const useAppStore = create<AppState>((set, get) => ({
         fileSize: backendCv.fileSize ? `${(backendCv.fileSize / (1024 * 1024)).toFixed(1)} MB` : `${(file.size / (1024 * 1024)).toFixed(1)} MB`,
         uploadedAt: backendCv.createdAt,
         isPrimary: backendCv.status === "ACTIVE" || Boolean(backendCv.isPrimary),
-        pdfUrl: localPdfUrl,
+        pdfUrl: fullPdfUrl,
         source: "upload",
-        extractedData: {
-          fullName: get().candidate.name || "Ứng viên",
-          email: get().candidate.email || "",
-          phone: get().candidate.phone || "",
-          title: get().candidate.title || "Kỹ sư Phần mềm",
-          location: get().candidate.location || "Việt Nam",
-          summary: get().candidate.bio || "Hồ sơ đã được lưu trữ trên hệ thống JobMatch AI và sẵn sàng ứng tuyển.",
-          skills: ["React", "TypeScript", "Node.js", "Next.js", "Tailwind CSS"],
-          experience: [],
-          education: [],
-          certifications: [],
-          languages: ["Tiếng Việt"],
-        },
+        extractedData: extracted,
       };
 
       set((state) => ({
@@ -773,31 +975,14 @@ export const useAppStore = create<AppState>((set, get) => ({
           fullName: get().candidate.name || "Ứng viên",
           email: get().candidate.email || "",
           phone: get().candidate.phone || "",
-          title: get().candidate.title || "Kỹ sư Phần mềm",
+          title: get().candidate.title || "Ứng viên",
           location: get().candidate.location || "Việt Nam",
-          summary: get().candidate.bio || "Hồ sơ đã được trích xuất thành công và chuẩn hóa qua hệ thống JobMatch AI Parser.",
-          skills: ["React", "TypeScript", "Node.js", "Tailwind CSS", "Next.js", "RESTful API", "Git"],
-          experience: [
-            {
-              role: "Kỹ sư Phần mềm",
-              company: "Dự án Công nghệ & Phát triển Web",
-              duration: "2024 - Hiện tại",
-              description: [
-                "Phát triển giao diện web hiện đại và tích hợp API thông minh.",
-                "Tối ưu hóa hiệu năng và trải nghiệm người dùng theo tiêu chuẩn cao."
-              ],
-            },
-          ],
-          education: [
-            {
-              degree: "Kỹ sư Kỹ thuật Phần mềm",
-              institution: "Đại học Tôn Đức Thắng (TDTU)",
-              year: "2022 - 2026",
-              gpa: "8.4 / 10.0"
-            },
-          ],
-          certifications: ["Fullstack Web Development", "Prompt Engineering Essentials"],
-          languages: ["Tiếng Việt (Bản ngữ)", "Tiếng Anh (IELTS 6.5)"],
+          summary: get().candidate.bio || "Hồ sơ đã được lưu trữ trên hệ thống JobMatch AI.",
+          skills: [],
+          experience: [],
+          education: [],
+          certifications: [],
+          languages: ["Tiếng Việt"],
         },
       };
 
@@ -817,8 +1002,14 @@ export const useAppStore = create<AppState>((set, get) => ({
           return;
         }
 
+        const token = getStoredAccessToken();
+
         const mappedList: CV[] = backendList.map((item) => {
           const fileName = item.originalFilename || item.fileName || "Bản CV.pdf";
+          const fileUrl = item.fileUrl || `/api/v1/candidates/me/cvs/${item.id}/file`;
+          const pdfUrl = `${API_BASE_URL}${fileUrl}${token ? `?token=${encodeURIComponent(token)}` : ""}`;
+          const extracted = parseCvMetadataToExtractedData(item.metadata, get().candidate);
+
           return {
             id: item.id,
             candidateId: item.candidateId,
@@ -827,32 +1018,65 @@ export const useAppStore = create<AppState>((set, get) => ({
             fileSize: item.fileSize ? `${(item.fileSize / (1024 * 1024)).toFixed(1)} MB` : "1.2 MB",
             uploadedAt: item.createdAt,
             isPrimary: item.status === "ACTIVE" || item.isPrimary === true,
+            pdfUrl: pdfUrl,
             source: "upload",
-            extractedData: {
-              fullName: get().candidate.name || "Ứng viên",
-              email: get().candidate.email || "",
-              phone: get().candidate.phone || "",
-              title: get().candidate.title || "Kỹ sư Phần mềm",
-              location: get().candidate.location || "Việt Nam",
-              summary: get().candidate.bio || "Hồ sơ đã được lưu trữ và đồng bộ thành công trên hệ thống JobMatch AI từ cơ sở dữ liệu.",
-              skills: ["React", "TypeScript", "Next.js", "Tailwind CSS", "Spring Boot", "RESTful API", "Docker"],
-              experience: [],
-              education: [],
-              certifications: [],
-              languages: ["Tiếng Việt"],
-            },
+            extractedData: extracted,
           };
         });
 
         const primary = mappedList.find((c) => c.isPrimary) || mappedList[0];
+        const currentCand = get().candidate;
+        let nextCand = {
+          ...currentCand,
+          primaryCvId: primary ? primary.id : "",
+        };
+
+        if (primary && primary.extractedData) {
+          const ext = primary.extractedData;
+          const mergedSkills = (currentCand.skills && currentCand.skills.length > 0)
+            ? currentCand.skills
+            : (ext.skills || []);
+
+          const mergedExperiences = (currentCand.experiences && currentCand.experiences.length > 0)
+            ? currentCand.experiences
+            : (ext.experience || []).map((e: any) => ({
+                role: e.role || "Chuyên viên",
+                company: e.company || "",
+                duration: e.duration || "",
+                description: Array.isArray(e.description) ? e.description.join(". ") : (e.description || ""),
+              }));
+
+          const mergedEducations = (currentCand.educations && currentCand.educations.length > 0)
+            ? currentCand.educations
+            : (ext.education || []).map((ed: any) => ({
+                degree: ed.degree || "Đại học",
+                institution: ed.institution || "",
+                year: ed.year || "",
+                gpa: ed.gpa || "",
+              }));
+
+          nextCand = {
+            ...nextCand,
+            name: (currentCand.name && currentCand.name !== "Ứng viên") ? currentCand.name : (ext.fullName || nextCand.name),
+            title: currentCand.title || ext.title || nextCand.title,
+            phone: currentCand.phone || ext.phone || nextCand.phone,
+            location: currentCand.location || ext.location || nextCand.location,
+            bio: currentCand.bio || ext.summary || nextCand.bio,
+            skills: mergedSkills,
+            experiences: mergedExperiences,
+            educations: mergedEducations,
+          };
+        }
+
         set({
           cvs: mappedList,
-          candidate: {
-            ...get().candidate,
-            primaryCvId: primary ? primary.id : "",
-          },
+          candidate: nextCand,
           backendConnected: true,
         });
+
+        if (nextCand.id) {
+          get().updateCandidate(nextCand);
+        }
       }
     } catch {
       // Ignore network errors

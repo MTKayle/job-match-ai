@@ -21,7 +21,9 @@ public interface JobRepository extends JpaRepository<Job, UUID> {
             SELECT j FROM Job j
             WHERE j.jobStatus = :status
               AND j.isActive = true
-              AND (cast(:keyword as String) IS NULL OR LOWER(j.title) LIKE CONCAT('%', LOWER(cast(:keyword as String)), '%'))
+              AND (cast(:keyword as String) IS NULL 
+                   OR LOWER(j.title) LIKE CONCAT('%', LOWER(cast(:keyword as String)), '%')
+                   OR LOWER(j.company.name) LIKE CONCAT('%', LOWER(cast(:keyword as String)), '%'))
               AND (cast(:location as String) IS NULL OR LOWER(j.location) LIKE CONCAT('%', LOWER(cast(:location as String)), '%'))
               AND (cast(:companyId as java.util.UUID) IS NULL OR j.company.id = :companyId)
             """)

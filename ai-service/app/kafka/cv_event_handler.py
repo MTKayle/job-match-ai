@@ -298,6 +298,8 @@ async def handle_cv_uploaded(payload: dict) -> None:  # type: ignore[type-arg]
                 location=getattr(cv_data, "location", "") or "",
                 skills=getattr(cv_data, "skills", []) or [],
                 now=now,
+                educations=getattr(cv_data, "educations", []) or [],
+                experiences=experiences,
             )
             try:
                 if hasattr(embedding_svc, "embed_candidate_profile"):
@@ -324,8 +326,18 @@ async def handle_cv_uploaded(payload: dict) -> None:  # type: ignore[type-arg]
         # ------------------------------------------------------------------
         meta_dict = {
             "full_name": cv_data.full_name,
-            "skills": cv_data.skills,
+            "email": cv_data.email,
+            "phone": cv_data.phone,
+            "location": cv_data.location,
+            "title": cv_data.experiences[0].title if (cv_data.experiences and len(cv_data.experiences) > 0 and getattr(cv_data.experiences[0], "title", None)) else "",
             "summary": cv_data.professional_summary,
+            "skills": cv_data.skills,
+            "programming_languages": cv_data.programming_languages,
+            "experiences": [exp.model_dump() for exp in cv_data.experiences] if cv_data.experiences else [],
+            "educations": [edu.model_dump() for edu in cv_data.educations] if cv_data.educations else [],
+            "certifications": [cert.model_dump() for cert in cv_data.certifications] if cv_data.certifications else [],
+            "languages": cv_data.languages if cv_data.languages else [],
+            "projects": [p.model_dump() for p in cv_data.projects] if cv_data.projects else [],
             "processed_at": now.isoformat(),
         }
 
@@ -428,10 +440,14 @@ def resolve_file_bytes(object_key: str) -> bytes | None:
     # Search candidates
     candidate_paths = [
         Path(settings.storage_local_dir) / clean_key,
+        Path("/app/backend/uploads") / clean_key,
+        Path("/app/uploads") / clean_key,
+        Path("backend/uploads") / clean_key,
         Path("../backend/uploads") / clean_key,
         Path("./backend/uploads") / clean_key,
         Path("../uploads") / clean_key,
         Path("./uploads") / clean_key,
+        Path("uploads") / clean_key,
     ]
 
     for p in candidate_paths:
@@ -477,13 +493,30 @@ async def _auto_fill_profile_if_empty(
     location: str = "",
     skills: list[str] | None = None,
     now: datetime | None = None,
+    educations: list[Any] | None = None,
+    experiences: list[Any] | None = None,
 ) -> None:
-    """Fill candidate_profiles summary, headline, location, and skills if currently blank."""
+    """Fill candidate_profiles summary, headline, location, skills, educations, and experiences if currently blank."""
     if not now:
         now = datetime.now(timezone.utc)
     summary = (summary or "").replace("\x00", "").strip()
     headline = (headline or "").replace("\x00", "").strip()
     location = (location or "").replace("\x00", "").strip()
+
+    def _safe_date(val: Any) -> str | None:
+        if not val:
+            return None
+        s = str(val).strip()
+        if not s or s.lower() in ("current", "present", "now", "hiện tại", "nay"):
+            return None
+        import re
+        if re.match(r"^\d{4}-\d{2}-\d{2}$", s):
+            return s
+        if re.match(r"^\d{4}-\d{2}$", s):
+            return f"{s}-01"
+        if re.match(r"^\d{4}$", s):
+            return f"{s}-01-01"
+        return None
 
     try:
         # Check current profile state
@@ -536,6 +569,74 @@ async def _auto_fill_profile_if_empty(
                             {"cid": candidate_id, "name": cleaned_s, "now": now},
                         )
                 logger.info("Auto-filled candidate_skills for candidate_id=%s (%d skills)", candidate_id, len(skills[:30]))
+
+        # Auto-fill educations if currently empty
+        if educations:
+            existing_edus = await db.scalar(
+                text("SELECT COUNT(*) FROM educations WHERE candidate_id = :cid"),
+                {"cid": candidate_id},
+            )
+            if not existing_edus:
+                for edu in educations:
+                    inst = (getattr(edu, "institution", None) or (edu.get("institution") if isinstance(edu, dict) else "") or "").strip()[:255]
+                    deg = (getattr(edu, "degree", None) or (edu.get("degree") if isinstance(edu, dict) else "") or "").strip()[:255]
+                    field = (getattr(edu, "field_of_study", None) or (edu.get("field_of_study") if isinstance(edu, dict) else "") or "").strip()[:255]
+                    s_date = _safe_date(getattr(edu, "start_date", None) or (edu.get("start_date") if isinstance(edu, dict) else None))
+                    e_date = _safe_date(getattr(edu, "end_date", None) or (edu.get("end_date") if isinstance(edu, dict) else None))
+                    if inst and deg:
+                        await db.execute(
+                            text(
+                                """
+                                INSERT INTO educations (id, candidate_id, institution, degree, field_of_study, started_on, ended_on, created_at, updated_at)
+                                VALUES (gen_random_uuid(), :cid, :inst, :deg, :field, :s_date, :e_date, :now, :now)
+                                """
+                            ),
+                            {
+                                "cid": candidate_id,
+                                "inst": inst,
+                                "deg": deg,
+                                "field": field or None,
+                                "s_date": s_date,
+                                "e_date": e_date,
+                                "now": now,
+                            },
+                        )
+                logger.info("Auto-filled educations for candidate_id=%s", candidate_id)
+
+        # Auto-fill experiences if currently empty
+        if experiences:
+            existing_exps = await db.scalar(
+                text("SELECT COUNT(*) FROM experiences WHERE candidate_id = :cid"),
+                {"cid": candidate_id},
+            )
+            if not existing_exps:
+                for exp in experiences:
+                    comp = (getattr(exp, "company", None) or (exp.get("company") if isinstance(exp, dict) else "") or "").strip()[:255]
+                    tit = (getattr(exp, "title", None) or (exp.get("title") if isinstance(exp, dict) else "") or "").strip()[:255]
+                    s_date = _safe_date(getattr(exp, "start_date", None) or (exp.get("start_date") if isinstance(exp, dict) else None)) or "2022-01-01"
+                    e_date = _safe_date(getattr(exp, "end_date", None) or (exp.get("end_date") if isinstance(exp, dict) else None))
+                    desc = getattr(exp, "description", "") or (exp.get("description") if isinstance(exp, dict) else "")
+                    if isinstance(desc, list):
+                        desc = ". ".join(str(d) for d in desc)
+                    if comp and tit:
+                        await db.execute(
+                            text(
+                                """
+                                INSERT INTO experiences (id, candidate_id, company_name, title, started_on, ended_on, description, created_at, updated_at)
+                                VALUES (gen_random_uuid(), :cid, :comp, :tit, :s_date, :e_date, :desc, :now, :now)
+                                """
+                            ),
+                            {
+                                "cid": candidate_id,
+                                "comp": comp,
+                                "tit": tit,
+                                "s_date": s_date,
+                                "e_date": e_date,
+                                "desc": desc or None,
+                                "now": now,
+                            },
+                        )
+                logger.info("Auto-filled experiences for candidate_id=%s", candidate_id)
     except Exception as exc:
         logger.warning("Auto-fill profile check skipped or failed: %s", exc)
 

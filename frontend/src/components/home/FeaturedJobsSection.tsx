@@ -108,7 +108,7 @@ export const FEATURED_JOBS_LIST: FeaturedJobItem[] = [
   // PAGE 1 (OFFICE JOBS - TOP PRESTIGIOUS ENTERPRISES)
   // ==========================================================
   {
-    id: "fj-1",
+    id: "f0000000-0000-0000-0000-000000000001",
     brand: "shopee",
     title: "Senior Data Analyst - Growth & E-Commerce Campaign Analytics",
     company: "Shopee Vietnam Pte. Ltd.",
@@ -126,7 +126,7 @@ export const FEATURED_JOBS_LIST: FeaturedJobItem[] = [
     postedTime: "1 giờ trước"
   },
   {
-    id: "fj-2",
+    id: "f0000000-0000-0000-0000-000000000002",
     brand: "momo",
     title: "Senior UI/UX Designer - Smart Wallet & FinTech Ecosystem",
     company: "Ví Điện Tử MoMo (M-Service)",
@@ -144,7 +144,7 @@ export const FEATURED_JOBS_LIST: FeaturedJobItem[] = [
     postedTime: "2 giờ trước"
   },
   {
-    id: "fj-3",
+    id: "f0000000-0000-0000-0000-000000000003",
     brand: "fpt",
     title: "Senior Fullstack AI Engineer (Next.js 15, Python & LLM Pipelines)",
     company: "Tập Đoàn FPT - FPT Software Global",
@@ -162,7 +162,7 @@ export const FEATURED_JOBS_LIST: FeaturedJobItem[] = [
     postedTime: "1 giờ trước"
   },
   {
-    id: "fj-4",
+    id: "f0000000-0000-0000-0000-000000000004",
     brand: "viettel",
     title: "Chuyên Viên Giải Pháp Cloud & An Ninh Mạng SOC L2 (Viettel Telecom)",
     company: "Tập Đoàn Công Nghiệp - Viễn Thông Quân Đội (Viettel)",
@@ -180,7 +180,7 @@ export const FEATURED_JOBS_LIST: FeaturedJobItem[] = [
     postedTime: "3 giờ trước"
   },
   {
-    id: "fj-5",
+    id: "f0000000-0000-0000-0000-000000000005",
     brand: "techcombank",
     title: "Giám Đốc Khách Hàng Ưu Tiên (Priority Banking Relationship Manager)",
     company: "Ngân Hàng TMCP Kỹ Thương Việt Nam (Techcombank)",
@@ -198,7 +198,7 @@ export const FEATURED_JOBS_LIST: FeaturedJobItem[] = [
     postedTime: "Hôm nay"
   },
   {
-    id: "fj-6",
+    id: "f0000000-0000-0000-0000-000000000006",
     brand: "vng",
     title: "Product Manager - Zalo Mini App Platform & Social Commerce",
     company: "Công Ty Cổ Phần VNG (VNG Campus)",
@@ -216,7 +216,7 @@ export const FEATURED_JOBS_LIST: FeaturedJobItem[] = [
     postedTime: "Hôm nay"
   },
   {
-    id: "fj-7",
+    id: "f0000000-0000-0000-0000-000000000007",
     brand: "vinfast",
     title: "Kỹ Sư Thiết Kế Hệ Thống Pin Xe Điện R&D (EV Battery Thermal System)",
     company: "Tập Đoàn VinFast (Vingroup)",
@@ -234,7 +234,7 @@ export const FEATURED_JOBS_LIST: FeaturedJobItem[] = [
     postedTime: "4 giờ trước"
   },
   {
-    id: "fj-8",
+    id: "f0000000-0000-0000-0000-000000000008",
     brand: "samsung",
     title: "Chuyên Viên Quản Lý Chất Lượng Cấp Cao (QA/QC Senior Specialist)",
     company: "Samsung Electronics Vietnam Complex",
@@ -252,7 +252,7 @@ export const FEATURED_JOBS_LIST: FeaturedJobItem[] = [
     postedTime: "5 giờ trước"
   },
   {
-    id: "fj-9",
+    id: "f0000000-0000-0000-0000-000000000009",
     brand: "grab",
     title: "Operations & Merchant Growth Specialist - Food & Mobility Business",
     company: "Công Ty TNHH Grab (Grab Vietnam)",
@@ -274,7 +274,7 @@ export const FEATURED_JOBS_LIST: FeaturedJobItem[] = [
   // PAGE 2 (OFFICE JOBS - NATIONWIDE PRESTIGIOUS CORPORATIONS)
   // ==========================================================
   {
-    id: "fj-10",
+    id: "f0000000-0000-0000-0000-000000000010",
     brand: "mbbank",
     title: "Chuyên Viên Quản Hệ Khách Hàng Doanh Nghiệp Lớn (Corporate Banking RM)",
     company: "Ngân Hàng TMCP Quân Đội (MBBank)",
@@ -292,7 +292,7 @@ export const FEATURED_JOBS_LIST: FeaturedJobItem[] = [
     postedTime: "3 giờ trước"
   },
   {
-    id: "fj-11",
+    id: "f0000000-0000-0000-0000-000000000011",
     brand: "vietcombank",
     title: "Chuyên Viên Thẩm Định Dự Án & Thanh Toán Quốc Tế (Trade Finance)",
     company: "Ngân Hàng TMCP Ngoại Thương Việt Nam (Vietcombank)",
@@ -310,7 +310,7 @@ export const FEATURED_JOBS_LIST: FeaturedJobItem[] = [
     postedTime: "Hôm qua"
   },
   {
-    id: "fj-12",
+    id: "f0000000-0000-0000-0000-000000000012",
     brand: "mwg",
     title: "Trưởng Phòng Quản Lý Vận Hành Chuỗi Bách Hóa Xanh & Điện Máy Xanh",
     company: "Công Ty Cổ Phần Đầu Tư Thế Giới Di Động (MWG)",
@@ -328,7 +328,7 @@ export const FEATURED_JOBS_LIST: FeaturedJobItem[] = [
     postedTime: "4 giờ trước"
   },
   {
-    id: "fj-13",
+    id: "f0000000-0000-0000-0000-000000000013",
     brand: "fpt",
     title: "Lead Cloud Solution Architect (AWS / Azure & Microservices)",
     company: "FPT Software Đà Nẵng - FPT Complex",
@@ -346,7 +346,7 @@ export const FEATURED_JOBS_LIST: FeaturedJobItem[] = [
     postedTime: "6 giờ trước"
   },
   {
-    id: "fj-14",
+    id: "f0000000-0000-0000-0000-000000000014",
     brand: "highlands",
     title: "Cửa Hàng Trưởng Flagship Store - Quản Lý Vận Hành F&B Quốc Tế",
     company: "Tập Đoàn Highlands Coffee International",
@@ -364,7 +364,7 @@ export const FEATURED_JOBS_LIST: FeaturedJobItem[] = [
     postedTime: "5 giờ trước"
   },
   {
-    id: "fj-15",
+    id: "f0000000-0000-0000-0000-000000000015",
     brand: "unilever",
     title: "Brand Manager - Quản Trị Nhãn Hàng Chăm Sóc Sắc Đẹp & Cá Nhân",
     company: "Công Ty TNHH Quốc Tế Unilever Việt Nam",
@@ -382,7 +382,7 @@ export const FEATURED_JOBS_LIST: FeaturedJobItem[] = [
     postedTime: "Hôm nay"
   },
   {
-    id: "fj-16",
+    id: "f0000000-0000-0000-0000-000000000016",
     brand: "tiki",
     title: "Senior Business Development Lead - Marketplace & Brand Partnerships",
     company: "Công Ty Cổ Phần Tiki (Tiki.vn)",
@@ -400,7 +400,7 @@ export const FEATURED_JOBS_LIST: FeaturedJobItem[] = [
     postedTime: "Hôm qua"
   },
   {
-    id: "fj-17",
+    id: "f0000000-0000-0000-0000-000000000017",
     brand: "honda",
     title: "Kỹ Sư Quản Lý Kỹ Thuật Dây Chuyền Lắp Ráp Ô Tô & Động Cơ",
     company: "Công Ty Honda Việt Nam (HVN)",
@@ -418,7 +418,7 @@ export const FEATURED_JOBS_LIST: FeaturedJobItem[] = [
     postedTime: "2 ngày trước"
   },
   {
-    id: "fj-18",
+    id: "f0000000-0000-0000-0000-000000000018",
     brand: "vpbank",
     title: "Trưởng Nhóm Phát Triển Sản Phẩm Thẻ Tín Dụng & Vay Tiêu Dùng",
     company: "Ngân Hàng TMCP Việt Nam Thịnh Vượng (VPBank)",
@@ -440,7 +440,7 @@ export const FEATURED_JOBS_LIST: FeaturedJobItem[] = [
   // GENERAL JOBS (VIỆC PHỔ THÔNG - FAMOUS ENTERPRISES)
   // ==========================================================
   {
-    id: "fj-19",
+    id: "f0000000-0000-0000-0000-000000000019",
     brand: "shopee",
     title: "Giám Sát Vận Hành Hub Phân Loại Hàng Hóa Tự Động SPX Express",
     company: "Shopee Express Logistics Vietnam",
@@ -458,7 +458,7 @@ export const FEATURED_JOBS_LIST: FeaturedJobItem[] = [
     postedTime: "1 ngày trước"
   },
   {
-    id: "fj-20",
+    id: "f0000000-0000-0000-0000-000000000020",
     brand: "viettel",
     title: "Kỹ Thuật Viên Triển Khai Mạng Cáp Quang & Thiết Bị Viễn Thông 5G",
     company: "Tổng Công Ty Mạng Lưới Viettel (Viettel Networks)",
@@ -476,7 +476,7 @@ export const FEATURED_JOBS_LIST: FeaturedJobItem[] = [
     postedTime: "3 giờ trước"
   },
   {
-    id: "fj-21",
+    id: "f0000000-0000-0000-0000-000000000021",
     brand: "pharmacity",
     title: "Dược Sĩ Tư Vấn Đứng Quầy - Ca Xoay Linh Hoạt (Có Chứng Chỉ Hành Nghề)",
     company: "Chuỗi Nhà Thuốc Tiện Lợi Pharmacity",
@@ -494,7 +494,7 @@ export const FEATURED_JOBS_LIST: FeaturedJobItem[] = [
     postedTime: "Hôm qua"
   },
   {
-    id: "fj-22",
+    id: "f0000000-0000-0000-0000-000000000022",
     brand: "mwg",
     title: "Quản Lý Ca Bán Hàng & Chăm Sóc Khách Hàng - Chuỗi Thế Giới Di Động",
     company: "Công Ty Cổ Phần Thế Giới Di Động (MWG)",
@@ -512,7 +512,7 @@ export const FEATURED_JOBS_LIST: FeaturedJobItem[] = [
     postedTime: "Hôm nay"
   },
   {
-    id: "fj-23",
+    id: "f0000000-0000-0000-0000-000000000023",
     brand: "highlands",
     title: "Tổ Trưởng Phục Vụ & Pha Chế Barista Chuỗi Flagship Store",
     company: "Highlands Coffee Việt Nam",
@@ -530,7 +530,7 @@ export const FEATURED_JOBS_LIST: FeaturedJobItem[] = [
     postedTime: "4 giờ trước"
   },
   {
-    id: "fj-24",
+    id: "f0000000-0000-0000-0000-000000000024",
     brand: "grab",
     title: "Điều Phối Viên Đội Xe & Hỗ Trợ Đối Tác Tài Xế GrabCar / GrabBike",
     company: "Công Ty TNHH Grab (Trung Tâm Hỗ Trợ Đối Tác)",
@@ -548,7 +548,7 @@ export const FEATURED_JOBS_LIST: FeaturedJobItem[] = [
     postedTime: "2 ngày trước"
   },
   {
-    id: "fj-25",
+    id: "f0000000-0000-0000-0000-000000000025",
     brand: "vinfast",
     title: "Kỹ Thuật Viên Sửa Chữa & Bảo Dưỡng Ô Tô Điện (Showroom 3S)",
     company: "Hệ Thống Showroom & Xưởng Dịch Vụ VinFast",
@@ -566,7 +566,7 @@ export const FEATURED_JOBS_LIST: FeaturedJobItem[] = [
     postedTime: "Hôm qua"
   },
   {
-    id: "fj-26",
+    id: "f0000000-0000-0000-0000-000000000026",
     brand: "tiki",
     title: "Tổ Trưởng Kho Vận Fulfillment & Đóng Gói Siêu Tốc TikiNOW",
     company: "Công Ty Cổ Phần Tiki Logistics",
@@ -584,7 +584,7 @@ export const FEATURED_JOBS_LIST: FeaturedJobItem[] = [
     postedTime: "3 ngày trước"
   },
   {
-    id: "fj-27",
+    id: "f0000000-0000-0000-0000-000000000027",
     brand: "honda",
     title: "Kỹ Thuật Viên Bảo Trì Hệ Thống Dây Chuyền Cơ Khí Tự Động Hóa",
     company: "Công Ty Honda Việt Nam (HVN)",
@@ -1159,7 +1159,8 @@ export function FeaturedJobsSection() {
             return (
               <div
                 key={job.id}
-                className="group relative bg-white rounded-2xl p-4 border border-zinc-200/90 hover:border-zinc-400 hover:shadow-xl hover:-translate-y-1 transition-all duration-200 flex flex-col justify-between"
+                onClick={() => router.push(`/jobs?jobId=${job.id}`)}
+                className="group relative bg-white rounded-2xl p-4 border border-zinc-200/90 hover:border-zinc-400 hover:shadow-xl hover:-translate-y-1 transition-all duration-200 flex flex-col justify-between cursor-pointer"
               >
                 {/* Top Section: Brand Logo + Title + Badges + Company */}
                 <div>
@@ -1200,7 +1201,8 @@ export function FeaturedJobsSection() {
                       {/* Job Title with floating detail tooltip on hover */}
                       <div className="relative group/title">
                         <Link
-                          href={`/jobs?query=${encodeURIComponent(job.company)}`}
+                          href={`/jobs?jobId=${job.id}`}
+                          onClick={(e) => e.stopPropagation()}
                           className="block font-bold text-zinc-950 text-xs sm:text-[13px] leading-snug hover:text-zinc-600 transition-colors line-clamp-2 min-h-[2.2rem]"
                           title={job.title}
                         >
@@ -1281,7 +1283,10 @@ export function FeaturedJobsSection() {
                   {/* Save Bookmark Heart Button */}
                   <button
                     type="button"
-                    onClick={() => toggleSaveJob(job.id)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleSaveJob(job.id);
+                    }}
                     className={`w-7 h-7 rounded-lg border flex items-center justify-center transition-all cursor-pointer shrink-0 shadow-2xs active:scale-90 ${
                       isSaved
                         ? "bg-rose-50 border-rose-200 text-rose-600 shadow-xs"
