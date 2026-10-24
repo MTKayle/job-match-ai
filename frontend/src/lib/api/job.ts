@@ -22,6 +22,7 @@ export interface BackendJobResponse {
   isActive: boolean;
   closesOn?: string;
   aiProcessingStatus?: string;
+  applicantCount?: number;
   createdAt: string;
   updatedAt: string;
 }

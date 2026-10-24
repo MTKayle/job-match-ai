@@ -556,12 +556,12 @@ const DEMO_ENHANCV: CV["extractedData"] = {
 };
 
 const DEFAULT_DEMO_CV: CV["extractedData"] = {
-  fullName: "Lê Quang Thành",
+  fullName: "Nguyễn Văn A",
   title: "Kỹ sư Kỹ thuật Phần mềm (React / Next.js / AI)",
-  email: "quangthanh@jobmatch.ai",
-  phone: "+84 987 654 321",
+  email: "candidate@jobmatch.ai",
+  phone: "+84 912 345 678",
   location: "TP. Hồ Chí Minh, Việt Nam",
-  website: "https://quangthanh.dev",
+  website: "https://portfolio.me",
   summary:
     "Kỹ sư Kỹ thuật Phần mềm với 2+ năm kinh nghiệm xây dựng ứng dụng web hiện đại (React, Next.js, TypeScript). Thành thạo tối ưu hóa hiệu năng, tích hợp mô hình ngôn ngữ lớn (Gemini, Claude) và thiết kế giao diện trực quan, đạt chuẩn trải nghiệm người dùng cao cấp.",
   skills: [
@@ -702,7 +702,7 @@ const TEMPLATE_OPTIONS: TemplateOption[] = [
     name: "Mẫu CV Hiện đại IT & Tech",
     styleTitle: "Hiện đại IT & Tech",
     tags: ["Hiện đại", "Công nghệ", "Chuyên nghiệp"],
-    candidateName: "Lê Quang Thành",
+    candidateName: "Nguyễn Văn A",
     roleName: "Kỹ sư Kỹ thuật Phần mềm",
     category: "modern",
     styles: ["modern", "professional"],

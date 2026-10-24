@@ -546,7 +546,7 @@ export default function CVManagementPage() {
                       </div>
                       <div>
                         <span className="text-slate-400 font-medium">Số điện thoại:</span>
-                        <p className="font-medium text-slate-700">{selectedCv.extractedData.phone || candidate.phone || "+84 987 654 321"}</p>
+                        <p className="font-medium text-slate-700">{selectedCv.extractedData.phone || candidate.phone || "Chưa cập nhật"}</p>
                       </div>
                       <div>
                         <span className="text-slate-400 font-medium">Địa điểm:</span>

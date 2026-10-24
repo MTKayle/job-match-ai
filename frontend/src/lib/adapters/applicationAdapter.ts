@@ -60,10 +60,21 @@ export function adaptBackendApplication(
     candidateName: backendApp.candidateName || "Ứng viên",
     candidateAvatar:
       extra?.candidateAvatar ||
-      "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
-    candidateEmail: extra?.candidateEmail || "candidate@jobmatch.ai",
+      (backendApp.candidateName
+        ? `https://ui-avatars.com/api/?name=${encodeURIComponent(backendApp.candidateName)}&background=0D8ABC&color=fff`
+        : "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80"),
+    candidateEmail:
+      backendApp.candidateEmail ||
+      extra?.candidateEmail ||
+      "ungvien@jobmatch.ai",
+    candidateHeadline: backendApp.candidateHeadline || "Chưa cập nhật chức danh",
+    candidateLocation: backendApp.candidateLocation || "Chưa cập nhật địa điểm",
+    candidateSummary: backendApp.candidateSummary || "Chưa có phần giới thiệu bản thân.",
+    candidateSkills: backendApp.candidateSkills && backendApp.candidateSkills.length > 0
+      ? backendApp.candidateSkills
+      : [],
     cvId: backendApp.cvId,
-    cvTitle: extra?.cvTitle || "CV Ứng tuyển",
+    cvTitle: backendApp.cvOriginalFilename || extra?.cvTitle || "CV_Ung_Tuyen.pdf",
     appliedAt: backendApp.createdAt,
     status: mapBackendApplicationStatus(backendApp.status),
     matchScore: extra?.matchScore ?? 85,

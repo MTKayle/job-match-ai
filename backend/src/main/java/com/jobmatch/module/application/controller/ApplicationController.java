@@ -56,6 +56,17 @@ public class ApplicationController {
         return ResponseEntity.ok(applicationService.listCandidateApplications(principal.getId(), pageable));
     }
 
+    @Operation(summary = "Get all applications submitted to recruiter's company")
+    @GetMapping("/company")
+    @SecurityRequirement(name = "BearerAuth")
+    @PreAuthorize("hasRole('RECRUITER')")
+    public ResponseEntity<Page<ApplicationResponse>> listCompanyApplications(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PageableDefault(size = 30, sort = "createdAt") Pageable pageable
+    ) {
+        return ResponseEntity.ok(applicationService.listCompanyApplications(principal.getId(), pageable));
+    }
+
     @Operation(summary = "Get application details (Owner - Candidate or Recruiter)")
     @GetMapping("/{id}")
     @SecurityRequirement(name = "BearerAuth")

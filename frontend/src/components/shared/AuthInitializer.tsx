@@ -39,7 +39,7 @@ export function AuthInitializer() {
       // Priority 1: If current page is strictly a recruiter route
       if (pathname.startsWith("/recruiter")) {
         if (currentRole !== "recruiter") {
-          switchDemoRole("recruiter");
+          setRole("recruiter");
         }
         localStorage.setItem("jobmatch_user_role", "recruiter");
         return;
@@ -53,7 +53,7 @@ export function AuthInitializer() {
         pathname.startsWith("/applications")
       ) {
         if (currentRole !== "candidate") {
-          switchDemoRole("candidate");
+          setRole("candidate");
         }
         localStorage.setItem("jobmatch_user_role", "candidate");
         return;
@@ -62,7 +62,7 @@ export function AuthInitializer() {
       // Priority 3: Shared routes (e.g., '/', '/profile') -> Restore saved role from localStorage
       if (savedRole && (savedRole === "recruiter" || savedRole === "candidate")) {
         if (currentRole !== savedRole) {
-          switchDemoRole(savedRole);
+          setRole(savedRole);
         }
       }
     } catch (e) {

@@ -125,7 +125,7 @@ export function HeroSection() {
                     className="w-9 h-9 rounded-full object-cover border border-indigo-500/40"
                   />
                   <div>
-                    <h4 className="font-bold text-xs text-white">Lê Quang Thành</h4>
+                    <h4 className="font-bold text-xs text-white">Nguyễn Minh Tuấn</h4>
                     <p className="text-[10px] text-slate-400">Fullstack React & Next.js • 2+ năm KN</p>
                   </div>
                 </div>

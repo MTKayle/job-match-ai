@@ -42,6 +42,7 @@ function JobsPageContent() {
   const searchParams = useSearchParams();
   const queryParam = searchParams.get("query") || "";
   const jobIdParam = searchParams.get("jobId") || "";
+  const filterParam = searchParams.get("filter") || "";
 
   const [jobs, setJobs] = useState<(Job & { matchScore: number; matchExplanation?: string })[]>([]);
   const [loading, setLoading] = useState(true);
@@ -57,6 +58,7 @@ function JobsPageContent() {
   const [locationFilter, setLocationFilter] = useState("Tất cả địa điểm");
   const [workplaceFilter, setWorkplaceFilter] = useState("Tất cả");
   const [minScoreFilter, setMinScoreFilter] = useState<number>(0);
+  const [onlySaved, setOnlySaved] = useState(filterParam === "saved");
   const [scoreSortOrder, setScoreSortOrder] = useState<"desc" | "asc">("desc");
 
   // Detail View Tab
@@ -67,7 +69,17 @@ function JobsPageContent() {
   const [appliedSuccess, setAppliedSuccess] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
-  const { savedJobIds, toggleSaveJob } = useAppStore();
+  const { savedJobIds, toggleSaveJob, appliedJobIds, syncAppliedJobs } = useAppStore();
+
+  useEffect(() => {
+    syncAppliedJobs();
+  }, [syncAppliedJobs]);
+
+  useEffect(() => {
+    if (filterParam === "saved") {
+      setOnlySaved(true);
+    }
+  }, [filterParam]);
 
   useEffect(() => {
     if (queryParam) {
@@ -122,6 +134,9 @@ function JobsPageContent() {
         if (workplaceFilter !== "Tất cả") {
           filtered = filtered.filter((j) => j.workplaceType === workplaceFilter);
         }
+        if (onlySaved) {
+          filtered = filtered.filter((j) => savedJobIds.includes(j.id));
+        }
 
         setJobs(filtered);
         if (filtered.length > 0) {
@@ -149,7 +164,7 @@ function JobsPageContent() {
 
   useEffect(() => {
     loadJobs();
-  }, [searchQuery, queryParam, locationFilter, workplaceFilter, minScoreFilter, jobIdParam]);
+  }, [searchQuery, queryParam, locationFilter, workplaceFilter, minScoreFilter, jobIdParam, onlySaved, savedJobIds]);
 
   // Re-sort existing jobs immediately when user changes score sort order
   useEffect(() => {
@@ -193,26 +208,21 @@ function JobsPageContent() {
           if (matchResult && matchResult.overallScore !== undefined) {
             const overall = Number(matchResult.overallScore);
             const normalizedScore = overall <= 1 ? Math.round(overall * 100) : Math.round(overall);
-            const realMatched = matchResult.matchedSkills && matchResult.matchedSkills.length > 0
+
+            // Strictly take the real response from API - NO mock, NO fallback slicing
+            const realMatched: string[] = Array.isArray(matchResult.matchedSkills)
               ? matchResult.matchedSkills
-              : selectedJob.skillsRequired.slice(0, 3);
-            const realMissing = matchResult.missingSkills && matchResult.missingSkills.length > 0
+              : (Array.isArray((matchResult as any).matched_skills) ? (matchResult as any).matched_skills : []);
+            const realMissing: string[] = Array.isArray(matchResult.missingSkills)
               ? matchResult.missingSkills
-              : selectedJob.skillsRequired.slice(3, 5);
+              : (Array.isArray((matchResult as any).missing_skills) ? (matchResult as any).missing_skills : []);
 
             const breakdown: MatchBreakdown = {
               overallScore: normalizedScore,
-              categoryScores: {
-                skills: matchResult.skillScore ? Math.round(Number(matchResult.skillScore) * 100) : 85,
-                experience: matchResult.experienceScore ? Math.round(Number(matchResult.experienceScore) * 100) : 80,
-                education: matchResult.educationScore ? Math.round(Number(matchResult.educationScore) * 100) : 85,
-                certifications: 80,
-                language: 85,
-              },
               matchedSkills: realMatched,
               missingSkills: realMissing,
               relevantExperienceSummary: "Kinh nghiệm và kỹ năng của bạn đã được đối sánh qua AI Vector Matching & Explainable Fast Match.",
-              explanation: matchResult.explanation || `Độ tương thích đạt ${normalizedScore}%. Hồ sơ đáp ứng tốt các yêu cầu chính.`,
+              explanation: matchResult.explanation || `Độ tương thích đạt ${normalizedScore}%.`,
               skillGapAnalysis: realMissing.map((s) => ({
                 missingSkill: s,
                 importance: "Medium",
@@ -232,22 +242,15 @@ function JobsPageContent() {
             return;
           }
 
-          // Fallback based on real selected job data when match calculation is still pending
+          // Fallback only when match calculation failed or no response from AI
           setMatchAnalysis({
-            overallScore: 80,
-            categoryScores: { skills: 80, experience: 80, education: 80, certifications: 80, language: 80 },
-            matchedSkills: selectedJob.skillsRequired.slice(0, 2),
-            missingSkills: selectedJob.skillsRequired.slice(2, 4),
-            relevantExperienceSummary: "Dữ liệu được trích xuất từ các yêu cầu tuyển dụng thực tế của doanh nghiệp.",
-            explanation: `Hồ sơ đáp ứng các yêu cầu cơ bản của vị trí ${selectedJob.title}.`,
-            skillGapAnalysis: selectedJob.skillsRequired.slice(2, 4).map((s) => ({
-              missingSkill: s,
-              importance: "Medium",
-              recommendation: `Bổ sung kiến thức thực tế về ${s}.`,
-            })),
-            interviewPreparationTips: [
-              "Chuẩn bị kỹ các dự án tiêu biểu liên quan đến công nghệ cốt lõi.",
-            ],
+            overallScore: 0,
+            matchedSkills: [],
+            missingSkills: [],
+            relevantExperienceSummary: "",
+            explanation: `Chưa có dữ liệu phân tích tương thích AI cho vị trí ${selectedJob.title}.`,
+            skillGapAnalysis: [],
+            interviewPreparationTips: [],
           });
           setAnalysisLoading(false);
         } catch {
@@ -348,14 +351,28 @@ function JobsPageContent() {
               setLocationFilter("Tất cả địa điểm");
               setWorkplaceFilter("Tất cả");
               setMinScoreFilter(0);
+              setOnlySaved(false);
             }}
             className={`px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
-              minScoreFilter === 0 && locationFilter === "Tất cả địa điểm" && workplaceFilter === "Tất cả"
+              !onlySaved && minScoreFilter === 0 && locationFilter === "Tất cả địa điểm" && workplaceFilter === "Tất cả"
                 ? "bg-zinc-900 text-white border-zinc-900"
                 : "bg-zinc-50 text-zinc-600 border-zinc-200 hover:bg-zinc-100"
             }`}
           >
             Tất cả ({jobs.length})
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setOnlySaved(!onlySaved)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
+              onlySaved
+                ? "bg-zinc-900 text-white border-zinc-900 shadow-2xs font-bold"
+                : "bg-zinc-50 text-zinc-600 border-zinc-200 hover:bg-zinc-100"
+            }`}
+          >
+            <Bookmark className={`w-3.5 h-3.5 ${onlySaved ? "fill-white text-white" : "text-zinc-500"}`} />
+            <span>Việc đã lưu ({savedJobIds.length})</span>
           </button>
 
           <button
@@ -468,13 +485,29 @@ function JobsPageContent() {
           ) : jobs.length === 0 ? (
             <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center">
               <Briefcase className="w-10 h-10 text-slate-300 mx-auto mb-2" />
-              <p className="text-sm font-semibold text-slate-700">Không tìm thấy việc làm phù hợp</p>
-              <p className="text-xs text-slate-400 mt-1">Hãy thử nới lỏng các tiêu chí lọc hoặc tìm từ khóa khác</p>
+              <p className="text-sm font-semibold text-slate-700">
+                {onlySaved ? "Chưa có việc làm nào được lưu" : "Không tìm thấy việc làm phù hợp"}
+              </p>
+              <p className="text-xs text-slate-400 mt-1">
+                {onlySaved
+                  ? "Bấm vào biểu tượng Lưu tin ở các công việc để xem lại sau bất cứ lúc nào."
+                  : "Hãy thử nới lỏng các tiêu chí lọc hoặc tìm từ khóa khác"}
+              </p>
+              {onlySaved && (
+                <button
+                  type="button"
+                  onClick={() => setOnlySaved(false)}
+                  className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-zinc-900 text-white hover:bg-black transition cursor-pointer"
+                >
+                  Xem tất cả việc làm
+                </button>
+              )}
             </div>
           ) : (
             jobs.map((job) => {
               const isSelected = selectedJob?.id === job.id;
               const isSaved = savedJobIds.includes(job.id);
+              const isApplied = appliedJobIds.includes(job.id);
               const score = job.matchScore;
 
               return (
@@ -551,18 +584,26 @@ function JobsPageContent() {
                       {formatSalary(job.minSalary, job.maxSalary)} / tháng
                     </span>
 
-                    <span
-                      className={`inline-flex items-center gap-1 font-bold px-2 py-0.5 rounded-md text-xs border ${
-                        score >= 85
-                          ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                          : score >= 70
-                          ? "bg-sky-50 text-sky-800 border-sky-200"
-                          : "bg-zinc-50 text-zinc-700 border-zinc-200"
-                      }`}
-                    >
-                      <Sparkles className="w-3 h-3 text-amber-500" />
-                      <span>{score}% Match</span>
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {isApplied && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          <Check className="w-3 h-3 text-emerald-600" />
+                          Đã nộp
+                        </span>
+                      )}
+                      <span
+                        className={`inline-flex items-center gap-1 font-bold px-2 py-0.5 rounded-md text-xs border ${
+                          score >= 85
+                            ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                            : score >= 70
+                            ? "bg-sky-50 text-sky-800 border-sky-200"
+                            : "bg-zinc-50 text-zinc-700 border-zinc-200"
+                        }`}
+                      >
+                        <Sparkles className="w-3 h-3 text-amber-500" />
+                        <span>{score}% Match</span>
+                      </span>
+                    </div>
                   </div>
                 </div>
               );
@@ -654,13 +695,20 @@ function JobsPageContent() {
 
                 {/* Main Action CTAs */}
                 <div className="flex flex-wrap items-center gap-2.5 mt-4">
-                  <button
-                    onClick={() => setIsApplyModalOpen(true)}
-                    className="flex items-center gap-2 px-5 py-2.5 bg-zinc-900 hover:bg-black text-white font-semibold text-xs rounded-xl shadow-xs hover:shadow transition cursor-pointer"
-                  >
-                    <Send className="w-4 h-4" />
-                    <span>Ứng tuyển ngay</span>
-                  </button>
+                  {appliedJobIds.includes(selectedJob.id) ? (
+                    <div className="flex items-center gap-2 px-5 py-2.5 bg-emerald-50 text-emerald-800 font-bold text-xs rounded-xl border border-emerald-200 shadow-2xs">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                      <span>Đã nộp hồ sơ ứng tuyển</span>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => setIsApplyModalOpen(true)}
+                      className="flex items-center gap-2 px-5 py-2.5 bg-zinc-900 hover:bg-black text-white font-semibold text-xs rounded-xl shadow-xs hover:shadow transition cursor-pointer"
+                    >
+                      <Send className="w-4 h-4" />
+                      <span>Ứng tuyển ngay</span>
+                    </button>
+                  )}
 
                   <Link
                     href={`/interview/new?jobId=${selectedJob.id}`}

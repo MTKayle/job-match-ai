@@ -13,7 +13,9 @@ export interface BackendMatchResultResponse {
   educationScore?: number;
   explanation?: string;
   matchedSkills?: string[];
+  matched_skills?: string[];
   missingSkills?: string[];
+  missing_skills?: string[];
   createdAt: string;
 }
 

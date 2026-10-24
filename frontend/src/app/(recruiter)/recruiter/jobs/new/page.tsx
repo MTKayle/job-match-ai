@@ -10,7 +10,15 @@ import { getRecruiterProfileApi, updateRecruiterProfileApi } from "@/lib/api/rec
 import { useAppStore } from "@/store/useAppStore";
 import { WorkplaceType, EmploymentType, ExperienceLevel } from "@/types";
 import { formatSalary } from "@/lib/utils";
-import { ArrowLeft, Loader2, X, AlertCircle } from "lucide-react";
+import { ArrowLeft, Loader2, X, AlertCircle, Upload, Image as ImageIcon, Trash2, Check } from "lucide-react";
+
+const PRESET_LOGOS = [
+  { name: "FPT Software", url: "/images/companies/fpt.svg" },
+  { name: "TechNova", url: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=120&auto=format&fit=crop&q=80" },
+  { name: "VNG Corp", url: "https://images.unsplash.com/photo-1572021335469-31706a17aaef?w=120&auto=format&fit=crop&q=80" },
+  { name: "Viettel", url: "https://images.unsplash.com/photo-1549923746-c502d488b3ea?w=120&auto=format&fit=crop&q=80" },
+  { name: "VinAI", url: "https://images.unsplash.com/photo-1551434678-e076c223a692?w=120&auto=format&fit=crop&q=80" },
+];
 
 export default function NewJobPostingPage() {
   const router = useRouter();
@@ -18,6 +26,9 @@ export default function NewJobPostingPage() {
 
   // Job Form State
   const [title, setTitle] = useState("");
+  const [companyLogo, setCompanyLogo] = useState<string>("/images/companies/fpt.svg");
+  const [logoFileName, setLogoFileName] = useState<string>("");
+  const [customLogoUrl, setCustomLogoUrl] = useState<string>("");
   const [workplaceType, setWorkplaceType] = useState<WorkplaceType>("Hybrid");
   const [employmentType, setEmploymentType] = useState<EmploymentType>("Full-time");
   const [experienceLevel, setExperienceLevel] = useState<ExperienceLevel>("Middle (2-4 năm)");
@@ -106,6 +117,28 @@ export default function NewJobPostingPage() {
       req: "• Có 2-4 năm kinh nghiệm toàn diện với hệ sinh thái JavaScript/TypeScript.\n• Hiểu sâu về database PostgreSQL và tối ưu hóa truy vấn.\n• Có trách nhiệm cao với chất lượng sản phẩm."
     }
   ];
+
+  const handleLogoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setErrorMessage("Vui lòng chọn file hình ảnh hợp lệ (PNG, JPG, SVG, WebP)");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setErrorMessage("Dung lượng logo không được vượt quá 5MB");
+      return;
+    }
+    setLogoFileName(file.name);
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const res = event.target?.result as string;
+      if (res) {
+        setCompanyLogo(res);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
 
   const handleApplyTemplate = (tmpl: typeof JD_TEMPLATES[0]) => {
     setTitle(tmpl.title);
@@ -227,6 +260,12 @@ export default function NewJobPostingPage() {
 
       if (newJob?.id) {
         await publishJobApi(newJob.id).catch(() => null);
+        if (companyLogo) {
+          try {
+            localStorage.setItem(`job_logo_${newJob.id}`, companyLogo);
+            localStorage.setItem("company_logo_custom", companyLogo);
+          } catch {}
+        }
       }
 
       setSuccess(true);
@@ -297,8 +336,94 @@ export default function NewJobPostingPage() {
           <div className="space-y-4">
             <div className="pb-2 border-b border-zinc-200">
               <h2 className="text-sm font-bold uppercase tracking-wider text-zinc-900">
-                1. Thông tin vị trí
+                1. Thông tin vị trí & Logo thương hiệu
               </h2>
+            </div>
+
+            {/* Logo upload component */}
+            <div className="p-4 bg-zinc-50 border border-zinc-200 rounded-xl space-y-3">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold uppercase tracking-wider text-zinc-800 flex items-center gap-1.5">
+                  <ImageIcon className="w-4 h-4 text-zinc-700" />
+                  <span>Ảnh logo của Job / Doanh nghiệp</span>
+                </label>
+                {companyLogo && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCompanyLogo("/images/companies/fpt.svg");
+                      setLogoFileName("");
+                      setCustomLogoUrl("");
+                    }}
+                    className="text-[11px] text-zinc-500 hover:text-red-600 flex items-center gap-1 transition-colors"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    <span>Đặt lại mặc định</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                {/* Logo Preview Frame */}
+                <div className="w-16 h-16 rounded-xl border border-zinc-300 bg-white p-2 flex items-center justify-center shrink-0 shadow-2xs">
+                  <img
+                    src={companyLogo || "/images/companies/fpt.svg"}
+                    alt="Logo preview"
+                    className="w-full h-full object-contain"
+                  />
+                </div>
+
+                {/* Upload Action & Presets */}
+                <div className="flex-1 space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-zinc-950 hover:bg-zinc-800 text-white rounded-lg text-xs font-medium cursor-pointer transition shadow-2xs">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>{logoFileName ? "Thay đổi ảnh logo" : "Tải ảnh logo lên"}</span>
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/svg+xml,image/webp"
+                        onChange={handleLogoFileChange}
+                        className="hidden"
+                      />
+                    </label>
+                    {logoFileName ? (
+                      <span className="text-xs text-zinc-700 font-mono font-medium truncate max-w-[220px]">
+                        {logoFileName}
+                      </span>
+                    ) : (
+                      <span className="text-[11px] text-zinc-400">
+                        (Hỗ trợ PNG, JPG, SVG, WebP tối đa 5MB)
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Preset Logos */}
+                  <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                    <span className="text-[11px] text-zinc-500">Logo mẫu:</span>
+                    {PRESET_LOGOS.map((p) => {
+                      const isActive = companyLogo === p.url;
+                      return (
+                        <button
+                          key={p.name}
+                          type="button"
+                          onClick={() => {
+                            setCompanyLogo(p.url);
+                            setLogoFileName("");
+                          }}
+                          className={`px-2 py-0.5 rounded text-[11px] border transition-colors flex items-center gap-1 ${
+                            isActive
+                              ? "bg-zinc-900 text-white border-zinc-900 font-medium"
+                              : "bg-white text-zinc-700 border-zinc-200 hover:border-zinc-400"
+                          }`}
+                        >
+                          {isActive && <Check className="w-2.5 h-2.5" />}
+                          <span>{p.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
             </div>
 
             <div>
@@ -609,7 +734,7 @@ export default function NewJobPostingPage() {
             <div className="flex items-start gap-3.5">
               <div className="w-12 h-12 rounded-lg border border-zinc-200 bg-white p-1.5 flex items-center justify-center shrink-0">
                 <img
-                  src="/images/companies/fpt.svg"
+                  src={companyLogo || "/images/companies/fpt.svg"}
                   alt="Company Logo"
                   className="w-full h-full object-contain"
                 />

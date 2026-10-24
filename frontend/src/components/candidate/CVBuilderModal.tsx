@@ -120,15 +120,14 @@ export function CVBuilderModal({ isOpen, onClose, initialCV, onSavedSuccess }: C
 
   // CV Form Data
   const [formData, setFormData] = useState<CV["extractedData"]>({
-    fullName: candidate.name || "Lê Quang Thành",
-    email: candidate.email || "quangthanh@tdtu.edu.vn",
-    phone: "+84 987 654 321",
-    title: "Kỹ sư Phần mềm (React / Next.js / AI)",
-    location: "TP. Hồ Chí Minh, Việt Nam",
-    avatar: candidate.avatar || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
-    summary:
-      "Kỹ sư Kỹ thuật Phần mềm với 2+ năm kinh nghiệm xây dựng ứng dụng web hiện đại (React, Next.js, Node.js, TypeScript). Thành thạo tích hợp mô hình ngôn ngữ lớn (GenAI, LLM APIs) và tối ưu hóa hiệu năng ứng dụng cho trải nghiệm người dùng vượt trội.",
-    skills: ["React", "Next.js", "TypeScript", "Tailwind CSS", "Node.js", "RESTful API", "Prompt Engineering", "Git"],
+    fullName: candidate.name || "",
+    email: candidate.email || "",
+    phone: candidate.phone || "",
+    title: candidate.title || "",
+    location: candidate.location || "",
+    avatar: candidate.avatar || "",
+    summary: candidate.bio || "",
+    skills: ["React", "Next.js", "TypeScript", "Tailwind CSS"],
     experience: [
       {
         role: "Frontend Developer (Part-time)",
@@ -205,11 +204,11 @@ export function CVBuilderModal({ isOpen, onClose, initialCV, onSavedSuccess }: C
   // Autofill Demo Data
   const handleAutofillDemo = () => {
     setFormData({
-      fullName: "Lê Quang Thành",
-      email: "quangthanh@tdtu.edu.vn",
-      phone: "+84 987 654 321",
-      title: "Senior Fullstack & AI Engineer",
-      location: "TP. Hồ Chí Minh",
+      fullName: candidate.name || "Nguyễn Văn A",
+      email: candidate.email || "candidate@jobmatch.ai",
+      phone: candidate.phone || "+84 912 345 678",
+      title: candidate.title || "Senior Fullstack & AI Engineer",
+      location: candidate.location || "TP. Hồ Chí Minh",
       avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
       summary:
         "Kỹ sư phần mềm xuất sắc với kinh nghiệm thực chiến phát triển các giải pháp Web quy mô lớn và ứng dụng Generative AI. Đam mê thiết kế kiến trúc sạch, tối ưu trải nghiệm và dẫn dắt đội ngũ kỹ thuật đạt năng suất cao.",

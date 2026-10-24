@@ -15,12 +15,19 @@ interface ApplyModalProps {
 }
 
 export function ApplyModal({ job, matchScore, isOpen, onClose, onSuccess }: ApplyModalProps) {
-  const { candidate, cvs } = useAppStore();
-  const [selectedCvId, setSelectedCvId] = useState(candidate.primaryCvId || cvs[0]?.id || "");
+  const { candidate, cvs, markJobAsApplied } = useAppStore();
+  const fallbackCvId = candidate.primaryCvId || cvs[0]?.id || "c0000000-0000-0000-0000-000000000001";
+  const [selectedCvId, setSelectedCvId] = useState(fallbackCvId);
   const [notes, setNotes] = useState("");
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!selectedCvId && fallbackCvId) {
+      setSelectedCvId(fallbackCvId);
+    }
+  }, [fallbackCvId, selectedCvId]);
 
   if (!isOpen) return null;
 
@@ -29,7 +36,7 @@ export function ApplyModal({ job, matchScore, isOpen, onClose, onSuccess }: Appl
     setLoading(true);
     setErrorMessage(null);
 
-    const activeCvId = selectedCvId || candidate.primaryCvId || cvs[0]?.id;
+    const activeCvId = selectedCvId || fallbackCvId;
     if (!activeCvId) {
       setErrorMessage("Bạn chưa có CV nào trong hồ sơ. Vui lòng tải lên CV trước khi nộp đơn.");
       setLoading(false);
@@ -40,6 +47,41 @@ export function ApplyModal({ job, matchScore, isOpen, onClose, onSuccess }: Appl
       await applyJobApi({
         jobId: job.id,
         cvId: activeCvId,
+      });
+
+      markJobAsApplied(job.id);
+
+      // Create notification for Recruiter
+      const addNotification = useAppStore.getState().addNotification;
+      addNotification({
+        id: `notif-app-${Date.now()}`,
+        recipientRole: "recruiter",
+        type: "application_received",
+        title: `Ứng viên mới: ${candidate.name || "Ứng viên"}`,
+        desc: `Vừa nộp hồ sơ vào vị trí "${job.title}". Điểm so khớp AI: ${matchScore}%. Bấm để xem chi tiết.`,
+        time: "Vừa xong",
+        timestamp: Date.now(),
+        unread: true,
+        link: `/recruiter/applicants?jobId=${job.id}`,
+        jobId: job.id,
+        jobTitle: job.title,
+        candidateName: candidate.name,
+        matchScore: matchScore,
+      });
+
+      // Create notification for Candidate
+      addNotification({
+        id: `notif-cand-${Date.now()}`,
+        recipientRole: "candidate",
+        type: "application_received",
+        title: "Nộp hồ sơ thành công!",
+        desc: `Hồ sơ của bạn đã được chuyển đến nhà tuyển dụng cho vị trí "${job.title}".`,
+        time: "Vừa xong",
+        timestamp: Date.now(),
+        unread: true,
+        link: "/applications",
+        jobId: job.id,
+        jobTitle: job.title,
       });
 
       setSubmitted(true);

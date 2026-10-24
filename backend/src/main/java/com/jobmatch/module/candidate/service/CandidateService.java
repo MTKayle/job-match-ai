@@ -83,10 +83,9 @@ public class CandidateService {
                 });
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public CandidateProfileResponse getProfile(UUID userId) {
-        CandidateProfile profile = profileRepository.findByUserId(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("CandidateProfile", "userId", userId));
+        CandidateProfile profile = getOrCreateProfileEntity(userId);
         return CandidateProfileResponse.fromEntity(profile);
     }
 

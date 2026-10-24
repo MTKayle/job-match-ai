@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { useAppStore } from "@/store/useAppStore";
 import { JobMatchLogo } from "@/components/shared/Logo";
 import {
@@ -59,6 +60,7 @@ export function AuthModal() {
     currentRole
   } = useAppStore();
 
+  const router = useRouter();
   const isVi = language === "vi";
 
   const [activeTab, setActiveTab] = useState<"login" | "register">("login");
@@ -119,7 +121,7 @@ export function AuthModal() {
 
   const handleGoogleLogin = () => {
     login(selectedRole, {
-      name: selectedRole === "candidate" ? "Lê Quang Thành (Google)" : "Lương Minh Tân (Google)",
+      name: selectedRole === "candidate" ? "Ứng viên (Google)" : "Nhà tuyển dụng (Google)",
       email: selectedRole === "candidate" ? "quangthanh.google@gmail.com" : "minhtan.google@fptsoftware.com",
       companyName: selectedRole === "recruiter" ? "FPT Software (Google Workspace)" : undefined,
     });
@@ -198,10 +200,15 @@ export function AuthModal() {
     setIsSubmitting(false);
 
     if (result.success) {
-      setSuccessMsg(isVi ? "Đăng ký tài khoản thành công qua Backend!" : "Account created successfully via Backend!");
+      setSuccessMsg(
+        isVi
+          ? "Đăng ký thành công! Vui lòng hoàn thiện thông tin tài khoản..."
+          : "Registration successful! Please complete your profile info..."
+      );
       setTimeout(() => {
         closeAuthModal();
-      }, 600);
+        router.push("/profile?onboarding=true");
+      }, 700);
     } else {
       if (result.error && result.error.includes("Không thể kết nối đến máy chủ")) {
         setErrorMsg(
@@ -216,10 +223,15 @@ export function AuthModal() {
             role: selectedRole,
             companyName: selectedRole === "recruiter" ? companyName : undefined,
           });
-          setSuccessMsg(isVi ? "Đăng ký chế độ Demo thành công!" : "Account created in Demo mode!");
+          setSuccessMsg(
+            isVi
+              ? "Đăng ký thành công! Vui lòng hoàn thiện thông tin tài khoản..."
+              : "Registration successful! Please complete your profile info..."
+          );
           setTimeout(() => {
             closeAuthModal();
-          }, 600);
+            router.push("/profile?onboarding=true");
+          }, 700);
         }, 1000);
       } else {
         setErrorMsg(result.error || (isVi ? "Đăng ký thất bại" : "Registration failed"));
@@ -308,7 +320,7 @@ export function AuthModal() {
                 type="button"
                 onClick={() => handleQuickLogin("candidate")}
                 className="px-2 py-1.5 bg-white hover:bg-emerald-50 text-[#009951] rounded-xl text-xs font-bold transition flex items-center justify-center gap-1 shadow-sm cursor-pointer text-center"
-                title="Đăng nhập ngay vai trò Ứng viên Lê Quang Thành"
+                title="Đăng nhập tài khoản Ứng viên demo"
               >
                 <span>{isVi ? "Ứng viên" : "Candidate"}</span>
                 <ArrowRight className="w-3 h-3 shrink-0" />

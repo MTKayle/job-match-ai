@@ -102,7 +102,9 @@ export function determineRequiredRole(endpoint: string): "candidate" | "recruite
     endpoint.includes("/api/v1/jobs/my") ||
     endpoint.includes("/publish") ||
     endpoint.includes("/close") ||
-    endpoint.includes("/candidates/ranking")
+    endpoint.includes("/candidates/ranking") ||
+    (endpoint.includes("/api/v1/jobs/") && endpoint.includes("/applications")) ||
+    (endpoint.includes("/api/v1/applications/") && (endpoint.includes("/status") || endpoint.includes("/screening")))
   ) {
     return "recruiter";
   }
@@ -114,7 +116,10 @@ export function determineRequiredRole(endpoint: string): "candidate" | "recruite
     endpoint.includes("/match?") ||
     endpoint.endsWith("/coaching") ||
     endpoint.includes("/coaching?") ||
-    endpoint.includes("/applications/me")
+    endpoint === "/api/v1/applications" ||
+    endpoint.startsWith("/api/v1/applications?") ||
+    endpoint.includes("/applications/me") ||
+    (endpoint.includes("/api/v1/applications/") && endpoint.endsWith("/cv"))
   ) {
     return "candidate";
   }

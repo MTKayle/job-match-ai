@@ -279,7 +279,7 @@ export default function InterviewHubPage() {
             <p className="mt-3 text-xs sm:text-sm text-slate-600 leading-relaxed max-w-2xl font-normal">
               {activeMeta.description} Ứng viên{" "}
               <span className="font-semibold text-slate-800">
-                {candidate?.name || "Lê Quang Thành"}
+                {candidate?.name || "Ứng viên"}
               </span>{" "}
               được hệ thống tối ưu hóa câu hỏi thích ứng theo thời gian thực.
             </p>

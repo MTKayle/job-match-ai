@@ -39,7 +39,7 @@ export function AccountSettingsModal({ isOpen, onClose }: AccountSettingsModalPr
   // Candidate fields state
   const [name, setName] = useState(candidate.name);
   const [email, setEmail] = useState(candidate.email);
-  const [phone, setPhone] = useState(candidate.phone || "+84 987 654 321");
+  const [phone, setPhone] = useState(candidate.phone || "");
   const [avatar, setAvatar] = useState(candidate.avatar);
   const [title, setTitle] = useState(candidate.title || "");
   const [location, setLocation] = useState(candidate.location || "");
@@ -59,7 +59,7 @@ export function AccountSettingsModal({ isOpen, onClose }: AccountSettingsModalPr
       if (currentRole === "candidate") {
         setName(candidate.name);
         setEmail(candidate.email);
-        setPhone(candidate.phone || "+84 987 654 321");
+        setPhone(candidate.phone || "");
         setAvatar(candidate.avatar);
         setTitle(candidate.title || "");
         setLocation(candidate.location || "");
@@ -262,7 +262,7 @@ export function AccountSettingsModal({ isOpen, onClose }: AccountSettingsModalPr
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   required
-                  placeholder="Lê Quang Thành"
+                  placeholder="Nguyễn Văn A"
                   className="w-full text-xs pl-8 pr-3 py-2 border border-zinc-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-zinc-900 bg-white"
                 />
                 <User className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
@@ -300,7 +300,7 @@ export function AccountSettingsModal({ isOpen, onClose }: AccountSettingsModalPr
                       type="text"
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
-                      placeholder="+84 987 654 321"
+                      placeholder="+84 912 345 678"
                       className="w-full text-xs pl-8 pr-3 py-2 border border-zinc-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-zinc-900 bg-white"
                     />
                     <Phone className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />

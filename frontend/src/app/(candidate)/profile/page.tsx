@@ -1,8 +1,10 @@
 "use client";
 
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect, Suspense } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useAppStore } from "@/store/useAppStore";
+import { getProfileApi, updateProfileApi } from "@/lib/api/candidate";
 import {
   User,
   Mail,
@@ -26,7 +28,8 @@ import {
   X,
   Bell,
   Eye,
-  Check
+  Check,
+  AlertCircle
 } from "lucide-react";
 
 function LinkedinIcon({ className = "w-4 h-4" }: { className?: string }) {
@@ -45,7 +48,7 @@ function GithubIcon({ className = "w-4 h-4" }: { className?: string }) {
   );
 }
 
-export default function ProfilePage() {
+function ProfileContent() {
   const {
     currentRole,
     candidate,
@@ -56,6 +59,9 @@ export default function ProfilePage() {
     cvs
   } = useAppStore();
 
+  const searchParams = useSearchParams();
+  const isOnboarding = searchParams?.get("onboarding") === "true" || searchParams?.get("newAccount") === "true";
+
   const isVi = language === "vi";
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -63,37 +69,25 @@ export default function ProfilePage() {
   const [activeTab, setActiveTab] = useState<"personal" | "skills" | "links" | "preferences">("personal");
 
   // Form State - Candidate
-  const [name, setName] = useState(candidate.name);
-  const [email, setEmail] = useState(candidate.email);
-  const [phone, setPhone] = useState(candidate.phone || "+84 987 654 321");
-  const [avatar, setAvatar] = useState(candidate.avatar);
-  const [title, setTitle] = useState(candidate.title || "Frontend & Fullstack Web Developer");
-  const [location, setLocation] = useState(candidate.location || "TP. Hồ Chí Minh, Việt Nam");
-  const [bio, setBio] = useState(
-    candidate.bio ||
-      "Kỹ sư phần mềm đam mê xây dựng trải nghiệm web hiệu năng cao, ứng dụng AI thông minh và tối ưu hoá giao diện người dùng theo chuẩn quốc tế."
-  );
+  const [name, setName] = useState(candidate.name || "");
+  const [email, setEmail] = useState(candidate.email || "");
+  const [phone, setPhone] = useState(candidate.phone || "");
+  const [avatar, setAvatar] = useState(candidate.avatar || "");
+  const [title, setTitle] = useState(candidate.title || "");
+  const [location, setLocation] = useState(candidate.location || "");
+  const [bio, setBio] = useState(candidate.bio || "");
 
   // Career & skills preferences
-  const [skills, setSkills] = useState<string[]>([
-    "React",
-    "Next.js",
-    "TypeScript",
-    "Tailwind CSS",
-    "Node.js",
-    "RESTful API",
-    "Git",
-    "AI Prompt Engineering"
-  ]);
+  const [skills, setSkills] = useState<string[]>([]);
   const [newSkill, setNewSkill] = useState("");
-  const [experienceLevel, setExperienceLevel] = useState("2 - 3 năm kinh nghiệm");
-  const [salaryExpectation, setSalaryExpectation] = useState("20,000,000 - 30,000,000 VNĐ");
-  const [workPreference, setWorkPreference] = useState("Toàn thời gian (Full-time) / Hybrid");
+  const [experienceLevel, setExperienceLevel] = useState("");
+  const [salaryExpectation, setSalaryExpectation] = useState("");
+  const [workPreference, setWorkPreference] = useState("Toàn thời gian (Full-time)");
 
   // Social links
-  const [linkedin, setLinkedin] = useState("https://linkedin.com/in/quangthanh-tdtu");
-  const [github, setGithub] = useState("https://github.com/quangthanh-dev");
-  const [portfolio, setPortfolio] = useState("https://quangthanh.dev");
+  const [linkedin, setLinkedin] = useState("");
+  const [github, setGithub] = useState("");
+  const [portfolio, setPortfolio] = useState("");
 
   // Job Preferences & Toggles
   const [isOpenToWork, setIsOpenToWork] = useState(true);
@@ -101,12 +95,47 @@ export default function ProfilePage() {
   const [aiInterviewInvites, setAiInterviewInvites] = useState(true);
 
   // Recruiter fields
-  const [companyName, setCompanyName] = useState(recruiter.companyName || "FPT Software & AI Hub");
-  const [companyWebsite, setCompanyWebsite] = useState(recruiter.companyWebsite || "https://fptsoftware.com");
+  const [companyName, setCompanyName] = useState(recruiter.companyName || "");
+  const [companyWebsite, setCompanyWebsite] = useState(recruiter.companyWebsite || "");
 
   // UI Toast
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+
+  // Synchronize state with store candidate / recruiter updates
+  useEffect(() => {
+    if (currentRole === "candidate" && candidate.id) {
+      if (candidate.name) setName(candidate.name);
+      if (candidate.email) setEmail(candidate.email);
+      if (candidate.phone) setPhone(candidate.phone);
+      if (candidate.avatar) setAvatar(candidate.avatar);
+      if (candidate.title) setTitle(candidate.title);
+      if (candidate.location) setLocation(candidate.location);
+      if (candidate.bio) setBio(candidate.bio);
+    } else if (currentRole === "recruiter" && recruiter.id) {
+      if (recruiter.name) setName(recruiter.name);
+      if (recruiter.email) setEmail(recruiter.email);
+      if (recruiter.companyName) setCompanyName(recruiter.companyName);
+      if (recruiter.companyWebsite) setCompanyWebsite(recruiter.companyWebsite);
+      if (recruiter.avatar) setAvatar(recruiter.avatar);
+    }
+  }, [candidate, recruiter, currentRole]);
+
+  // Fetch real candidate profile from backend on mount
+  useEffect(() => {
+    if (currentRole === "candidate") {
+      getProfileApi()
+        .then((p) => {
+          if (p) {
+            if (p.headline) setTitle(p.headline);
+            if (p.location) setLocation(p.location);
+            if (p.summary) setBio(p.summary);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [currentRole]);
 
   // Handle local image file upload and convert to base64 Data URL
   const handleAvatarFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -146,34 +175,63 @@ export default function ProfilePage() {
     setSkills(skills.filter((s) => s !== skillToRemove));
   };
 
-  const handleSave = (e?: React.FormEvent) => {
+  // Dynamic Completeness Calculation
+  const calculateCompleteness = () => {
+    let score = 0;
+    if (name?.trim()) score += 20;
+    if (email?.trim()) score += 20;
+    if (phone?.trim()) score += 15;
+    if (title?.trim()) score += 15;
+    if (location?.trim()) score += 15;
+    if (bio?.trim()) score += 15;
+    return Math.min(score, 100);
+  };
+  const completeness = calculateCompleteness();
+  const needsProfileCompletion = isOnboarding || completeness < 70;
+
+  const handleSave = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    setIsSaving(true);
 
-    if (currentRole === "candidate") {
-      updateCandidate({
-        name: name.trim(),
-        email: email.trim(),
-        phone: phone.trim(),
-        avatar: avatar || candidate.avatar,
-        title: title.trim(),
-        location: location.trim(),
-        bio: bio.trim(),
-      });
-    } else {
-      updateRecruiter({
-        name: name.trim(),
-        email: email.trim(),
-        avatar: avatar || recruiter.avatar,
-        companyName: companyName.trim(),
-        companyWebsite: companyWebsite.trim(),
-      });
+    try {
+      if (currentRole === "candidate") {
+        try {
+          await updateProfileApi({
+            headline: title.trim(),
+            location: location.trim(),
+            summary: bio.trim(),
+          });
+        } catch (apiErr) {
+          console.warn("Backend updateProfileApi error:", apiErr);
+        }
+
+        updateCandidate({
+          name: name.trim(),
+          email: email.trim(),
+          phone: phone.trim(),
+          avatar: avatar || candidate.avatar,
+          title: title.trim(),
+          location: location.trim(),
+          bio: bio.trim(),
+        });
+      } else {
+        updateRecruiter({
+          name: name.trim(),
+          email: email.trim(),
+          avatar: avatar || recruiter.avatar,
+          companyName: companyName.trim(),
+          companyWebsite: companyWebsite.trim(),
+        });
+      }
+
+      setSaveSuccess(true);
+      setSaveMessage(isVi ? "Đã lưu thông tin tài khoản thành công!" : "Account settings saved successfully!");
+      setTimeout(() => {
+        setSaveSuccess(false);
+      }, 3000);
+    } finally {
+      setIsSaving(false);
     }
-
-    setSaveSuccess(true);
-    setSaveMessage(isVi ? "Đã lưu thông tin tài khoản thành công!" : "Account settings saved successfully!");
-    setTimeout(() => {
-      setSaveSuccess(false);
-    }, 3000);
   };
 
   const primaryCv = cvs.find((c) => c.isPrimary) || cvs[0];
@@ -211,10 +269,10 @@ export default function ProfilePage() {
         </div>
 
         {/* Profile Info Row */}
-        <div className="px-6 pb-6 pt-0 relative flex flex-col md:flex-row md:items-end justify-between gap-6">
-          <div className="flex flex-col sm:flex-row items-center sm:items-end gap-5 -mt-16 sm:-mt-20">
+        <div className="px-6 pb-6 pt-2 relative flex flex-col md:flex-row md:items-end justify-between gap-6">
+          <div className="flex flex-col sm:flex-row items-center sm:items-end gap-5">
             {/* Avatar with Camera upload trigger */}
-            <div className="relative group shrink-0">
+            <div className="relative group shrink-0 -mt-16 sm:-mt-20">
               <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl overflow-hidden ring-4 ring-white bg-zinc-100 shadow-xl border border-zinc-200">
                 <img
                   src={avatar}
@@ -246,7 +304,7 @@ export default function ProfilePage() {
             <div className="text-center sm:text-left space-y-1">
               <div className="flex items-center gap-2 justify-center sm:justify-start flex-wrap">
                 <h1 className="text-2xl sm:text-3xl font-extrabold text-zinc-900 tracking-tight">
-                  {name}
+                  {name || (currentRole === "candidate" ? "Ứng viên mới" : "Nhà tuyển dụng")}
                 </h1>
                 <span className="px-2 py-0.5 bg-zinc-100 text-zinc-900 text-xs font-bold rounded-md border border-zinc-200">
                   Active
@@ -254,23 +312,25 @@ export default function ProfilePage() {
               </div>
 
               <p className="text-sm font-semibold text-zinc-700">
-                {currentRole === "candidate" ? title : companyName}
+                {currentRole === "candidate"
+                  ? title || "Chưa cập nhật chức danh chuyên môn"
+                  : companyName || "Chưa cập nhật doanh nghiệp"}
               </p>
 
               <div className="flex items-center gap-3 text-xs text-slate-500 justify-center sm:justify-start flex-wrap pt-1">
                 <span className="flex items-center gap-1 font-medium">
                   <Mail className="w-3.5 h-3.5 text-slate-400" />
-                  {email}
+                  {email || "Chưa cập nhật email"}
                 </span>
                 <span>•</span>
                 <span className="flex items-center gap-1 font-medium">
                   <Phone className="w-3.5 h-3.5 text-slate-400" />
-                  {phone}
+                  {phone || "Chưa cập nhật SĐT"}
                 </span>
                 <span>•</span>
                 <span className="flex items-center gap-1 font-medium">
                   <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                  {location}
+                  {location || "Chưa cập nhật địa điểm"}
                 </span>
               </div>
             </div>
@@ -288,33 +348,92 @@ export default function ProfilePage() {
 
             <button
               onClick={() => handleSave()}
-              className="inline-flex items-center gap-2 px-5 py-2.5 bg-zinc-900 hover:bg-black text-white text-xs font-bold rounded-xl shadow-md transition cursor-pointer hover:-translate-y-0.5"
+              disabled={isSaving}
+              className="inline-flex items-center gap-2 px-5 py-2.5 bg-zinc-900 hover:bg-black text-white text-xs font-bold rounded-xl shadow-md transition cursor-pointer hover:-translate-y-0.5 disabled:opacity-50"
             >
               <Save className="w-4 h-4" />
-              <span>Lưu thay đổi</span>
+              <span>{isSaving ? "Đang lưu..." : "Lưu thay đổi"}</span>
             </button>
           </div>
         </div>
 
-        {/* Profile Strength Bar */}
+        {/* Dynamic Profile Strength Bar */}
         <div className="bg-zinc-50 border-t border-zinc-200 px-6 py-3 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-3">
-            <div className="p-1.5 bg-zinc-900 text-white rounded-lg shadow-2xs">
+            <div
+              className={`p-1.5 rounded-lg shadow-2xs text-white ${
+                completeness >= 80 ? "bg-emerald-600" : completeness >= 50 ? "bg-amber-600" : "bg-red-500"
+              }`}
+            >
               <Sparkles className="w-4 h-4" />
             </div>
             <div>
-              <span className="font-bold text-zinc-950">Độ hoàn thiện hồ sơ: 95% (Rất tốt)</span>
+              <span className="font-bold text-zinc-950">
+                Độ hoàn thiện hồ sơ: {completeness}% (
+                {completeness >= 80
+                  ? "Rất tốt - Sẵn sàng ứng tuyển"
+                  : completeness >= 50
+                  ? "Khá tốt - Cần bổ sung thêm"
+                  : "Chưa hoàn tất - Cần điền thông tin"}
+                )
+              </span>
               <p className="text-[11px] text-zinc-500">
-                Hồ sơ chi tiết giúp thuật toán JobMatch AI gợi ý công việc chuẩn xác và xếp hạng ứng viên cao hơn.
+                {completeness < 70
+                  ? "Vui lòng hoàn tất Số điện thoại, Chức danh, Địa điểm và Giới thiệu để mở khóa toàn bộ gợi ý việc làm chuẩn xác từ AI."
+                  : "Hồ sơ chi tiết giúp thuật toán JobMatch AI gợi ý công việc chuẩn xác và xếp hạng ứng viên cao hơn."}
               </p>
             </div>
           </div>
 
           <div className="w-full sm:w-48 bg-white rounded-full h-2.5 overflow-hidden border border-zinc-200">
-            <div className="bg-zinc-900 h-full rounded-full transition-all duration-500" style={{ width: "95%" }} />
+            <div
+              className={`h-full rounded-full transition-all duration-500 ${
+                completeness >= 80 ? "bg-emerald-600" : completeness >= 50 ? "bg-amber-500" : "bg-red-500"
+              }`}
+              style={{ width: `${Math.max(completeness, 5)}%` }}
+            />
           </div>
         </div>
       </div>
+
+      {/* Onboarding Notice for New Account or Incomplete Profile */}
+      {needsProfileCompletion && (
+        <div
+          id="profile-onboarding-banner"
+          className="mb-8 p-5 sm:p-6 rounded-3xl bg-gradient-to-r from-amber-500/10 via-amber-50 to-orange-500/10 border-2 border-amber-300 shadow-sm animate-in fade-in slide-in-from-top-4"
+        >
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3.5">
+              <div className="p-3 rounded-2xl bg-amber-500 text-white shadow-sm shrink-0">
+                <Sparkles className="w-5 h-5 animate-pulse" />
+              </div>
+              <div>
+                <h3 className="font-extrabold text-sm sm:text-base text-zinc-900 flex items-center gap-2 flex-wrap">
+                  Chào mừng bạn gia nhập JobMatch AI!
+                  <span className="px-2.5 py-0.5 bg-amber-200 text-amber-900 text-[11px] font-bold rounded-full">
+                    Yêu cầu hoàn tất thông tin tài khoản
+                  </span>
+                </h3>
+                <p className="text-xs text-zinc-600 mt-1 leading-relaxed">
+                  Để các nhà tuyển dụng và AI có thể so khớp việc làm chuẩn xác nhất, bạn vui lòng điền đầy đủ các thông tin:{" "}
+                  <strong>Số điện thoại</strong>, <strong>Chức danh chuyên môn</strong>,{" "}
+                  <strong>Địa điểm làm việc</strong> và <strong>Giới thiệu bản thân</strong> bên dưới.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const el = document.getElementById("profile-form-section");
+                el?.scrollIntoView({ behavior: "smooth" });
+              }}
+              className="px-4 py-2.5 bg-zinc-900 hover:bg-black text-white text-xs font-bold rounded-xl shadow-xs transition shrink-0 cursor-pointer"
+            >
+              Điền thông tin ngay ↓
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Main Content Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -427,7 +546,7 @@ export default function ProfilePage() {
 
         {/* Right Main Form Content (8 cols) */}
         <div className="lg:col-span-8">
-          <form onSubmit={handleSave} className="space-y-6">
+          <form id="profile-form-section" onSubmit={handleSave} className="space-y-6">
             {/* TAB 1: Personal Info */}
             {activeTab === "personal" && (
               <div className="bg-white rounded-2xl border border-zinc-200 shadow-sm p-6 sm:p-7 space-y-6">
@@ -471,7 +590,7 @@ export default function ProfilePage() {
                         type="text"
                         value={title}
                         onChange={(e) => setTitle(e.target.value)}
-                        placeholder="Frontend & Fullstack Web Developer"
+                        placeholder="VD: Kỹ sư Phần mềm (React / Next.js / AI)"
                         className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-zinc-200 text-xs sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-zinc-900/10 focus:border-zinc-900"
                         required
                       />
@@ -507,7 +626,7 @@ export default function ProfilePage() {
                         type="tel"
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
-                        placeholder="+84 987 654 321"
+                        placeholder="VD: +84 912 345 678"
                         className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-zinc-200 text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-zinc-900/10 focus:border-zinc-900"
                       />
                     </div>
@@ -524,7 +643,7 @@ export default function ProfilePage() {
                         type="text"
                         value={location}
                         onChange={(e) => setLocation(e.target.value)}
-                        placeholder="TP. Hồ Chí Minh, Việt Nam"
+                        placeholder="VD: TP. Hồ Chí Minh, Hà Nội, Đà Nẵng..."
                         className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-zinc-200 text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-zinc-900/10 focus:border-zinc-900"
                       />
                     </div>
@@ -815,15 +934,24 @@ export default function ProfilePage() {
 
               <button
                 type="submit"
-                className="inline-flex items-center gap-2 px-6 py-2.5 bg-zinc-900 hover:bg-black text-white text-xs font-bold rounded-xl shadow-md transition cursor-pointer hover:-translate-y-0.5"
+                disabled={isSaving}
+                className="inline-flex items-center gap-2 px-6 py-2.5 bg-zinc-900 hover:bg-black text-white text-xs font-bold rounded-xl shadow-md transition cursor-pointer hover:-translate-y-0.5 disabled:opacity-50"
               >
                 <Save className="w-4 h-4" />
-                <span>Lưu thông tin</span>
+                <span>{isSaving ? "Đang lưu..." : "Lưu thông tin"}</span>
               </button>
             </div>
           </form>
         </div>
       </div>
     </div>
+  );
+}
+
+export default function ProfilePage() {
+  return (
+    <Suspense fallback={<div className="p-12 text-center text-xs text-slate-500">Đang tải trang hồ sơ...</div>}>
+      <ProfileContent />
+    </Suspense>
   );
 }

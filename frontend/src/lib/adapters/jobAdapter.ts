@@ -126,7 +126,10 @@ export function adaptBackendJob(
     id: backendJob.id,
     title: backendJob.title,
     company: backendJob.companyName || "Doanh nghiệp",
-    companyLogo: getCompanyLogoFallback(backendJob.companyName),
+    companyLogo:
+      (typeof window !== "undefined" &&
+        (localStorage.getItem(`job_logo_${backendJob.id}`) || localStorage.getItem("company_logo_custom"))) ||
+      getCompanyLogoFallback(backendJob.companyName),
     companyTagline: "Doanh nghiệp đã xác minh",
     location: backendJob.location || "Toàn quốc",
     workplaceType: inferWorkplaceType(backendJob.location),
@@ -167,7 +170,7 @@ export function adaptBackendJob(
     postedDate: backendJob.createdAt || new Date().toISOString(),
     deadline: backendJob.closesOn || new Date(Date.now() + 30 * 86400000).toISOString(),
     recruiterId: backendJob.createdById || "",
-    applicantsCount: 0,
+    applicantsCount: backendJob.applicantCount ?? 0,
     isFeatured: backendJob.jobStatus === "PUBLISHED",
   };
 }

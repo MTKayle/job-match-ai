@@ -37,7 +37,7 @@ export interface Job {
 
 export interface MatchBreakdown {
   overallScore: number;
-  categoryScores: {
+  categoryScores?: {
     skills: number;
     experience: number;
     education: number;
@@ -116,6 +116,10 @@ export interface Application {
   candidateName: string;
   candidateAvatar: string;
   candidateEmail: string;
+  candidateHeadline?: string;
+  candidateLocation?: string;
+  candidateSummary?: string;
+  candidateSkills?: string[];
   cvId: string;
   cvTitle: string;
   appliedAt: string;
@@ -240,4 +244,20 @@ export interface RecruiterUser {
   companyName: string;
   companyLogo: string;
   companyWebsite: string;
+}
+
+export interface AppNotification {
+  id: string;
+  recipientRole: "candidate" | "recruiter" | "all";
+  type: "application_received" | "status_updated" | "match_ready" | "system";
+  title: string;
+  desc: string;
+  time: string;
+  timestamp: number;
+  unread: boolean;
+  link?: string;
+  candidateName?: string;
+  jobTitle?: string;
+  jobId?: string;
+  matchScore?: number;
 }

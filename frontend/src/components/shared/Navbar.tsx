@@ -150,13 +150,25 @@ export function Navbar() {
     recruiter,
     isAuthenticated,
     openAuthModal,
-    logout
+    logout,
+    notifications,
+    markAllNotificationsRead,
+    markNotificationRead,
+    syncNotifications,
   } = useAppStore();
   const [showLangMenu, setShowLangMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    syncNotifications().catch(() => {});
+    const interval = setInterval(() => {
+      syncNotifications().catch(() => {});
+    }, 20000);
+    return () => clearInterval(interval);
+  }, [currentRole, isAuthenticated, syncNotifications]);
 
   const isVi = language === "vi";
 
@@ -262,22 +274,10 @@ export function Navbar() {
     return false;
   };
 
-  const mockNotifications = [
-    {
-      id: "n-1",
-      title: isVi ? "Lời mời phỏng vấn từ TechNova Solutions" : "Interview invitation from TechNova Solutions",
-      desc: isVi ? "Hồ sơ của bạn đạt 94% điểm so khớp. TechNova đã lên lịch phỏng vấn!" : "Your profile reached 94% Match Score. TechNova scheduled an interview!",
-      time: isVi ? "10 phút trước" : "10 minutes ago",
-      unread: true,
-    },
-    {
-      id: "n-2",
-      title: isVi ? "AI phân tích xong CV mới của bạn" : "AI completed analyzing your new CV",
-      desc: isVi ? "Đã trích xuất 14 kỹ năng và sẵn sàng cho buổi phỏng vấn giả lập thông minh." : "Extracted 14 skills, ready for Adaptive Mock Interview.",
-      time: isVi ? "2 giờ trước" : "2 hours ago",
-      unread: false,
-    },
-  ];
+  const roleNotifications = notifications.filter(
+    (n) => n.recipientRole === currentRole || n.recipientRole === "all"
+  );
+  const unreadCount = roleNotifications.filter((n) => n.unread).length;
 
   return (
     <header
@@ -643,43 +643,106 @@ export function Navbar() {
                 <div className="relative">
                   <button
                     onClick={() => setShowNotifications(!showNotifications)}
-                    className="p-2 text-zinc-500 hover:text-zinc-950 hover:bg-zinc-100 rounded-lg relative transition cursor-pointer"
+                    className="p-2 text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100 rounded-lg relative transition cursor-pointer"
                     title={isVi ? "Thông báo" : "Notifications"}
                   >
                     <Bell className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
-                    <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-zinc-950 rounded-full ring-2 ring-white" />
+                    {unreadCount > 0 && (
+                      <span className="absolute -top-0.5 -right-0.5 flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-black text-white bg-red-600 rounded-full ring-2 ring-white shadow-xs animate-pulse">
+                        {unreadCount > 9 ? "9+" : unreadCount}
+                      </span>
+                    )}
                   </button>
 
                   {showNotifications && (
-                    <div className="absolute right-0 mt-2 w-[calc(100vw-32px)] sm:w-96 max-w-sm bg-white rounded-xl shadow-xl border border-zinc-200 py-2 z-50 animate-in fade-in">
-                      <div className="px-4 py-2.5 border-b border-zinc-100 flex items-center justify-between">
-                        <div className="flex items-center gap-1.5">
+                    <div className="absolute right-0 mt-2 w-[calc(100vw-32px)] sm:w-96 max-w-sm bg-white rounded-2xl shadow-2xl border border-zinc-200 py-2 z-50 animate-in fade-in zoom-in-95">
+                      <div className="px-4 py-3 border-b border-zinc-100 flex items-center justify-between">
+                        <div className="flex items-center gap-2">
                           <span className="font-bold text-xs sm:text-sm text-zinc-950">
-                            {isVi ? "Thông báo mới" : "Notifications"}
+                            {currentRole === "recruiter"
+                              ? isVi
+                                ? "Thông báo tuyển dụng"
+                                : "Recruiter Notifications"
+                              : isVi
+                              ? "Thông báo việc làm"
+                              : "Candidate Notifications"}
                           </span>
+                          {unreadCount > 0 && (
+                            <span className="px-2 py-0.5 text-[10px] font-bold bg-red-100 text-red-700 rounded-full">
+                              {unreadCount} mới
+                            </span>
+                          )}
                         </div>
-                        <span className="text-[11px] text-zinc-600 font-semibold hover:text-zinc-950 hover:underline cursor-pointer">
-                          {isVi ? "Đánh dấu đã đọc" : "Mark all read"}
-                        </span>
-                      </div>
-                      <div className="divide-y divide-zinc-100 max-h-80 overflow-y-auto">
-                        {mockNotifications.map((n) => (
-                          <div
-                            key={n.id}
-                            className={`p-3.5 hover:bg-zinc-50 transition cursor-pointer flex gap-3 ${
-                              n.unread ? "bg-zinc-50" : ""
-                            }`}
+                        {unreadCount > 0 && (
+                          <button
+                            onClick={() => markAllNotificationsRead()}
+                            className="text-[11px] text-emerald-600 font-bold hover:text-emerald-700 hover:underline cursor-pointer"
                           >
-                            <div className="mt-0.5">
-                              <CheckCircle2 className="w-4 h-4 text-zinc-700" />
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <p className="text-xs font-semibold text-zinc-950 truncate">{n.title}</p>
-                              <p className="text-xs text-zinc-600 mt-0.5 leading-relaxed line-clamp-2">{n.desc}</p>
-                              <span className="text-[10px] font-mono text-zinc-400 mt-1 block">{n.time}</span>
-                            </div>
+                            {isVi ? "Đánh dấu đã đọc" : "Mark all read"}
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="divide-y divide-zinc-100 max-h-84 overflow-y-auto">
+                        {roleNotifications.length === 0 ? (
+                          <div className="p-8 text-center text-zinc-400 space-y-2">
+                            <Bell className="w-8 h-8 text-zinc-300 mx-auto" />
+                            <p className="text-xs font-semibold text-zinc-700">
+                              {isVi ? "Không có thông báo mới" : "No new notifications"}
+                            </p>
+                            <p className="text-[11px] text-zinc-400">
+                              {currentRole === "recruiter"
+                                ? isVi
+                                  ? "Khi ứng viên nộp hồ sơ, thông báo sẽ xuất hiện ngay tại đây"
+                                  : "Applications from candidates will appear here"
+                                : isVi
+                                ? "Cập nhật ứng tuyển & thư mời phỏng vấn sẽ hiển thị ở đây"
+                                : "Updates on your applications will appear here"}
+                            </p>
                           </div>
-                        ))}
+                        ) : (
+                          roleNotifications.map((n) => (
+                            <div
+                              key={n.id}
+                              onClick={() => {
+                                markNotificationRead(n.id);
+                                setShowNotifications(false);
+                                if (n.link) router.push(n.link);
+                              }}
+                              className={`p-3.5 hover:bg-zinc-50 transition cursor-pointer flex gap-3 ${
+                                n.unread ? "bg-emerald-50/40" : ""
+                              }`}
+                            >
+                              <div className="mt-0.5 shrink-0">
+                                {n.type === "application_received" ? (
+                                  <div className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">
+                                    <Briefcase className="w-4 h-4" />
+                                  </div>
+                                ) : (
+                                  <div className="w-7 h-7 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center font-bold">
+                                    <Sparkles className="w-4 h-4" />
+                                  </div>
+                                )}
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center justify-between gap-1">
+                                  <p className={`text-xs truncate ${n.unread ? "font-bold text-zinc-950" : "font-medium text-zinc-800"}`}>
+                                    {n.title}
+                                  </p>
+                                  {n.unread && (
+                                    <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                                  )}
+                                </div>
+                                <p className="text-xs text-zinc-600 mt-0.5 leading-relaxed line-clamp-2">
+                                  {n.desc}
+                                </p>
+                                <span className="text-[10px] font-mono text-zinc-400 mt-1 block">
+                                  {n.time}
+                                </span>
+                              </div>
+                            </div>
+                          ))
+                        )}
                       </div>
                     </div>
                   )}
@@ -691,18 +754,37 @@ export function Navbar() {
                     onClick={() => setShowUserMenu(!showUserMenu)}
                     className="flex items-center gap-2 p-1.5 rounded-xl hover:bg-zinc-100 transition cursor-pointer shrink-0"
                   >
-                    <img
-                      src={currentRole === "candidate" ? candidate.avatar : recruiter.avatar}
-                      alt="Avatar"
-                      className="w-8 h-8 rounded-full object-cover border border-zinc-200 shrink-0"
-                    />
+                    <div className="relative shrink-0">
+                      <img
+                        src={currentRole === "candidate" ? candidate.avatar : recruiter.avatar}
+                        alt="Avatar"
+                        className="w-8 h-8 rounded-full object-cover border border-zinc-200 shrink-0"
+                      />
+                      <span
+                        className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-white ${
+                          currentRole === "candidate" ? "bg-emerald-500" : "bg-blue-600"
+                        }`}
+                      />
+                    </div>
                     <div className="hidden lg:flex flex-col text-left min-w-0">
                       <span className="text-xs font-bold text-zinc-900 leading-tight whitespace-nowrap truncate max-w-[120px]">
                         {currentRole === "candidate" ? candidate.name : recruiter.name}
                       </span>
-                      <span className="text-[10px] text-zinc-500 font-medium flex items-center gap-1 mt-0.5 whitespace-nowrap">
-                        <span className="w-1.5 h-1.5 rounded-full bg-zinc-950 shrink-0" />
-                        {currentRole === "candidate" ? "Ứng viên" : "Tuyển dụng"}
+                      <span className="text-[10px] font-medium flex items-center gap-1.5 mt-0.5 whitespace-nowrap">
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                            currentRole === "candidate" ? "bg-emerald-500" : "bg-blue-600"
+                          }`}
+                        />
+                        <span
+                          className={
+                            currentRole === "candidate"
+                              ? "text-emerald-600 font-semibold"
+                              : "text-blue-600 font-semibold"
+                          }
+                        >
+                          {currentRole === "candidate" ? "Ứng viên" : "Tuyển dụng"}
+                        </span>
                       </span>
                     </div>
                     <ChevronDown className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
@@ -717,7 +799,13 @@ export function Navbar() {
                         <p className="text-xs text-zinc-500 truncate">
                           {currentRole === "candidate" ? candidate.email : recruiter.email}
                         </p>
-                        <span className="inline-block mt-1.5 px-2 py-0.5 bg-zinc-100 text-zinc-800 text-[10px] font-mono font-medium rounded border border-zinc-200">
+                        <span
+                          className={`inline-block mt-1.5 px-2 py-0.5 text-[10px] font-medium rounded border ${
+                            currentRole === "candidate"
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                              : "bg-blue-50 text-blue-700 border-blue-200"
+                          }`}
+                        >
                           {currentRole === "candidate"
                             ? isVi
                               ? "Tài khoản Ứng viên"

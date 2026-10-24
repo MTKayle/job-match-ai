@@ -272,6 +272,19 @@ public class ApplicationService {
     }
 
     @Transactional(readOnly = true)
+    public Page<ApplicationResponse> listCompanyApplications(UUID userId, Pageable pageable) {
+        RecruiterProfile recruiter = recruiterProfileRepository.findByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Recruiter profile not found"));
+
+        if (recruiter.getCompany() == null) {
+            return Page.empty(pageable);
+        }
+
+        return applicationRepository.findByCompanyId(recruiter.getCompany().getId(), pageable)
+                .map(this::mapToResponse);
+    }
+
+    @Transactional(readOnly = true)
     public List<ApplicationStatusHistoryResponse> getApplicationHistory(UUID userId, UUID applicationId) {
         // Validation uses getApplication to check ownership implicitly
         getApplication(userId, applicationId);
@@ -295,13 +308,31 @@ public class ApplicationService {
     }
 
     private ApplicationResponse mapToResponse(Application application) {
+        var candidate = application.getCandidate();
+        var candidateUser = candidate != null ? candidate.getUser() : null;
+        var cv = application.getCv();
+        java.util.List<String> skills = null;
+        try {
+            if (candidate != null && candidate.getSkills() != null) {
+                skills = candidate.getSkills().stream()
+                        .map(com.jobmatch.module.candidate.entity.CandidateSkill::getName)
+                        .toList();
+            }
+        } catch (Exception ignored) {}
+
         return ApplicationResponse.builder()
                 .id(application.getId())
-                .candidateId(application.getCandidate().getId())
-                .candidateName(application.getCandidate().getUser().getFullName())
+                .candidateId(candidate != null ? candidate.getId() : null)
+                .candidateName(candidateUser != null ? candidateUser.getFullName() : null)
+                .candidateEmail(candidateUser != null ? candidateUser.getEmail() : null)
+                .candidateHeadline(candidate != null ? candidate.getHeadline() : null)
+                .candidateLocation(candidate != null ? candidate.getLocation() : null)
+                .candidateSummary(candidate != null ? candidate.getSummary() : null)
+                .candidateSkills(skills)
                 .jobId(application.getJob().getId())
                 .jobTitle(application.getJob().getTitle())
-                .cvId(application.getCv() != null ? application.getCv().getId() : null)
+                .cvId(cv != null ? cv.getId() : null)
+                .cvOriginalFilename(cv != null ? cv.getOriginalFilename() : null)
                 .status(application.getStatus())
                 .isLocked(Boolean.TRUE.equals(application.getIsLocked()))
                 .createdAt(application.getCreatedAt())

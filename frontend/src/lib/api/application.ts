@@ -13,9 +13,15 @@ export interface BackendApplicationResponse {
   id: string;
   candidateId: string;
   candidateName: string;
+  candidateEmail?: string;
+  candidateHeadline?: string;
+  candidateLocation?: string;
+  candidateSummary?: string;
+  candidateSkills?: string[];
   jobId: string;
   jobTitle: string;
   cvId: string;
+  cvOriginalFilename?: string;
   status: BackendApplicationStatus;
   isLocked?: boolean;
   createdAt: string;
@@ -127,6 +133,24 @@ export async function listJobApplicationsApi(
   if (params.sort) query.append("sort", params.sort);
 
   const endpoint = `/api/v1/jobs/${jobId}/applications${query.toString() ? `?${query.toString()}` : ""}`;
+  return apiClient<PageResponse<BackendApplicationResponse>>(endpoint, {
+    method: "GET",
+    requiresAuth: true,
+  });
+}
+
+/**
+ * Recruiter: List all applications submitted to recruiter's company across all jobs
+ */
+export async function listCompanyApplicationsApi(
+  params: PaginationParams = {}
+): Promise<PageResponse<BackendApplicationResponse>> {
+  const query = new URLSearchParams();
+  if (params.page !== undefined) query.append("page", params.page.toString());
+  if (params.size !== undefined) query.append("size", params.size.toString());
+  if (params.sort) query.append("sort", params.sort);
+
+  const endpoint = `/api/v1/applications/company${query.toString() ? `?${query.toString()}` : ""}`;
   return apiClient<PageResponse<BackendApplicationResponse>>(endpoint, {
     method: "GET",
     requiresAuth: true,
