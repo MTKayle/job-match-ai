@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <g transform="translate(5, 13)">
+    <!-- Main Speech Bubble -->
+    <path
+      d="M2 11C2 6.58172 5.58172 3 10 3H44C48.4183 3 52 6.58172 52 11V23C52 27.4183 48.4183 31 44 31H34L26 38L24 31H10C5.58172 31 2 27.4183 2 23V11Z"
+      fill="#009951"
+    />
+
+    <!-- Large Prominent Necktie (Spans from top to bottom) -->
+    <!-- Knot - Left Half -->
+    <path
+      d="M19.5 3H26V10H21.5L19.5 3Z"
+      fill="#007A40"
+    />
+
+    <!-- Knot - Right Half -->
+    <path
+      d="M26 3H32.5L30.5 10H26V3Z"
+      fill="#34D399"
+    />
+
+    <!-- Knot Top Collar Shadow -->
+    <path
+      d="M19.5 3L26 5L32.5 3L26 2L19.5 3Z"
+      fill="#059669"
+      opacity="0.6"
+    />
+
+    <!-- Tie Main Body - Left Half -->
+    <path
+      d="M26 10H21.5L16.5 29L26 38V10Z"
+      fill="#008244"
+    />
+
+    <!-- Tie Main Body - Right Half -->
+    <path
+      d="M26 10H30.5L35.5 29L26 38V10Z"
+      fill="#34D399"
+    />
+
+    <!-- Center Crease Highlight -->
+    <path
+      d="M26 10V38"
+      stroke="#A7F3D0"
+      stroke-width="0.8"
+      opacity="0.8"
+    />
+  </g>
+</svg>

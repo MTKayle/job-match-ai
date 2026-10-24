@@ -24,6 +24,8 @@ public class CvResponse {
     private Integer version;
     private CvStatus status;
     private String aiProcessingStatus;
+    private String metadata;
+    private String fileUrl;
     private Instant createdAt;
     private Instant updatedAt;
 
@@ -37,6 +39,8 @@ public class CvResponse {
                 .version(cv.getVersion())
                 .status(cv.getStatus())
                 .aiProcessingStatus(cv.getAiProcessingStatus())
+                .metadata(cv.getMetadata())
+                .fileUrl("/api/v1/candidates/me/cvs/" + cv.getId() + "/file")
                 .createdAt(cv.getCreatedAt())
                 .updatedAt(cv.getUpdatedAt())
                 .build();

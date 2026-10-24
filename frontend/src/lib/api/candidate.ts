@@ -19,12 +19,14 @@ export interface CandidateProfileUpdateParams {
 export interface BackendCvDto {
   id: string;
   candidateId: string;
-  fileName: string;
-  fileUrl: string;
-  fileSize: number;
+  originalFilename?: string;
+  fileName?: string;
+  fileUrl?: string;
+  fileSize?: number;
   status: "ACTIVE" | "ARCHIVED";
-  isPrimary: boolean;
+  isPrimary?: boolean;
   aiProcessingStatus: "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED";
+  metadata?: string | Record<string, any>;
   createdAt: string;
   updatedAt: string;
 }
@@ -32,11 +34,11 @@ export interface BackendCvDto {
 export interface ExperienceDto {
   id: string;
   companyName: string;
-  position: string;
-  startDate: string;
-  endDate?: string;
-  isCurrent: boolean;
+  title: string;
+  startedOn: string;
+  endedOn?: string;
   description?: string;
+  years?: number;
 }
 
 export interface EducationDto {
@@ -44,16 +46,18 @@ export interface EducationDto {
   institution: string;
   degree: string;
   fieldOfStudy?: string;
-  startDate: string;
+  startedOn?: string;
+  endedOn?: string;
+  startDate?: string;
   endDate?: string;
-  gpa?: number;
+  gpa?: string | number;
 }
 
 export interface SkillDto {
   id: string;
-  skillName: string;
+  name: string;
+  proficiency?: string;
   yearsExperience?: number;
-  proficiencyLevel?: string;
 }
 
 // Profile API
@@ -110,12 +114,67 @@ export async function listExperiencesApi(): Promise<ExperienceDto[]> {
   return apiClient<ExperienceDto[]>("/api/v1/candidates/me/experiences");
 }
 
+export async function addExperienceApi(data: {
+  companyName: string;
+  title: string;
+  startedOn: string;
+  endedOn?: string;
+  description?: string;
+}): Promise<ExperienceDto> {
+  return apiClient<ExperienceDto>("/api/v1/candidates/me/experiences", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export async function deleteExperienceApi(id: string): Promise<void> {
+  return apiClient<void>(`/api/v1/candidates/me/experiences/${id}`, {
+    method: "DELETE",
+  });
+}
+
 // Educations API
 export async function listEducationsApi(): Promise<EducationDto[]> {
   return apiClient<EducationDto[]>("/api/v1/candidates/me/educations");
 }
 
+export async function addEducationApi(data: {
+  institution: string;
+  degree: string;
+  fieldOfStudy?: string;
+  startedOn?: string;
+  endedOn?: string;
+}): Promise<EducationDto> {
+  return apiClient<EducationDto>("/api/v1/candidates/me/educations", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export async function deleteEducationApi(id: string): Promise<void> {
+  return apiClient<void>(`/api/v1/candidates/me/educations/${id}`, {
+    method: "DELETE",
+  });
+}
+
 // Skills API
 export async function listSkillsApi(): Promise<SkillDto[]> {
   return apiClient<SkillDto[]>("/api/v1/candidates/me/skills");
+}
+
+export async function addSkillApi(data: {
+  name: string;
+  proficiency?: string;
+  yearsExperience?: number;
+}): Promise<SkillDto> {
+  return apiClient<SkillDto>("/api/v1/candidates/me/skills", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export async function deleteSkillApi(id: string): Promise<void> {
+  return apiClient<void>(`/api/v1/candidates/me/skills/${id}`, {
+    method: "DELETE",
+  });
 }

@@ -51,6 +51,7 @@ public class RecruitmentService {
     private final UserRepository userRepository;
     private final AiServiceClient aiServiceClient;
     private final EventPublisher eventPublisher;
+    private final com.jobmatch.module.application.repository.ApplicationRepository applicationRepository;
 
     // ==========================================
     // COMPANY
@@ -168,7 +169,9 @@ public class RecruitmentService {
         if (job.getJobStatus() != JobStatus.PUBLISHED || !job.getIsActive()) {
             throw new ResourceNotFoundException("Job", "id", jobId);
         }
-        return JobResponse.fromEntity(job);
+        JobResponse resp = JobResponse.fromEntity(job);
+        resp.setApplicantCount(applicationRepository.countByJobId(job.getId()));
+        return resp;
     }
 
     @Transactional(readOnly = true)
@@ -176,7 +179,11 @@ public class RecruitmentService {
         RecruiterProfile recruiter = getRecruiterProfileByUserId(userId);
         return jobRepository.findByCompanyIdOrderByCreatedAtDesc(recruiter.getCompany().getId())
                 .stream()
-                .map(JobResponse::fromEntity)
+                .map(job -> {
+                    JobResponse resp = JobResponse.fromEntity(job);
+                    resp.setApplicantCount(applicationRepository.countByJobId(job.getId()));
+                    return resp;
+                })
                 .toList();
     }
 

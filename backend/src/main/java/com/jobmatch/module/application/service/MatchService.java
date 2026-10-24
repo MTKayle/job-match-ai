@@ -57,8 +57,9 @@ public class MatchService {
         Optional<MatchResult> existingMatch = matchResultRepository.findByCandidateIdAndJobId(candidate.getId(), job.getId());
         if (existingMatch.isPresent()) {
             MatchResult match = existingMatch.get();
-            // Auto-refresh legacy records that have dummy placeholder explanation or missing skills
-            if (match.getExplanation() == null || match.getExplanation().startsWith("Preliminary match") ||
+            // Auto-refresh legacy records that have dummy placeholder explanation, missing skills, or zero score
+            if (match.getOverallScore() == null || match.getOverallScore().doubleValue() <= 0.0 ||
+                match.getExplanation() == null || match.getExplanation().startsWith("Preliminary match") ||
                 match.getMatchedSkills() == null || match.getMatchedSkills().isEmpty()) {
                 com.jobmatch.core.client.dto.FastMatchResult fresh = aiServiceClient.getFastMatch(candidate.getId(), job.getId());
                 if (fresh != null) {

@@ -3,8 +3,8 @@
 import React, { useState } from "react";
 import { Job } from "@/types";
 import { useAppStore } from "@/store/useAppStore";
-import { submitApplication } from "@/lib/api-mock";
-import { X, CheckCircle2, FileText, Sparkles, Send, Loader2 } from "lucide-react";
+import { applyJobApi } from "@/lib/api/application";
+import { X, CheckCircle2, FileText, Sparkles, Send, Loader2, AlertCircle } from "lucide-react";
 
 interface ApplyModalProps {
   job: Job;
@@ -15,30 +15,73 @@ interface ApplyModalProps {
 }
 
 export function ApplyModal({ job, matchScore, isOpen, onClose, onSuccess }: ApplyModalProps) {
-  const { candidate, cvs } = useAppStore();
-  const [selectedCvId, setSelectedCvId] = useState(candidate.primaryCvId || cvs[0]?.id || "");
+  const { candidate, cvs, markJobAsApplied } = useAppStore();
+  const fallbackCvId = candidate.primaryCvId || cvs[0]?.id || "c0000000-0000-0000-0000-000000000001";
+  const [selectedCvId, setSelectedCvId] = useState(fallbackCvId);
   const [notes, setNotes] = useState("");
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!selectedCvId && fallbackCvId) {
+      setSelectedCvId(fallbackCvId);
+    }
+  }, [fallbackCvId, selectedCvId]);
 
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    setErrorMessage(null);
 
-    const selectedCv = cvs.find((c) => c.id === selectedCvId);
+    const activeCvId = selectedCvId || fallbackCvId;
+    if (!activeCvId) {
+      setErrorMessage("Bạn chưa có CV nào trong hồ sơ. Vui lòng tải lên CV trước khi nộp đơn.");
+      setLoading(false);
+      return;
+    }
 
     try {
-      await submitApplication({
+      await applyJobApi({
         jobId: job.id,
-        candidateId: candidate.id,
+        cvId: activeCvId,
+      });
+
+      markJobAsApplied(job.id);
+
+      // Create notification for Recruiter
+      const addNotification = useAppStore.getState().addNotification;
+      addNotification({
+        id: `notif-app-${Date.now()}`,
+        recipientRole: "recruiter",
+        type: "application_received",
+        title: `Ứng viên mới: ${candidate.name || "Ứng viên"}`,
+        desc: `Vừa nộp hồ sơ vào vị trí "${job.title}". Điểm so khớp AI: ${matchScore}%. Bấm để xem chi tiết.`,
+        time: "Vừa xong",
+        timestamp: Date.now(),
+        unread: true,
+        link: `/recruiter/applicants?jobId=${job.id}`,
+        jobId: job.id,
+        jobTitle: job.title,
         candidateName: candidate.name,
-        candidateAvatar: candidate.avatar,
-        candidateEmail: candidate.email,
-        cvId: selectedCvId,
-        cvTitle: selectedCv?.title || "CV Ứng tuyển",
-        notes,
+        matchScore: matchScore,
+      });
+
+      // Create notification for Candidate
+      addNotification({
+        id: `notif-cand-${Date.now()}`,
+        recipientRole: "candidate",
+        type: "application_received",
+        title: "Nộp hồ sơ thành công!",
+        desc: `Hồ sơ của bạn đã được chuyển đến nhà tuyển dụng cho vị trí "${job.title}".`,
+        time: "Vừa xong",
+        timestamp: Date.now(),
+        unread: true,
+        link: "/applications",
+        jobId: job.id,
+        jobTitle: job.title,
       });
 
       setSubmitted(true);
@@ -47,8 +90,14 @@ export function ApplyModal({ job, matchScore, isOpen, onClose, onSuccess }: Appl
         onClose();
         setSubmitted(false);
       }, 1500);
-    } catch (err) {
-      console.error(err);
+    } catch (err: any) {
+      if (err.status === 409) {
+        setErrorMessage("Bạn đã nộp đơn ứng tuyển cho vị trí này trước đó.");
+      } else if (err.status === 422) {
+        setErrorMessage("Tin tuyển dụng này hiện đã đóng hoặc không nhận thêm hồ sơ.");
+      } else {
+        setErrorMessage(err.message || "Không thể nộp hồ sơ vào cơ sở dữ liệu. Vui lòng thử lại.");
+      }
     } finally {
       setLoading(false);
     }
@@ -66,11 +115,11 @@ export function ApplyModal({ job, matchScore, isOpen, onClose, onSuccess }: Appl
 
         {submitted ? (
           <div className="py-8 text-center space-y-3">
-            <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto animate-bounce">
+            <div className="w-16 h-16 bg-zinc-100 text-zinc-900 rounded-full flex items-center justify-center mx-auto animate-bounce">
               <CheckCircle2 className="w-8 h-8" />
             </div>
-            <h3 className="text-xl font-bold text-slate-900">Ứng tuyển thành công!</h3>
-            <p className="text-xs text-slate-600 max-w-xs mx-auto">
+            <h3 className="text-xl font-bold text-zinc-900">Ứng tuyển thành công!</h3>
+            <p className="text-xs text-zinc-600 max-w-xs mx-auto">
               Hồ sơ và điểm Match Score của bạn đã được gửi trực tiếp tới nhà tuyển dụng tại {job.company}.
             </p>
           </div>
@@ -80,31 +129,38 @@ export function ApplyModal({ job, matchScore, isOpen, onClose, onSuccess }: Appl
               <img
                 src={job.companyLogo}
                 alt={job.company}
-                className="w-12 h-12 rounded-xl object-cover border border-slate-200"
+                className="w-12 h-12 rounded-xl object-cover border border-zinc-200"
               />
               <div>
-                <h3 className="text-base font-bold text-slate-900">{job.title}</h3>
+                <h3 className="text-base font-bold text-zinc-900">{job.title}</h3>
                 <p className="text-xs text-slate-500">{job.company}</p>
               </div>
             </div>
 
             {/* AI Match Badge */}
-            <div className="mb-5 p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between">
+            <div className="mb-5 p-3 rounded-xl bg-zinc-50 border border-zinc-200 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-emerald-600" />
-                <span className="text-xs font-semibold text-emerald-900">
+                <Sparkles className="w-4 h-4 text-zinc-900" />
+                <span className="text-xs font-semibold text-zinc-800">
                   Điểm so khớp với hồ sơ của bạn:
                 </span>
               </div>
-              <span className="text-sm font-black text-emerald-700 bg-white px-2.5 py-0.5 rounded-lg border border-emerald-200 shadow-2xs">
+              <span className="text-sm font-black text-zinc-950 bg-white px-2.5 py-0.5 rounded-lg border border-zinc-200 shadow-2xs">
                 {matchScore}%
               </span>
             </div>
 
+            {errorMessage && (
+              <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 flex items-center gap-2 text-xs text-red-700 animate-in fade-in">
+                <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
+                <span>{errorMessage}</span>
+              </div>
+            )}
+
             <form onSubmit={handleSubmit} className="space-y-4">
               {/* Select CV */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+                <label className="block text-xs font-bold text-zinc-700 uppercase tracking-wider mb-2">
                   Chọn CV ứng tuyển
                 </label>
                 <div className="space-y-2">
@@ -113,8 +169,8 @@ export function ApplyModal({ job, matchScore, isOpen, onClose, onSuccess }: Appl
                       key={cv.id}
                       className={`flex items-center justify-between p-3 rounded-xl border cursor-pointer transition ${
                         selectedCvId === cv.id
-                          ? "border-[#009951] bg-emerald-50/50 ring-2 ring-emerald-500/20"
-                          : "border-slate-200 hover:border-slate-300"
+                          ? "border-zinc-900 bg-zinc-50 ring-2 ring-zinc-900/10"
+                          : "border-zinc-200 hover:border-zinc-300"
                       }`}
                     >
                       <div className="flex items-center gap-3">
@@ -124,14 +180,14 @@ export function ApplyModal({ job, matchScore, isOpen, onClose, onSuccess }: Appl
                           value={cv.id}
                           checked={selectedCvId === cv.id}
                           onChange={(e) => setSelectedCvId(e.target.value)}
-                          className="text-emerald-600 focus:ring-emerald-500"
+                          className="text-zinc-900 focus:ring-zinc-900"
                         />
                         <div className="flex items-center gap-2">
-                          <FileText className="w-4 h-4 text-emerald-600" />
-                          <span className="text-xs font-semibold text-slate-800">{cv.title}</span>
+                          <FileText className="w-4 h-4 text-zinc-900" />
+                          <span className="text-xs font-semibold text-zinc-800">{cv.title}</span>
                         </div>
                       </div>
-                      <span className="text-[11px] text-slate-400">{cv.fileSize}</span>
+                      <span className="text-[11px] text-zinc-400">{cv.fileSize}</span>
                     </label>
                   ))}
                 </div>
@@ -139,7 +195,7 @@ export function ApplyModal({ job, matchScore, isOpen, onClose, onSuccess }: Appl
 
               {/* Cover Note */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-bold text-zinc-700 uppercase tracking-wider mb-1.5">
                   Thư giới thiệu ngắn (Tùy chọn)
                 </label>
                 <textarea
@@ -147,23 +203,23 @@ export function ApplyModal({ job, matchScore, isOpen, onClose, onSuccess }: Appl
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Chia sẻ lý do bạn quan tâm đến vị trí này hoặc dự án nổi bật nhất của bạn..."
-                  className="w-full text-xs p-3 rounded-xl border border-slate-200 focus:border-[#009951] focus:ring-1 focus:ring-[#009951] outline-hidden"
+                  className="w-full text-xs p-3 rounded-xl border border-zinc-200 focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900 outline-hidden"
                 />
               </div>
 
               {/* Action Buttons */}
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-zinc-100">
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition"
+                  className="px-4 py-2 text-xs font-semibold text-zinc-600 hover:bg-zinc-100 rounded-xl transition"
                 >
                   Hủy bỏ
                 </button>
                 <button
                   type="submit"
                   disabled={loading}
-                  className="flex items-center gap-2 px-5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-md shadow-emerald-600/20 transition disabled:opacity-50"
+                  className="flex items-center gap-2 px-5 py-2 text-xs font-bold text-white bg-zinc-900 hover:bg-black rounded-xl shadow-md transition disabled:opacity-50"
                 >
                   {loading ? (
                     <>

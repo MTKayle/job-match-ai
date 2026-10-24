@@ -21,6 +21,8 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -112,6 +114,22 @@ public class CandidateController {
     ) {
         CvResponse response = candidateService.getCv(principal.getId(), cvId);
         return ResponseEntity.ok(response);
+    }
+
+    @Operation(summary = "Get raw CV PDF file")
+    @GetMapping(value = "/cvs/{id}/file", produces = MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<byte[]> getCvFile(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable("id") UUID cvId
+    ) {
+        CvResponse meta = candidateService.getCv(principal.getId(), cvId);
+        byte[] pdfBytes = candidateService.getCvFile(principal.getId(), cvId);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_PDF);
+        headers.setContentDisposition(ContentDisposition.inline()
+                .filename(meta.getOriginalFilename())
+                .build());
+        return new ResponseEntity<>(pdfBytes, headers, HttpStatus.OK);
     }
 
     @Operation(summary = "Delete CV (Forbidden if CV was used in job applications)")

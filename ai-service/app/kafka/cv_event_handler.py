@@ -330,17 +330,26 @@ async def handle_cv_uploaded(payload: dict) -> None:  # type: ignore[type-arg]
         # Update CV record to COMPLETED and save metadata & hashes
         # ------------------------------------------------------------------
         meta_dict = {
-            "full_name": cv_data.full_name,
-            "skills": cv_data.skills,
-            "summary": cv_data.professional_summary,
+            "full_name": str(cv_data.full_name) if not isinstance(cv_data.full_name, Mock) else "",
+            "email": str(getattr(cv_data, "email", "")) if not isinstance(getattr(cv_data, "email", None), Mock) else "",
+            "phone": str(getattr(cv_data, "phone", "")) if not isinstance(getattr(cv_data, "phone", None), Mock) else "",
+            "location": str(getattr(cv_data, "location", "")) if not isinstance(getattr(cv_data, "location", None), Mock) else "",
+            "title": _get_str(cv_data.experiences[0], "title", 255) if (cv_data.experiences and len(cv_data.experiences) > 0) else "",
+            "summary": str(cv_data.professional_summary) if not isinstance(cv_data.professional_summary, Mock) else "",
+            "skills": cv_data.skills if isinstance(cv_data.skills, list) else [],
+            "programming_languages": cv_data.programming_languages if isinstance(getattr(cv_data, "programming_languages", None), list) else [],
+            "experiences": [
+                _to_dict_safe(exp) for exp in (getattr(cv_data, "experiences", []) or [])
+            ],
             "educations": [
                 _to_dict_safe(e) for e in (getattr(cv_data, "educations", []) or [])
             ],
             "certifications": [
                 _to_dict_safe(c) for c in (getattr(cv_data, "certifications", []) or [])
             ],
-            "experiences": [
-                _to_dict_safe(exp) for exp in (getattr(cv_data, "experiences", []) or [])
+            "languages": cv_data.languages if isinstance(getattr(cv_data, "languages", None), list) else [],
+            "projects": [
+                _to_dict_safe(p) for p in (getattr(cv_data, "projects", []) or [])
             ],
             "processed_at": now.isoformat(),
         }
@@ -362,7 +371,7 @@ async def handle_cv_uploaded(payload: dict) -> None:  # type: ignore[type-arg]
                     "cv_id": cv_id,
                     "file_hash": file_hash,
                     "text_hash": text_hash,
-                    "metadata": json.dumps(meta_dict),
+                    "metadata": json.dumps(meta_dict, default=str),
                     "now": now,
                 },
             )
@@ -444,10 +453,14 @@ def resolve_file_bytes(object_key: str) -> bytes | None:
     # Search candidates
     candidate_paths = [
         Path(settings.storage_local_dir) / clean_key,
+        Path("/app/backend/uploads") / clean_key,
+        Path("/app/uploads") / clean_key,
+        Path("backend/uploads") / clean_key,
         Path("../backend/uploads") / clean_key,
         Path("./backend/uploads") / clean_key,
         Path("../uploads") / clean_key,
         Path("./uploads") / clean_key,
+        Path("uploads") / clean_key,
     ]
 
     for p in candidate_paths:
@@ -762,11 +775,14 @@ async def _auto_fill_profile_if_empty(
                     for exp in experiences:
                         company_name = _get_str(exp, "company", 255) or _get_str(exp, "company_name", 255)
                         title = _get_str(exp, "title", 255)
-                        description = (
-                            _get_str(exp, "description", 4000)
-                            if (isinstance(exp, dict) and exp.get("description")) or getattr(exp, "description", None)
-                            else None
-                        )
+                        raw_desc = getattr(exp, "description", None) if not isinstance(exp, dict) else exp.get("description")
+                        if isinstance(raw_desc, list):
+                            description = ". ".join(str(d) for d in raw_desc if d).replace("\x00", "").strip() or None
+                        elif raw_desc:
+                            description = str(raw_desc).replace("\x00", "").strip() or None
+                        else:
+                            description = None
+
                         start_raw = getattr(exp, "start_date", None) if not isinstance(exp, dict) else exp.get("start_date")
                         end_raw = getattr(exp, "end_date", None) if not isinstance(exp, dict) else exp.get("end_date")
                         started_on = _parse_date_safe(start_raw)

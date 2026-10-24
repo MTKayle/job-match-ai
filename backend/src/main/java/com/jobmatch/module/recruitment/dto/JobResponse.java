@@ -35,6 +35,7 @@ public class JobResponse {
     private Boolean isActive;
     private LocalDate closesOn;
     private String aiProcessingStatus;
+    private Long applicantCount;
     private Instant createdAt;
     private Instant updatedAt;
 

@@ -1,4 +1,4 @@
-import { apiClient, saveTokens, clearStoredTokens, getStoredRefreshToken } from "@/lib/api-client";
+import { apiClient, saveTokens, saveRoleTokens, clearStoredTokens, getStoredRefreshToken } from "@/lib/api-client";
 
 export interface BackendUser {
   id: string;
@@ -49,6 +49,8 @@ export async function registerApi(params: RegisterParams): Promise<AuthResponse>
   });
 
   if (data?.tokens?.accessToken) {
+    const roleKey = data.user?.role?.toLowerCase() === "recruiter" ? "recruiter" : "candidate";
+    saveRoleTokens(roleKey, data.tokens.accessToken, data.tokens.refreshToken);
     saveTokens(data.tokens.accessToken, data.tokens.refreshToken);
   }
   return data;
@@ -65,6 +67,8 @@ export async function loginApi(params: LoginParams): Promise<AuthResponse> {
   });
 
   if (data?.tokens?.accessToken) {
+    const roleKey = data.user?.role?.toLowerCase() === "recruiter" ? "recruiter" : "candidate";
+    saveRoleTokens(roleKey, data.tokens.accessToken, data.tokens.refreshToken);
     saveTokens(data.tokens.accessToken, data.tokens.refreshToken);
   }
   return data;
@@ -76,15 +80,13 @@ export async function loginApi(params: LoginParams): Promise<AuthResponse> {
 export async function logoutApi(): Promise<void> {
   const refreshToken = getStoredRefreshToken();
   try {
-    if (refreshToken) {
-      await apiClient<void>("/api/v1/auth/logout", {
-        method: "POST",
-        requiresAuth: true,
-        body: JSON.stringify({ refreshToken }),
-      });
-    }
-  } catch {
-    // Silent catch on network logout failure
+    await apiClient<void>("/api/v1/auth/logout", {
+      method: "POST",
+      requiresAuth: true,
+      body: JSON.stringify({ refreshToken: refreshToken || "" }),
+    });
+  } catch (err) {
+    console.warn("Logout API call error:", err);
   } finally {
     clearStoredTokens();
   }

@@ -79,13 +79,17 @@ services:
       dockerfile: Dockerfile
     container_name: jobmatch-ai-service
     ports:
-      - "8001:8001"
+      - "8201:8001"
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-jobmatch}:${POSTGRES_PASSWORD:-jobmatch}@postgres:5432/${POSTGRES_DB:-jobmatch}
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       AI_INTERNAL_KEY: ${AI_INTERNAL_KEY:-dev-internal-key-change-in-prod}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       JAVA_CORE_URL: http://backend:8080
+      STORAGE_LOCAL_DIR: /app/backend/uploads
+    volumes:
+      - ./backend/uploads:/app/backend/uploads
+      - ./backend/uploads:/app/uploads
     depends_on:
       postgres:
         condition: service_healthy

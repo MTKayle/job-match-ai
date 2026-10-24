@@ -1,0 +1,108 @@
+import { apiClient } from "@/lib/api-client";
+import { isUuid } from "@/lib/utils";
+import { BackendJobResponse, PageResponse } from "./job";
+import { PaginationParams } from "./application";
+
+export interface BackendMatchResultResponse {
+  id: string;
+  candidateId: string;
+  jobId: string;
+  overallScore: number;
+  skillScore?: number;
+  experienceScore?: number;
+  educationScore?: number;
+  explanation?: string;
+  matchedSkills?: string[];
+  matched_skills?: string[];
+  missingSkills?: string[];
+  missing_skills?: string[];
+  createdAt: string;
+}
+
+/**
+ * Candidate: Get AI match analysis for a job
+ * Returns null if AI service is not available (graceful degradation)
+ */
+export async function getJobMatchApi(jobId: string): Promise<BackendMatchResultResponse | null> {
+  if (!isUuid(jobId)) {
+    return null;
+  }
+  try {
+    return await apiClient<BackendMatchResultResponse>(`/api/v1/jobs/${jobId}/match`, {
+      method: "GET",
+      requiresAuth: true,
+    });
+  } catch (err: any) {
+    // Graceful degradation on any client/server error or offline AI
+    return null;
+  }
+}
+
+/**
+ * Candidate: Get AI Career Coaching & Interview Advisory for a job (B2C Deep Match)
+ * Sub-5ms response if cached; runs Gemini LLM analysis if not cached.
+ */
+export async function getCandidateCoachingApi(
+  jobId: string,
+  cvId?: string,
+  forceRefresh: boolean = false
+): Promise<import("@/types").CandidateDeepMatchResult | null> {
+  if (!isUuid(jobId) || (cvId && !isUuid(cvId))) {
+    return null;
+  }
+  try {
+    const query = new URLSearchParams();
+    if (cvId) query.append("cvId", cvId);
+    if (forceRefresh) query.append("forceRefresh", "true");
+
+    const endpoint = `/api/v1/jobs/${jobId}/coaching${query.toString() ? `?${query.toString()}` : ""}`;
+    return await apiClient<import("@/types").CandidateDeepMatchResult>(endpoint, {
+      method: "GET",
+      requiresAuth: true,
+    });
+  } catch (err: any) {
+    return null;
+  }
+}
+
+/**
+ * Recruiter: Get candidates ranking sorted by match score
+ */
+export async function getJobCandidatesRankingApi(
+  jobId: string,
+  params: PaginationParams = {}
+): Promise<PageResponse<BackendMatchResultResponse>> {
+  if (!isUuid(jobId)) {
+    return {
+      content: [],
+      totalElements: 0,
+      totalPages: 0,
+      size: params.size || 20,
+      number: params.page || 0,
+      first: true,
+      last: true,
+      empty: true,
+    };
+  }
+  const query = new URLSearchParams();
+  if (params.page !== undefined) query.append("page", params.page.toString());
+  if (params.size !== undefined) query.append("size", params.size.toString());
+  if (params.sort) query.append("sort", params.sort);
+
+  const endpoint = `/api/v1/jobs/${jobId}/candidates/ranking${query.toString() ? `?${query.toString()}` : ""}`;
+  return apiClient<PageResponse<BackendMatchResultResponse>>(endpoint, {
+    method: "GET",
+    requiresAuth: true,
+  });
+}
+
+/**
+ * Candidate: Get top recommended jobs based on CV embedding & skills
+ */
+export async function getRecommendedJobsApi(limit: number = 10): Promise<BackendJobResponse[]> {
+  return apiClient<BackendJobResponse[]>(`/api/v1/candidates/me/recommendations?limit=${limit}`, {
+    method: "GET",
+    requiresAuth: true,
+  });
+}
+

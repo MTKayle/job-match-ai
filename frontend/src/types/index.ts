@@ -28,11 +28,16 @@ export interface Job {
   recruiterId: string;
   applicantsCount: number;
   isFeatured?: boolean;
+  companyName?: string;
+  salaryMin?: number;
+  salaryMax?: number;
+  applicantCount?: number;
+  status?: string;
 }
 
 export interface MatchBreakdown {
   overallScore: number;
-  categoryScores: {
+  categoryScores?: {
     skills: number;
     experience: number;
     education: number;
@@ -59,6 +64,9 @@ export interface CV {
   fileSize: string;
   uploadedAt: string;
   isPrimary: boolean;
+  pdfUrl?: string;
+  templateId?: string;
+  source?: "upload" | "builder";
   extractedData: {
     fullName: string;
     email: string;
@@ -108,12 +116,54 @@ export interface Application {
   candidateName: string;
   candidateAvatar: string;
   candidateEmail: string;
+  candidateHeadline?: string;
+  candidateLocation?: string;
+  candidateSummary?: string;
+  candidateSkills?: string[];
   cvId: string;
   cvTitle: string;
   appliedAt: string;
   status: ApplicationStatus;
   matchScore: number;
   notes?: string;
+  isLocked?: boolean;
+}
+
+export interface CandidateDeepMatchResult {
+  candidateId: string;
+  jobId: string;
+  matchScore: number;
+  strengths: string[];
+  skillGaps: string[];
+  preparationAdvice: string;
+  interviewTips: string[];
+}
+
+export interface RecruiterRiskAnalysis {
+  overallRiskLevel: "LOW" | "MEDIUM" | "HIGH" | string;
+  risks: string[];
+  mitigations: string[];
+}
+
+export interface SuggestedInterviewQuestion {
+  question: string;
+  purpose: string;
+  expectedAnswerPoints: string[];
+}
+
+export interface RecruiterDeepMatchResult {
+  id?: string;
+  recruiterId?: string;
+  applicationId: string;
+  jobId: string;
+  cvId?: string;
+  jdVersion?: number;
+  hiringRecommendation: "STRONG_HIRE" | "HIRE" | "HOLD" | "REJECT" | string;
+  riskAnalysis: RecruiterRiskAnalysis;
+  technicalFitSummary: string;
+  suggestedInterviewQuestions: SuggestedInterviewQuestion[];
+  isStale?: boolean;
+  cached?: boolean;
 }
 
 export type QuestionCategory = "Technical" | "Behavioral" | "Situational" | "Skill Gap Deep-dive";
@@ -172,16 +222,38 @@ export interface InterviewSession {
   };
 }
 
+export interface CandidateExperienceItem {
+  id?: string;
+  role: string;
+  company: string;
+  duration?: string;
+  years?: number;
+  description?: string;
+}
+
+export interface CandidateEducationItem {
+  id?: string;
+  institution: string;
+  degree: string;
+  fieldOfStudy?: string;
+  year?: string;
+  gpa?: string;
+}
+
 export interface CandidateUser {
   id: string;
   name: string;
   email: string;
+  phone?: string;
   avatar: string;
   title: string;
   bio: string;
   location: string;
   primaryCvId: string;
   savedJobIds: string[];
+  skills?: string[];
+  experiences?: CandidateExperienceItem[];
+  educations?: CandidateEducationItem[];
 }
 
 export interface RecruiterUser {
@@ -189,7 +261,24 @@ export interface RecruiterUser {
   name: string;
   email: string;
   avatar: string;
+  companyId?: string;
   companyName: string;
   companyLogo: string;
   companyWebsite: string;
+}
+
+export interface AppNotification {
+  id: string;
+  recipientRole: "candidate" | "recruiter" | "all";
+  type: "application_received" | "status_updated" | "match_ready" | "system";
+  title: string;
+  desc: string;
+  time: string;
+  timestamp: number;
+  unread: boolean;
+  link?: string;
+  candidateName?: string;
+  jobTitle?: string;
+  jobId?: string;
+  matchScore?: number;
 }

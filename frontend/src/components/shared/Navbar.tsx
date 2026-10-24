@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useAppStore } from "@/store/useAppStore";
 import {
   Briefcase,
@@ -22,10 +22,28 @@ import {
   LogOut,
   LogIn,
   UserPlus,
-  LayoutTemplate
+  LayoutTemplate,
+  Bookmark,
+  Star,
+  Box,
+  DraftingCompass,
+  PenTool,
+  FileUp,
+  FileEdit,
+  Feather,
+  ArrowRight,
+  TrendingUp,
+  Code2,
+  Calculator,
+  Megaphone,
+  FolderOpen,
+  FileSignature,
+  UserCog,
+  ArrowLeftRight
 } from "lucide-react";
 import { JobMatchLogo } from "@/components/shared/Logo";
 import { RealtimeSearch } from "@/components/shared/RealtimeSearch";
+import { AccountSettingsModal } from "@/components/candidate/AccountSettingsModal";
 
 export function FlagVN({ className = "w-4 h-3" }: { className?: string }) {
   return (
@@ -51,8 +69,79 @@ export function FlagEN({ className = "w-4 h-3" }: { className?: string }) {
   );
 }
 
+export function TopCVIconSearch({ className = "w-4 h-4 shrink-0" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="11" cy="11" r="7" stroke="#00b14f" />
+      <path d="m20 20-4.35-4.35" stroke="#334155" />
+    </svg>
+  );
+}
+
+export function TopCVIconSaved({ className = "w-4 h-4 shrink-0" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="4.5" y="3" width="15" height="3.2" rx="1.6" fill="#00b14f" />
+      <path d="M6.5 6.5v13.5l5.5-3.5 5.5 3.5V6.5" stroke="#334155" strokeWidth="2.2" />
+    </svg>
+  );
+}
+
+export function TopCVIconApplied({ className = "w-4 h-4 shrink-0" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h7" stroke="#334155" strokeWidth="2.2" />
+      <path d="M14 2v5h5" stroke="#334155" strokeWidth="2.2" />
+      <path d="M8 12h5" stroke="#94a3b8" strokeWidth="2" />
+      <path d="M8 16h3" stroke="#94a3b8" strokeWidth="2" />
+      <circle cx="17.5" cy="17.5" r="4.5" fill="#00b14f" />
+      <path d="m15.5 17.5 1.3 1.3 2.5-2.6" stroke="#ffffff" strokeWidth="1.8" />
+    </svg>
+  );
+}
+
+export function TopCVIconMatched({ className = "w-4 h-4 shrink-0" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="10" width="4.5" height="11" rx="2" fill="#00b14f" />
+      <path
+        d="M7.5 14h8.2a2 2 0 0 0 1.95-1.55l1.35-4.5A2 2 0 0 0 17.1 5.5H12V3a2 2 0 0 0-2-2L7.5 10v11"
+        stroke="#334155"
+        strokeWidth="2.2"
+      />
+    </svg>
+  );
+}
+
+export function TopCVIconCompany({ className = "w-4 h-4 shrink-0" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="4" y="3" width="8" height="18" rx="2" stroke="#334155" strokeWidth="2.2" />
+      <circle cx="8" cy="7" r="1" fill="#334155" />
+      <circle cx="8" cy="11" r="1" fill="#334155" />
+      <circle cx="8" cy="15" r="1" fill="#334155" />
+      <rect x="13" y="7" width="7" height="14" rx="2" fill="#00b14f" />
+      <circle cx="16.5" cy="11" r="1" fill="#ffffff" />
+      <circle cx="16.5" cy="15" r="1" fill="#ffffff" />
+    </svg>
+  );
+}
+
+export function TopCVIconCompanyPro({ className = "w-4 h-4 shrink-0" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" strokeLinecap="round" strokeLinejoin="round">
+      <path d="m5 4 .5 1.1 1.2.2-.9.9.2 1.2-1-.6-1 .6.2-1.2-.9-.9 1.2-.2z" fill="#f59e0b" />
+      <path d="m12 2 .7 1.4 1.5.2-1.1 1.1.3 1.5-1.4-.8-1.4.8.3-1.5-1.1-1.1 1.5-.2z" fill="#f59e0b" />
+      <path d="m19 4 .5 1.1 1.2.2-.9.9.2 1.2-1-.6-1 .6.2-1.2-.9-.9 1.2-.2z" fill="#f59e0b" />
+      <rect x="4" y="10" width="6" height="11" rx="1.5" stroke="#334155" strokeWidth="2.2" />
+      <rect x="12" y="8" width="6" height="13" rx="1.5" fill="#00b14f" />
+    </svg>
+  );
+}
+
 export function Navbar() {
   const pathname = usePathname();
+  const router = useRouter();
   const {
     language,
     setLanguage,
@@ -61,99 +150,440 @@ export function Navbar() {
     recruiter,
     isAuthenticated,
     openAuthModal,
-    logout
+    logout,
+    notifications,
+    markAllNotificationsRead,
+    markNotificationRead,
+    syncNotifications,
   } = useAppStore();
   const [showLangMenu, setShowLangMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [showAccountModal, setShowAccountModal] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    syncNotifications().catch(() => {});
+    const interval = setInterval(() => {
+      syncNotifications().catch(() => {});
+    }, 20000);
+    return () => clearInterval(interval);
+  }, [currentRole, isAuthenticated, syncNotifications]);
 
   const isVi = language === "vi";
 
-  const candidateNav = [
-    { href: "/jobs", label: isVi ? "Việc làm" : "Jobs", icon: Briefcase },
-    { href: "/cv/builder", label: isVi ? "Mẫu & Tạo CV" : "CV Builder", icon: LayoutTemplate, badge: isVi ? "Mới" : "New" },
-    { href: "/cv", label: isVi ? "Quản lý CV" : "My CVs", icon: FileText },
-    { href: "/interview", label: isVi ? "Phỏng vấn AI" : "AI Interview", icon: MessageSquareCode, badge: isVi ? "Thích ứng" : "Adaptive" },
+  interface NavItem {
+    href: string;
+    label: string;
+    icon: any;
+    badge?: string;
+    badgeColor?: "red" | "emerald";
+    hasDropdown?: boolean;
+    dropdownKey?: "jobs" | "cv" | "interview";
+  }
+
+  const candidateNav: NavItem[] = [
+    { href: "/jobs", label: isVi ? "Việc làm" : "Jobs", icon: Briefcase, hasDropdown: true, dropdownKey: "jobs" },
+    { href: "/cv/builder", label: isVi ? "Tạo CV" : "Create CV", icon: LayoutTemplate, hasDropdown: true, dropdownKey: "cv" },
+    { href: "/interview", label: isVi ? "Phỏng vấn AI" : "AI Interview", icon: MessageSquareCode, hasDropdown: true, dropdownKey: "interview" },
     { href: "/applications", label: isVi ? "Đã ứng tuyển" : "Applications", icon: Send },
   ];
 
-  const recruiterNav = [
+  const recruiterNav: NavItem[] = [
     { href: "/recruiter/dashboard", label: isVi ? "Tổng quan" : "Dashboard", icon: LayoutDashboard },
     { href: "/recruiter/jobs", label: isVi ? "Tin tuyển dụng" : "Job Postings", icon: Briefcase },
-    { href: "/recruiter/applicants", label: isVi ? "Xếp hạng ứng viên" : "Applicants Rank", icon: Layers, badge: isVi ? "So khớp AI" : "AI Match" },
+    { href: "/recruiter/applicants", label: isVi ? "Xếp hạng ứng viên" : "Applicants Rank", icon: Layers, badge: isVi ? "So khớp AI" : "AI Match", badgeColor: "emerald" },
     { href: "/recruiter/jobs/new", label: isVi ? "Đăng tin mới" : "Post Job", icon: Building2 },
   ];
 
   const navLinks = currentRole === "candidate" ? candidateNav : recruiterNav;
 
-  const mockNotifications = [
-    {
-      id: "n-1",
-      title: isVi ? "Lời mời phỏng vấn từ TechNova Solutions" : "Interview invitation from TechNova Solutions",
-      desc: isVi ? "Hồ sơ của bạn đạt 94% điểm so khớp. TechNova đã lên lịch phỏng vấn!" : "Your profile reached 94% Match Score. TechNova scheduled an interview!",
-      time: isVi ? "10 phút trước" : "10 minutes ago",
-      unread: true,
-    },
-    {
-      id: "n-2",
-      title: isVi ? "AI phân tích xong CV mới của bạn" : "AI completed analyzing your new CV",
-      desc: isVi ? "Đã trích xuất 14 kỹ năng và sẵn sàng cho buổi phỏng vấn giả lập thông minh." : "Extracted 14 skills, ready for Adaptive Mock Interview.",
-      time: isVi ? "2 giờ trước" : "2 hours ago",
-      unread: false,
-    },
-  ];
+  // Dropdown hover & magnetic sliding pill state
+  const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
+  const timeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const navContainerRef = useRef<HTMLElement | null>(null);
+  const [navPill, setNavPill] = useState<{ left: number; width: number; opacity: number }>({
+    left: 0,
+    width: 0,
+    opacity: 0,
+  });
+
+  const handleTabMouseEnter = (e: React.MouseEvent<HTMLDivElement>, item: NavItem) => {
+    if (timeoutRef.current) clearTimeout(timeoutRef.current);
+
+    // Compute magnetic pill coordinates relative to nav container
+    if (navContainerRef.current) {
+      const navRect = navContainerRef.current.getBoundingClientRect();
+      const itemRect = e.currentTarget.getBoundingClientRect();
+      setNavPill({
+        left: itemRect.left - navRect.left,
+        width: itemRect.width,
+        opacity: 1,
+      });
+    }
+
+    if (item.hasDropdown && item.dropdownKey) {
+      setActiveDropdown(item.dropdownKey);
+    } else {
+      timeoutRef.current = setTimeout(() => {
+        setActiveDropdown(null);
+      }, 100);
+    }
+  };
+
+  const handleNavContainerLeave = () => {
+    setNavPill((prev) => ({ ...prev, opacity: 0 }));
+    timeoutRef.current = setTimeout(() => {
+      setActiveDropdown(null);
+    }, 220);
+  };
+
+  useEffect(() => {
+    setActiveDropdown(null);
+    setNavPill((prev) => ({ ...prev, opacity: 0 }));
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!activeDropdown) {
+      setNavPill((prev) => ({ ...prev, opacity: 0 }));
+    }
+  }, [activeDropdown]);
+
+  useEffect(() => {
+    const handleGlobalClick = (e: MouseEvent) => {
+      const header = document.querySelector("header");
+      if (header && !header.contains(e.target as Node)) {
+        setActiveDropdown(null);
+      }
+    };
+    document.addEventListener("click", handleGlobalClick);
+    return () => document.removeEventListener("click", handleGlobalClick);
+  }, []);
+
+  const isItemActive = (href: string) => {
+    if (pathname === href) return true;
+    if (href !== "/" && pathname.startsWith(href + "/")) {
+      const hasMoreSpecificMatch = navLinks.some(
+        (other) =>
+          other.href !== href &&
+          other.href.startsWith(href + "/") &&
+          (pathname === other.href || pathname.startsWith(other.href + "/"))
+      );
+      return !hasMoreSpecificMatch;
+    }
+    return false;
+  };
+
+  const roleNotifications = notifications.filter(
+    (n) => n.recipientRole === currentRole || n.recipientRole === "all"
+  );
+  const unreadCount = roleNotifications.filter((n) => n.unread).length;
 
   return (
-    <header className="bg-[#F9FBFA]/90 backdrop-blur-md border-b border-emerald-950/5 sticky top-0 z-40">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
+    <header
+      className="bg-white/95 backdrop-blur-md border-b border-zinc-200 sticky top-0 z-40"
+      onMouseLeave={handleNavContainerLeave}
+    >
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between h-16 gap-3">
           {/* Logo & Search Bar */}
-          <div className="flex items-center gap-6">
-            <Link href="/" className="hover:opacity-90 transition">
-              <JobMatchLogo size="sm" variant="emerald" />
+          <div className="flex items-center gap-3 lg:gap-4 shrink-0">
+            <Link href="/" className="hover:opacity-90 transition shrink-0">
+              <JobMatchLogo size="sm" variant="monochrome" />
             </Link>
 
-            {/* Realtime Live Search */}
+            {/* Realtime Live Search on desktop screens */}
             <div className="hidden xl:flex items-center">
-              <RealtimeSearch className="w-64 xl:w-72" />
+              <RealtimeSearch className="w-56 focus-within:w-64 transition-all duration-200" />
             </div>
           </div>
 
-          {/* Navigation Links */}
-          <nav className="hidden md:flex items-center gap-0.5 lg:gap-1.5">
+          {/* Navigation Links - Clean Horizontal Bar with Magnetic Sliding Pill */}
+          <nav
+            ref={navContainerRef}
+            onMouseLeave={() => {
+              if (!activeDropdown) {
+                setNavPill((prev) => ({ ...prev, opacity: 0 }));
+              }
+            }}
+            className="hidden md:flex items-center h-full gap-1 lg:gap-1.5 shrink-0 relative py-1"
+          >
+            {/* Magnetic Sliding Hover Pill */}
+            <div
+              className="absolute h-9 rounded-xl bg-zinc-100 border border-zinc-200 pointer-events-none transition-all duration-250 ease-[cubic-bezier(0.23,1,0.32,1)] shadow-2xs z-0"
+              style={{
+                left: `${navPill.left}px`,
+                width: `${navPill.width}px`,
+                opacity: navPill.opacity,
+                top: "calc(50% - 18px)",
+              }}
+            />
+
             {navLinks.map((item) => {
               const Icon = item.icon;
-              const isActive = pathname === item.href || pathname.startsWith(item.href + "/");
+              const isActive = isItemActive(item.href);
+              const isDropdownOpen = item.hasDropdown && activeDropdown === item.dropdownKey;
+
               return (
-                <Link
+                <div
                   key={item.href}
-                  href={item.href}
-                  className={`flex flex-col items-center justify-center px-2.5 lg:px-3 py-1 rounded-lg text-xs font-medium transition relative group ${
-                    isActive
-                      ? "text-[#009951] bg-emerald-50/90 font-bold"
-                      : "text-slate-600 hover:text-emerald-900 hover:bg-emerald-50/50"
-                  }`}
+                  className="relative h-full flex items-center z-10"
+                  onMouseEnter={(e) => handleTabMouseEnter(e, item)}
                 >
-                  <div className="relative flex items-center justify-center">
-                    <Icon className={`w-5 h-5 mb-0.5 ${isActive ? "text-[#009951]" : "text-slate-500 group-hover:text-[#009951]"}`} />
+                  <Link
+                    href={item.hasDropdown ? "#" : item.href}
+                    onClick={(e) => {
+                      if (item.hasDropdown && item.dropdownKey) {
+                        e.preventDefault();
+                        setActiveDropdown(activeDropdown === item.dropdownKey ? null : item.dropdownKey);
+                      } else {
+                        setActiveDropdown(null);
+                      }
+                    }}
+                    className={`relative z-10 flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-colors duration-200 group shrink-0 ${
+                      isActive || isDropdownOpen
+                        ? "text-zinc-950 font-bold"
+                        : "text-zinc-600 hover:text-zinc-950"
+                    }`}
+                  >
+                    <Icon
+                      className={`w-4 h-4 shrink-0 transition-transform duration-200 group-hover:scale-110 ${
+                        isActive || isDropdownOpen ? "text-zinc-950" : "text-zinc-400 group-hover:text-zinc-600"
+                      }`}
+                    />
+                    <span className="whitespace-nowrap">{item.label}</span>
                     {item.badge && (
-                      <span className="absolute -top-1.5 -right-4 px-1.5 py-0.2 bg-[#009951] text-white rounded-full text-[8px] font-black shadow-2xs whitespace-nowrap leading-tight">
+                      <span
+                        className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-md uppercase tracking-wider shrink-0 transition-transform duration-200 group-hover:scale-105 border shadow-2xs ${
+                          item.badgeColor === "emerald"
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200/90"
+                            : "bg-rose-50 text-rose-700 border-rose-200/90"
+                        }`}
+                      >
                         {item.badge}
                       </span>
                     )}
-                  </div>
-                  <span className="text-[11px] lg:text-xs">{item.label}</span>
-                  {isActive && (
-                    <span className="absolute bottom-0 left-2 right-2 h-0.5 bg-[#009951] rounded-full" />
+                    {item.hasDropdown && (
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] shrink-0 ${
+                          isDropdownOpen ? "rotate-180 text-zinc-950" : "text-zinc-400 group-hover:text-zinc-600"
+                        }`}
+                      />
+                    )}
+
+                    {/* Active tab bottom indicator */}
+                    {isActive && (
+                      <span className="absolute bottom-0 left-3 right-3 h-[2px] bg-zinc-950 rounded-full shadow-xs" />
+                    )}
+                  </Link>
+
+                  {/* Dropdown for 'Tạo CV' - TopCV 2-Column Exact Replication */}
+                  {item.dropdownKey === "cv" && isDropdownOpen && currentRole === "candidate" && (
+                    <div
+                      onMouseEnter={() => {
+                        if (timeoutRef.current) clearTimeout(timeoutRef.current);
+                      }}
+                      className="absolute left-0 top-full pt-2 z-50 animate-dropdown-enter"
+                    >
+                      {/* Invisible hover bridge to prevent cursor gap drop */}
+                      <div className="absolute -top-3 left-0 right-0 h-4" />
+
+                      {/* Top arrow pointer notch */}
+                      <div className="absolute top-1 left-8 w-2.5 h-2.5 bg-white border-t border-l border-slate-200/90 rotate-45 z-20 shadow-2xs" />
+
+                      {/* Dropdown Card */}
+                      <div className="w-[590px] bg-white/98 backdrop-blur-xl rounded-2xl border border-slate-200/90 shadow-2xl p-5 relative z-10 grid grid-cols-12 gap-5">
+                        {/* Left Column (7 cols): Styles & Job Roles */}
+                        <div className="col-span-7 pr-3 space-y-4">
+                          {/* 1. Mẫu CV theo style */}
+                          <div>
+                            <Link
+                              href="/cv/builder"
+                              onClick={() => setActiveDropdown(null)}
+                              className="group inline-flex items-center gap-1.5 text-[13px] font-bold text-[#00b14f] hover:text-[#009643] transition mb-2"
+                            >
+                              <span>{isVi ? "Mẫu CV theo style" : "CV Templates by Style"}</span>
+                              <span className="text-sm font-semibold transition-transform group-hover:translate-x-0.5">→</span>
+                            </Link>
+                            <div className="space-y-0.5">
+                              {[
+                                { label: isVi ? "Mẫu CV Đơn giản" : "Simple CV Template", icon: Box, style: "simple" },
+                                { label: isVi ? "Mẫu CV Ấn tượng" : "Impressive CV Template", icon: DraftingCompass, style: "impressive" },
+                                { label: isVi ? "Mẫu CV Chuyên nghiệp" : "Professional CV Template", icon: Star, style: "professional" },
+                                { label: isVi ? "Mẫu CV Harvard" : "Harvard CV Template", icon: PenTool, style: "harvard" },
+                              ].map((styleItem) => {
+                                const StyleIcon = styleItem.icon;
+                                return (
+                                  <Link
+                                    key={styleItem.style}
+                                    href={`/cv/builder?style=${styleItem.style}`}
+                                    onClick={() => setActiveDropdown(null)}
+                                    className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-xs font-medium text-zinc-700 hover:text-zinc-950 hover:bg-zinc-100 transition group"
+                                  >
+                                    <StyleIcon className="w-4 h-4 text-zinc-500 group-hover:text-zinc-950 shrink-0" />
+                                    <span>{styleItem.label}</span>
+                                  </Link>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          {/* 2. Mẫu CV theo vị trí ứng tuyển */}
+                          <div className="pt-3 border-t border-zinc-100">
+                            <Link
+                              href="/cv/builder"
+                              onClick={() => setActiveDropdown(null)}
+                              className="group inline-flex items-center gap-1.5 text-[13px] font-bold text-zinc-950 hover:text-zinc-600 transition mb-2"
+                            >
+                              <span>{isVi ? "Mẫu CV theo vị trí ứng tuyển" : "CV Templates by Role"}</span>
+                              <span className="text-sm font-semibold transition-transform group-hover:translate-x-0.5">→</span>
+                            </Link>
+                            <div className="space-y-0.5">
+                              {[
+                                { label: isVi ? "Nhân viên kinh doanh" : "Sales Executive", role: "sales", icon: TrendingUp },
+                                { label: isVi ? "Lập trình viên" : "Software Developer", role: "developer", icon: Code2 },
+                                { label: isVi ? "Nhân viên kế toán" : "Accountant", role: "accountant", icon: Calculator },
+                                { label: isVi ? "Chuyên viên marketing" : "Marketing Specialist", role: "marketing", icon: Megaphone },
+                              ].map((roleItem) => {
+                                const RoleIcon = roleItem.icon;
+                                return (
+                                  <Link
+                                    key={roleItem.role}
+                                    href={`/cv/builder?role=${roleItem.role}`}
+                                    onClick={() => setActiveDropdown(null)}
+                                    className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-xs font-medium text-zinc-700 hover:text-zinc-950 hover:bg-zinc-100 transition group"
+                                  >
+                                    <RoleIcon className="w-4 h-4 text-zinc-500 group-hover:text-zinc-950 shrink-0" />
+                                    <span>{roleItem.label}</span>
+                                  </Link>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Right Column (5 cols): Actions & Guides */}
+                        <div className="col-span-5 pl-4 border-l border-zinc-100 flex flex-col justify-between py-0.5">
+                          <div className="space-y-1.5">
+                            {/* 1. Quản lý CV */}
+                            <Link
+                              href="/cv"
+                              onClick={() => setActiveDropdown(null)}
+                              className="flex items-center gap-3 p-1.5 rounded-xl text-xs font-semibold text-zinc-900 hover:text-zinc-950 hover:bg-zinc-100 transition group"
+                            >
+                              <div className="w-8 h-8 rounded-lg bg-zinc-100 border border-zinc-200 flex items-center justify-center shrink-0 group-hover:bg-zinc-200 transition">
+                                <div className="relative flex items-center justify-center">
+                                  <FileText className="w-4 h-4 text-zinc-700" />
+                                  <span className="absolute -bottom-1 -right-1 text-[7px] font-black bg-zinc-950 text-white rounded-xs px-0.5 leading-none">CV</span>
+                                </div>
+                              </div>
+                              <span>{isVi ? "Quản lý CV" : "Manage CVs"}</span>
+                            </Link>
+
+                            {/* 2. Tải CV lên */}
+                            <Link
+                              href="/cv?action=upload"
+                              onClick={() => setActiveDropdown(null)}
+                              className="flex items-center gap-3 p-1.5 rounded-xl text-xs font-semibold text-zinc-900 hover:text-zinc-950 hover:bg-zinc-100 transition group"
+                            >
+                              <div className="w-8 h-8 rounded-lg bg-zinc-100 border border-zinc-200 flex items-center justify-center shrink-0 group-hover:bg-zinc-200 transition">
+                                <FileUp className="w-4 h-4 text-zinc-700" />
+                              </div>
+                              <span>{isVi ? "Tải CV lên" : "Upload CV"}</span>
+                            </Link>
+
+                            {/* 3. Hướng dẫn viết CV */}
+                            <Link
+                              href="/cv/builder"
+                              onClick={() => setActiveDropdown(null)}
+                              className="flex items-center gap-3 p-1.5 rounded-xl text-xs font-semibold text-zinc-900 hover:text-zinc-950 hover:bg-zinc-100 transition group"
+                            >
+                              <div className="w-8 h-8 rounded-lg bg-zinc-100 border border-zinc-200 flex items-center justify-center shrink-0 group-hover:bg-zinc-200 transition">
+                                <FileEdit className="w-4 h-4 text-zinc-700" />
+                              </div>
+                              <span>{isVi ? "Hướng dẫn viết CV" : "CV Writing Guide"}</span>
+                            </Link>
+
+                            {/* 4. Quản lý Cover Letter */}
+                            <Link
+                              href="/cv?tab=cover-letter"
+                              onClick={() => setActiveDropdown(null)}
+                              className="flex items-center gap-3 p-1.5 rounded-xl text-xs font-semibold text-zinc-900 hover:text-zinc-950 hover:bg-zinc-100 transition group"
+                            >
+                              <div className="w-8 h-8 rounded-lg bg-zinc-100 border border-zinc-200 flex items-center justify-center shrink-0 group-hover:bg-zinc-200 transition">
+                                <FolderOpen className="w-4 h-4 text-zinc-700" />
+                              </div>
+                              <span>{isVi ? "Quản lý Cover Letter" : "Cover Letter Management"}</span>
+                            </Link>
+
+                            {/* 5. Mẫu Cover Letter */}
+                            <Link
+                              href="/cv/builder?type=cover-letter"
+                              onClick={() => setActiveDropdown(null)}
+                              className="flex items-center gap-3 p-1.5 rounded-xl text-xs font-semibold text-zinc-900 hover:text-zinc-950 hover:bg-zinc-100 transition group"
+                            >
+                              <div className="w-8 h-8 rounded-lg bg-zinc-950 text-white flex items-center justify-center shrink-0 shadow-xs group-hover:bg-zinc-800 transition">
+                                <FileSignature className="w-4 h-4 text-white" />
+                              </div>
+                              <span>{isVi ? "Mẫu Cover Letter" : "Cover Letter Templates"}</span>
+                            </Link>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
                   )}
-                </Link>
+
+                  {/* Dropdown for 'Phỏng vấn AI' */}
+                  {item.dropdownKey === "interview" && isDropdownOpen && currentRole === "candidate" && (
+                    <div
+                      onMouseEnter={() => {
+                        if (timeoutRef.current) clearTimeout(timeoutRef.current);
+                      }}
+                      className="absolute left-0 top-full pt-2 z-50 animate-dropdown-enter"
+                    >
+                      {/* Invisible hover bridge */}
+                      <div className="absolute -top-3 left-0 right-0 h-4" />
+                      <div className="absolute top-1 left-8 w-2.5 h-2.5 bg-white border-t border-l border-zinc-200 rotate-45 z-20 shadow-xs" />
+                      <div className="w-96 bg-white/98 backdrop-blur-xl border border-zinc-200 shadow-xl rounded-xl p-4 relative z-10 space-y-1.5 text-xs">
+                        <Link
+                          href="/interview"
+                          onClick={() => setActiveDropdown(null)}
+                          className="flex items-start gap-3 p-2.5 rounded-lg hover:bg-zinc-100 transition-colors group"
+                        >
+                          <div className="p-2 bg-zinc-100 text-zinc-900 rounded-lg shrink-0 mt-0.5">
+                            <MessageSquareCode className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-1.5">
+                              <p className="font-bold text-zinc-950 group-hover:text-zinc-700">Giả lập Phỏng vấn AI</p>
+                              <span className="px-1.5 py-0.2 bg-zinc-100 text-zinc-900 border border-zinc-200 text-[9px] font-mono font-medium rounded">AI</span>
+                            </div>
+                            <p className="text-[11px] text-zinc-500 mt-0.5">Phỏng vấn thoại & bộ câu hỏi thích ứng theo hồ sơ</p>
+                          </div>
+                        </Link>
+                        <Link
+                          href="/jobs"
+                          onClick={() => setActiveDropdown(null)}
+                          className="flex items-start gap-3 p-2.5 rounded-lg hover:bg-zinc-100 transition-colors group"
+                        >
+                          <div className="p-2 bg-zinc-100 text-zinc-900 rounded-lg shrink-0 mt-0.5">
+                            <Sparkles className="w-4 h-4 text-zinc-700" />
+                          </div>
+                          <div>
+                            <p className="font-bold text-zinc-950 group-hover:text-zinc-700">Luyện phỏng vấn theo Job</p>
+                            <p className="text-[11px] text-zinc-500 mt-0.5">Sinh câu hỏi bám sát tiêu chí tuyển dụng của từng vị trí</p>
+                          </div>
+                        </Link>
+                      </div>
+                    </div>
+                  )}
+                </div>
               );
             })}
           </nav>
 
           {/* Right Actions: Language Switcher, Notifications & Profile */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             {/* Language Switcher with Flags */}
             <div className="relative">
               <button
@@ -176,15 +606,15 @@ export function Navbar() {
                       setLanguage("vi");
                       setShowLangMenu(false);
                     }}
-                    className={`w-full flex items-center justify-between px-3 py-2 text-xs font-semibold transition text-left cursor-pointer ${
-                      language === "vi" ? "bg-emerald-50 text-[#009951]" : "text-slate-700 hover:bg-slate-50"
+                    className={`w-full flex items-center justify-between px-3 py-2 text-xs font-medium transition text-left cursor-pointer ${
+                      language === "vi" ? "bg-zinc-100 text-zinc-950 font-bold" : "text-zinc-700 hover:bg-zinc-50"
                     }`}
                   >
                     <div className="flex items-center gap-2">
                       <FlagVN className="w-4 h-3" />
                       <span>Tiếng Việt</span>
                     </div>
-                    {language === "vi" && <CheckCircle2 className="w-3.5 h-3.5 text-[#009951]" />}
+                    {language === "vi" && <CheckCircle2 className="w-3.5 h-3.5 text-zinc-950" />}
                   </button>
 
                   <button
@@ -192,15 +622,15 @@ export function Navbar() {
                       setLanguage("en");
                       setShowLangMenu(false);
                     }}
-                    className={`w-full flex items-center justify-between px-3 py-2 text-xs font-semibold transition text-left cursor-pointer ${
-                      language === "en" ? "bg-emerald-50 text-[#009951]" : "text-slate-700 hover:bg-slate-50"
+                    className={`w-full flex items-center justify-between px-3 py-2 text-xs font-medium transition text-left cursor-pointer ${
+                      language === "en" ? "bg-zinc-100 text-zinc-950 font-bold" : "text-zinc-700 hover:bg-zinc-50"
                     }`}
                   >
                     <div className="flex items-center gap-2">
                       <FlagEN className="w-4 h-3" />
                       <span>English</span>
                     </div>
-                    {language === "en" && <CheckCircle2 className="w-3.5 h-3.5 text-[#009951]" />}
+                    {language === "en" && <CheckCircle2 className="w-3.5 h-3.5 text-zinc-950" />}
                   </button>
                 </div>
               )}
@@ -213,78 +643,169 @@ export function Navbar() {
                 <div className="relative">
                   <button
                     onClick={() => setShowNotifications(!showNotifications)}
-                    className="p-2 text-slate-600 hover:text-[#009951] hover:bg-emerald-50/60 rounded-lg relative transition cursor-pointer"
+                    className="p-2 text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100 rounded-lg relative transition cursor-pointer"
                     title={isVi ? "Thông báo" : "Notifications"}
                   >
-                    <Bell className="w-5 h-5" />
-                    <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-[#009951] rounded-full ring-2 ring-[#F9FBFA]" />
+                    <Bell className="w-4 h-4 sm:w-4.5 sm:h-4.5" />
+                    {unreadCount > 0 && (
+                      <span className="absolute -top-0.5 -right-0.5 flex items-center justify-center min-w-[18px] h-[18px] px-1 text-[10px] font-black text-white bg-red-600 rounded-full ring-2 ring-white shadow-xs animate-pulse">
+                        {unreadCount > 9 ? "9+" : unreadCount}
+                      </span>
+                    )}
                   </button>
 
                   {showNotifications && (
-                    <div className="absolute right-0 mt-2 w-[calc(100vw-32px)] sm:w-96 max-w-sm bg-white rounded-2xl shadow-xl border border-slate-200 py-2 z-50 animate-in fade-in zoom-in-95">
-                      <div className="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between">
-                        <span className="font-bold text-xs sm:text-sm text-slate-900">
-                          {isVi ? "Thông báo mới" : "Notifications"}
-                        </span>
-                        <span className="text-[11px] text-[#009951] font-semibold hover:underline cursor-pointer">
-                          {isVi ? "Đánh dấu đã đọc" : "Mark all read"}
-                        </span>
-                      </div>
-                      <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
-                        {mockNotifications.map((n) => (
-                          <div
-                            key={n.id}
-                            className={`p-3.5 hover:bg-emerald-50/30 transition cursor-pointer flex gap-3 ${
-                              n.unread ? "bg-emerald-50/50" : ""
-                            }`}
+                    <div className="absolute right-0 mt-2 w-[calc(100vw-32px)] sm:w-96 max-w-sm bg-white rounded-2xl shadow-2xl border border-zinc-200 py-2 z-50 animate-in fade-in zoom-in-95">
+                      <div className="px-4 py-3 border-b border-zinc-100 flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-xs sm:text-sm text-zinc-950">
+                            {currentRole === "recruiter"
+                              ? isVi
+                                ? "Thông báo tuyển dụng"
+                                : "Recruiter Notifications"
+                              : isVi
+                              ? "Thông báo việc làm"
+                              : "Candidate Notifications"}
+                          </span>
+                          {unreadCount > 0 && (
+                            <span className="px-2 py-0.5 text-[10px] font-bold bg-red-100 text-red-700 rounded-full">
+                              {unreadCount} mới
+                            </span>
+                          )}
+                        </div>
+                        {unreadCount > 0 && (
+                          <button
+                            onClick={() => markAllNotificationsRead()}
+                            className="text-[11px] text-emerald-600 font-bold hover:text-emerald-700 hover:underline cursor-pointer"
                           >
-                            <div className="mt-0.5">
-                              <CheckCircle2 className="w-4 h-4 text-[#009951]" />
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <p className="text-xs font-semibold text-slate-900 truncate">{n.title}</p>
-                              <p className="text-xs text-slate-600 mt-0.5 leading-relaxed line-clamp-2">{n.desc}</p>
-                              <span className="text-[10px] text-slate-400 mt-1 block">{n.time}</span>
-                            </div>
+                            {isVi ? "Đánh dấu đã đọc" : "Mark all read"}
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="divide-y divide-zinc-100 max-h-84 overflow-y-auto">
+                        {roleNotifications.length === 0 ? (
+                          <div className="p-8 text-center text-zinc-400 space-y-2">
+                            <Bell className="w-8 h-8 text-zinc-300 mx-auto" />
+                            <p className="text-xs font-semibold text-zinc-700">
+                              {isVi ? "Không có thông báo mới" : "No new notifications"}
+                            </p>
+                            <p className="text-[11px] text-zinc-400">
+                              {currentRole === "recruiter"
+                                ? isVi
+                                  ? "Khi ứng viên nộp hồ sơ, thông báo sẽ xuất hiện ngay tại đây"
+                                  : "Applications from candidates will appear here"
+                                : isVi
+                                ? "Cập nhật ứng tuyển & thư mời phỏng vấn sẽ hiển thị ở đây"
+                                : "Updates on your applications will appear here"}
+                            </p>
                           </div>
-                        ))}
+                        ) : (
+                          roleNotifications.map((n) => (
+                            <div
+                              key={n.id}
+                              onClick={() => {
+                                markNotificationRead(n.id);
+                                setShowNotifications(false);
+                                if (n.link) router.push(n.link);
+                              }}
+                              className={`p-3.5 hover:bg-zinc-50 transition cursor-pointer flex gap-3 ${
+                                n.unread ? "bg-emerald-50/40" : ""
+                              }`}
+                            >
+                              <div className="mt-0.5 shrink-0">
+                                {n.type === "application_received" ? (
+                                  <div className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">
+                                    <Briefcase className="w-4 h-4" />
+                                  </div>
+                                ) : (
+                                  <div className="w-7 h-7 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center font-bold">
+                                    <Sparkles className="w-4 h-4" />
+                                  </div>
+                                )}
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center justify-between gap-1">
+                                  <p className={`text-xs truncate ${n.unread ? "font-bold text-zinc-950" : "font-medium text-zinc-800"}`}>
+                                    {n.title}
+                                  </p>
+                                  {n.unread && (
+                                    <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                                  )}
+                                </div>
+                                <p className="text-xs text-zinc-600 mt-0.5 leading-relaxed line-clamp-2">
+                                  {n.desc}
+                                </p>
+                                <span className="text-[10px] font-mono text-zinc-400 mt-1 block">
+                                  {n.time}
+                                </span>
+                              </div>
+                            </div>
+                          ))
+                        )}
                       </div>
                     </div>
                   )}
                 </div>
 
                 {/* User Profile */}
-                <div className="relative">
+                <div className="relative shrink-0">
                   <button
                     onClick={() => setShowUserMenu(!showUserMenu)}
-                    className="flex items-center gap-2 pl-2 pr-1 py-1 rounded-lg hover:bg-emerald-50/60 transition cursor-pointer"
+                    className="flex items-center gap-2 p-1.5 rounded-xl hover:bg-zinc-100 transition cursor-pointer shrink-0"
                   >
-                    <img
-                      src={currentRole === "candidate" ? candidate.avatar : recruiter.avatar}
-                      alt="Avatar"
-                      className="w-8 h-8 rounded-full object-cover border border-slate-300 shrink-0"
-                    />
-                    <div className="hidden sm:flex flex-col text-left">
-                      <span className="text-xs font-semibold text-slate-800">
+                    <div className="relative shrink-0">
+                      <img
+                        src={currentRole === "candidate" ? candidate.avatar : recruiter.avatar}
+                        alt="Avatar"
+                        className="w-8 h-8 rounded-full object-cover border border-zinc-200 shrink-0"
+                      />
+                      <span
+                        className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-white ${
+                          currentRole === "candidate" ? "bg-emerald-500" : "bg-blue-600"
+                        }`}
+                      />
+                    </div>
+                    <div className="hidden lg:flex flex-col text-left min-w-0">
+                      <span className="text-xs font-bold text-zinc-900 leading-tight whitespace-nowrap truncate max-w-[120px]">
                         {currentRole === "candidate" ? candidate.name : recruiter.name}
                       </span>
-                      <span className="text-[10px] text-slate-500 font-medium">
-                        {currentRole === "candidate" ? "Ứng viên TDTU" : recruiter.companyName}
+                      <span className="text-[10px] font-medium flex items-center gap-1.5 mt-0.5 whitespace-nowrap">
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                            currentRole === "candidate" ? "bg-emerald-500" : "bg-blue-600"
+                          }`}
+                        />
+                        <span
+                          className={
+                            currentRole === "candidate"
+                              ? "text-emerald-600 font-semibold"
+                              : "text-blue-600 font-semibold"
+                          }
+                        >
+                          {currentRole === "candidate" ? "Ứng viên" : "Tuyển dụng"}
+                        </span>
                       </span>
                     </div>
-                    <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                    <ChevronDown className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
                   </button>
 
                   {showUserMenu && (
-                    <div className="absolute right-0 mt-2 w-[calc(100vw-32px)] sm:w-64 max-w-xs bg-white rounded-2xl shadow-xl border border-slate-200 py-2 z-50 animate-in fade-in zoom-in-95">
-                      <div className="px-4 py-2.5 border-b border-slate-100">
-                        <p className="text-sm font-semibold text-slate-900">
+                    <div className="absolute right-0 mt-2 w-[calc(100vw-32px)] sm:w-64 max-w-xs bg-white rounded-xl shadow-xl border border-zinc-200 py-2 z-50 animate-in fade-in">
+                      <div className="px-4 py-2.5 border-b border-zinc-100">
+                        <p className="text-sm font-semibold text-zinc-950">
                           {currentRole === "candidate" ? candidate.name : recruiter.name}
                         </p>
-                        <p className="text-xs text-slate-500 truncate">
+                        <p className="text-xs text-zinc-500 truncate">
                           {currentRole === "candidate" ? candidate.email : recruiter.email}
                         </p>
-                        <span className="inline-block mt-1.5 px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[10px] font-semibold rounded">
+                        <span
+                          className={`inline-block mt-1.5 px-2 py-0.5 text-[10px] font-medium rounded border ${
+                            currentRole === "candidate"
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                              : "bg-blue-50 text-blue-700 border-blue-200"
+                          }`}
+                        >
                           {currentRole === "candidate"
                             ? isVi
                               ? "Tài khoản Ứng viên"
@@ -295,60 +816,100 @@ export function Navbar() {
                         </span>
                       </div>
 
-                      <div className="py-1 text-xs">
+                      <div className="py-1.5 text-xs space-y-0.5">
+                        {/* Profile & Account Settings Page */}
                         <Link
-                          href={currentRole === "candidate" ? "/cv" : "/recruiter/dashboard"}
-                          className="block px-4 py-2 text-slate-700 hover:bg-emerald-50 hover:text-emerald-900"
+                          href="/profile"
+                          className="px-3.5 py-2 mx-1 rounded-lg text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950 flex items-center gap-2.5 cursor-pointer transition font-medium group"
                           onClick={() => setShowUserMenu(false)}
                         >
-                          {currentRole === "candidate"
-                            ? isVi
-                              ? "Hồ sơ & CV của tôi"
-                              : "My Profile & CVs"
-                            : isVi
-                            ? "Bảng điều khiển tuyển dụng"
-                            : "Recruiter Dashboard"}
-                        </Link>
-                        <Link
-                          href="/interview"
-                          className="block px-4 py-2 text-slate-700 hover:bg-emerald-50 hover:text-emerald-900"
-                          onClick={() => setShowUserMenu(false)}
-                        >
-                          {isVi ? "Giả lập phỏng vấn AI" : "AI Adaptive Interview"}
+                          <div className="p-1.5 rounded-md bg-zinc-100 text-zinc-700 group-hover:bg-zinc-950 group-hover:text-white transition shrink-0">
+                            <UserCog className="w-3.5 h-3.5" />
+                          </div>
+                          <span>{isVi ? "Thông tin tài khoản" : "Account Settings"}</span>
                         </Link>
 
-                        <div className="border-t border-slate-100 mt-1 pt-1">
+                        <Link
+                          href={currentRole === "candidate" ? "/cv" : "/recruiter/dashboard"}
+                          className="px-3.5 py-2 mx-1 rounded-lg text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950 flex items-center gap-2.5 cursor-pointer transition font-medium group"
+                          onClick={() => setShowUserMenu(false)}
+                        >
+                          <div className="p-1.5 rounded-md bg-zinc-100 text-zinc-700 group-hover:bg-zinc-950 group-hover:text-white transition shrink-0">
+                            {currentRole === "candidate" ? (
+                              <FileText className="w-3.5 h-3.5" />
+                            ) : (
+                              <LayoutDashboard className="w-3.5 h-3.5" />
+                            )}
+                          </div>
+                          <span>
+                            {currentRole === "candidate"
+                              ? isVi
+                                ? "Hồ sơ & CV của tôi"
+                                : "My Profile & CVs"
+                              : isVi
+                              ? "Bảng điều khiển tuyển dụng"
+                              : "Recruiter Dashboard"}
+                          </span>
+                        </Link>
+
+                        <Link
+                          href="/interview"
+                          className="px-3.5 py-2 mx-1 rounded-lg text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950 flex items-center gap-2.5 cursor-pointer transition font-medium group"
+                          onClick={() => setShowUserMenu(false)}
+                        >
+                          <div className="p-1.5 rounded-md bg-zinc-100 text-zinc-700 group-hover:bg-zinc-950 group-hover:text-white transition shrink-0">
+                            <MessageSquareCode className="w-3.5 h-3.5" />
+                          </div>
+                          <span>{isVi ? "Giả lập phỏng vấn AI" : "AI Adaptive Interview"}</span>
+                        </Link>
+
+                        <div className="border-t border-zinc-100 my-1.5 pt-1.5">
+                          {/* Role Switch */}
                           <button
-                            onClick={() => {
-                              const { setRole } = useAppStore.getState();
-                              setRole(currentRole === "candidate" ? "recruiter" : "candidate");
+                            onClick={async () => {
+                              const { switchDemoRole } = useAppStore.getState();
+                              const nextRole = currentRole === "candidate" ? "recruiter" : "candidate";
                               setShowUserMenu(false);
+                              await switchDemoRole(nextRole);
+                              if (nextRole === "recruiter") {
+                                router.push("/recruiter/jobs");
+                              } else {
+                                router.push("/jobs");
+                              }
                             }}
-                            className="w-full text-left px-4 py-2 text-[#009951] hover:bg-emerald-50 font-semibold flex items-center justify-between cursor-pointer"
+                            className="w-[calc(100%-8px)] text-left px-3.5 py-2 mx-1 rounded-lg text-zinc-900 hover:bg-zinc-100 font-medium flex items-center justify-between cursor-pointer transition group"
                           >
-                            <span>
-                              {currentRole === "candidate"
-                                ? isVi
-                                  ? "Chuyển sang Nhà tuyển dụng"
-                                  : "Switch to Recruiter"
-                                : isVi
-                                ? "Chuyển sang Ứng viên"
-                                : "Switch to Candidate"}
+                            <span className="flex items-center gap-2.5">
+                              <div className="p-1.5 rounded-md bg-zinc-100 text-zinc-900 group-hover:rotate-180 transition-all duration-300 shrink-0">
+                                <ArrowLeftRight className="w-3.5 h-3.5" />
+                              </div>
+                              <span>
+                                {currentRole === "candidate"
+                                  ? isVi
+                                    ? "Chuyển sang Tuyển dụng"
+                                    : "Switch to Recruiter"
+                                  : isVi
+                                  ? "Chuyển sang Ứng viên"
+                                  : "Switch to Candidate"}
+                              </span>
                             </span>
-                            <span className="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded font-bold">
-                              {isVi ? "Đổi vai trò" : "Switch"}
+                            <span className="text-[10px] font-mono bg-zinc-100 text-zinc-800 border border-zinc-200 px-1.5 py-0.5 rounded">
+                              {isVi ? "Đổi" : "Switch"}
                             </span>
                           </button>
 
-                          {/* Prominent Log Out Button */}
+                          {/* Log Out */}
                           <button
-                            onClick={() => {
-                              logout();
+                            onClick={async () => {
+                              await logout();
                               setShowUserMenu(false);
+                              window.location.href = "/";
                             }}
-                            className="w-full text-left px-4 py-2 text-red-600 hover:bg-red-50 font-semibold flex items-center gap-2 cursor-pointer transition"
+                            className="w-[calc(100%-8px)] text-left px-3.5 py-2 mx-1 rounded-lg text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100 font-medium flex items-center gap-2.5 cursor-pointer transition group"
                           >
-                            <LogOut className="w-4 h-4 text-red-500" />
+                            <div className="p-1.5 rounded-md bg-zinc-100 text-zinc-600 group-hover:bg-zinc-950 group-hover:text-white transition shrink-0">
+                              <LogOut className="w-3.5 h-3.5" />
+                            </div>
                             <span>{isVi ? "Đăng xuất" : "Log out"}</span>
                           </button>
                         </div>
@@ -362,14 +923,14 @@ export function Navbar() {
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => openAuthModal("login")}
-                  className="px-3 py-1.5 text-xs font-bold text-slate-700 hover:text-[#009951] hover:bg-emerald-50/80 rounded-xl transition cursor-pointer flex items-center gap-1.5"
+                  className="px-3.5 py-1.5 text-xs font-medium text-zinc-700 hover:text-zinc-950 hover:bg-zinc-100 rounded-md transition cursor-pointer flex items-center gap-1.5"
                 >
-                  <LogIn className="w-3.5 h-3.5 text-[#009951]" />
+                  <LogIn className="w-3.5 h-3.5 text-zinc-500" />
                   <span>{isVi ? "Đăng nhập" : "Sign In"}</span>
                 </button>
                 <button
                   onClick={() => openAuthModal("register")}
-                  className="px-3.5 py-1.5 text-xs font-bold text-white bg-[#009951] hover:bg-[#008043] rounded-xl shadow-xs hover:shadow-md transition cursor-pointer flex items-center gap-1.5"
+                  className="px-4 py-1.5 text-xs font-medium text-white bg-zinc-950 hover:bg-zinc-800 rounded-md shadow-xs transition cursor-pointer flex items-center gap-1.5"
                 >
                   <UserPlus className="w-3.5 h-3.5" />
                   <span>{isVi ? "Đăng ký" : "Register"}</span>
@@ -410,11 +971,18 @@ export function Navbar() {
                   </div>
                 </div>
                 <button
-                  onClick={() => {
-                    const { setRole } = useAppStore.getState();
-                    setRole(currentRole === "candidate" ? "recruiter" : "candidate");
+                  onClick={async () => {
+                    const { switchDemoRole } = useAppStore.getState();
+                    const nextRole = currentRole === "candidate" ? "recruiter" : "candidate";
+                    setMobileMenuOpen(false);
+                    await switchDemoRole(nextRole);
+                    if (nextRole === "recruiter") {
+                      router.push("/recruiter/jobs");
+                    } else {
+                      router.push("/jobs");
+                    }
                   }}
-                  className="px-2.5 py-1 text-[10px] font-bold text-[#009951] bg-emerald-50 border border-emerald-200 rounded-lg cursor-pointer hover:bg-emerald-100 transition"
+                  className="px-2.5 py-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg cursor-pointer hover:bg-emerald-100 transition"
                 >
                   {currentRole === "candidate"
                     ? isVi
@@ -434,7 +1002,7 @@ export function Navbar() {
                   }}
                   className="py-2.5 px-3 bg-white border border-slate-200 text-slate-700 text-xs font-bold rounded-xl shadow-2xs hover:bg-emerald-50 flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  <LogIn className="w-3.5 h-3.5 text-[#009951]" />
+                  <LogIn className="w-3.5 h-3.5 text-emerald-600" />
                   <span>{isVi ? "Đăng nhập" : "Sign In"}</span>
                 </button>
                 <button
@@ -442,7 +1010,7 @@ export function Navbar() {
                     setMobileMenuOpen(false);
                     openAuthModal("register");
                   }}
-                  className="py-2.5 px-3 bg-[#009951] text-white text-xs font-bold rounded-xl shadow-xs hover:bg-[#008043] flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="py-2.5 px-3 bg-emerald-600 text-white text-xs font-bold rounded-xl shadow-xs hover:bg-emerald-700 flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <UserPlus className="w-3.5 h-3.5" />
                   <span>{isVi ? "Đăng ký" : "Register"}</span>
@@ -463,7 +1031,7 @@ export function Navbar() {
             <div className="flex flex-col gap-1 pt-1">
               {navLinks.map((item) => {
                 const Icon = item.icon;
-                const isActive = pathname === item.href || pathname.startsWith(item.href + "/");
+                const isActive = isItemActive(item.href);
                 return (
                   <Link
                     key={item.href}
@@ -471,16 +1039,20 @@ export function Navbar() {
                     onClick={() => setMobileMenuOpen(false)}
                     className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition ${
                       isActive
-                        ? "text-[#009951] bg-emerald-50 font-bold border border-emerald-200/60"
+                        ? "text-emerald-700 bg-emerald-50 font-bold border border-emerald-200/60"
                         : "text-slate-700 hover:bg-emerald-50/40"
                     }`}
                   >
                     <div className="flex items-center gap-3">
-                      <Icon className={`w-4 h-4 ${isActive ? "text-[#009951]" : "text-slate-500"}`} />
+                      <Icon className={`w-4 h-4 ${isActive ? "text-emerald-600" : "text-slate-500"}`} />
                       <span>{item.label}</span>
                     </div>
                     {item.badge && (
-                      <span className="px-2 py-0.5 bg-emerald-100 text-[#009951] text-[10px] font-extrabold rounded-full">
+                      <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full ${
+                        item.badgeColor === "red"
+                          ? "bg-red-50 text-red-600 border border-red-200"
+                          : "bg-emerald-100 text-emerald-800"
+                      }`}>
                         {item.badge}
                       </span>
                     )}
@@ -497,7 +1069,7 @@ export function Navbar() {
                   onClick={() => setLanguage("vi")}
                   className={`flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-bold transition cursor-pointer ${
                     language === "vi"
-                      ? "bg-emerald-50 text-[#009951] border-emerald-300"
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-300"
                       : "bg-white text-slate-600 border-slate-200"
                   }`}
                 >
@@ -508,7 +1080,7 @@ export function Navbar() {
                   onClick={() => setLanguage("en")}
                   className={`flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-bold transition cursor-pointer ${
                     language === "en"
-                      ? "bg-emerald-50 text-[#009951] border-emerald-300"
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-300"
                       : "bg-white text-slate-600 border-slate-200"
                   }`}
                 >
@@ -522,9 +1094,10 @@ export function Navbar() {
             {isAuthenticated && (
               <div className="pt-2 border-t border-slate-100">
                 <button
-                  onClick={() => {
-                    logout();
+                  onClick={async () => {
+                    await logout();
                     setMobileMenuOpen(false);
+                    window.location.href = "/";
                   }}
                   className="w-full flex items-center justify-center gap-2 py-2.5 px-4 text-xs font-bold text-red-600 bg-red-50 hover:bg-red-100 rounded-xl transition cursor-pointer"
                 >
@@ -536,6 +1109,161 @@ export function Navbar() {
           </div>
         )}
       </div>
+
+      {/* Dropdown 1: Việc làm Mega Menu */}
+      {activeDropdown === "jobs" && currentRole === "candidate" && (
+        <div
+          onMouseEnter={() => {
+            if (timeoutRef.current) clearTimeout(timeoutRef.current);
+          }}
+          onMouseLeave={handleNavContainerLeave}
+          className="absolute left-0 right-0 top-full bg-white/98 backdrop-blur-xl border-t border-slate-100 shadow-2xl rounded-b-3xl border-b border-slate-200/90 z-50 animate-mega-enter"
+        >
+          {/* Invisible hover bridge to prevent cursor gap drop */}
+          <div className="absolute -top-3 left-0 right-0 h-4" />
+          <div className="max-w-[1440px] mx-auto px-6 sm:px-8 lg:px-12 py-7 grid grid-cols-12 gap-8">
+            {/* Column 1: Core Navigation (3 cols) */}
+            <div className="col-span-3 border-r border-slate-100 pr-6 space-y-5">
+              <div>
+                <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2.5">
+                  {isVi ? "VIỆC LÀM" : "JOB SEARCH"}
+                </p>
+                <div className="space-y-1">
+                  <Link
+                    href="/jobs"
+                    onClick={() => setActiveDropdown(null)}
+                    className="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-emerald-50 text-xs transition group"
+                  >
+                    <TopCVIconSearch className="w-4 h-4 shrink-0" />
+                    <span className="text-[#00b14f] font-bold">{isVi ? "Tìm việc làm" : "Search Jobs"}</span>
+                  </Link>
+                  <Link
+                    href="/jobs?filter=saved"
+                    onClick={() => setActiveDropdown(null)}
+                    className="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-emerald-50 text-xs transition group"
+                  >
+                    <TopCVIconSaved className="w-4 h-4 shrink-0" />
+                    <span className="text-slate-800 font-semibold group-hover:text-[#00b14f] transition">{isVi ? "Việc làm đã lưu" : "Saved Jobs"}</span>
+                  </Link>
+                  <Link
+                    href="/applications"
+                    onClick={() => setActiveDropdown(null)}
+                    className="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-emerald-50 text-xs transition group"
+                  >
+                    <TopCVIconApplied className="w-4 h-4 shrink-0" />
+                    <span className="text-slate-800 font-semibold group-hover:text-[#00b14f] transition">{isVi ? "Việc làm đã ứng tuyển" : "Applied Jobs"}</span>
+                  </Link>
+                  <Link
+                    href="/jobs?filter=matched"
+                    onClick={() => setActiveDropdown(null)}
+                    className="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-emerald-50 text-xs transition group"
+                  >
+                    <TopCVIconMatched className="w-4 h-4 shrink-0" />
+                    <span className="text-slate-800 font-semibold group-hover:text-[#00b14f] transition">{isVi ? "Việc làm phù hợp" : "Recommended Jobs"}</span>
+                  </Link>
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-slate-100">
+                <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2.5">
+                  {isVi ? "CÔNG TY" : "COMPANIES"}
+                </p>
+                <div className="space-y-1">
+                  <Link
+                    href="/jobs"
+                    onClick={() => setActiveDropdown(null)}
+                    className="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-emerald-50 text-xs transition group"
+                  >
+                    <TopCVIconCompany className="w-4 h-4 shrink-0" />
+                    <span className="text-slate-800 font-semibold group-hover:text-[#00b14f] transition">{isVi ? "Danh sách công ty" : "Company Directory"}</span>
+                  </Link>
+                  <Link
+                    href="/jobs"
+                    onClick={() => setActiveDropdown(null)}
+                    className="flex items-center justify-between px-3 py-2 rounded-xl hover:bg-emerald-50 text-xs transition group"
+                  >
+                    <div className="flex items-center gap-3">
+                      <TopCVIconCompanyPro className="w-4 h-4 shrink-0" />
+                      <span className="text-slate-800 font-semibold group-hover:text-[#00b14f] transition">{isVi ? "Công ty" : "Companies"}</span>
+                    </div>
+                    <span className="px-2 py-0.5 bg-gradient-to-r from-amber-400 to-amber-500 text-amber-950 font-black text-[10px] rounded-full shadow-xs leading-none">
+                      Pro
+                    </span>
+                  </Link>
+                </div>
+              </div>
+            </div>
+
+            {/* Column 2 & 3: Việc làm theo vị trí (6 cols) */}
+            <div className="col-span-6 border-r border-slate-100 pr-6">
+              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-3">
+                {isVi ? "VIỆC LÀM THEO VỊ TRÍ" : "JOBS BY ROLE"}
+              </p>
+              <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-xs">
+                {[
+                  "Việc làm Nhân viên kinh doanh",
+                  "Việc làm Kế toán",
+                  "Việc làm Marketing",
+                  "Việc làm Hành chính nhân sự",
+                  "Việc làm Chăm sóc khách hàng",
+                  "Việc làm Ngân hàng",
+                  "Việc làm IT - Phần mềm",
+                  "Việc làm Lao động phổ thông",
+                  "Việc làm Senior Developer",
+                  "Việc làm Kỹ sư xây dựng",
+                  "Việc làm Thiết kế đồ hoạ",
+                  "Việc làm Bất động sản",
+                  "Việc làm Giáo dục / Giảng dạy",
+                  "Việc làm Telesales",
+                ].map((role) => (
+                  <Link
+                    key={role}
+                    href={`/jobs?query=${encodeURIComponent(role.replace("Việc làm ", ""))}`}
+                    onClick={() => setActiveDropdown(null)}
+                    className="text-slate-700 hover:text-emerald-700 hover:translate-x-1 transition-all py-1 font-medium block truncate"
+                  >
+                    {role}
+                  </Link>
+                ))}
+              </div>
+            </div>
+
+            {/* Column 4: Việc làm theo lĩnh vực (3 cols) */}
+            <div className="col-span-3">
+              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-3">
+                {isVi ? "VIỆC LÀM THEO LĨNH VỰC" : "JOBS BY INDUSTRY"}
+              </p>
+              <div className="space-y-2 text-xs">
+                {[
+                  "Việc làm Sản xuất",
+                  "Việc làm Bán lẻ - Hàng tiêu dùng - FMCG",
+                  "Việc làm IT - Phần mềm",
+                  "Việc làm Xây dựng",
+                  "Việc làm Giáo dục / Đào tạo",
+                  "Việc làm Tài chính & Fintech",
+                  "Việc làm Logistics & Chuỗi cung ứng",
+                  "Việc làm Y tế & Dược phẩm",
+                ].map((ind) => (
+                  <Link
+                    key={ind}
+                    href={`/jobs?query=${encodeURIComponent(ind.replace("Việc làm ", ""))}`}
+                    onClick={() => setActiveDropdown(null)}
+                    className="text-slate-700 hover:text-emerald-700 hover:translate-x-1 transition-all py-1 font-medium block truncate"
+                  >
+                    {ind}
+                  </Link>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Account Settings Modal */}
+      <AccountSettingsModal
+        isOpen={showAccountModal}
+        onClose={() => setShowAccountModal(false)}
+      />
     </header>
   );
 }

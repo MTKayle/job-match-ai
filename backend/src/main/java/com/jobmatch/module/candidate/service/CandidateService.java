@@ -83,10 +83,9 @@ public class CandidateService {
                 });
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public CandidateProfileResponse getProfile(UUID userId) {
-        CandidateProfile profile = profileRepository.findByUserId(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("CandidateProfile", "userId", userId));
+        CandidateProfile profile = getOrCreateProfileEntity(userId);
         return CandidateProfileResponse.fromEntity(profile);
     }
 
@@ -170,6 +169,19 @@ public class CandidateService {
         CV cv = cvRepository.findByIdAndCandidateId(cvId, candidate.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("CV", "id", cvId));
         return CvResponse.fromEntity(cv);
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] getCvFile(UUID userId, UUID cvId) {
+        CandidateProfile candidate = getOrCreateProfileEntity(userId);
+        CV cv = cvRepository.findByIdAndCandidateId(cvId, candidate.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("CV", "id", cvId));
+        try {
+            return storageService.load(cv.getObjectKey());
+        } catch (Exception e) {
+            log.error("Failed to load CV file for cvId={}: {}", cvId, e.getMessage());
+            throw new ResourceNotFoundException("CV file not found on disk");
+        }
     }
 
     @Transactional

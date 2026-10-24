@@ -54,6 +54,7 @@ class RecruitmentServiceTest {
     @Mock private UserRepository userRepository;
     @Mock private AiServiceClient aiServiceClient;
     @Mock private com.jobmatch.core.event.EventPublisher eventPublisher;
+    @Mock private com.jobmatch.module.application.repository.ApplicationRepository applicationRepository;
 
     @InjectMocks
     private RecruitmentService recruitmentService;
