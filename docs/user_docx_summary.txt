@@ -1,0 +1,101 @@
+Total Paragraphs: 690
+Total Tables: 23
+
+=== ALL HEADINGS & CHƯƠNG 3 CONTENT ===
+
+[P160] CHƯƠNG 1: GIỚI THIỆU (INTRODUCTION)
+  1.1 Bối cảnh và lý do thực hiện đề tài
+  1.2 Mục tiêu của đề tài
+  1.2.1 Mục tiêu tổng quát
+  1.2.2 Mục tiêu cụ thể
+  1.3 Phạm vi của đề tài
+  1.4 Phương pháp nghiên cứu
+  1.5 Ý nghĩa thực tiễn của đề tài
+  1.6 Cấu trúc của đề tài
+
+[P222] Báo cáo dự án được nhóm em tổ chức và trình bày chi tiết qua 7 chương với nội dung tổng quát như sau:
+
+[P223] Chương 1 – Giới thiệu (Introduction): Trình bày tổng quan về bối cảnh thực tế, lý do chọn đề tài, mục tiêu tổng quát và cụ thể, phạm	 vi dự án, các phương pháp nghiên cứu áp dụng, ý nghĩa thực tiễn của sản phẩm và cấu trúc toàn bộ bài báo cáo.
+
+[P224] Chương 2 – Cơ sở lý thuyết (Literature Review): Khảo sát các hệ thống tuyển dụng hiện hành; trình bày các cơ sở lý thuyết nền tảng về mô hình ngôn ngữ lớn (Gemini LLM), kỹ thuật biểu diễn vector ngữ nghĩa (Vector Embeddings), tìm kiếm tương đồng vector (pgvector trong PostgreSQL) cùng các công nghệ được lựa chọn xây dựng hệ thống (Next.js, Spring Boot, FastAPI).
+
+[P225] Chương 3 – Phân tích yêu cầu (Requirements Analysis): Xác định các nhóm người dùng của hệ thống, xây dựng các kịch bản người dùng (User Story), phân tích chi tiết danh mục yêu cầu chức năng (Functional Requirements), yêu cầu phi chức năng (Non-Functional Requirements), biểu đồ ca sử dụng (Use Case) và quy trình nghiệp vụ tổng quan.
+
+[P226] Chương 4 – Thiết kế hệ thống (System Design): Trình bày thiết kế kiến trúc phân tán tổng thể (Polyglot Microservices), thiết kế đường ống xử lý trí tuệ nhân tạo (AI Pipeline), thiết kế cơ sở dữ liệu quan hệ kết hợp lưu trữ vector, thiết kế giao tiếp API giữa các dịch vụ và thiết kế giao diện người dùng (UI/UX).
+
+[P227] Chương 5 – Phát triển và Kiểm thử (Development and Testing): Mô tả chi tiết quá trình hiện thực hóa các chức năng của website trên từng nền tảng công nghệ; xây dựng các kịch bản kiểm thử, thực hiện kiểm thử đơn vị, kiểm thử tích hợp và kiểm thử chức năng nhằm đảm bảo tính ổn định của hệ thống.
+
+[P228] Chương 6 – Triển khai và Đánh giá (Deployment and Evaluation): Trình bày phương án đóng gói và triển khai hệ thống thông qua Docker; thực hiện đánh giá hiệu năng vận hành, độ chính xác của cơ chế so khớp AI và kết quả thu thập phản hồi từ người dùng thực nghiệm.
+
+[P229] Chương 7 – Kết luận (Conclusion): Đánh giá tổng kết các kết quả mà dự án đã hoàn thành so với mục tiêu đề ra, nhìn nhận thẳng thắn các mặt hạn chế còn tồn tại và đề xuất hướng mở rộng, phát triển sản phẩm trong tương lai.
+
+[P240] CHƯƠNG 2: CƠ SỞ LÝ THUYẾT (LITERATURE REVIEW)
+  2.1 Các sản phẩm/công trình tương tự (Related Works)
+  2.1.1 Khảo sát các sản phẩm tiêu biểu
+  1. LinkedIn (Mạng xã hội nghề nghiệp và tuyển dụng toàn cầu)
+  2. HireVue (Nền tảng phỏng vấn và đánh giá nhân sự bằng AI)
+  3. TopCV (Nền tảng tuyển dụng và tạo CV hàng đầu tại Việt Nam)
+  2.1.2 Bảng so sánh tổng hợp các sản phẩm
+  2.1.3 Nhận xét và điểm cải tiến của JobMatch AI
+  2.2 Các công nghệ liên quan (Related Technologies)
+  2.2.1 Next.js Framework (Tầng giao diện người dùng)
+  1. Tổng quan và Nguyên lý hoạt động
+  2. Lý do lựa chọn và Đánh giá so sánh
+  3. Hiện thực hóa trong hệ thống
+  2.2.2 Java Spring Boot (Tầng nghiệp vụ lõi & Quản trị giao dịch)
+  1. Tổng quan và Nguyên lý hoạt động
+  2. Lý do lựa chọn và Đánh giá so sánh
+  3. Hiện thực hóa trong hệ thống
+  2.2.3 Python FastAPI (Tầng dịch vụ Trí tuệ nhân tạo chuyên biệt)
+  1. Tổng quan và Nguyên lý hoạt động
+  2. Lý do lựa chọn và Đánh giá so sánh
+  3. Hiện thực hóa trong hệ thống
+  2.2.4 PostgreSQL kết hợp Phần mở rộng pgvector (Lưu trữ quan hệ & Vector Store thống nhất)
+  1. Tổng quan và Nguyên lý hoạt động
+  2. Lý do lựa chọn: Giải pháp thống nhất (Unified) so với Cơ sở dữ liệu Vector chuyên dụng
+  2.2.5 Nền tảng Trí tuệ nhân tạo (Google Gemini Foundation Models)
+  1. Tổng quan và Vai trò
+  2. Các ưu điểm kỹ thuật áp dụng vào dự án
+  2.2.6 Công nghệ ảo hóa và Đóng gói (Docker & Docker Compose)
+  2.3 Các nguyên lý và mô hình lý thuyết (Theories & Architectural Models)
+  2.3.1 Kiến trúc dịch vụ phân tách đa ngôn ngữ (Decoupled Polyglot Architecture)
+  1. Nguyên lý lý thuyết
+  2. Ứng dụng thực tế trong JobMatch AI
+  2.3.2 Cơ sở toán học của Không gian Vector và Độ tương đồng Cosine (Vector Space Model & Cosine Similarity)
+  2.3.2.1 Mô hình không gian vector (Vector Space Model - VSM)
+  2.3.2.2 Độ tương đồng Cosine (Cosine Similarity)
+  2.3.2.3 Mô hình tính điểm phù hợp hỗn hợp (Hybrid Match Score Formulation)
+  2.3.3 Quản lý máy trạng thái hội thoại đa lượt và Kỹ thuật điều khiển chỉ thị (Conversational State Machine & Prompt Engineering)
+  2.3.3.1 Bài toán phi trạng thái của LLM và Quản lý phiên hội thoại
+  2.3.3.2 Kỹ thuật điều khiển chỉ thị nâng cao (Advanced Prompt Engineering)
+  2.3.4 Nguyên lý xác thực không trạng thái (Stateless Authentication) và Kiểm soát truy cập dựa trên vai trò (RBAC)
+  2.3.4.1 Xác thực phân quyền không trạng thái bằng JSON Web Token (JWT)
+  2.3.4.2 Mô hình phân quyền dựa trên vai trò (Role-Based Access Control - RBAC)
+
+[P431] CHƯƠNG 3: PHÂN TÍCH YÊU CẦU (REQUIREMENTS ANALYSIS)
+[P432] 3.1 Yêu cầu từ người dùng (User Requirements)
+[P433] Hệ thống JobMatch AI phục vụ 3 nhóm tác nhân chính (Stakeholders). Mỗi nhóm tác nhân có vai trò và kỳ vọng nghiệp vụ riêng biệt:
+
+[P440] CHƯƠNG 4: THIẾT KẾ HỆ THỐNG (SYSTEM DESIGN)
+  4.1 Kiến trúc hệ thống
+  4.1.1 Kiến trúc tổng quan (High-Level Architecture)
+  4.1.2 Lựa chọn kiểu kiến trúc (Architectural Pattern Selection)
+  4.1.3 Sơ đồ kiến trúc hệ thống (System Architecture Diagram)
+  4.2 Thiết kế cơ sở dữ liệu (Database Design)
+  4.2.1 Lựa chọn hệ quản trị cơ sở dữ liệu
+  4.2.2 Các thực thể chính và mối quan hệ (Core Entities)
+  4.2.3 Chi tiết các bảng dữ liệu cốt lõi
+  4.2.4 Sơ đồ thực thể quan hệ (Entity Relationship Diagram - ERD)
+  4.3 Thiết kế giao diện người dùng (User Interface)
+  4.4 Thiết kế các API và dịch vụ (API and Service Design)
+  4.4.1 Nguyên tắc thiết kế API
+  4.4.2 Mô hình truyền tải dữ liệu
+  4.4.3 Đặc tả danh mục API cốt lõi của hệ thống
+  4.5 Thiết kế bảo mật
+  4.5.1 Xác thực và phân quyền (Authentication và Authorization)
+  4.5.2 Mã hóa dữ liệu
+  4.5.3 Biện pháp phòng ngừa các lổ hỏng tấn công mạng phổ biến
+  4.6 Thiết kế hiệu năng và khả năng mở rộng (Performance and Scalability Design)
+  4.6.1 Tối ưu hóa hiệu năng (Performance Optimization)
+  4.6.2 Khả năng mở rộng (Scalability Strategy)
+  4.6.3 Thiết kế chịu tải cao và chống chịu lỗi (High Availability and Fault Tolerance)

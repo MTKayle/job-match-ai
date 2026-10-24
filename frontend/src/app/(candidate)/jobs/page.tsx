@@ -448,9 +448,13 @@ function JobsPageContent() {
 
       {/* Main Split-View Layout (LinkedIn & TopCV Pro Style) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1 items-start">
-        {/* Left Column: Job Cards List (5 cols) */}
-        <div className={`lg:col-span-5 space-y-3 ${mobileView === "detail" ? "hidden lg:block" : "block"}`}>
-          <div className="flex items-center justify-between px-1 mb-1">
+        {/* Left Column: Job Cards List (5 cols) - Independent Scroll */}
+        <div
+          className={`lg:col-span-5 space-y-3 lg:max-h-[calc(100vh-170px)] lg:overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-zinc-300 scrollbar-track-transparent ${
+            mobileView === "detail" ? "hidden lg:block" : "block"
+          }`}
+        >
+          <div className="flex items-center justify-between px-1 mb-1 sticky top-0 bg-white/95 backdrop-blur-xs py-1 z-10">
             <span className="text-xs font-bold text-zinc-700 flex items-center gap-1.5 flex-wrap">
               <span>Tìm thấy</span>
               <span className="px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-900 border border-zinc-200 font-bold text-[11px]">
@@ -458,8 +462,15 @@ function JobsPageContent() {
               </span>
               <span>việc làm phù hợp</span>
             </span>
-            <div className="flex items-center gap-1.5">
-              <span className="text-[11px] text-zinc-500 font-medium hidden sm:inline">Sắp xếp:</span>
+
+            <div className="flex items-center gap-2">
+              <Link
+                href="/jobs/all"
+                className="text-[11px] font-bold text-zinc-900 hover:text-black flex items-center gap-1 hover:underline"
+              >
+                <span>Xem dạng lưới ({jobs.length})</span>
+                <ArrowRight className="w-3 h-3" />
+              </Link>
               <div className="relative inline-flex items-center">
                 <select
                   value={scoreSortOrder}
@@ -504,115 +515,137 @@ function JobsPageContent() {
               )}
             </div>
           ) : (
-            jobs.map((job) => {
-              const isSelected = selectedJob?.id === job.id;
-              const isSaved = savedJobIds.includes(job.id);
-              const isApplied = appliedJobIds.includes(job.id);
-              const score = job.matchScore;
+            <>
+              {jobs.slice(0, 10).map((job) => {
+                const isSelected = selectedJob?.id === job.id;
+                const isSaved = savedJobIds.includes(job.id);
+                const isApplied = appliedJobIds.includes(job.id);
+                const score = job.matchScore;
 
-              return (
-                <div
-                  key={job.id}
-                  onClick={() => {
-                    setSelectedJob(job);
-                    setMobileView("detail");
-                    if (typeof window !== "undefined" && window.innerWidth < 1024) {
-                      window.scrollTo({ top: 160, behavior: "smooth" });
-                    }
-                  }}
-                  className={`p-4 rounded-xl border cursor-pointer transition-all ${
-                    isSelected
-                      ? "bg-zinc-50 border-zinc-900 shadow-xs ring-1 ring-zinc-900/10"
-                      : "bg-white border-zinc-200 hover:border-zinc-300 hover:shadow-2xs"
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-3 min-w-0">
-                      <img
-                        src={job.companyLogo}
-                        alt={job.company}
-                        className="w-10 h-10 rounded-lg object-contain p-1 border border-zinc-200 bg-white shrink-0"
-                      />
-                      <div className="min-w-0">
-                        <h3 className="font-bold text-sm text-zinc-900 truncate hover:text-black transition">
-                          {job.title}
-                        </h3>
-                        <p className="text-xs text-zinc-600 truncate mt-0.5 font-medium">
-                          {job.company}
-                        </p>
-                        <p className="text-xs text-zinc-400 mt-1 flex items-center gap-1.5">
-                          <span>{job.location}</span>
-                          <span>•</span>
-                          <span>{job.workplaceType}</span>
-                        </p>
+                return (
+                  <div
+                    key={job.id}
+                    onClick={() => {
+                      setSelectedJob(job);
+                      setMobileView("detail");
+                      if (typeof window !== "undefined" && window.innerWidth < 1024) {
+                        window.scrollTo({ top: 160, behavior: "smooth" });
+                      }
+                    }}
+                    className={`p-4 rounded-xl border cursor-pointer transition-all ${
+                      isSelected
+                        ? "bg-zinc-50 border-zinc-900 shadow-xs ring-1 ring-zinc-900/10"
+                        : "bg-white border-zinc-200 hover:border-zinc-300 hover:shadow-2xs"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-start gap-3 min-w-0">
+                        <img
+                          src={job.companyLogo}
+                          alt={job.company}
+                          className="w-10 h-10 rounded-lg object-contain p-1 border border-zinc-200 bg-white shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <h3 className="font-bold text-sm text-zinc-900 truncate hover:text-black transition">
+                            {job.title}
+                          </h3>
+                          <p className="text-xs text-zinc-600 truncate mt-0.5 font-medium">
+                            {job.company}
+                          </p>
+                          <p className="text-xs text-zinc-400 mt-1 flex items-center gap-1.5">
+                            <span>{job.location}</span>
+                            <span>•</span>
+                            <span>{job.workplaceType}</span>
+                          </p>
+                        </div>
                       </div>
+
+                      {/* Bookmark Button */}
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleSaveJob(job.id);
+                        }}
+                        className="text-zinc-400 hover:text-zinc-950 p-1.5 rounded-lg hover:bg-zinc-100 transition cursor-pointer shrink-0"
+                        title={isSaved ? "Bỏ lưu tin" : "Lưu tin tuyển dụng"}
+                      >
+                        <Bookmark className={`w-4 h-4 ${isSaved ? "fill-zinc-900 text-zinc-900" : ""}`} />
+                      </button>
                     </div>
 
-                    {/* Bookmark Button */}
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleSaveJob(job.id);
-                      }}
-                      className="text-zinc-400 hover:text-zinc-950 p-1.5 rounded-lg hover:bg-zinc-100 transition cursor-pointer shrink-0"
-                      title={isSaved ? "Bỏ lưu tin" : "Lưu tin tuyển dụng"}
-                    >
-                      <Bookmark className={`w-4 h-4 ${isSaved ? "fill-zinc-900 text-zinc-900" : ""}`} />
-                    </button>
-                  </div>
-
-                  {/* Skills tags preview */}
-                  <div className="flex flex-wrap gap-1.5 mt-2.5">
-                    {job.skillsRequired.slice(0, 3).map((s) => (
-                      <span
-                        key={s}
-                        className="px-2 py-0.5 bg-zinc-100 text-zinc-700 text-[11px] font-medium rounded-md"
-                      >
-                        {s}
-                      </span>
-                    ))}
-                    {job.skillsRequired.length > 3 && (
-                      <span className="text-[11px] text-zinc-400 self-center">
-                        +{job.skillsRequired.length - 3}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Bottom Footer with Salary & Match Badge */}
-                  <div className="flex items-center justify-between mt-3 pt-2.5 border-t border-zinc-100 text-xs">
-                    <span className="font-bold text-zinc-950 text-xs">
-                      {formatSalary(job.minSalary, job.maxSalary)} / tháng
-                    </span>
-
-                    <div className="flex items-center gap-1.5">
-                      {isApplied && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                          <Check className="w-3 h-3 text-emerald-600" />
-                          Đã nộp
+                    {/* Skills tags preview */}
+                    <div className="flex flex-wrap gap-1.5 mt-2.5">
+                      {job.skillsRequired.slice(0, 3).map((s) => (
+                        <span
+                          key={s}
+                          className="px-2 py-0.5 bg-zinc-100 text-zinc-700 text-[11px] font-medium rounded-md"
+                        >
+                          {s}
+                        </span>
+                      ))}
+                      {job.skillsRequired.length > 3 && (
+                        <span className="text-[11px] text-zinc-400 self-center">
+                          +{job.skillsRequired.length - 3}
                         </span>
                       )}
-                      <span
-                        className={`inline-flex items-center gap-1 font-bold px-2 py-0.5 rounded-md text-xs border ${
-                          score >= 85
-                            ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                            : score >= 70
-                            ? "bg-sky-50 text-sky-800 border-sky-200"
-                            : "bg-zinc-50 text-zinc-700 border-zinc-200"
-                        }`}
-                      >
-                        <Sparkles className="w-3 h-3 text-amber-500" />
-                        <span>{score}% Match</span>
+                    </div>
+
+                    {/* Bottom Footer with Salary & Match Badge */}
+                    <div className="flex items-center justify-between mt-3 pt-2.5 border-t border-zinc-100 text-xs">
+                      <span className="font-bold text-zinc-950 text-xs">
+                        {formatSalary(job.minSalary, job.maxSalary)} / tháng
                       </span>
+
+                      <div className="flex items-center gap-1.5">
+                        {isApplied && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <Check className="w-3 h-3 text-emerald-600" />
+                            Đã nộp
+                          </span>
+                        )}
+                        <span
+                          className={`inline-flex items-center gap-1 font-bold px-2 py-0.5 rounded-md text-xs border ${
+                            score >= 85
+                              ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                              : score >= 70
+                              ? "bg-sky-50 text-sky-800 border-sky-200"
+                              : "bg-zinc-50 text-zinc-700 border-zinc-200"
+                          }`}
+                        >
+                          <Sparkles className="w-3 h-3 text-amber-500" />
+                          <span>{score}% Match</span>
+                        </span>
+                      </div>
                     </div>
                   </div>
-                </div>
-              );
-            })
+                );
+              })}
+
+              {/* View All Button */}
+              <div className="pt-2 pb-6">
+                <Link
+                  href="/jobs/all"
+                  className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-zinc-900 hover:bg-black text-white text-xs sm:text-sm font-bold shadow-xs hover:shadow transition cursor-pointer group"
+                >
+                  <span>Xem tất cả {jobs.length} việc làm</span>
+                  <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                </Link>
+                {jobs.length > 10 && (
+                  <p className="text-center text-[11px] text-zinc-500 mt-2 font-medium">
+                    Đang hiển thị 10 / {jobs.length} việc làm phù hợp AI nhất
+                  </p>
+                )}
+              </div>
+            </>
           )}
         </div>
 
-        {/* Right Column: Sticky Job Details View (7 cols) */}
-        <div className={`lg:col-span-7 lg:sticky lg:top-24 ${mobileView === "list" ? "hidden lg:block" : "block"}`}>
+        {/* Right Column: Sticky Job Details View (7 cols) - Fixed / Stationary */}
+        <div
+          className={`lg:col-span-7 lg:sticky lg:top-20 lg:max-h-[calc(100vh-120px)] lg:overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-zinc-300 scrollbar-track-transparent ${
+            mobileView === "list" ? "hidden lg:block" : "block"
+          }`}
+        >
           {/* Mobile Back Button to return to list */}
           <button
             type="button"

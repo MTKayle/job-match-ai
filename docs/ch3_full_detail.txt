@@ -1,0 +1,39 @@
+--- P430 (style=normal) ---
+Text: 
+  Run 0: text="" has_draw=True
+--- P431 (style=Heading 1) ---
+Text: CHƯƠNG 3: PHÂN TÍCH YÊU CẦU (REQUIREMENTS ANALYSIS)
+  Run 0: text="CHƯƠNG 3: PHÂN TÍCH YÊU CẦU (REQUIREMENTS ANALYSIS)" has_draw=True
+--- P432 (style=Heading 2) ---
+Text: 3.1 Yêu cầu từ người dùng (User Requirements)
+  Run 0: text="3.1 Yêu cầu từ người dùng (User Requirements)" has_draw=True
+--- P433 (style=normal) ---
+Text: Hệ thống JobMatch AI phục vụ 3 nhóm tác nhân chính (Stakeholders). Mỗi nhóm tác nhân có vai trò và kỳ vọng nghiệp vụ riêng biệt:
+  Run 0: text="Hệ thống JobMatch AI phục vụ 3 nhóm tác nhân chính (Stakeholders). Mỗi nhóm tác nhân có vai trò và kỳ vọng nghiệp vụ riêng biệt:" has_draw=True
+--- P434 (style=normal) ---
+Text: 
+  Run 0: text="" has_draw=True
+  Run 1: text="" has_draw=True
+--- P435 (style=normal) ---
+Text: 
+  Run 0: text="" has_draw=True
+--- P436 (style=normal) ---
+Text: 
+  Run 0: text="" has_draw=True
+--- P437 (style=normal) ---
+Text: 
+  Run 0: text="" has_draw=True
+--- P438 (style=normal) ---
+Text: 
+  Run 0: text="" has_draw=True
+  Run 1: text="" has_draw=True
+--- P439 (style=normal) ---
+Text: 
+  Run 0: text="" has_draw=True
+  Run 1: text="" has_draw=True
+--- P440 (style=Heading 1) ---
+Text: CHƯƠNG 4: THIẾT KẾ HỆ THỐNG (SYSTEM DESIGN)
+  Run 0: text="CHƯƠNG 4: THIẾT KẾ HỆ THỐNG (SYSTEM DESIGN)" has_draw=True
+--- P441 (style=Heading 2) ---
+Text: 4.1 Kiến trúc hệ thống
+  Run 0: text="4.1 Kiến trúc hệ thống" has_draw=True
