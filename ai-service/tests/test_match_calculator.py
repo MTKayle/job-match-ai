@@ -272,6 +272,53 @@ class TestFastMatchPartialCoverage:
         total = sum(_SECTION_WEIGHTS.values())
         assert total == pytest.approx(1.0, abs=1e-9)
 
+    @pytest.mark.asyncio
+    async def test_missing_core_skills_penalized_in_denominator(self):
+        """A candidate with only experience is penalized for missing mandatory skills."""
+        dim = 4
+        vec = [1.0] * dim
+        # Candidate has ONLY experience, missing core skills
+        candidate_embs = {"experience": vec}
+        # Job has requirements and experience
+        job_embs = {"requirements": vec, "experience": vec}
+        svc = _make_mock_embedding_svc(candidate_embs, job_embs)
+        provider = _make_mock_provider()
+        calc = MatchCalculator(provider=provider, embedding_svc=svc)
+
+        result = await calc.fast_match(uuid4(), uuid4())
+
+        # Experience ("experience", "requirements") score = 1.0 (weight 0.25)
+        # Skills is missing (core weights 0.35 + 0.10 = 0.45 added to denominator)
+        # Total weight = 0.25 + 0.45 = 0.70
+        # Expected overall = (1.0 * 0.25) / 0.70 ≈ 0.3571
+        assert result.overall_score == pytest.approx(0.3571, abs=1e-3)
+        assert "skills" in result.sections_missing_candidate
+        assert result.education_status == "NOT_REQUIRED_NA"
+        assert result.education_score is None
+
+    @pytest.mark.asyncio
+    async def test_missing_optional_education_penalized_when_job_mandates_it(self):
+        """When JD mandates a degree and candidate is missing education, it is penalized."""
+        dim = 4
+        vec = [1.0] * dim
+        candidate_embs = {"skills": vec, "experience": vec}
+        job_embs = {"requirements": vec, "experience": vec}
+        svc = _make_mock_embedding_svc(candidate_embs, job_embs)
+        provider = _make_mock_provider()
+        calc = MatchCalculator(provider=provider, embedding_svc=svc)
+
+        # Mock job education requirement check to True (mandatory)
+        calc._check_job_education_requirement = AsyncMock(return_value=(True, True))
+
+        result = await calc.fast_match(uuid4(), uuid4())
+
+        # Skills ("skills", "requirements" = 0.35) + Exp ("experience", "requirements" = 0.25) = 0.60
+        # Missing mandatory edu weight (0.10) added to denominator: 0.35 + 0.25 + 0.10 = 0.70
+        # Expected overall = 0.60 / 0.70 ≈ 0.8571
+        assert result.overall_score == pytest.approx(0.8571, abs=1e-3)
+        assert result.education_score == 0.0
+        assert result.education_status == "MISSING_MANDATORY"
+
 
 # ---------------------------------------------------------------------------
 # DeepMatch - LLM happy path

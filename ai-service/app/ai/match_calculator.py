@@ -47,6 +47,7 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 #: Weights for weighted average cosine. Keys: (candidate_section, job_section).
+#: Weights for weighted average cosine. Keys: (candidate_section, job_section).
 #: Total = 1.00.
 _SECTION_WEIGHTS: dict[tuple[str, str], float] = {
     ("skills", "requirements"):    0.35,  # highest - skill match is the key signal
@@ -58,6 +59,14 @@ _SECTION_WEIGHTS: dict[tuple[str, str], float] = {
     ("projects", "requirements"):   0.05,
     ("full", "full"):               0.05,  # holistic catch-all
 }
+
+#: Core mandatory candidate sections. If candidate does NOT supply these,
+#: their weight is included in the denominator with score=0.0 to prevent gaming.
+_CORE_CANDIDATE_SECTIONS: set[str] = {"skills", "experience"}
+
+#: Optional candidate sections. If candidate does not supply these,
+#: they are only penalized if the job posting explicitly mandates them.
+_OPTIONAL_CANDIDATE_SECTIONS: set[str] = {"education", "summary", "projects"}
 
 
 # ---------------------------------------------------------------------------
@@ -84,6 +93,8 @@ class FastMatchResult:
     section_scores: list[SectionScore] = field(default_factory=list)
     sections_missing_candidate: list[str] = field(default_factory=list)
     sections_missing_job: list[str] = field(default_factory=list)
+    education_score: float | None = None
+    education_status: str = "SCORED"  # "SCORED", "NOT_REQUIRED_NA", "MISSING_MANDATORY"
 
 
 # ---------------------------------------------------------------------------
@@ -569,6 +580,67 @@ class MatchCalculator:
     # Fast Match
     # ------------------------------------------------------------------
 
+    async def _check_job_education_requirement(self, job_id: UUID) -> tuple[bool, bool]:
+        """Check if the job mandates an education qualification.
+
+        Returns:
+            (has_education_req, is_mandatory)
+        """
+        db = getattr(self._embedding_svc, "_db", None)
+        if db is None:
+            return (False, False)
+
+        try:
+            from sqlalchemy import text
+
+            # 1. Check job_requirements table for explicit EDUCATION category
+            res = await db.execute(
+                text(
+                    "SELECT is_required, name FROM job_requirements "
+                    "WHERE job_id = :jid AND (category = 'EDUCATION' OR LOWER(category) = 'education')"
+                ),
+                {"jid": job_id},
+            )
+            rows = res.fetchall()
+            if rows:
+                is_mandatory = any(bool(r[0]) for r in rows)
+                return (True, is_mandatory)
+
+            # 2. Check jobs description for strict education requirements keywords
+            res = await db.execute(
+                text("SELECT description FROM jobs WHERE id = :jid"),
+                {"jid": job_id},
+            )
+            job_row = res.mappings().first()
+            if job_row and job_row.get("description"):
+                desc = job_row["description"].lower()
+                mandatory_keywords = [
+                    "yêu cầu bằng đại học",
+                    "tốt nghiệp đại học",
+                    "yêu cầu tốt nghiệp",
+                    "bachelor degree required",
+                    "bachelor's degree required",
+                    "bachelor of science required",
+                    "master degree required",
+                    "bằng kỹ sư",
+                ]
+                if any(kw in desc for kw in mandatory_keywords):
+                    return (True, True)
+
+                optional_keywords = [
+                    "ưu tiên tốt nghiệp",
+                    "ưu tiên bằng",
+                    "bachelor preferred",
+                    "degree preferred",
+                ]
+                if any(kw in desc for kw in optional_keywords):
+                    return (True, False)
+
+        except Exception as exc:
+            logger.debug("_check_job_education_requirement failed for job_id=%s: %s", job_id, exc)
+
+        return (False, False)
+
     async def fast_match(
         self,
         candidate_id: UUID,
@@ -576,17 +648,15 @@ class MatchCalculator:
     ) -> FastMatchResult:
         """Compute deterministic cosine-similarity match using pgvector embeddings.
 
-        Args:
-            candidate_id: UUID of the candidate profile.
-            job_id: UUID of the job posting.
-
-        Returns:
-            FastMatchResult with overall_score in [0.0, 1.0] and per-section
-            breakdown.  If no embedding pairs can be matched, overall_score is 0.0.
+        Core Mandatory (Skills, Experience): Missing sections get 0.0 and count in denominator.
+        Optional (Education): If JD doesn't mandate it and candidate didn't fill -> N/A (excluded from denominator).
+                             If JD mandates it and candidate missing -> penalized with 0.0 in denominator.
         """
         candidate_embeddings, job_embeddings = await self._fetch_both_embeddings(
             candidate_id, job_id
         )
+
+        has_edu_req, is_edu_mandatory = await self._check_job_education_requirement(job_id)
 
         section_scores: list[SectionScore] = []
         weighted_sum = 0.0
@@ -597,11 +667,19 @@ class MatchCalculator:
 
         for (c_section, j_section), weight in _SECTION_WEIGHTS.items():
             c_vec = candidate_embeddings.get(c_section)
-            j_vec = job_embeddings.get(j_section)
-
             if c_vec is None:
                 missing_candidate.add(c_section)
+                # Core Mandatory Criteria (Skills, Experience):
+                # When missing, score is 0.0 and weight IS added to denominator to penalize gaming!
+                if c_section in _CORE_CANDIDATE_SECTIONS:
+                    weight_total += weight
+                elif c_section == "education" and is_edu_mandatory:
+                    # Supplementary Optional Criteria (Education):
+                    # Penalize only if job explicitly mandated education!
+                    weight_total += weight
                 continue
+
+            j_vec = job_embeddings.get(j_section)
             if j_vec is None:
                 missing_job.add(j_section)
                 continue
@@ -620,6 +698,21 @@ class MatchCalculator:
 
         overall_score = weighted_sum / weight_total if weight_total > 0 else 0.0
 
+        # Education score & status determination
+        candidate_has_edu = candidate_embeddings.get("education") is not None
+        if candidate_has_edu:
+            edu_scores_list = [
+                s.score for s in section_scores if s.candidate_section == "education"
+            ]
+            final_edu_score = sum(edu_scores_list) / len(edu_scores_list) if edu_scores_list else None
+            edu_status = "SCORED"
+        elif is_edu_mandatory:
+            final_edu_score = 0.0
+            edu_status = "MISSING_MANDATORY"
+        else:
+            final_edu_score = None
+            edu_status = "NOT_REQUIRED_NA"
+
         result = FastMatchResult(
             candidate_id=candidate_id,
             job_id=job_id,
@@ -627,13 +720,16 @@ class MatchCalculator:
             section_scores=section_scores,
             sections_missing_candidate=sorted(missing_candidate),
             sections_missing_job=sorted(missing_job),
+            education_score=round(final_edu_score, 4) if final_edu_score is not None else None,
+            education_status=edu_status,
         )
 
         logger.info(
-            "fast_match(candidate=%s, job=%s): overall=%.4f, sections=%d/%d matched",
+            "fast_match(candidate=%s, job=%s): overall=%.4f, edu_status=%s, sections=%d/%d matched",
             candidate_id,
             job_id,
             overall_score,
+            edu_status,
             len(section_scores),
             len(_SECTION_WEIGHTS),
         )
@@ -647,13 +743,9 @@ class MatchCalculator:
     ) -> FastMatchResult:
         """Compute deterministic cosine similarity using cv_embeddings and job_embeddings.
 
-        Args:
-            cv_id: UUID of the uploaded CV record.
-            job_id: UUID of the job posting.
-            candidate_id: Optional UUID of candidate for reporting / fallback.
-
-        Returns:
-            FastMatchResult with overall_score and per-section breakdown.
+        Core Mandatory (Skills, Experience): Missing sections get 0.0 and count in denominator.
+        Optional (Education): If JD doesn't mandate it and candidate didn't fill -> N/A (excluded from denominator).
+                             If JD mandates it and candidate missing -> penalized with 0.0 in denominator.
         """
         cv_embeddings = await self._embedding_svc.get_cv_embeddings(cv_id)
         job_embeddings = await self._embedding_svc.get_job_embeddings(job_id)
@@ -661,6 +753,8 @@ class MatchCalculator:
         # Fallback to candidate_profile_embeddings if cv_embeddings is empty (e.g. legacy/sync upload)
         if not cv_embeddings and candidate_id:
             cv_embeddings = await self._embedding_svc.get_candidate_profile_embeddings(candidate_id)
+
+        has_edu_req, is_edu_mandatory = await self._check_job_education_requirement(job_id)
 
         section_scores: list[SectionScore] = []
         weighted_sum = 0.0
@@ -671,11 +765,16 @@ class MatchCalculator:
 
         for (c_section, j_section), weight in _SECTION_WEIGHTS.items():
             c_vec = cv_embeddings.get(c_section)
-            j_vec = job_embeddings.get(j_section)
-
             if c_vec is None:
                 missing_candidate.add(c_section)
+                # Core Mandatory Criteria (Skills, Experience):
+                if c_section in _CORE_CANDIDATE_SECTIONS:
+                    weight_total += weight
+                elif c_section == "education" and is_edu_mandatory:
+                    weight_total += weight
                 continue
+
+            j_vec = job_embeddings.get(j_section)
             if j_vec is None:
                 missing_job.add(j_section)
                 continue
@@ -694,6 +793,21 @@ class MatchCalculator:
 
         overall_score = weighted_sum / weight_total if weight_total > 0 else 0.0
 
+        # Education score & status determination
+        cv_has_edu = cv_embeddings.get("education") is not None
+        if cv_has_edu:
+            edu_scores_list = [
+                s.score for s in section_scores if s.candidate_section == "education"
+            ]
+            final_edu_score = sum(edu_scores_list) / len(edu_scores_list) if edu_scores_list else None
+            edu_status = "SCORED"
+        elif is_edu_mandatory:
+            final_edu_score = 0.0
+            edu_status = "MISSING_MANDATORY"
+        else:
+            final_edu_score = None
+            edu_status = "NOT_REQUIRED_NA"
+
         result = FastMatchResult(
             candidate_id=candidate_id or cv_id,
             job_id=job_id,
@@ -701,13 +815,16 @@ class MatchCalculator:
             section_scores=section_scores,
             sections_missing_candidate=sorted(missing_candidate),
             sections_missing_job=sorted(missing_job),
+            education_score=round(final_edu_score, 4) if final_edu_score is not None else None,
+            education_status=edu_status,
         )
 
         logger.info(
-            "fast_match_cv(cv=%s, job=%s): overall=%.4f, sections=%d/%d matched",
+            "fast_match_cv(cv=%s, job=%s): overall=%.4f, edu_status=%s, sections=%d/%d matched",
             cv_id,
             job_id,
             overall_score,
+            edu_status,
             len(section_scores),
             len(_SECTION_WEIGHTS),
         )

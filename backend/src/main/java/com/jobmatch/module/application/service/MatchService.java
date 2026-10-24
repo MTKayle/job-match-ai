@@ -7,6 +7,8 @@ import com.jobmatch.core.exception.ResourceNotFoundException;
 import com.jobmatch.module.application.dto.MatchResultResponse;
 import com.jobmatch.module.application.entity.MatchResult;
 import com.jobmatch.module.application.repository.MatchResultRepository;
+import com.jobmatch.module.auth.entity.User;
+import com.jobmatch.module.auth.repository.UserRepository;
 import com.jobmatch.module.candidate.entity.CV;
 import com.jobmatch.module.candidate.entity.CandidateProfile;
 import com.jobmatch.module.candidate.repository.CVRepository;
@@ -35,11 +37,19 @@ public class MatchService {
     private final RecruiterProfileRepository recruiterProfileRepository;
     private final CVRepository cvRepository;
     private final AiServiceClient aiServiceClient;
+    private final UserRepository userRepository;
 
     @Transactional
     public MatchResultResponse getMatchResult(UUID userId, UUID jobId) {
         CandidateProfile candidate = candidateProfileRepository.findByUserId(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("Candidate profile not found"));
+                .orElseGet(() -> {
+                    User user = userRepository.findById(userId)
+                            .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+                    CandidateProfile newProfile = CandidateProfile.builder()
+                            .user(user)
+                            .build();
+                    return candidateProfileRepository.save(newProfile);
+                });
 
         Job job = jobRepository.findById(jobId)
                 .orElseThrow(() -> new ResourceNotFoundException("Job", "id", jobId));
@@ -56,6 +66,7 @@ public class MatchService {
                     match.setSkillScore(fresh.getSkillScore());
                     match.setExperienceScore(fresh.getExperienceScore());
                     match.setEducationScore(fresh.getEducationScore());
+                    match.setEducationStatus(fresh.getEducationStatus());
                     if (fresh.getExplanation() != null && !fresh.getExplanation().isBlank()) {
                         match.setExplanation(fresh.getExplanation());
                     }
@@ -87,6 +98,7 @@ public class MatchService {
                     .skillScore(computed.getSkillScore())
                     .experienceScore(computed.getExperienceScore())
                     .educationScore(computed.getEducationScore())
+                    .educationStatus(computed.getEducationStatus())
                     .explanation(explanation)
                     .matchedSkills(computed.getMatchedSkills() != null ? computed.getMatchedSkills() : List.of())
                     .missingSkills(computed.getMissingSkills() != null ? computed.getMissingSkills() : List.of())
@@ -124,6 +136,7 @@ public class MatchService {
                 .skillScore(match.getSkillScore())
                 .experienceScore(match.getExperienceScore())
                 .educationScore(match.getEducationScore())
+                .educationStatus(match.getEducationStatus())
                 .explanation(match.getExplanation())
                 .matchedSkills(match.getMatchedSkills() != null ? match.getMatchedSkills() : List.of())
                 .missingSkills(match.getMissingSkills() != null ? match.getMissingSkills() : List.of())

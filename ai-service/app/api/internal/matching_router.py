@@ -77,7 +77,8 @@ class FastMatchResponse(BaseModel):
     overall_score: float = 0.0
     skill_score: float = 0.0
     experience_score: float = 0.0
-    education_score: float = 0.0
+    education_score: float | None = None
+    education_status: str = "SCORED"
     explanation: str = ""
     matched_skills: list[str] = Field(default_factory=list)
     missing_skills: list[str] = Field(default_factory=list)
@@ -247,6 +248,7 @@ async def _compute_fast_match_breakdown(
     job_id: UUID,
     cv_id: UUID | None,
     overall_score: float,
+    education_status: str = "SCORED",
 ) -> tuple[list[str], list[str], str]:
     """Deterministic skill overlap & narrative explanation without LLM (<15ms)."""
     candidate_skills: set[str] = set()
@@ -368,6 +370,9 @@ async def _compute_fast_match_breakdown(
         else:
             explanation = f"Mức độ tương thích tổng thể đạt {pct}%, còn nhiều khoảng cách so với tiêu chuẩn của vị trí này."
 
+    if education_status == "MISSING_MANDATORY":
+        explanation += " (Lưu ý: Vị trí có yêu cầu bắt buộc về học vấn/bằng cấp chưa được ghi nhận trong hồ sơ)."
+
     return matched_skills, missing_skills, explanation
 
 
@@ -407,25 +412,19 @@ async def get_fast_match(
     exp_scores = [
         s.score for s in fast_result.section_scores if s.candidate_section == "experience"
     ]
-    edu_scores = [
-        s.score for s in fast_result.section_scores if s.candidate_section == "education"
-    ]
 
     skill_score = (
         round(sum(skill_scores) / len(skill_scores), 4)
         if skill_scores
-        else round(fast_result.overall_score, 4)
+        else 0.0
     )
     exp_score = (
         round(sum(exp_scores) / len(exp_scores), 4)
         if exp_scores
-        else round(fast_result.overall_score, 4)
+        else 0.0
     )
-    edu_score = (
-        round(sum(edu_scores) / len(edu_scores), 4)
-        if edu_scores
-        else round(fast_result.overall_score, 4)
-    )
+    edu_score = fast_result.education_score
+    edu_status = fast_result.education_status
 
     # Deterministic explainability (<15ms, 0$ LLM cost)
     matched_skills, missing_skills, explanation = await _compute_fast_match_breakdown(
@@ -434,6 +433,7 @@ async def get_fast_match(
         job_id=job_id,
         cv_id=cv_id,
         overall_score=fast_result.overall_score,
+        education_status=edu_status,
     )
 
     return FastMatchResponse(
@@ -443,6 +443,7 @@ async def get_fast_match(
         skill_score=skill_score,
         experience_score=exp_score,
         education_score=edu_score,
+        education_status=edu_status,
         explanation=explanation,
         matched_skills=matched_skills,
         missing_skills=missing_skills,

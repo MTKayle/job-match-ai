@@ -104,25 +104,17 @@ async def handle_application_created(payload: dict) -> None:  # type: ignore[typ
             exp_scores = [
                 s.score for s in fast_result.section_scores if s.candidate_section == "experience"
             ]
-            edu_scores = [
-                s.score for s in fast_result.section_scores if s.candidate_section == "education"
-            ]
-
             skill_score = (
                 round(sum(skill_scores) / len(skill_scores), 4)
                 if skill_scores
-                else round(fast_result.overall_score, 4)
+                else 0.0
             )
             exp_score = (
                 round(sum(exp_scores) / len(exp_scores), 4)
                 if exp_scores
-                else round(fast_result.overall_score, 4)
+                else 0.0
             )
-            edu_score = (
-                round(sum(edu_scores) / len(edu_scores), 4)
-                if edu_scores
-                else round(fast_result.overall_score, 4)
-            )
+            edu_score = fast_result.education_score
             overall_score = round(fast_result.overall_score, 4)
 
             # Step 1: Insert snapshot baseline score into application_matches
@@ -162,11 +154,11 @@ async def handle_application_created(payload: dict) -> None:  # type: ignore[typ
 
             logger.info(
                 "[APPLICATION_CREATED] Successfully computed & saved Fast Match baseline "
-                "(overall=%.4f, skill=%.4f, exp=%.4f, edu=%.4f) into application_matches for application=%s, cv=%s, job=%s",
+                "(overall=%.4f, skill=%.4f, exp=%.4f, edu=%s) into application_matches for application=%s, cv=%s, job=%s",
                 overall_score,
                 skill_score,
                 exp_score,
-                edu_score,
+                f"{edu_score:.4f}" if edu_score is not None else "N/A",
                 app_id,
                 cv_id,
                 job_id,
@@ -237,25 +229,17 @@ async def handle_application_cv_updated(payload: dict) -> None:  # type: ignore[
             exp_scores = [
                 s.score for s in fast_result.section_scores if s.candidate_section == "experience"
             ]
-            edu_scores = [
-                s.score for s in fast_result.section_scores if s.candidate_section == "education"
-            ]
-
             skill_score = (
                 round(sum(skill_scores) / len(skill_scores), 4)
                 if skill_scores
-                else round(fast_result.overall_score, 4)
+                else 0.0
             )
             exp_score = (
                 round(sum(exp_scores) / len(exp_scores), 4)
                 if exp_scores
-                else round(fast_result.overall_score, 4)
+                else 0.0
             )
-            edu_score = (
-                round(sum(edu_scores) / len(edu_scores), 4)
-                if edu_scores
-                else round(fast_result.overall_score, 4)
-            )
+            edu_score = fast_result.education_score
             overall_score = round(fast_result.overall_score, 4)
 
             # Step 1: Update or insert application_matches

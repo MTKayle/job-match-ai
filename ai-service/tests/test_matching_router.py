@@ -130,7 +130,8 @@ class TestFastMatchEndpoint:
         assert data["overall_score"] == 0.0
         assert data["skill_score"] == 0.0
         assert data["experience_score"] == 0.0
-        assert data["education_score"] == 0.0
+        assert data["education_score"] is None
+        assert data["education_status"] == "NOT_REQUIRED_NA"
 
     def test_fast_match_with_custom_provider_override(self, client: TestClient):
         cid = uuid.uuid4()

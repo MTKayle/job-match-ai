@@ -364,6 +364,10 @@ JobMatchAI/
 - [x] **R-4 Dual-Perspective Deep Match**: Tách 2 prompt và 2 endpoint B2C (Cố vấn nghề nghiệp) & B2B (Thẩm định ứng viên), tối ưu token pruning với Fast Hint.
 - [ ] **R-5 Job Update & Cache Stale**: Xử lý event `JOB_UPDATED` gửi notification cho ứng viên, đánh dấu cache cũ là stale qua `jd_version`.
 - [ ] **R-6 Backend Java Integration**: Phân quyền bảo mật không rò rỉ dữ liệu, quản lý quota credit tuyển dụng và caching.
+Luồng Đọc (Hiển thị ra Client): ĐANG CÒN 2 ĐIỂM CHƯA NỐI HẾT
+
+Điểm 1 (Xem lại điểm của đơn đã nộp): Điểm số đã nằm sẵn trong bảng application_matches, nhưng API GET /api/v1/applications/{id} (hoặc danh sách hồ sơ ứng tuyển của nhà tuyển dụng GET /api/v1/jobs/{id}/applications) hiện tại trong ApplicationResponse chưa kèm theo trường matchScore từ bảng application_matches.
+Điểm 2 (Xem trước điểm theo từng CV): Nếu ứng viên có 3 bản CV trong kho (CV Java, CV Python, CV React) và muốn chọn thử xem CV nào điểm cao nhất với Job này trước khi ấn nộp, thì Java hiện chưa có endpoint dạng: GET /api/v1/jobs/{jobId}/match?cvId=..
 
 ---
 
