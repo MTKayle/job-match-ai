@@ -18,6 +18,7 @@ export interface Job {
   maxSalary?: number;
   currency: string;
   description: string;
+  roleSummary?: string;
   responsibilities: string[];
   requirements: string[];
   skillsRequired: string[];

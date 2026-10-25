@@ -113,12 +113,105 @@ export function getCompanyLogoFallback(companyName: string = ""): string {
 }
 
 /**
+ * Parses raw job description into structured sections
+ */
+export function parseJobDescriptionSections(rawDescription: string): {
+  summary: string;
+  responsibilities: string[];
+  requirements: string[];
+  benefits: string[];
+} {
+  if (!rawDescription) {
+    return { summary: "", responsibilities: [], requirements: [], benefits: [] };
+  }
+
+  const lines = rawDescription.split("\n");
+  let currentSection: "summary" | "responsibilities" | "requirements" | "benefits" = "summary";
+  const sections: {
+    summary: string[];
+    responsibilities: string[];
+    requirements: string[];
+    benefits: string[];
+  } = {
+    summary: [],
+    responsibilities: [],
+    requirements: [],
+    benefits: [],
+  };
+
+  const headerPatterns: {
+    type: "summary" | "responsibilities" | "requirements" | "benefits";
+    regex: RegExp;
+  }[] = [
+    {
+      type: "responsibilities",
+      regex: /^(?:###|##|#)?\s*(?:Trách nhiệm công việc|Trách nhiệm chính|Trách nhiệm|Nhiệm vụ chính|Responsibilities|What you will do)/i,
+    },
+    {
+      type: "requirements",
+      regex: /^(?:###|##|#)?\s*(?:Yêu cầu ứng viên|Yêu cầu công việc|Yêu cầu chuyên môn|Tiêu chuẩn tuyển dụng|Yêu cầu|Requirements|Skills & Qualifications|What we look for)/i,
+    },
+    {
+      type: "benefits",
+      regex: /^(?:###|##|#)?\s*(?:Quyền lợi nhân sự|Chế độ đãi ngộ|Quyền lợi được hưởng|Quyền lợi|Đãi ngộ|Benefits|What we offer)/i,
+    },
+    {
+      type: "summary",
+      regex: /^(?:###|##|#)?\s*(?:Mô tả công việc & Mục tiêu|Mục tiêu vị trí|Tổng quan vị trí|Tổng quan|Giới thiệu|Job Summary|Overview)/i,
+    },
+  ];
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+
+    let matchedHeader: "summary" | "responsibilities" | "requirements" | "benefits" | null = null;
+    for (const h of headerPatterns) {
+      if (h.regex.test(line)) {
+        matchedHeader = h.type;
+        break;
+      }
+    }
+
+    if (matchedHeader) {
+      currentSection = matchedHeader;
+      continue;
+    }
+
+    // Clean bullet points and list numbers
+    const cleanedLine = line
+      .replace(/^[•\-\*\+]\s*/, "")
+      .replace(/^\d+[\.\)]\s*/, "")
+      .trim();
+
+    if (cleanedLine && !cleanedLine.startsWith("#")) {
+      sections[currentSection].push(cleanedLine);
+    }
+  }
+
+  let summary = sections.summary.join("\n").trim();
+  if (!summary) {
+    const firstNonEmpty = lines.find((l) => l.trim().length > 0 && !l.trim().startsWith("#"));
+    summary = firstNonEmpty ? firstNonEmpty.replace(/^[•\-\*\+]\s*/, "").trim() : "";
+  }
+
+  return {
+    summary,
+    responsibilities: sections.responsibilities,
+    requirements: sections.requirements,
+    benefits: sections.benefits,
+  };
+}
+
+/**
  * Transforms BackendJobResponse + requirements into the rich UI Job format
  */
 export function adaptBackendJob(
   backendJob: BackendJobResponse,
   requirements: BackendJobRequirementResponse[] = []
 ): Job {
+  const parsed = parseJobDescriptionSections(backendJob.description || "");
+
   const reqSkills = requirements
     .filter((r) => r.isRequired)
     .map((r) => r.name);
@@ -134,13 +227,34 @@ export function adaptBackendJob(
     return text;
   });
 
-  // Extract bullet points from description if available
-  const descLines = backendJob.description
-    ? backendJob.description
-        .split("\n")
-        .map((l) => l.trim())
-        .filter((l) => l.length > 0)
-    : [];
+  const finalResponsibilities =
+    parsed.responsibilities.length > 0
+      ? parsed.responsibilities
+      : [
+          "Tham gia phát triển các giải pháp chuyên môn chất lượng cao.",
+          "Phối hợp cùng đội ngũ dự án trong việc hiện thực hóa các mục tiêu.",
+          "Chủ động báo cáo tiến độ và cải tiến quy trình công việc.",
+        ];
+
+  const finalRequirements =
+    allReqs.length > 0
+      ? allReqs
+      : parsed.requirements.length > 0
+      ? parsed.requirements
+      : [
+          "Có tư duy giải quyết vấn đề và nền tảng chuyên môn vững chắc.",
+          "Chủ động, có tinh thần trách nhiệm cao và khả năng làm việc nhóm tốt.",
+        ];
+
+  const finalBenefits =
+    parsed.benefits.length > 0
+      ? parsed.benefits
+      : [
+          "Thưởng tháng 13 + thưởng hiệu quả kinh doanh dự án",
+          "Bảo hiểm sức khỏe cao cấp cho nhân viên và người thân",
+          "Môi trường làm việc hiện đại, năng động và cởi mở",
+          "Trợ cấp đào tạo và phát triển năng lực định kỳ",
+        ];
 
   return {
     id: backendJob.id,
@@ -159,34 +273,17 @@ export function adaptBackendJob(
     maxSalary: backendJob.salaryMax,
     currency: backendJob.salaryCurrency || "VND",
     description: backendJob.description,
-    responsibilities:
-      descLines.length > 2
-        ? descLines.slice(0, Math.ceil(descLines.length / 2))
-        : [
-            "Tham gia phát triển các giải pháp phần mềm chất lượng cao.",
-            "Phối hợp cùng Product Owner và Tech Lead trong việc hiện thực hóa các tính năng.",
-            "Viết clean code, unit test và tham gia code review định kỳ.",
-          ],
-    requirements:
-      allReqs.length > 0
-        ? allReqs
-        : descLines.length > 2
-        ? descLines.slice(Math.ceil(descLines.length / 2))
-        : [
-            "Có tư duy giải quyết vấn đề và nền tảng công nghệ vững chắc.",
-            "Chủ động, có tinh thần trách nhiệm cao và khả năng làm việc nhóm tốt.",
-          ],
+    roleSummary: parsed.summary || backendJob.title,
+    responsibilities: finalResponsibilities,
+    requirements: finalRequirements,
     skillsRequired:
       reqSkills.length > 0
         ? reqSkills
-        : ["React", "TypeScript", "Next.js", "RESTful API"],
+        : parsed.requirements.length > 0
+        ? parsed.requirements
+        : ["Giao tiếp tốt", "Làm việc nhóm"],
     skillsPreferred: prefSkills,
-    benefits: [
-      "Thưởng tháng 13 + thưởng hiệu quả kinh doanh dự án",
-      "Bảo hiểm sức khỏe cao cấp cho nhân viên và người thân",
-      "Môi trường công nghệ hiện đại, khuyến khích ứng dụng GenAI",
-      "Trợ cấp đào tạo và thi chứng chỉ quốc tế",
-    ],
+    benefits: finalBenefits,
     postedDate: backendJob.createdAt || new Date().toISOString(),
     deadline: backendJob.closesOn || new Date(Date.now() + 30 * 86400000).toISOString(),
     recruiterId: backendJob.createdById || "",
