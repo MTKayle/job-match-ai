@@ -30,6 +30,7 @@ import com.jobmatch.module.candidate.entity.CvStatus;
 import com.jobmatch.module.candidate.entity.Education;
 import com.jobmatch.module.candidate.entity.Experience;
 import com.jobmatch.module.candidate.entity.Language;
+import com.jobmatch.module.application.repository.MatchResultRepository;
 import com.jobmatch.module.candidate.repository.CVRepository;
 import com.jobmatch.module.candidate.repository.CandidateProfileRepository;
 import com.jobmatch.module.candidate.repository.CandidateSkillRepository;
@@ -65,6 +66,7 @@ public class CandidateService {
     private final StorageService storageService;
     private final AiServiceClient aiServiceClient;
     private final EventPublisher eventPublisher;
+    private final MatchResultRepository matchResultRepository;
 
     // ==========================================
     // PROFILE
@@ -553,5 +555,12 @@ public class CandidateService {
                 .build();
 
         eventPublisher.publishCandidateProfileUpdated(event);
+
+        // Invalidate stale match results so candidate gets fresh scores on viewing jobs
+        try {
+            matchResultRepository.deleteByCandidateId(candidate.getId());
+        } catch (Exception e) {
+            log.warn("Failed to invalidate stale match results for candidate {}: {}", candidate.getId(), e.getMessage());
+        }
     }
 }

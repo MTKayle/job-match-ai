@@ -41,6 +41,11 @@ public class MatchService {
 
     @Transactional
     public MatchResultResponse getMatchResult(UUID userId, UUID jobId) {
+        return getMatchResult(userId, jobId, false);
+    }
+
+    @Transactional
+    public MatchResultResponse getMatchResult(UUID userId, UUID jobId, boolean refresh) {
         CandidateProfile candidate = candidateProfileRepository.findByUserId(userId)
                 .orElseGet(() -> {
                     User user = userRepository.findById(userId)
@@ -57,8 +62,13 @@ public class MatchService {
         Optional<MatchResult> existingMatch = matchResultRepository.findByCandidateIdAndJobId(candidate.getId(), job.getId());
         if (existingMatch.isPresent()) {
             MatchResult match = existingMatch.get();
-            // Auto-refresh legacy records that have dummy placeholder explanation, missing skills, or zero score
-            if (match.getOverallScore() == null || match.getOverallScore().doubleValue() <= 0.0 ||
+            boolean isStale = candidate.getUpdatedAt() != null && (
+                    (match.getUpdatedAt() != null && candidate.getUpdatedAt().isAfter(match.getUpdatedAt().toInstant())) ||
+                    (match.getUpdatedAt() == null && match.getCreatedAt() != null && candidate.getUpdatedAt().isAfter(match.getCreatedAt().toInstant()))
+            );
+            // Auto-refresh legacy records that have dummy placeholder explanation, missing skills, zero score, or if requested/stale
+            if (refresh || isStale ||
+                match.getOverallScore() == null || match.getOverallScore().doubleValue() <= 0.0 ||
                 match.getExplanation() == null || match.getExplanation().startsWith("Preliminary match") ||
                 match.getMatchedSkills() == null || match.getMatchedSkills().isEmpty()) {
                 com.jobmatch.core.client.dto.FastMatchResult fresh = aiServiceClient.getFastMatch(candidate.getId(), job.getId());

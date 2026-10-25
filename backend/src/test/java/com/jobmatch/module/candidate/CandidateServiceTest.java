@@ -82,6 +82,9 @@ class CandidateServiceTest {
     @Mock
     private com.jobmatch.core.event.EventPublisher eventPublisher;
 
+    @Mock
+    private com.jobmatch.module.application.repository.MatchResultRepository matchResultRepository;
+
     @InjectMocks
     private CandidateService candidateService;
 

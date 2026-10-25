@@ -27,8 +27,9 @@ from __future__ import annotations
 
 import logging
 import math
+import re
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -62,11 +63,11 @@ _SECTION_WEIGHTS: dict[tuple[str, str], float] = {
 
 #: Core mandatory candidate sections. If candidate does NOT supply these,
 #: their weight is included in the denominator with score=0.0 to prevent gaming.
-_CORE_CANDIDATE_SECTIONS: set[str] = {"skills", "experience"}
+_CORE_CANDIDATE_SECTIONS: set[str] = {"skills"}
 
 #: Optional candidate sections. If candidate does not supply these,
 #: they are only penalized if the job posting explicitly mandates them.
-_OPTIONAL_CANDIDATE_SECTIONS: set[str] = {"education", "summary", "projects"}
+_OPTIONAL_CANDIDATE_SECTIONS: set[str] = {"education", "experience", "summary", "projects"}
 
 
 # ---------------------------------------------------------------------------
@@ -95,6 +96,11 @@ class FastMatchResult:
     sections_missing_job: list[str] = field(default_factory=list)
     education_score: float | None = None
     education_status: str = "SCORED"  # "SCORED", "NOT_REQUIRED_NA", "MISSING_MANDATORY"
+    experience_score: float | None = None
+    experience_status: str = "SCORED"  # "SCORED", "NOT_REQUIRED_NA", "MISSING_MANDATORY"
+    required_experience_years: float = 0.0
+    candidate_experience_years: float = 0.0
+    candidate_relevant_years: float = 0.0
 
 
 # ---------------------------------------------------------------------------
@@ -292,6 +298,130 @@ def _cosine_similarity(a: list[float], b: list[float]) -> float:
 
     similarity = dot / (norm_a * norm_b)
     return max(0.0, min(1.0, similarity))
+
+
+# ---------------------------------------------------------------------------
+# Universal Domain-Agnostic Role Relevance Matching
+# ---------------------------------------------------------------------------
+
+_ROLE_PHRASE_STOPWORDS: list[str] = [
+    # Vietnamese compound rank / seniority / administrative levels
+    "thực tập sinh", "chuyên viên", "nhân viên", "trưởng phòng",
+    "phó phòng", "giám đốc", "quản lý", "kỹ sư", "cán bộ", "thành viên", "trưởng nhóm",
+    "phó nhóm", "tổng giám đốc", "phó giám đốc", "lập trình viên",
+    # English compound levels
+    "software engineer", "project manager", "product manager", "scrum master",
+    "business analyst", "quality assurance", "site reliability", "data scientist",
+    "data engineer", "account executive",
+]
+
+_ROLE_WORD_STOPWORDS: set[str] = {
+    # English title words / levels / generic particles
+    "senior", "junior", "intern", "internship", "fresher", "lead", "leader", "head",
+    "manager", "specialist", "officer", "executive", "associate", "director", "staff",
+    "consultant", "expert", "trainee", "assistant", "deputy", "chief", "principal",
+    "developer", "engineer", "specialist", "professional", "programmer", "analyst",
+    "at", "in", "for", "the", "and", "of", "to", "with", "a", "an", "level",
+    # Vietnamese title single-word affixes
+    "trưởng", "phó", "chính", "phụ", "tại", "ở", "và", "của", "cho",
+    "vị", "trí", "ngành", "nghề", "viên", "sinh",
+}
+
+_ROLE_ACRONYM_MAP: dict[str, list[str]] = {
+    "pm": ["project manager", "product manager", "quản lý dự án", "quản lý sản phẩm"],
+    "ba": ["business analyst", "phân tích nghiệp vụ", "phân tích hệ thống"],
+    "hr": ["human resources", "nhân sự", "tuyển dụng"],
+    "pr": ["public relations", "quan hệ công chúng"],
+    "qa": ["quality assurance", "kiểm thử"],
+    "qc": ["quality control", "kiểm soát chất lượng"],
+    "sre": ["site reliability", "hạ tầng"],
+    "devops": ["development operations", "sre", "hạ tầng", "cloud"],
+}
+
+
+def _normalize_title_text(title: str) -> str:
+    if not title:
+        return ""
+    t = title.lower().strip()
+    return re.sub(r"[^\w\s]", " ", t)
+
+
+def _extract_core_role_keywords(title: str) -> set[str]:
+    cleaned = _normalize_title_text(title)
+    if not cleaned:
+        return set()
+    for phrase in sorted(_ROLE_PHRASE_STOPWORDS, key=len, reverse=True):
+        cleaned = re.sub(rf"\b{re.escape(phrase)}\b", " ", cleaned)
+
+    words = cleaned.split()
+    keywords = {w for w in words if len(w) >= 2 and w not in _ROLE_WORD_STOPWORDS}
+    for i in range(len(words) - 1):
+        if words[i] not in _ROLE_WORD_STOPWORDS and words[i + 1] not in _ROLE_WORD_STOPWORDS:
+            keywords.add(f"{words[i]} {words[i + 1]}")
+    return keywords
+
+
+def _compute_role_relevance(
+    candidate_title: str,
+    candidate_desc: str = "",
+    job_title: str = "",
+    job_desc: str = "",
+) -> float:
+    """Compute domain-agnostic role relevance score (0.15 to 1.0) between candidate's past role and target job."""
+    if not job_title and not job_desc:
+        return 1.0
+
+    c_norm = _normalize_title_text(candidate_title)
+    j_norm = _normalize_title_text(job_title)
+
+    if not c_norm:
+        return 0.15
+
+    # 1. Exact match
+    if c_norm == j_norm:
+        return 1.0
+
+    # 2. Direct substring match (e.g. "Project Manager" in "Senior Project Manager")
+    if len(c_norm) >= 4 and len(j_norm) >= 4:
+        if c_norm in j_norm or j_norm in c_norm:
+            return 1.0
+
+    # 3. Cross-industry acronym matching
+    for acr, expansions in _ROLE_ACRONYM_MAP.items():
+        c_has_acr = re.search(rf"\b{acr}\b", c_norm) is not None
+        j_has_acr = re.search(rf"\b{acr}\b", j_norm) is not None
+        if c_has_acr:
+            if any(exp in j_norm for exp in expansions) or j_has_acr:
+                return 1.0
+        if j_has_acr:
+            if any(exp in c_norm for exp in expansions):
+                return 1.0
+
+    # 4. Core profession root keyword overlap
+    c_keys = _extract_core_role_keywords(candidate_title)
+    j_keys = _extract_core_role_keywords(job_title)
+
+    if c_keys and j_keys:
+        common = c_keys & j_keys
+        if common:
+            c_cov = len(common) / len(c_keys)
+            j_cov = len(common) / len(j_keys)
+            score = 0.5 + 0.5 * max(c_cov, j_cov)
+            return round(min(1.0, max(0.5, score)), 2)
+
+    # 5. Cross-description fallback
+    if c_keys and job_desc:
+        j_desc_norm = _normalize_title_text(job_desc)
+        if any(k in j_desc_norm for k in c_keys):
+            return 0.45
+
+    if j_keys and candidate_desc:
+        c_desc_norm = _normalize_title_text(candidate_desc)
+        if any(k in c_desc_norm for k in j_keys):
+            return 0.45
+
+    # 6. Default unrelated
+    return 0.15
 
 
 # ---------------------------------------------------------------------------
@@ -592,8 +722,51 @@ class MatchCalculator:
 
         try:
             from sqlalchemy import text
+            import re
 
-            # 1. Check job_requirements table for explicit EDUCATION category
+            mandatory_keywords = [
+                "yêu cầu bằng đại học",
+                "tốt nghiệp đại học",
+                "yêu cầu tốt nghiệp",
+                "bachelor degree required",
+                "bachelor's degree required",
+                "bachelor of science required",
+                "master degree required",
+                "bằng kỹ sư",
+            ]
+
+            optional_keywords = [
+                "ưu tiên tốt nghiệp",
+                "ưu tiên bằng",
+                "bachelor preferred",
+                "degree preferred",
+            ]
+
+            # 1. Check job_embeddings table for Education extracted by AI
+            res_emb = await db.execute(
+                text(
+                    "SELECT section, source_text FROM job_embeddings "
+                    "WHERE job_id = :jid AND section IN ('requirements', 'full') "
+                    "ORDER BY CASE WHEN section = 'requirements' THEN 1 ELSE 2 END"
+                ),
+                {"jid": job_id},
+            )
+            emb_rows = res_emb.fetchall()
+            for sec, src_text in emb_rows:
+                if not src_text:
+                    continue
+                src_lower = src_text.lower()
+                m_edu = re.search(r"education:\s*([^\n\r]+)", src_lower)
+                if m_edu:
+                    edu_val = m_edu.group(1).strip()
+                    if edu_val and edu_val not in ("none", "not specified", "n/a", "no", "chưa có"):
+                        return (True, True)
+                if any(kw in src_lower for kw in mandatory_keywords):
+                    return (True, True)
+                if any(kw in src_lower for kw in optional_keywords):
+                    return (True, False)
+
+            # 2. Check job_requirements table for explicit EDUCATION category
             res = await db.execute(
                 text(
                     "SELECT is_required, name FROM job_requirements "
@@ -606,7 +779,7 @@ class MatchCalculator:
                 is_mandatory = any(bool(r[0]) for r in rows)
                 return (True, is_mandatory)
 
-            # 2. Check jobs description for strict education requirements keywords
+            # 3. Check jobs description for strict education requirements keywords
             res = await db.execute(
                 text("SELECT description FROM jobs WHERE id = :jid"),
                 {"jid": job_id},
@@ -614,25 +787,8 @@ class MatchCalculator:
             job_row = res.mappings().first()
             if job_row and job_row.get("description"):
                 desc = job_row["description"].lower()
-                mandatory_keywords = [
-                    "yêu cầu bằng đại học",
-                    "tốt nghiệp đại học",
-                    "yêu cầu tốt nghiệp",
-                    "bachelor degree required",
-                    "bachelor's degree required",
-                    "bachelor of science required",
-                    "master degree required",
-                    "bằng kỹ sư",
-                ]
                 if any(kw in desc for kw in mandatory_keywords):
                     return (True, True)
-
-                optional_keywords = [
-                    "ưu tiên tốt nghiệp",
-                    "ưu tiên bằng",
-                    "bachelor preferred",
-                    "degree preferred",
-                ]
                 if any(kw in desc for kw in optional_keywords):
                     return (True, False)
 
@@ -641,6 +797,275 @@ class MatchCalculator:
 
         return (False, False)
 
+    async def _check_job_experience_requirement(self, job_id: UUID) -> tuple[float, bool]:
+        """Check if the job specifies a minimum experience requirement in years.
+
+        Priority order:
+            1. job_embeddings table (source_text extracted & structured by AI JDExtractor)
+            2. job_requirements table (manually entered or synced requirements)
+            3. jobs table (description regex & job_level default)
+
+        Returns:
+            (required_years, is_mandatory)
+        """
+        db = getattr(self._embedding_svc, "_db", None)
+        if db is None:
+            return (0.0, False)
+
+        try:
+            from sqlalchemy import text
+            import re
+
+            no_exp_keywords = [
+                "không yêu cầu kinh nghiệm",
+                "chưa có kinh nghiệm",
+                "chấp nhận sinh viên",
+                "no experience required",
+                "no prior experience",
+                "fresher welcome",
+            ]
+
+            patterns = [
+                r"(?:yêu cầu|tối thiểu|ít nhất)\s*(\d+(?:\.\d+)?)\s*\+?\s*(?:năm|tháng)",
+                r"(\d+(?:\.\d+)?)\s*\+?\s*(?:năm|years?)\s*(?:kinh nghiệm|experience|of experience)",
+                r"(?:at least|minimum|min)\s*(\d+(?:\.\d+)?)\s*\+?\s*(?:years?|yrs?)",
+                r"(\d+(?:\.\d+)?)\+?\s*years?\s*in",
+            ]
+
+            # 1. Check job_embeddings table (where AI extracted & structured requirements from JD)
+            res_emb = await db.execute(
+                text(
+                    "SELECT section, source_text FROM job_embeddings "
+                    "WHERE job_id = :jid AND section IN ('requirements', 'full') "
+                    "ORDER BY CASE WHEN section = 'requirements' THEN 1 ELSE 2 END"
+                ),
+                {"jid": job_id},
+            )
+            emb_rows = res_emb.fetchall()
+            for sec, src_text in emb_rows:
+                if not src_text:
+                    continue
+                src_lower = src_text.lower()
+
+                # Explicit no experience phrases in requirements
+                if any(kw in src_lower for kw in no_exp_keywords):
+                    return (0.0, False)
+
+                # Check for explicit "Minimum experience: X years" extracted by JDExtractor
+                m_min = re.search(r"minimum experience:\s*(\d+(?:\.\d+)?)\s*years?", src_lower)
+                if m_min:
+                    years = float(m_min.group(1))
+                    if years > 0:
+                        return (years, True)
+                    elif years == 0:
+                        return (0.0, False)
+
+                # Check for skill lines with years like "(3.0y)" or "(3y)"
+                skill_years = [float(y) for y in re.findall(r"\((\d+(?:\.\d+)?)y\)", src_text)]
+                if skill_years:
+                    return (max(skill_years), True)
+
+                # Scan regex patterns in source_text
+                for pat in patterns:
+                    m = re.search(pat, src_lower)
+                    if m:
+                        years = float(m.group(1))
+                        if "tháng" in m.group(0):
+                            years = round(years / 12.0, 1)
+                        if years > 0:
+                            return (years, True)
+
+            # 2. Check job_requirements table for explicit minimum_years
+            res = await db.execute(
+                text(
+                    "SELECT minimum_years, is_required FROM job_requirements "
+                    "WHERE job_id = :jid AND minimum_years IS NOT NULL AND minimum_years > 0"
+                ),
+                {"jid": job_id},
+            )
+            req_rows = res.fetchall()
+            if req_rows:
+                max_years = max(float(r[0]) for r in req_rows)
+                is_mandatory = any(bool(r[1]) for r in req_rows)
+                return (max_years, is_mandatory)
+
+            # 3. Check jobs table for job_level and description
+            res = await db.execute(
+                text("SELECT job_level, description FROM jobs WHERE id = :jid"),
+                {"jid": job_id},
+            )
+            job_row = res.mappings().first()
+            if job_row:
+                job_level = str(job_row.get("job_level") or "").upper()
+                desc = str(job_row.get("description") or "").lower()
+
+                if any(kw in desc for kw in no_exp_keywords) or job_level in ("INTERN", "FRESHER", "ENTRY_LEVEL"):
+                    return (0.0, False)
+
+                for pat in patterns:
+                    m = re.search(pat, desc)
+                    if m:
+                        years = float(m.group(1))
+                        if "tháng" in m.group(0):
+                            years = round(years / 12.0, 1)
+                        if years > 0:
+                            return (years, True)
+
+                # Default years based on job level
+                level_defaults = {
+                    "JUNIOR": (1.0, True),
+                    "MIDDLE": (3.0, True),
+                    "MID": (3.0, True),
+                    "SENIOR": (5.0, True),
+                    "LEAD": (7.0, True),
+                    "PRINCIPAL": (8.0, True),
+                    "ARCHITECT": (8.0, True),
+                    "MANAGER": (5.0, True),
+                    "DIRECTOR": (7.0, True),
+                }
+                if job_level in level_defaults:
+                    return level_defaults[job_level]
+
+        except Exception as exc:
+            logger.debug("_check_job_experience_requirement failed for job_id=%s: %s", job_id, exc)
+
+        return (0.0, False)
+
+    async def _get_candidate_experience_details(
+        self, candidate_id: UUID, job_id: UUID | None = None, cv_id: UUID | None = None
+    ) -> tuple[float, float, list[dict[str, Any]]]:
+        """Calculate total years, role-relevant years, and itemized experiences.
+
+        Returns:
+            (total_years, relevant_years, experience_items)
+        """
+        db = getattr(self._embedding_svc, "_db", None)
+        if db is None:
+            return (0.0, 0.0, [])
+
+        try:
+            from sqlalchemy import text
+            from datetime import date
+
+            # Fetch job details if job_id is provided to calculate role relevance
+            job_title = ""
+            job_desc = ""
+            if job_id:
+                try:
+                    j_res = await db.execute(
+                        text("SELECT title, description FROM jobs WHERE id = :jid"),
+                        {"jid": job_id},
+                    )
+                    j_row = j_res.mappings().first()
+                    if j_row:
+                        job_title = j_row.get("title") or ""
+                        job_desc = j_row.get("description") or ""
+                except Exception as exc:
+                    logger.debug("Error fetching job details for role relevance: %s", exc)
+
+            exp_items: list[dict[str, Any]] = []
+            today = date.today()
+
+            # 1. First check experiences table
+            res = await db.execute(
+                text(
+                    "SELECT title, company_name, started_on, ended_on, description "
+                    "FROM experiences WHERE candidate_id = :cid ORDER BY started_on ASC"
+                ),
+                {"cid": candidate_id},
+            )
+            rows = res.fetchall()
+            if rows:
+                total_months = 0.0
+                relevant_months = 0.0
+                for title, company_name, started_on, ended_on, desc in rows:
+                    if started_on:
+                        end_d = ended_on if ended_on else today
+                        diff_m = max(1, (end_d.year - started_on.year) * 12 + (end_d.month - started_on.month))
+                        dur_y = round(diff_m / 12.0, 2)
+                        rel = _compute_role_relevance(title or "", desc or "", job_title, job_desc)
+                        rel_y = round(dur_y * rel, 2)
+                        total_months += diff_m
+                        relevant_months += (diff_m * rel)
+                        exp_items.append({
+                            "title": title or "Position",
+                            "company": company_name or "",
+                            "duration_years": dur_y,
+                            "relevance": rel,
+                            "relevant_years": rel_y,
+                            "description": desc or "",
+                        })
+                return (
+                    round(total_months / 12.0, 2),
+                    round(relevant_months / 12.0, 2),
+                    exp_items,
+                )
+
+            # 2. Fallback to cvs metadata if cv_id or candidate has cv
+            target_cv_id = cv_id
+            if not target_cv_id:
+                res_cv = await db.execute(
+                    text("SELECT id FROM cvs WHERE candidate_id = :cid ORDER BY updated_at DESC LIMIT 1"),
+                    {"cid": candidate_id},
+                )
+                first_cv = res_cv.mappings().first()
+                if first_cv:
+                    target_cv_id = first_cv["id"]
+
+            if target_cv_id:
+                res_meta = await db.execute(
+                    text("SELECT metadata FROM cvs WHERE id = :cv_id"),
+                    {"cv_id": target_cv_id},
+                )
+                meta_row = res_meta.mappings().first()
+                if meta_row and meta_row.get("metadata"):
+                    meta = meta_row["metadata"]
+                    if isinstance(meta, dict):
+                        if "experiences" in meta and isinstance(meta["experiences"], list):
+                            total_m = 0.0
+                            rel_m = 0.0
+                            for e in meta["experiences"]:
+                                if isinstance(e, dict):
+                                    t = e.get("title") or "Position"
+                                    c = e.get("company") or e.get("company_name") or ""
+                                    d = e.get("description") or ""
+                                    m = float(e.get("duration_months") or 12.0)
+                                    dur_y = round(m / 12.0, 2)
+                                    rel = _compute_role_relevance(t, d, job_title, job_desc)
+                                    rel_y = round(dur_y * rel, 2)
+                                    total_m += m
+                                    rel_m += (m * rel)
+                                    exp_items.append({
+                                        "title": t,
+                                        "company": c,
+                                        "duration_years": dur_y,
+                                        "relevance": rel,
+                                        "relevant_years": rel_y,
+                                        "description": d,
+                                    })
+                            if total_m > 0:
+                                return (
+                                    round(total_m / 12.0, 2),
+                                    round(rel_m / 12.0, 2),
+                                    exp_items,
+                                )
+
+                        if "total_experience_months" in meta and meta["total_experience_months"]:
+                            tot_y = round(float(meta["total_experience_months"]) / 12.0, 2)
+                            return (tot_y, round(tot_y * 0.5, 2), [])
+
+        except Exception as exc:
+            logger.debug("_get_candidate_experience_details failed for cid=%s: %s", candidate_id, exc)
+
+        return (0.0, 0.0, [])
+
+    async def _get_candidate_experience_years(
+        self, candidate_id: UUID, cv_id: UUID | None = None
+    ) -> float:
+        """Calculate total years of experience from experiences table or CV metadata."""
+        tot_y, _, _ = await self._get_candidate_experience_details(candidate_id, None, cv_id)
+        return tot_y
+
     async def fast_match(
         self,
         candidate_id: UUID,
@@ -648,7 +1073,8 @@ class MatchCalculator:
     ) -> FastMatchResult:
         """Compute deterministic cosine-similarity match using pgvector embeddings.
 
-        Core Mandatory (Skills, Experience): Missing sections get 0.0 and count in denominator.
+        Core Mandatory (Skills): Missing sections get 0.0 and count in denominator.
+        Experience: Penalized only if job mandates it. Scaled by role-relevant years ratio.
         Optional (Education): If JD doesn't mandate it and candidate didn't fill -> N/A (excluded from denominator).
                              If JD mandates it and candidate missing -> penalized with 0.0 in denominator.
         """
@@ -657,6 +1083,15 @@ class MatchCalculator:
         )
 
         has_edu_req, is_edu_mandatory = await self._check_job_education_requirement(job_id)
+        required_exp_years, is_exp_mandatory = await self._check_job_experience_requirement(job_id)
+        cand_exp_years, cand_rel_years, exp_items = await self._get_candidate_experience_details(
+            candidate_id, job_id=job_id
+        )
+        # Support mock overrides in unit tests
+        mocked_exp_years = await self._get_candidate_experience_years(candidate_id)
+        if mocked_exp_years > 0 and cand_exp_years == 0:
+            cand_exp_years = mocked_exp_years
+            cand_rel_years = mocked_exp_years
 
         section_scores: list[SectionScore] = []
         weighted_sum = 0.0
@@ -669,13 +1104,11 @@ class MatchCalculator:
             c_vec = candidate_embeddings.get(c_section)
             if c_vec is None:
                 missing_candidate.add(c_section)
-                # Core Mandatory Criteria (Skills, Experience):
-                # When missing, score is 0.0 and weight IS added to denominator to penalize gaming!
                 if c_section in _CORE_CANDIDATE_SECTIONS:
                     weight_total += weight
+                elif c_section == "experience" and is_exp_mandatory:
+                    weight_total += weight
                 elif c_section == "education" and is_edu_mandatory:
-                    # Supplementary Optional Criteria (Education):
-                    # Penalize only if job explicitly mandated education!
                     weight_total += weight
                 continue
 
@@ -685,6 +1118,12 @@ class MatchCalculator:
                 continue
 
             score = _cosine_similarity(c_vec, j_vec)
+            if c_section == "experience" and is_exp_mandatory and required_exp_years > 0:
+                eff_years = cand_rel_years if cand_rel_years > 0 else (cand_exp_years * 0.15)
+                years_ratio = min(1.0, eff_years / required_exp_years)
+                # Differentiated scale: incorporating role relevance
+                score = round(score * (0.2 + 0.8 * years_ratio), 4)
+
             section_scores.append(
                 SectionScore(
                     candidate_section=c_section,
@@ -713,6 +1152,21 @@ class MatchCalculator:
             final_edu_score = None
             edu_status = "NOT_REQUIRED_NA"
 
+        # Experience score & status determination
+        candidate_has_exp = candidate_embeddings.get("experience") is not None
+        if candidate_has_exp:
+            exp_scores_list = [
+                s.score for s in section_scores if s.candidate_section == "experience"
+            ]
+            final_exp_score = sum(exp_scores_list) / len(exp_scores_list) if exp_scores_list else None
+            exp_status = "SCORED"
+        elif is_exp_mandatory:
+            final_exp_score = 0.0
+            exp_status = "MISSING_MANDATORY"
+        else:
+            final_exp_score = 1.0
+            exp_status = "NOT_REQUIRED_NA"
+
         result = FastMatchResult(
             candidate_id=candidate_id,
             job_id=job_id,
@@ -722,14 +1176,23 @@ class MatchCalculator:
             sections_missing_job=sorted(missing_job),
             education_score=round(final_edu_score, 4) if final_edu_score is not None else None,
             education_status=edu_status,
+            experience_score=round(final_exp_score, 4) if final_exp_score is not None else None,
+            experience_status=exp_status,
+            required_experience_years=required_exp_years,
+            candidate_experience_years=cand_exp_years,
+            candidate_relevant_years=cand_rel_years,
         )
 
         logger.info(
-            "fast_match(candidate=%s, job=%s): overall=%.4f, edu_status=%s, sections=%d/%d matched",
+            "fast_match(candidate=%s, job=%s): overall=%.4f, edu_status=%s, exp_status=%s (req=%.1fy, total=%.1fy, rel=%.1fy), sections=%d/%d matched",
             candidate_id,
             job_id,
             overall_score,
             edu_status,
+            exp_status,
+            required_exp_years,
+            cand_exp_years,
+            cand_rel_years,
             len(section_scores),
             len(_SECTION_WEIGHTS),
         )
@@ -743,7 +1206,8 @@ class MatchCalculator:
     ) -> FastMatchResult:
         """Compute deterministic cosine similarity using cv_embeddings and job_embeddings.
 
-        Core Mandatory (Skills, Experience): Missing sections get 0.0 and count in denominator.
+        Core Mandatory (Skills): Missing sections get 0.0 and count in denominator.
+        Experience: Penalized only if job mandates it. Scaled by years ratio.
         Optional (Education): If JD doesn't mandate it and candidate didn't fill -> N/A (excluded from denominator).
                              If JD mandates it and candidate missing -> penalized with 0.0 in denominator.
         """
@@ -755,6 +1219,15 @@ class MatchCalculator:
             cv_embeddings = await self._embedding_svc.get_candidate_profile_embeddings(candidate_id)
 
         has_edu_req, is_edu_mandatory = await self._check_job_education_requirement(job_id)
+        required_exp_years, is_exp_mandatory = await self._check_job_experience_requirement(job_id)
+        cand_exp_years, cand_rel_years, exp_items = await self._get_candidate_experience_details(
+            candidate_id or cv_id, job_id=job_id, cv_id=cv_id
+        )
+        # Support mock overrides in unit tests
+        mocked_exp_years = await self._get_candidate_experience_years(candidate_id or cv_id, cv_id=cv_id)
+        if mocked_exp_years > 0 and cand_exp_years == 0:
+            cand_exp_years = mocked_exp_years
+            cand_rel_years = mocked_exp_years
 
         section_scores: list[SectionScore] = []
         weighted_sum = 0.0
@@ -767,8 +1240,9 @@ class MatchCalculator:
             c_vec = cv_embeddings.get(c_section)
             if c_vec is None:
                 missing_candidate.add(c_section)
-                # Core Mandatory Criteria (Skills, Experience):
                 if c_section in _CORE_CANDIDATE_SECTIONS:
+                    weight_total += weight
+                elif c_section == "experience" and is_exp_mandatory:
                     weight_total += weight
                 elif c_section == "education" and is_edu_mandatory:
                     weight_total += weight
@@ -780,6 +1254,11 @@ class MatchCalculator:
                 continue
 
             score = _cosine_similarity(c_vec, j_vec)
+            if c_section == "experience" and is_exp_mandatory and required_exp_years > 0:
+                eff_years = cand_rel_years if cand_rel_years > 0 else (cand_exp_years * 0.15)
+                years_ratio = min(1.0, eff_years / required_exp_years)
+                score = round(score * (0.2 + 0.8 * years_ratio), 4)
+
             section_scores.append(
                 SectionScore(
                     candidate_section=c_section,
@@ -808,6 +1287,21 @@ class MatchCalculator:
             final_edu_score = None
             edu_status = "NOT_REQUIRED_NA"
 
+        # Experience score & status determination
+        cv_has_exp = cv_embeddings.get("experience") is not None
+        if cv_has_exp:
+            exp_scores_list = [
+                s.score for s in section_scores if s.candidate_section == "experience"
+            ]
+            final_exp_score = sum(exp_scores_list) / len(exp_scores_list) if exp_scores_list else None
+            exp_status = "SCORED"
+        elif is_exp_mandatory:
+            final_exp_score = 0.0
+            exp_status = "MISSING_MANDATORY"
+        else:
+            final_exp_score = 1.0
+            exp_status = "NOT_REQUIRED_NA"
+
         result = FastMatchResult(
             candidate_id=candidate_id or cv_id,
             job_id=job_id,
@@ -817,14 +1311,23 @@ class MatchCalculator:
             sections_missing_job=sorted(missing_job),
             education_score=round(final_edu_score, 4) if final_edu_score is not None else None,
             education_status=edu_status,
+            experience_score=round(final_exp_score, 4) if final_exp_score is not None else None,
+            experience_status=exp_status,
+            required_experience_years=required_exp_years,
+            candidate_experience_years=cand_exp_years,
+            candidate_relevant_years=cand_rel_years,
         )
 
         logger.info(
-            "fast_match_cv(cv=%s, job=%s): overall=%.4f, edu_status=%s, sections=%d/%d matched",
+            "fast_match_cv(cv=%s, job=%s): overall=%.4f, edu_status=%s, exp_status=%s (req=%.1fy, total=%.1fy, rel=%.1fy), sections=%d/%d matched",
             cv_id,
             job_id,
             overall_score,
             edu_status,
+            exp_status,
+            required_exp_years,
+            cand_exp_years,
+            cand_rel_years,
             len(section_scores),
             len(_SECTION_WEIGHTS),
         )

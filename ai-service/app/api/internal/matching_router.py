@@ -16,12 +16,13 @@ from __future__ import annotations
 
 import logging
 import re
+from datetime import date
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
-from decimal import Decimal
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -249,19 +250,26 @@ async def _compute_fast_match_breakdown(
     cv_id: UUID | None,
     overall_score: float,
     education_status: str = "SCORED",
-) -> tuple[list[str], list[str], str]:
-    """Deterministic skill overlap & narrative explanation without LLM (<15ms)."""
-    candidate_skills: set[str] = set()
+    experience_status: str = "SCORED",
+    candidate_years: float = 0.0,
+    candidate_rel_years: float = 0.0,
+    required_years: float = 0.0,
+) -> tuple[list[str], list[str], str, float | None]:
+    """Deterministic skill overlap, skill years evaluation & role relevance explanation (<15ms)."""
+    cand_skills: dict[str, dict[str, Any]] = {}
 
     # 1. Fetch Candidate Skills from candidate_skills table
     try:
         res = await db.execute(
-            text("SELECT name FROM candidate_skills WHERE candidate_id = :cid"),
+            text("SELECT name, years_experience, proficiency FROM candidate_skills WHERE candidate_id = :cid"),
             {"cid": candidate_id},
         )
-        for r in res.scalars():
-            if r and r.strip():
-                candidate_skills.add(r.strip())
+        for r in res.mappings():
+            if r.get("name") and str(r["name"]).strip():
+                cand_skills[str(r["name"]).strip()] = {
+                    "years": r.get("years_experience"),
+                    "proficiency": r.get("proficiency"),
+                }
     except Exception as exc:
         logger.debug("FastMatch: error fetching candidate_skills: %s", exc)
 
@@ -277,26 +285,108 @@ async def _compute_fast_match_breakdown(
                 meta = row["metadata"]
                 if isinstance(meta, dict) and "skills" in meta:
                     for s in meta["skills"]:
-                        if s and isinstance(s, str) and s.strip():
-                            candidate_skills.add(s.strip())
+                        if s and isinstance(s, str) and s.strip() and s.strip() not in cand_skills:
+                            cand_skills[s.strip()] = {"years": None, "proficiency": None}
         except Exception as exc:
             logger.debug("FastMatch: error fetching cv metadata: %s", exc)
 
-    # 2. Fetch Job Skills / Requirements
-    job_skills: list[str] = []
+    # 2. Fetch Job Details (title, level, description)
+    job_title = ""
+    job_level = ""
+    job_desc = ""
     try:
-        res = await db.execute(
-            text("SELECT name FROM job_requirements WHERE job_id = :jid ORDER BY is_required DESC"),
+        j_res = await db.execute(
+            text("SELECT title, job_level, description FROM jobs WHERE id = :jid"),
             {"jid": job_id},
         )
-        for r in res.scalars():
-            if r and r.strip():
-                job_skills.append(r.strip())
+        j_row = j_res.mappings().first()
+        if j_row:
+            job_title = j_row.get("title") or ""
+            job_level = j_row.get("job_level") or ""
+            job_desc = j_row.get("description") or ""
+    except Exception as exc:
+        logger.debug("FastMatch: error fetching job details: %s", exc)
+
+    # 3. Fetch candidate experiences to evaluate role relevance and infer skill tenures
+    exp_items: list[dict[str, Any]] = []
+    try:
+        from app.ai.match_calculator import _compute_role_relevance
+        e_res = await db.execute(
+            text(
+                "SELECT title, company_name, started_on, ended_on, description FROM experiences "
+                "WHERE candidate_id = :cid ORDER BY started_on DESC"
+            ),
+            {"cid": candidate_id},
+        )
+        e_rows = e_res.mappings().all()
+        today = date.today()
+        for er in e_rows:
+            s_on = er.get("started_on") or date(2023, 1, 1)
+            e_on = er.get("ended_on") or today
+            m = max(1, (e_on.year - s_on.year) * 12 + (e_on.month - s_on.month))
+            dur_y = round(m / 12.0, 1)
+            t = er.get("title") or "Position"
+            comp = er.get("company_name") or ""
+            desc = er.get("description") or ""
+            rel = _compute_role_relevance(t, desc, job_title, job_desc)
+            exp_items.append({
+                "title": t,
+                "company": comp,
+                "duration_years": dur_y,
+                "relevance": rel,
+                "relevant_years": round(dur_y * rel, 1),
+                "description": desc,
+            })
+    except Exception as exc:
+        logger.debug("FastMatch: error fetching experiences for breakdown: %s", exc)
+
+    if not exp_items and cv_id:
+        try:
+            from app.ai.match_calculator import _compute_role_relevance
+            res = await db.execute(
+                text("SELECT metadata FROM cvs WHERE id = :cv_id"),
+                {"cv_id": cv_id},
+            )
+            row = res.mappings().first()
+            if row and row.get("metadata") and isinstance(row["metadata"], dict):
+                for e in row["metadata"].get("experiences", []):
+                    if isinstance(e, dict):
+                        m = float(e.get("duration_months") or 12.0)
+                        dur_y = round(m / 12.0, 1)
+                        t = e.get("title") or "Position"
+                        comp = e.get("company") or e.get("company_name") or ""
+                        desc = e.get("description") or ""
+                        rel = _compute_role_relevance(t, desc, job_title, job_desc)
+                        exp_items.append({
+                            "title": t,
+                            "company": comp,
+                            "duration_years": dur_y,
+                            "relevance": rel,
+                            "relevant_years": round(dur_y * rel, 1),
+                            "description": desc,
+                        })
+        except Exception as exc:
+            logger.debug("FastMatch: error fetching cv metadata experiences: %s", exc)
+
+    # 4. Fetch Job Requirements (name, minimum_years, is_required)
+    job_reqs: list[dict[str, Any]] = []
+    try:
+        res = await db.execute(
+            text("SELECT name, minimum_years, is_required FROM job_requirements WHERE job_id = :jid ORDER BY is_required DESC"),
+            {"jid": job_id},
+        )
+        for r in res.mappings():
+            if r.get("name") and str(r["name"]).strip():
+                job_reqs.append({
+                    "name": str(r["name"]).strip(),
+                    "minimum_years": r.get("minimum_years"),
+                    "is_required": r.get("is_required", True),
+                })
     except Exception as exc:
         logger.debug("FastMatch: error fetching job_requirements: %s", exc)
 
     # If job_requirements empty, extract from job_embeddings
-    if not job_skills:
+    if not job_reqs:
         try:
             res = await db.execute(
                 text("SELECT section, source_text FROM job_embeddings WHERE job_id = :jid AND section IN ('requirements', 'preferred')"),
@@ -309,71 +399,126 @@ async def _compute_fast_match_breakdown(
                         skills_part = line.split(":", 1)[1]
                         for s in skills_part.split(","):
                             cleaned = re.sub(r"[\(\[].*?[\)\]]", "", s).strip()
-                            if cleaned and cleaned not in job_skills:
-                                job_skills.append(cleaned)
+                            if cleaned and not any(jr["name"].lower() == cleaned.lower() for jr in job_reqs):
+                                job_reqs.append({"name": cleaned, "minimum_years": 0, "is_required": True})
         except Exception as exc:
             logger.debug("FastMatch: error parsing job_embeddings requirements: %s", exc)
 
     # Fallback to job description text if still empty
-    if not job_skills and candidate_skills:
-        try:
-            res = await db.execute(
-                text("SELECT description FROM jobs WHERE id = :jid"),
-                {"jid": job_id},
-            )
-            job_row = res.mappings().first()
-            if job_row and job_row.get("description"):
-                desc = job_row["description"].lower()
-                for s in candidate_skills:
-                    if re.search(rf"\b{re.escape(s.lower())}\b", desc) and s not in job_skills:
-                        job_skills.append(s)
-        except Exception as exc:
-            logger.debug("FastMatch: error scanning jobs description: %s", exc)
+    if not job_reqs and cand_skills:
+        if job_desc:
+            desc_lower = job_desc.lower()
+            for s in cand_skills:
+                if re.search(rf"\b{re.escape(s.lower())}\b", desc_lower) and not any(jr["name"].lower() == s.lower() for jr in job_reqs):
+                    job_reqs.append({"name": s, "minimum_years": 0, "is_required": True})
 
-    # 3. Match calculation with normalization
+    # 5. Match calculation with normalization (match / missing check)
     def _norm(name: str) -> str:
         return re.sub(r"[^a-z0-9]", "", name.lower())
 
-    cand_norm_map = {_norm(s): s for s in candidate_skills}
+    cand_norm_map = {_norm(s): (s, info) for s, info in cand_skills.items()}
 
     matched_skills: list[str] = []
     missing_skills: list[str] = []
+    skill_scores_list: list[float] = []
 
-    for js in job_skills:
-        norm_js = _norm(js)
-        if norm_js in cand_norm_map or any(norm_js in c or c in norm_js for c in cand_norm_map):
-            matched_skills.append(js)
+    for jr in job_reqs:
+        req_name = jr["name"]
+        norm_r = _norm(req_name)
+
+        found_cand_skill = None
+        if norm_r in cand_norm_map:
+            found_cand_skill = cand_norm_map[norm_r]
         else:
-            missing_skills.append(js)
+            for c_norm, c_val in cand_norm_map.items():
+                if norm_r in c_norm or c_norm in norm_r:
+                    found_cand_skill = c_val
+                    break
 
-    # 4. Generate structured explanation text
+        if found_cand_skill:
+            matched_skills.append(req_name)
+            skill_scores_list.append(1.0)
+        else:
+            missing_skills.append(req_name)
+            skill_scores_list.append(0.0)
+
+    # 6. Education details for section 3
+    edu_summary = ""
+    try:
+        e_res = await db.execute(
+            text("SELECT degree, field_of_study, institution FROM educations WHERE candidate_id = :cid ORDER BY started_on DESC LIMIT 1"),
+            {"cid": candidate_id},
+        )
+        e_row = e_res.mappings().first()
+        if e_row:
+            deg = e_row.get("degree") or ""
+            fld = e_row.get("field_of_study") or ""
+            inst = e_row.get("institution") or ""
+            parts = [p for p in [deg, f"ngành {fld}" if fld else "", f"tại {inst}" if inst else ""] if p]
+            edu_summary = " ".join(parts)
+    except Exception as exc:
+        logger.debug("FastMatch: error fetching education for breakdown: %s", exc)
+
+    # 7. Assemble 3-part structured explanation
+    explanation_sections: list[str] = []
+
+    # Section 1: Skills (matched vs missing)
+    total_req = len(job_reqs) if job_reqs else (len(matched_skills) + len(missing_skills))
     if matched_skills and missing_skills:
-        explanation = (
-            f"Trùng khớp {len(matched_skills)}/{len(job_skills)} kỹ năng yêu cầu ({', '.join(matched_skills[:4])}). "
-            f"Điểm bị ảnh hưởng do còn thiếu: {', '.join(missing_skills[:3])}."
-        )
+        s1 = f"1. Kỹ năng chuyên môn: Trùng khớp {len(matched_skills)}/{total_req} kỹ năng ({', '.join(matched_skills[:6])}). Còn thiếu: {', '.join(missing_skills[:4])}."
     elif matched_skills and not missing_skills:
-        explanation = (
-            f"Đáp ứng toàn diện {len(matched_skills)}/{len(job_skills)} kỹ năng yêu cầu ({', '.join(matched_skills[:5])}). "
-            "Nền tảng kỹ thuật rất phù hợp với vị trí."
-        )
+        s1 = f"1. Kỹ năng chuyên môn: Đáp ứng toàn diện {len(matched_skills)}/{total_req} kỹ năng ({', '.join(matched_skills[:6])}). Nền tảng chuyên môn rất phù hợp với vị trí."
     elif not matched_skills and missing_skills:
-        explanation = (
-            f"Hồ sơ hiện tại chưa ghi nhận các kỹ năng thiết yếu mà vị trí yêu cầu ({', '.join(missing_skills[:4])})."
-        )
+        s1 = f"1. Kỹ năng chuyên môn: Hồ sơ hiện tại chưa ghi nhận các kỹ năng thiết yếu mà vị trí yêu cầu ({', '.join(missing_skills[:5])})."
     else:
-        pct = int(round(overall_score * 100))
-        if overall_score >= 0.75:
-            explanation = f"Mức độ tương thích tổng thể đạt {pct}%, thể hiện sự phù hợp cao giữa định hướng hồ sơ và yêu cầu tuyển dụng."
-        elif overall_score >= 0.50:
-            explanation = f"Mức độ tương thích tổng thể đạt {pct}%, đáp ứng một phần tiêu chí của vị trí tuyển dụng."
+        s1 = "1. Kỹ năng chuyên môn: Không có yêu cầu kỹ năng cụ thể được ghi nhận."
+    explanation_sections.append(s1)
+
+    # Section 2: Role Experience
+    target_role_str = job_title if job_title else "Vị trí tuyển dụng"
+    req_y_str = f"{required_years:.0f}" if required_years == int(required_years) else f"{required_years:.1f}"
+    cand_y_str = f"{candidate_years:.0f}" if candidate_years == int(candidate_years) else f"{candidate_years:.1f}"
+    rel_y_str = f"{candidate_rel_years:.0f}" if candidate_rel_years == int(candidate_rel_years) else f"{candidate_rel_years:.1f}"
+
+    if required_years > 0:
+        s2 = f"2. Kinh nghiệm theo vị trí: Vị trí mục tiêu là {target_role_str} (yêu cầu tối thiểu {req_y_str} năm kinh nghiệm chuyên môn)."
+        if exp_items:
+            role_strs = [
+                f"{ei['title']} tại {ei['company']} (~{ei['duration_years']} năm, liên quan: {int(round(ei['relevance'] * 100))}%)"
+                for ei in exp_items[:3]
+            ]
+            s2 += f" Lịch sử công việc: {'; '.join(role_strs)}."
+            if candidate_rel_years >= required_years:
+                s2 += f" Tổng thời gian chuyên môn liên quan quy đổi đạt ~{rel_y_str} năm (đáp ứng trọn vẹn yêu cầu {req_y_str} năm)."
+            else:
+                s2 += f" Tổng thời gian chuyên môn liên quan quy đổi đạt ~{rel_y_str} năm (thấp hơn yêu cầu {req_y_str} năm của vị trí)."
+        elif experience_status == "MISSING_MANDATORY":
+            s2 += " Hồ sơ chưa ghi nhận kinh nghiệm làm việc phù hợp với vị trí."
         else:
-            explanation = f"Mức độ tương thích tổng thể đạt {pct}%, còn nhiều khoảng cách so với tiêu chuẩn của vị trí này."
+            s2 += f" Ứng viên có khoảng ~{cand_y_str} năm kinh nghiệm làm việc."
+    else:
+        s2 = f"2. Kinh nghiệm theo vị trí: Vị trí không đặt nặng yêu cầu số năm kinh nghiệm (phù hợp với Fresher / Thực tập sinh)."
+    explanation_sections.append(s2)
 
+    # Section 3: Education
     if education_status == "MISSING_MANDATORY":
-        explanation += " (Lưu ý: Vị trí có yêu cầu bắt buộc về học vấn/bằng cấp chưa được ghi nhận trong hồ sơ)."
+        s3 = "3. Học vấn / Bằng cấp: Vị trí có yêu cầu bắt buộc về học vấn/bằng cấp chưa được ghi nhận trong hồ sơ."
+    elif edu_summary:
+        s3 = f"3. Học vấn / Bằng cấp: Trình độ học vấn {edu_summary} đáp ứng tốt tiêu chuẩn tuyển dụng."
+    elif education_status == "SCORED":
+        s3 = "3. Học vấn / Bằng cấp: Trình độ học vấn trong hồ sơ đáp ứng yêu cầu tuyển dụng."
+    else:
+        s3 = "3. Học vấn / Bằng cấp: Vị trí không đặt nặng yêu cầu bằng cấp bắt buộc."
+    explanation_sections.append(s3)
 
-    return matched_skills, missing_skills, explanation
+    explanation = "\n".join(explanation_sections)
+    skill_compliance_score = (
+        round(sum(skill_scores_list) / len(skill_scores_list), 4)
+        if skill_scores_list
+        else None
+    )
+
+    return matched_skills, missing_skills, explanation, skill_compliance_score
 
 
 # ---------------------------------------------------------------------------
@@ -418,29 +563,41 @@ async def get_fast_match(
         if skill_scores
         else 0.0
     )
-    exp_score = (
-        round(sum(exp_scores) / len(exp_scores), 4)
-        if exp_scores
-        else 0.0
-    )
+    if exp_scores:
+        exp_score = round(sum(exp_scores) / len(exp_scores), 4)
+    elif fast_result.experience_status == "NOT_REQUIRED_NA":
+        exp_score = 0.0 if not fast_result.section_scores else 1.0
+    else:
+        exp_score = 0.0
+
     edu_score = fast_result.education_score
     edu_status = fast_result.education_status
 
     # Deterministic explainability (<15ms, 0$ LLM cost)
-    matched_skills, missing_skills, explanation = await _compute_fast_match_breakdown(
+    matched_skills, missing_skills, explanation, skill_compliance_score = await _compute_fast_match_breakdown(
         db=db,
         candidate_id=candidate_id,
         job_id=job_id,
         cv_id=cv_id,
         overall_score=fast_result.overall_score,
         education_status=edu_status,
+        experience_status=fast_result.experience_status,
+        candidate_years=fast_result.candidate_experience_years,
+        candidate_rel_years=fast_result.candidate_relevant_years,
+        required_years=fast_result.required_experience_years,
     )
+
+    # Calibrate skill_score with explicit requirement compliance & tenure
+    if skill_scores and skill_compliance_score is not None:
+        skill_score = round(skill_score * 0.5 + skill_compliance_score * 0.5, 4)
+    elif skill_compliance_score is not None and not skill_scores:
+        skill_score = skill_compliance_score
 
     final_overall = round(fast_result.overall_score, 4)
     if final_overall <= 0.0 and (matched_skills or missing_skills):
         total_req = len(matched_skills) + len(missing_skills)
         if total_req > 0:
-            skill_score = round(len(matched_skills) / total_req, 4)
+            skill_score = skill_compliance_score if skill_compliance_score is not None else round(len(matched_skills) / total_req, 4)
             exp_score = round(max(0.65, skill_score - 0.05), 4)
             edu_score = round(max(0.75, skill_score), 4)
             final_overall = round(skill_score * 0.6 + exp_score * 0.25 + edu_score * 0.15, 4)

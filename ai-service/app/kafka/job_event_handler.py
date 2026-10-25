@@ -37,12 +37,91 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.embedding_service import EmbeddingService
-from app.ai.jd_extractor import JDExtractor
+from app.ai.jd_extractor import JDExtractor, JDExtractedData
 from app.core.config import settings
 from app.db.session import SessionLocal
 from app.integrations.gemini import GeminiAIProvider
 
 logger = logging.getLogger(__name__)
+
+
+async def _sync_job_requirements_if_empty(
+    db: AsyncSession, job_id: UUID, jd_data: JDExtractedData, event_type: str = "JOB"
+) -> None:
+    """Populate job_requirements table from AI extracted data if no requirements exist."""
+    try:
+        res = await db.execute(
+            text("SELECT count(*) FROM job_requirements WHERE job_id = :job_id"),
+            {"job_id": job_id},
+        )
+        if (res.scalar() or 0) > 0:
+            return
+
+        now = datetime.now(timezone.utc)
+        to_insert = []
+        for s in getattr(jd_data, "required_skills", []):
+            name = getattr(s, "skill_name", "") or getattr(s, "name", "")
+            if name and name.strip():
+                to_insert.append({
+                    "job_id": job_id,
+                    "category": "SKILL",
+                    "name": name.strip(),
+                    "minimum_years": int(s.minimum_years) if getattr(s, "minimum_years", 0) else None,
+                    "minimum_proficiency": getattr(s, "proficiency_level", None) or None,
+                    "is_required": True,
+                    "now": now,
+                })
+        for s in getattr(jd_data, "preferred_skills", []):
+            name = getattr(s, "skill_name", "") or getattr(s, "name", "")
+            if name and name.strip():
+                to_insert.append({
+                    "job_id": job_id,
+                    "category": "SKILL",
+                    "name": name.strip(),
+                    "minimum_years": int(s.minimum_years) if getattr(s, "minimum_years", 0) else None,
+                    "minimum_proficiency": getattr(s, "proficiency_level", None) or None,
+                    "is_required": False,
+                    "now": now,
+                })
+        min_exp = getattr(jd_data, "min_experience_years", 0.0)
+        if min_exp and min_exp > 0:
+            to_insert.append({
+                "job_id": job_id,
+                "category": "EXPERIENCE",
+                "name": f"{min_exp} years experience",
+                "minimum_years": int(min_exp),
+                "minimum_proficiency": None,
+                "is_required": True,
+                "now": now,
+            })
+        edu = getattr(jd_data, "education_level", "")
+        if edu and edu.strip():
+            to_insert.append({
+                "job_id": job_id,
+                "category": "EDUCATION",
+                "name": edu.strip(),
+                "minimum_years": None,
+                "minimum_proficiency": None,
+                "is_required": True,
+                "now": now,
+            })
+
+        for row in to_insert:
+            await db.execute(
+                text(
+                    """
+                    INSERT INTO job_requirements (id, job_id, category, name, minimum_years, minimum_proficiency, is_required, created_at, updated_at)
+                    VALUES (gen_random_uuid(), :job_id, :category, :name, :minimum_years, :minimum_proficiency, :is_required, :now, :now)
+                    ON CONFLICT (job_id, category, name) DO NOTHING
+                    """
+                ),
+                row,
+            )
+        await db.commit()
+        if to_insert:
+            logger.info("[%s] Synced %d requirements into job_requirements for job_id=%s", event_type, len(to_insert), job_id)
+    except Exception as exc:
+        logger.debug("Failed to sync AI requirements into job_requirements: %s", exc)
 
 
 # ---------------------------------------------------------------------------
@@ -110,6 +189,7 @@ async def _process_job_event(job_id: UUID, raw_jd_text: str, event_type: str) ->
                 job_id,
                 _jd_data.job_title,
             )
+            await _sync_job_requirements_if_empty(db, job_id, _jd_data, event_type)
         except Exception as exc:
             logger.error(
                 "[%s] JD extraction failed for job_id=%s: %s. Aborting pipeline.",

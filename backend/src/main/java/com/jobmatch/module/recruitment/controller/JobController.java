@@ -168,9 +168,10 @@ public class JobController {
     @PreAuthorize("hasRole('CANDIDATE')")
     public ResponseEntity<MatchResultResponse> getMatchResult(
             @AuthenticationPrincipal UserPrincipal principal,
-            @PathVariable("id") UUID jobId
+            @PathVariable("id") UUID jobId,
+            @RequestParam(name = "refresh", defaultValue = "false") boolean refresh
     ) {
-        MatchResultResponse response = matchService.getMatchResult(principal.getId(), jobId);
+        MatchResultResponse response = matchService.getMatchResult(principal.getId(), jobId, refresh);
         if (response == null) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
         }

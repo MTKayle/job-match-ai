@@ -411,9 +411,8 @@ async def handle_candidate_profile_updated(payload: dict) -> None:  # type: igno
     candidate_id = UUID(str(candidate_id_raw))
     logger.info("[CANDIDATE_PROFILE_UPDATED] Refreshing embeddings for candidate_id=%s", candidate_id)
 
-    sections = _build_sections_from_profile_payload(payload)
-
     async with SessionLocal() as db:
+        sections = await _build_sections_from_db_and_payload(db, candidate_id, payload)
         provider = GeminiAIProvider()
         embedding_svc = EmbeddingService(provider=provider, db=db)
 
@@ -830,6 +829,158 @@ async def _auto_fill_profile_if_empty(
         logger.warning("Auto-fill profile check skipped or failed: %s", exc)
 
 
+async def _build_sections_from_db_and_payload(
+    db: AsyncSession, candidate_id: UUID, payload: dict
+) -> CandidateSections:
+    """Assemble CandidateSections using full database entities and payload fields."""
+    headline = str(payload.get("headline") or "").strip()
+    summary = str(payload.get("summary") or "").strip()
+
+    if not headline or not summary:
+        try:
+            p_res = await db.execute(
+                text("SELECT headline, summary FROM candidate_profiles WHERE id = :cid"),
+                {"cid": candidate_id},
+            )
+            p_row = p_res.mappings().first()
+            if p_row:
+                if not headline and p_row.get("headline"):
+                    headline = str(p_row["headline"]).strip()
+                if not summary and p_row.get("summary"):
+                    summary = str(p_row["summary"]).strip()
+        except Exception as exc:
+            logger.debug("Error fetching candidate_profiles for sections: %s", exc)
+
+    summary_text = f"{headline}\n{summary}".strip() if headline else summary
+
+    def _extract_rows(res: Any) -> list:
+        if res is None or not hasattr(res, "fetchall"):
+            return []
+        try:
+            r = res.fetchall()
+            return r if isinstance(r, list) or hasattr(r, "__iter__") else []
+        except Exception:
+            return []
+
+    # Skills: fetch from DB if available, fallback to payload
+    skills_list: list[str] = []
+    try:
+        s_res = await db.execute(
+            text("SELECT name FROM candidate_skills WHERE candidate_id = :cid ORDER BY name ASC"),
+            {"cid": candidate_id},
+        )
+        skills_list = [r[0].strip() for r in _extract_rows(s_res) if r and len(r) > 0 and r[0] and str(r[0]).strip()]
+    except Exception as exc:
+        logger.debug("Error fetching candidate_skills for sections: %s", exc)
+
+    if not skills_list:
+        skills_raw = payload.get("skills") or []
+        if isinstance(skills_raw, list):
+            skills_list = [str(s).strip() for s in skills_raw if str(s).strip()]
+        elif skills_raw:
+            skills_list = [str(skills_raw).strip()]
+
+    skills_text = ", ".join(skills_list)
+
+    # Experiences: fetch full entries (title, company, description, dates) from DB
+    exp_lines: list[str] = []
+    try:
+        e_res = await db.execute(
+            text(
+                "SELECT company_name, title, started_on, ended_on, description FROM experiences "
+                "WHERE candidate_id = :cid ORDER BY started_on DESC"
+            ),
+            {"cid": candidate_id},
+        )
+        for row in _extract_rows(e_res):
+            if not row or len(row) < 5:
+                continue
+            comp, title, s_on, e_on, desc = row[0], row[1], row[2], row[3], row[4]
+            period = f"{s_on} to {e_on if e_on else 'Present'}"
+            exp_item = f"{title} at {comp} ({period})"
+            if desc and str(desc).strip():
+                exp_item += f": {str(desc).strip()}"
+            exp_lines.append(exp_item)
+    except Exception as exc:
+        logger.debug("Error fetching experiences for sections: %s", exc)
+
+    if exp_lines:
+        exp_text = "\n".join(exp_lines)
+    else:
+        # Fallback to cvs metadata if experiences table is empty
+        try:
+            cv_res = await db.execute(
+                text("SELECT metadata FROM cvs WHERE candidate_id = :cid ORDER BY updated_at DESC LIMIT 1"),
+                {"cid": candidate_id},
+            )
+            cv_row = cv_res.mappings().first()
+            if cv_row and cv_row.get("metadata"):
+                meta = cv_row["metadata"]
+                if isinstance(meta, dict) and "experiences" in meta and isinstance(meta["experiences"], list):
+                    for e in meta["experiences"]:
+                        if isinstance(e, dict):
+                            t = e.get("title") or "Position"
+                            c = e.get("company") or e.get("company_name") or ""
+                            d = e.get("description") or ""
+                            dur = e.get("duration_months")
+                            period = f"{dur} months" if dur else "Past"
+                            item = f"{t} at {c} ({period})" if c else f"{t} ({period})"
+                            if d:
+                                item += f": {d}"
+                            exp_lines.append(item)
+        except Exception as exc:
+            logger.debug("Error fallback to cvs metadata experiences: %s", exc)
+
+        if exp_lines:
+            exp_text = "\n".join(exp_lines)
+        else:
+            exp_months = payload.get("total_experience_months") or payload.get("totalExperienceMonths")
+            exp_text = f"Total experience: {exp_months} months." if exp_months else ""
+
+    # Educations: fetch degrees, fields, institutions
+    edu_lines: list[str] = []
+    try:
+        edu_res = await db.execute(
+            text(
+                "SELECT degree, institution, field_of_study FROM educations "
+                "WHERE candidate_id = :cid ORDER BY started_on DESC"
+            ),
+            {"cid": candidate_id},
+        )
+        for row in _extract_rows(edu_res):
+            if not row or len(row) < 3:
+                continue
+            deg, inst, field = row[0], row[1], row[2]
+            item = f"{deg}"
+            if field:
+                item += f" in {field}"
+            if inst:
+                item += f" at {inst}"
+            edu_lines.append(item)
+    except Exception as exc:
+        logger.debug("Error fetching educations for sections: %s", exc)
+
+    edu_text = "\n".join(edu_lines)
+
+    full_parts = [
+        p for p in [
+            summary_text,
+            f"Skills: {skills_text}" if skills_text else "",
+            f"Experience:\n{exp_text}" if exp_text else "",
+            f"Education:\n{edu_text}" if edu_text else "",
+        ] if p
+    ]
+    full_text = "\n\n".join(full_parts)
+
+    return CandidateSections(
+        summary=summary_text,
+        skills=skills_text,
+        experience=exp_text,
+        education=edu_text,
+        full=full_text,
+    )
+
+
 def _build_sections_from_profile_payload(payload: dict) -> CandidateSections:  # type: ignore[type-arg]
     """Assemble CandidateSections directly from CANDIDATE_PROFILE_UPDATED payload fields."""
     headline = str(payload.get("headline") or "").strip()
@@ -841,8 +992,23 @@ def _build_sections_from_profile_payload(payload: dict) -> CandidateSections:  #
     else:
         skills_text = str(skills_raw).strip()
 
-    exp_months = payload.get("total_experience_months") or payload.get("totalExperienceMonths")
-    exp_text = f"Total experience: {exp_months} months." if exp_months else ""
+    exps_raw = payload.get("experiences") or []
+    if isinstance(exps_raw, list) and exps_raw:
+        exp_lines = []
+        for e in exps_raw:
+            if isinstance(e, dict):
+                t = e.get("title") or "Position"
+                c = e.get("company") or e.get("company_name") or ""
+                dur = e.get("duration_months") or e.get("durationMonths")
+                d = e.get("description") or ""
+                item = f"{t} at {c} ({dur} months)" if c and dur else (f"{t} at {c}" if c else t)
+                if d:
+                    item += f": {d}"
+                exp_lines.append(item)
+        exp_text = "\n".join(exp_lines)
+    else:
+        exp_months = payload.get("total_experience_months") or payload.get("totalExperienceMonths")
+        exp_text = f"Total experience: {exp_months} months." if exp_months else ""
 
     summary_text = f"{headline}\n{summary}".strip() if headline else summary
 
