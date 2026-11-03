@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { Job } from "@/types";
 import { useAppStore } from "@/store/useAppStore";
 import { applyJobApi } from "@/lib/api/application";
+import { getJobMatchApi } from "@/lib/api/match";
 import { X, CheckCircle2, FileText, Sparkles, Send, Loader2, AlertCircle } from "lucide-react";
 
 interface ApplyModalProps {
@@ -23,11 +24,40 @@ export function ApplyModal({ job, matchScore, isOpen, onClose, onSuccess }: Appl
   const [submitted, setSubmitted] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const [currentScore, setCurrentScore] = useState<number>(matchScore);
+  const [cvScores, setCvScores] = useState<Record<string, number>>({});
+  const [calculatingScore, setCalculatingScore] = useState<boolean>(false);
+
   React.useEffect(() => {
     if (!selectedCvId && fallbackCvId) {
       setSelectedCvId(fallbackCvId);
     }
   }, [fallbackCvId, selectedCvId]);
+
+  // Preview match score when switching CV
+  React.useEffect(() => {
+    if (!isOpen || !job.id) return;
+    const targetCvId = selectedCvId || fallbackCvId;
+    if (!targetCvId) return;
+
+    if (cvScores[targetCvId] !== undefined) {
+      setCurrentScore(cvScores[targetCvId]);
+      return;
+    }
+
+    setCalculatingScore(true);
+    getJobMatchApi(job.id, targetCvId)
+      .then((res) => {
+        if (res && res.overallScore !== undefined) {
+          const raw = Number(res.overallScore);
+          const norm = raw <= 1 ? Math.round(raw * 100) : Math.round(raw);
+          setCvScores((prev) => ({ ...prev, [targetCvId]: norm }));
+          setCurrentScore(norm);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setCalculatingScore(false));
+  }, [isOpen, job.id, selectedCvId, fallbackCvId]);
 
   if (!isOpen) return null;
 
@@ -58,7 +88,7 @@ export function ApplyModal({ job, matchScore, isOpen, onClose, onSuccess }: Appl
         recipientRole: "recruiter",
         type: "application_received",
         title: `Ứng viên mới: ${candidate.name || "Ứng viên"}`,
-        desc: `Vừa nộp hồ sơ vào vị trí "${job.title}". Điểm so khớp AI: ${matchScore}%. Bấm để xem chi tiết.`,
+        desc: `Vừa nộp hồ sơ vào vị trí "${job.title}". Điểm so khớp AI: ${currentScore}%. Bấm để xem chi tiết.`,
         time: "Vừa xong",
         timestamp: Date.now(),
         unread: true,
@@ -66,7 +96,7 @@ export function ApplyModal({ job, matchScore, isOpen, onClose, onSuccess }: Appl
         jobId: job.id,
         jobTitle: job.title,
         candidateName: candidate.name,
-        matchScore: matchScore,
+        matchScore: currentScore,
       });
 
       // Create notification for Candidate
@@ -142,12 +172,15 @@ export function ApplyModal({ job, matchScore, isOpen, onClose, onSuccess }: Appl
               <div className="flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-zinc-900" />
                 <span className="text-xs font-semibold text-zinc-800">
-                  Điểm so khớp với hồ sơ của bạn:
+                  Điểm so khớp với CV đã chọn:
                 </span>
               </div>
-              <span className="text-sm font-black text-zinc-950 bg-white px-2.5 py-0.5 rounded-lg border border-zinc-200 shadow-2xs">
-                {matchScore}%
-              </span>
+              <div className="flex items-center gap-2">
+                {calculatingScore && <Loader2 className="w-3.5 h-3.5 animate-spin text-zinc-500" />}
+                <span className="text-sm font-black text-zinc-950 bg-white px-2.5 py-0.5 rounded-lg border border-zinc-200 shadow-2xs">
+                  {currentScore}%
+                </span>
+              </div>
             </div>
 
             {errorMessage && (
@@ -160,36 +193,51 @@ export function ApplyModal({ job, matchScore, isOpen, onClose, onSuccess }: Appl
             <form onSubmit={handleSubmit} className="space-y-4">
               {/* Select CV */}
               <div>
-                <label className="block text-xs font-bold text-zinc-700 uppercase tracking-wider mb-2">
-                  Chọn CV ứng tuyển
-                </label>
+                <div className="flex items-center justify-between mb-2">
+                  <label className="block text-xs font-bold text-zinc-700 uppercase tracking-wider">
+                    Chọn CV ứng tuyển
+                  </label>
+                  <span className="text-[11px] text-zinc-500">
+                    Chọn bản CV phù hợp nhất để tối ưu điểm số
+                  </span>
+                </div>
                 <div className="space-y-2">
-                  {cvs.map((cv) => (
-                    <label
-                      key={cv.id}
-                      className={`flex items-center justify-between p-3 rounded-xl border cursor-pointer transition ${
-                        selectedCvId === cv.id
-                          ? "border-zinc-900 bg-zinc-50 ring-2 ring-zinc-900/10"
-                          : "border-zinc-200 hover:border-zinc-300"
-                      }`}
-                    >
-                      <div className="flex items-center gap-3">
-                        <input
-                          type="radio"
-                          name="cv"
-                          value={cv.id}
-                          checked={selectedCvId === cv.id}
-                          onChange={(e) => setSelectedCvId(e.target.value)}
-                          className="text-zinc-900 focus:ring-zinc-900"
-                        />
-                        <div className="flex items-center gap-2">
-                          <FileText className="w-4 h-4 text-zinc-900" />
-                          <span className="text-xs font-semibold text-zinc-800">{cv.title}</span>
+                  {cvs.map((cv) => {
+                    const score = cvScores[cv.id];
+                    return (
+                      <label
+                        key={cv.id}
+                        className={`flex items-center justify-between p-3 rounded-xl border cursor-pointer transition ${
+                          selectedCvId === cv.id
+                            ? "border-zinc-900 bg-zinc-50 ring-2 ring-zinc-900/10"
+                            : "border-zinc-200 hover:border-zinc-300"
+                        }`}
+                      >
+                        <div className="flex items-center gap-3">
+                          <input
+                            type="radio"
+                            name="cv"
+                            value={cv.id}
+                            checked={selectedCvId === cv.id}
+                            onChange={(e) => setSelectedCvId(e.target.value)}
+                            className="text-zinc-900 focus:ring-zinc-900"
+                          />
+                          <div className="flex items-center gap-2">
+                            <FileText className="w-4 h-4 text-zinc-900" />
+                            <span className="text-xs font-semibold text-zinc-800">{cv.title}</span>
+                          </div>
                         </div>
-                      </div>
-                      <span className="text-[11px] text-zinc-400">{cv.fileSize}</span>
-                    </label>
-                  ))}
+                        <div className="flex items-center gap-2">
+                          {score !== undefined && (
+                            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              {score}% Match
+                            </span>
+                          )}
+                          <span className="text-[11px] text-zinc-400">{cv.fileSize}</span>
+                        </div>
+                      </label>
+                    );
+                  })}
                 </div>
               </div>
 

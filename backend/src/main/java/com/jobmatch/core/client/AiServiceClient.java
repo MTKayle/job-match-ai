@@ -86,17 +86,28 @@ public class AiServiceClient {
      * @return FastMatchResult or null on failure (graceful degradation)
      */
     public FastMatchResult getFastMatch(UUID candidateId, UUID jobId) {
+        return getFastMatch(candidateId, jobId, null);
+    }
+
+    public FastMatchResult getFastMatch(UUID candidateId, UUID jobId, UUID cvId) {
         try {
-            log.info("[AI] Requesting fast match: candidateId={}, jobId={}", candidateId, jobId);
-            return restClient.get()
-                    .uri("/internal/matching/fast-match?candidate_id={candidateId}&job_id={jobId}",
-                            candidateId, jobId)
+            log.info("[AI] Requesting fast match: candidateId={}, jobId={}, cvId={}", candidateId, jobId, cvId);
+            String uri = cvId != null
+                    ? "/internal/matching/fast-match?candidate_id={candidateId}&job_id={jobId}&cv_id={cvId}"
+                    : "/internal/matching/fast-match?candidate_id={candidateId}&job_id={jobId}";
+            var request = restClient.get();
+            if (cvId != null) {
+                request.uri(uri, candidateId, jobId, cvId);
+            } else {
+                request.uri(uri, candidateId, jobId);
+            }
+            return request
                     .header("X-Internal-Key", internalKey)
                     .retrieve()
                     .body(FastMatchResult.class);
         } catch (RestClientException ex) {
-            log.warn("[AI] getFastMatch failed: candidateId={}, jobId={}. Reason: {}",
-                    candidateId, jobId, ex.getMessage());
+            log.warn("[AI] getFastMatch failed: candidateId={}, jobId={}, cvId={}. Reason: {}",
+                    candidateId, jobId, cvId, ex.getMessage());
             return null;
         }
     }

@@ -966,7 +966,50 @@ class MatchCalculator:
             exp_items: list[dict[str, Any]] = []
             today = date.today()
 
-            # 1. First check experiences table
+            # 1. If cv_id is provided, prioritize experiences from that specific CV
+            if cv_id:
+                res_meta = await db.execute(
+                    text("SELECT metadata FROM cvs WHERE id = :cv_id"),
+                    {"cv_id": cv_id},
+                )
+                meta_row = res_meta.mappings().first()
+                if meta_row and meta_row.get("metadata"):
+                    meta = meta_row["metadata"]
+                    if isinstance(meta, dict):
+                        if "experiences" in meta and isinstance(meta["experiences"], list):
+                            total_m = 0.0
+                            rel_m = 0.0
+                            for e in meta["experiences"]:
+                                if isinstance(e, dict):
+                                    t = e.get("title") or "Position"
+                                    c = e.get("company") or e.get("company_name") or ""
+                                    d = e.get("description") or ""
+                                    m = float(e.get("duration_months") or 12.0)
+                                    dur_y = round(m / 12.0, 2)
+                                    rel = _compute_role_relevance(t, d, job_title, job_desc)
+                                    rel_y = round(dur_y * rel, 2)
+                                    total_m += m
+                                    rel_m += (m * rel)
+                                    exp_items.append({
+                                        "title": t,
+                                        "company": c,
+                                        "duration_years": dur_y,
+                                        "relevance": rel,
+                                        "relevant_years": rel_y,
+                                        "description": d,
+                                    })
+                            return (
+                                round(total_m / 12.0, 2),
+                                round(rel_m / 12.0, 2),
+                                exp_items,
+                            )
+
+                        if "total_experience_months" in meta and meta["total_experience_months"]:
+                            tot_y = round(float(meta["total_experience_months"]) / 12.0, 2)
+                            return (tot_y, round(tot_y * 0.5, 2), [])
+                return (0.0, 0.0, [])
+
+            # 2. Otherwise (Profile match), check candidate profile experiences table
             res = await db.execute(
                 text(
                     "SELECT title, company_name, started_on, ended_on, description "
@@ -1001,16 +1044,13 @@ class MatchCalculator:
                     exp_items,
                 )
 
-            # 2. Fallback to cvs metadata if cv_id or candidate has cv
-            target_cv_id = cv_id
-            if not target_cv_id:
-                res_cv = await db.execute(
-                    text("SELECT id FROM cvs WHERE candidate_id = :cid ORDER BY updated_at DESC LIMIT 1"),
-                    {"cid": candidate_id},
-                )
-                first_cv = res_cv.mappings().first()
-                if first_cv:
-                    target_cv_id = first_cv["id"]
+            # 3. Fallback to latest CV if profile has no experiences
+            res_cv = await db.execute(
+                text("SELECT id FROM cvs WHERE candidate_id = :cid ORDER BY updated_at DESC LIMIT 1"),
+                {"cid": candidate_id},
+            )
+            first_cv = res_cv.mappings().first()
+            target_cv_id = first_cv["id"] if first_cv else None
 
             if target_cv_id:
                 res_meta = await db.execute(

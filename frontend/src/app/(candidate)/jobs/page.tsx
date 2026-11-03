@@ -36,6 +36,7 @@ import {
   Check,
   Filter,
   ArrowUpDown,
+  FileText,
 } from "lucide-react";
 
 function JobsPageContent() {
@@ -68,12 +69,17 @@ function JobsPageContent() {
   const [isApplyModalOpen, setIsApplyModalOpen] = useState(false);
   const [appliedSuccess, setAppliedSuccess] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [previewCvId, setPreviewCvId] = useState<string | null>(null);
 
-  const { savedJobIds, toggleSaveJob, appliedJobIds, syncAppliedJobs } = useAppStore();
+  const { savedJobIds, toggleSaveJob, appliedJobIds, syncAppliedJobs, cvs } = useAppStore();
 
   useEffect(() => {
     syncAppliedJobs();
   }, [syncAppliedJobs]);
+
+  useEffect(() => {
+    setPreviewCvId(null);
+  }, [selectedJob?.id]);
 
   useEffect(() => {
     if (filterParam === "saved") {
@@ -185,9 +191,12 @@ function JobsPageContent() {
 
       const fetchDetail = async () => {
         try {
+          const isAlreadyApplied = appliedJobIds.includes(selectedJob.id);
+          const effectiveCvId = isAlreadyApplied ? undefined : (previewCvId || undefined);
+
           const [reqs, matchResult] = await Promise.all([
             listJobRequirementsApi(selectedJob.id).catch(() => []),
-            getJobMatchApi(selectedJob.id).catch(() => null),
+            getJobMatchApi(selectedJob.id, effectiveCvId).catch(() => null),
           ]);
 
           if (reqs && reqs.length > 0) {
@@ -260,7 +269,7 @@ function JobsPageContent() {
 
       fetchDetail();
     }
-  }, [selectedJob?.id]);
+  }, [selectedJob?.id, previewCvId, appliedJobIds]);
 
   const handleShare = () => {
     if (typeof window !== "undefined") {
@@ -1040,6 +1049,52 @@ function JobsPageContent() {
 
                 {activeTab === "match" && (
                   <div>
+                    {appliedJobIds.includes(selectedJob.id) ? (
+                      <div className="mb-4 p-3.5 bg-emerald-50 border border-emerald-200/90 rounded-2xl flex items-center gap-3 text-emerald-950 text-xs animate-in fade-in">
+                        <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                        <div>
+                          <span className="font-bold">Đã nộp hồ sơ ứng tuyển: </span>
+                          Điểm số và phân tích dưới đây được đo lường chính xác từ bản CV bạn đã nộp cho vị trí này.
+                        </div>
+                      </div>
+                    ) : cvs && cvs.length > 0 ? (
+                      <div className="mb-4 p-3.5 bg-zinc-50 border border-zinc-200/90 rounded-2xl flex flex-wrap items-center justify-between gap-3 animate-in fade-in">
+                        <div className="flex items-center gap-2">
+                          <FileText className="w-4 h-4 text-zinc-900" />
+                          <span className="text-xs font-bold text-zinc-800">
+                            Xem trước điểm theo từng CV:
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setPreviewCvId(null)}
+                            className={`px-3 py-1 text-xs font-semibold rounded-lg transition cursor-pointer ${
+                              previewCvId === null
+                                ? "bg-zinc-900 text-white shadow-xs"
+                                : "bg-white text-zinc-700 hover:bg-zinc-100 border border-zinc-200"
+                            }`}
+                          >
+                            Hồ sơ mặc định
+                          </button>
+                          {cvs.map((c) => (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onClick={() => setPreviewCvId(c.id)}
+                              className={`px-3 py-1 text-xs font-semibold rounded-lg transition cursor-pointer ${
+                                previewCvId === c.id
+                                  ? "bg-zinc-900 text-white shadow-xs"
+                                  : "bg-white text-zinc-700 hover:bg-zinc-100 border border-zinc-200"
+                              }`}
+                            >
+                              {c.title}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ) : null}
+
                     {analysisLoading || !matchAnalysis ? (
                       <div className="py-12 text-center text-xs text-slate-500">
                         Đang phân tích điểm tương thích với CV...

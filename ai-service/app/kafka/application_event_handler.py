@@ -117,16 +117,35 @@ async def handle_application_created(payload: dict) -> None:  # type: ignore[typ
             edu_score = fast_result.education_score
             overall_score = round(fast_result.overall_score, 4)
 
-            # Step 1: Insert snapshot baseline score into application_matches
+            # Step 1: Compute skills breakdown and insert snapshot baseline into application_matches
+            matched_skills: list[str] = []
+            missing_skills: list[str] = []
+            explanation: str = ""
+            try:
+                from app.api.internal.matching_router import _compute_fast_match_breakdown
+                matched_skills, missing_skills, explanation, _ = await _compute_fast_match_breakdown(
+                    db=db,
+                    candidate_id=candidate_id or cv_id,
+                    job_id=job_id,
+                    cv_id=cv_id,
+                    overall_score=fast_result.overall_score,
+                    education_status=fast_result.education_status,
+                    experience_status=fast_result.experience_status,
+                    candidate_years=fast_result.candidate_experience_years,
+                    candidate_rel_years=fast_result.candidate_relevant_years,
+                )
+            except Exception as b_exc:
+                logger.warning("[APPLICATION_CREATED] Could not compute breakdown: %s", b_exc)
+
             if app_id is not None and cv_id is not None:
                 insert_app_match_sql = text(
                     """
                     INSERT INTO application_matches (
                         id, application_id, cv_id, overall_score, skill_score,
-                        experience_score, education_score, created_at, updated_at
+                        experience_score, education_score, matched_skills, missing_skills, explanation, created_at, updated_at
                     ) VALUES (
                         gen_random_uuid(), :app_id, :cv_id, :overall, :skill,
-                        :exp, :edu, :now, :now
+                        :exp, :edu, :matched::jsonb, :missing::jsonb, :explanation, :now, :now
                     )
                     ON CONFLICT (application_id) DO UPDATE SET
                         cv_id = EXCLUDED.cv_id,
@@ -134,6 +153,9 @@ async def handle_application_created(payload: dict) -> None:  # type: ignore[typ
                         skill_score = EXCLUDED.skill_score,
                         experience_score = EXCLUDED.experience_score,
                         education_score = EXCLUDED.education_score,
+                        matched_skills = EXCLUDED.matched_skills,
+                        missing_skills = EXCLUDED.missing_skills,
+                        explanation = EXCLUDED.explanation,
                         updated_at = EXCLUDED.updated_at
                     """
                 )
@@ -146,6 +168,9 @@ async def handle_application_created(payload: dict) -> None:  # type: ignore[typ
                         "skill": skill_score,
                         "exp": exp_score,
                         "edu": edu_score,
+                        "matched": json.dumps(matched_skills),
+                        "missing": json.dumps(missing_skills),
+                        "explanation": explanation,
                         "now": now,
                     },
                 )
@@ -242,15 +267,34 @@ async def handle_application_cv_updated(payload: dict) -> None:  # type: ignore[
             edu_score = fast_result.education_score
             overall_score = round(fast_result.overall_score, 4)
 
-            # Step 1: Update or insert application_matches
+            # Step 1: Compute skills breakdown and update or insert application_matches
+            matched_skills: list[str] = []
+            missing_skills: list[str] = []
+            explanation: str = ""
+            try:
+                from app.api.internal.matching_router import _compute_fast_match_breakdown
+                matched_skills, missing_skills, explanation, _ = await _compute_fast_match_breakdown(
+                    db=db,
+                    candidate_id=candidate_id or cv_id,
+                    job_id=job_id,
+                    cv_id=cv_id,
+                    overall_score=fast_result.overall_score,
+                    education_status=fast_result.education_status,
+                    experience_status=fast_result.experience_status,
+                    candidate_years=fast_result.candidate_experience_years,
+                    candidate_rel_years=fast_result.candidate_relevant_years,
+                )
+            except Exception as b_exc:
+                logger.warning("[APPLICATION_CV_UPDATED] Could not compute breakdown: %s", b_exc)
+
             update_app_match_sql = text(
                 """
                 INSERT INTO application_matches (
                     id, application_id, cv_id, overall_score, skill_score,
-                    experience_score, education_score, created_at, updated_at
+                    experience_score, education_score, matched_skills, missing_skills, explanation, created_at, updated_at
                 ) VALUES (
                     gen_random_uuid(), :app_id, :cv_id, :overall, :skill,
-                    :exp, :edu, :now, :now
+                    :exp, :edu, :matched::jsonb, :missing::jsonb, :explanation, :now, :now
                 )
                 ON CONFLICT (application_id) DO UPDATE SET
                     cv_id = EXCLUDED.cv_id,
@@ -258,6 +302,9 @@ async def handle_application_cv_updated(payload: dict) -> None:  # type: ignore[
                     skill_score = EXCLUDED.skill_score,
                     experience_score = EXCLUDED.experience_score,
                     education_score = EXCLUDED.education_score,
+                    matched_skills = EXCLUDED.matched_skills,
+                    missing_skills = EXCLUDED.missing_skills,
+                    explanation = EXCLUDED.explanation,
                     updated_at = EXCLUDED.updated_at
                 """
             )
@@ -270,6 +317,9 @@ async def handle_application_cv_updated(payload: dict) -> None:  # type: ignore[
                     "skill": skill_score,
                     "exp": exp_score,
                     "edu": edu_score,
+                    "matched": json.dumps(matched_skills),
+                    "missing": json.dumps(missing_skills),
+                    "explanation": explanation,
                     "now": now,
                 },
             )

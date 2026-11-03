@@ -4,7 +4,7 @@ import React, { useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { listMyCompanyJobsApi } from "@/lib/api/job";
 import { listJobApplicationsApi, updateApplicationStatusApi, getApplicationScreeningApi, getApplicationApi } from "@/lib/api/application";
-import { getJobCandidatesRankingApi, getJobMatchApi } from "@/lib/api/match";
+import { getJobCandidatesRankingApi } from "@/lib/api/match";
 import { adaptBackendJob } from "@/lib/adapters/jobAdapter";
 import { adaptBackendApplication, mapFrontendApplicationStatusToBackend } from "@/lib/adapters/applicationAdapter";
 import { Application, Job, ApplicationStatus, RecruiterDeepMatchResult } from "@/types";
@@ -70,6 +70,7 @@ function ApplicantsRankingContent() {
   const [inspectTab, setInspectTab] = useState<"cv" | "ai">("cv");
   const [inspectMatch, setInspectMatch] = useState<CandidateMatchInfo | null>(null);
   const [inspectScreening, setInspectScreening] = useState<RecruiterDeepMatchResult | null>(null);
+  const [candidateRankings, setCandidateRankings] = useState<Map<string, any>>(new Map());
   const [inspectLoading, setInspectLoading] = useState(false);
   const [refreshingScreening, setRefreshingScreening] = useState(false);
 
@@ -81,26 +82,15 @@ function ApplicantsRankingContent() {
         const adaptedJobs = myJobs.map((b) => adaptBackendJob(b));
         setJobs(adaptedJobs);
 
+        const rankingsMap = new Map<string, any>();
+
         // Fetch applications for all my company's jobs
         const allAppsPromises = myJobs.map(async (j) => {
           try {
-            const [appsPage, rankingPage] = await Promise.all([
-              listJobApplicationsApi(j.id, { size: 50 }),
-              getJobCandidatesRankingApi(j.id, { size: 50 }).catch(() => null),
-            ]);
-
-            const scoresMap = new Map<string, number>();
-            if (rankingPage && rankingPage.content) {
-              rankingPage.content.forEach((r) => {
-                const score = Number(r.overallScore);
-                scoresMap.set(r.candidateId, score <= 1 ? Math.round(score * 100) : Math.round(score));
-              });
-            }
-
+            const appsPage = await listJobApplicationsApi(j.id, { size: 50 });
             return appsPage.content.map((bApp) =>
               adaptBackendApplication(bApp, {
                 companyName: j.companyName,
-                matchScore: scoresMap.get(bApp.candidateId) ?? 95,
               })
             );
           } catch {
@@ -110,6 +100,7 @@ function ApplicantsRankingContent() {
 
         const appsNested = await Promise.all(allAppsPromises);
         const flatApps = appsNested.flat();
+        setCandidateRankings(rankingsMap);
         setApplications(flatApps);
         setLoading(false);
         return;
@@ -151,37 +142,85 @@ function ApplicantsRankingContent() {
     setInspectMatch(null);
 
     try {
-      const [screening, match] = await Promise.all([
+      const [screening, freshApp] = await Promise.all([
         UUID_REGEX.test(app.id)
-          ? getApplicationScreeningApi(app.id, false).catch((err) => ({ error: err?.message || "Service unavailable" }))
-          : Promise.resolve(null),
-        UUID_REGEX.test(app.jobId)
-          ? getJobMatchApi(app.jobId).catch((err) => ({ error: err?.message || "No match data available" }))
-          : Promise.resolve(null),
+          ? getApplicationScreeningApi(app.id, false).catch((err: any) => ({ error: err?.message || "Service unavailable" }))
+          : null,
+        UUID_REGEX.test(app.id)
+          ? getApplicationApi(app.id).catch(() => null)
+          : null,
       ]);
+
+      if (freshApp) {
+        setInspectApp((prev) => prev ? {
+          ...prev,
+          cvMetadata: freshApp.cvMetadata || prev.cvMetadata,
+          candidateSkills: (freshApp.candidateSkills && freshApp.candidateSkills.length > 0) ? freshApp.candidateSkills : prev.candidateSkills,
+          candidateSummary: freshApp.candidateSummary || prev.candidateSummary,
+          candidateLocation: freshApp.candidateLocation || prev.candidateLocation,
+          candidateHeadline: freshApp.candidateHeadline || prev.candidateHeadline,
+        } : prev);
+      }
 
       if (screening && !("error" in (screening as any))) {
         setInspectScreening(screening as RecruiterDeepMatchResult);
       }
 
-      if (match && !("error" in (match as any))) {
-        const m = match as any;
+      const appMatchScore = app.matchScore ?? (freshApp?.matchScore ? Math.round(Number(freshApp.matchScore) <= 1 ? Number(freshApp.matchScore) * 100 : Number(freshApp.matchScore)) : 85);
+      const appMatched = (app.matchedSkills && app.matchedSkills.length > 0)
+        ? app.matchedSkills
+        : (freshApp?.matchedSkills && freshApp.matchedSkills.length > 0 ? freshApp.matchedSkills : []);
+      const appMissing = (app.missingSkills && app.missingSkills.length > 0)
+        ? app.missingSkills
+        : (freshApp?.missingSkills && freshApp.missingSkills.length > 0 ? freshApp.missingSkills : []);
+      const appExpl = app.matchExplanation || freshApp?.matchExplanation;
+
+      if (appMatched.length > 0 || appMissing.length > 0 || appExpl) {
         setInspectMatch({
-          overallScore: Math.round(m.overallScore <= 1 ? m.overallScore * 100 : m.overallScore),
-          explanation: m.explanation || "Hệ thống đã phân tích hồ sơ và so khớp kỹ năng với Job Description.",
+          overallScore: appMatchScore,
+          explanation: appExpl || "Điểm đánh giá và kỹ năng được so khớp trực tiếp từ bản CV ứng tuyển với Job Description.",
           relevantExperienceSummary: "Kinh nghiệm thực tế đáp ứng các yêu cầu cốt lõi của vị trí tuyển dụng.",
-          matchedSkills: m.matchedSkills || (m as any).matched_skills || [],
-          missingSkills: m.missingSkills || (m as any).missing_skills || [],
+          matchedSkills: appMatched,
+          missingSkills: appMissing,
         });
       } else {
-        // Fallback match info based on app
-        setInspectMatch({
-          overallScore: app.matchScore,
-          explanation: "Hệ thống đã phân tích hồ sơ và so khớp kỹ năng với Job Description.",
-          relevantExperienceSummary: "Ứng viên có kỹ năng nền tảng vững vàng, đáp ứng các tiêu chuẩn cốt lõi.",
-          matchedSkills: app.candidateSkills && app.candidateSkills.length > 0 ? app.candidateSkills : [],
-          missingSkills: [],
-        });
+        let rInfo = candidateRankings.get(`${app.jobId}_${app.candidateId}`);
+        if (!rInfo && UUID_REGEX.test(app.jobId)) {
+          try {
+            const rPage = await getJobCandidatesRankingApi(app.jobId, { size: 50 });
+            if (rPage && rPage.content) {
+              rInfo = rPage.content.find((r: any) => r.candidateId === app.candidateId);
+              if (rInfo) {
+                setCandidateRankings((prev) => {
+                  const next = new Map(prev);
+                  next.set(`${app.jobId}_${app.candidateId}`, rInfo);
+                  return next;
+                });
+              }
+            }
+          } catch {
+            // Ranking lookup failed
+          }
+        }
+
+        if (rInfo) {
+          setInspectMatch({
+            overallScore: Math.round(Number(rInfo.overallScore) <= 1 ? Number(rInfo.overallScore) * 100 : Number(rInfo.overallScore)),
+            explanation: rInfo.explanation || "Hệ thống đã phân tích hồ sơ và so khớp kỹ năng với Job Description.",
+            relevantExperienceSummary: "Kinh nghiệm thực tế đáp ứng các yêu cầu cốt lõi của vị trí tuyển dụng.",
+            matchedSkills: rInfo.matchedSkills || rInfo.matched_skills || [],
+            missingSkills: rInfo.missingSkills || rInfo.missing_skills || [],
+          });
+        } else {
+          // Fallback match info based on app
+          setInspectMatch({
+            overallScore: app.matchScore,
+            explanation: "Hệ thống đã phân tích hồ sơ và so khớp kỹ năng từ bản CV ứng tuyển với Job Description.",
+            relevantExperienceSummary: "Ứng viên có kỹ năng nền tảng vững vàng, đáp ứng các tiêu chuẩn cốt lõi.",
+            matchedSkills: [],
+            missingSkills: [],
+          });
+        }
       }
     } catch (e) {
       console.warn("Inspect error:", e);
@@ -735,151 +774,241 @@ ${inspectApp.candidateSummary || "Kỹ sư phần mềm giàu kinh nghiệm vớ
                     </div>
 
                     {/* Interactive CV Document Viewer */}
-                    <div className="bg-white rounded-2xl border border-slate-300 p-6 sm:p-8 space-y-6 shadow-sm font-sans text-slate-800">
-                      {/* CV Top Heading */}
-                      <div className="border-b border-slate-200 pb-5 space-y-2">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                          <div>
-                            <h2 className="text-2xl font-black text-slate-900 tracking-tight">
-                              {inspectApp.candidateName}
-                            </h2>
-                            <p className="text-sm font-semibold text-emerald-700 mt-0.5">
-                              {inspectApp.candidateHeadline || "Senior Frontend & Fullstack Software Engineer"}
+                    {(() => {
+                      const cvMeta = inspectApp.cvMetadata || {};
+                      const cvPhone = cvMeta.phone || "+84 912 345 678";
+                      const cvEmail = cvMeta.email || inspectApp.candidateEmail;
+                      const cvLocation = cvMeta.location || inspectApp.candidateLocation || "Ho Chi Minh City, Viet Nam";
+                      const cvSummary = cvMeta.summary || inspectApp.candidateSummary;
+                      const cvSkills: string[] = (cvMeta.skills && cvMeta.skills.length > 0)
+                        ? cvMeta.skills
+                        : (inspectApp.candidateSkills && inspectApp.candidateSkills.length > 0 ? inspectApp.candidateSkills : []);
+                      const cvExperiences: any[] = Array.isArray(cvMeta.experiences) ? cvMeta.experiences : (Array.isArray(cvMeta.experience) ? cvMeta.experience : []);
+                      const cvEducations: any[] = Array.isArray(cvMeta.educations) ? cvMeta.educations : (Array.isArray(cvMeta.education) ? cvMeta.education : []);
+                      const cvProjects: any[] = Array.isArray(cvMeta.projects) ? cvMeta.projects : (Array.isArray(cvMeta.project) ? cvMeta.project : []);
+                      const cvCerts: any[] = Array.isArray(cvMeta.certifications) ? cvMeta.certifications : [];
+                      const cvLanguages: string[] = Array.isArray(cvMeta.languages) ? cvMeta.languages : [];
+
+                      return (
+                        <div className="bg-white rounded-2xl border border-slate-300 p-6 sm:p-8 space-y-6 shadow-sm font-sans text-slate-800">
+                          {/* CV Top Heading */}
+                          <div className="border-b border-slate-200 pb-5 space-y-2">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                              <div>
+                                <h2 className="text-2xl font-black text-slate-900 tracking-tight">
+                                  {cvMeta.full_name || inspectApp.candidateName}
+                                </h2>
+                                <p className="text-sm font-semibold text-emerald-700 mt-0.5">
+                                  {cvMeta.title || inspectApp.candidateHeadline || "Chuyên viên"}
+                                </p>
+                              </div>
+                              <div className="text-right text-[11px] text-slate-500 space-y-0.5">
+                                <p><strong>Email:</strong> {cvEmail}</p>
+                                <p><strong>Điện thoại:</strong> {cvPhone}</p>
+                                <p><strong>Địa điểm:</strong> {cvLocation}</p>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* 1. Tóm tắt chuyên môn */}
+                          {cvSummary && (
+                            <div className="space-y-2">
+                              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-l-3 border-emerald-600 pl-2.5">
+                                Tóm tắt chuyên môn & Mục tiêu nghề nghiệp
+                              </h4>
+                              <p className="text-slate-600 leading-relaxed font-normal pl-3.5 text-xs">
+                                {cvSummary}
+                              </p>
+                            </div>
+                          )}
+
+                          {/* 2. Kỹ năng chuyên môn */}
+                          <div className="space-y-2.5">
+                            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-l-3 border-emerald-600 pl-2.5">
+                              Kỹ năng công nghệ & Năng lực cốt lõi
+                            </h4>
+                            <div className="pl-3.5 space-y-2">
+                              <div>
+                                <span className="text-[11px] font-bold text-slate-700 block mb-1">Kỹ năng kỹ thuật:</span>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {cvSkills.length > 0 ? (
+                                    cvSkills.map((s) => (
+                                      <span
+                                        key={s}
+                                        className="px-2.5 py-1 bg-slate-100 text-slate-800 rounded-lg font-semibold text-[11px] border border-slate-200"
+                                      >
+                                        {s}
+                                      </span>
+                                    ))
+                                  ) : (
+                                    <span className="text-slate-400 italic text-[11px]">Chưa cập nhật kỹ năng</span>
+                                  )}
+                                </div>
+                              </div>
+                              {cvLanguages.length > 0 && (
+                                <div>
+                                  <span className="text-[11px] font-bold text-slate-700 block mb-1">Ngoại ngữ:</span>
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {cvLanguages.map((lang, idx) => (
+                                      <span
+                                        key={idx}
+                                        className="px-2 py-0.5 bg-blue-50 text-blue-800 rounded-md text-[10px] font-medium border border-blue-200"
+                                      >
+                                        {lang}
+                                      </span>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* 3. Kinh nghiệm làm việc */}
+                          <div className="space-y-3">
+                            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-l-3 border-emerald-600 pl-2.5">
+                              Kinh nghiệm làm việc thực tế
+                            </h4>
+                            <div className="pl-3.5 space-y-4">
+                              {cvExperiences.length > 0 ? (
+                                cvExperiences.map((exp: any, i: number) => (
+                                  <div key={i} className="space-y-1.5 border-b border-slate-100 pb-3 last:border-0 last:pb-0">
+                                    <div className="flex items-center justify-between">
+                                      <span className="font-bold text-slate-900 text-xs">
+                                        {exp.title || "Kỹ sư"} {exp.company ? `— ${exp.company}` : ""}
+                                      </span>
+                                      <span className="text-[11px] text-emerald-800 font-mono font-medium">
+                                        {exp.start_date || ""} {exp.end_date ? `– ${exp.end_date}` : ""}
+                                      </span>
+                                    </div>
+                                    {exp.description && (
+                                      <p className="text-slate-600 text-[11px] leading-relaxed whitespace-pre-line">
+                                        {exp.description}
+                                      </p>
+                                    )}
+                                    {Array.isArray(exp.skills_used) && exp.skills_used.length > 0 && (
+                                      <div className="flex flex-wrap gap-1 pt-1">
+                                        {exp.skills_used.map((sk: string, sIdx: number) => (
+                                          <span key={sIdx} className="px-1.5 py-0.5 bg-slate-50 text-slate-600 rounded text-[10px] border border-slate-200">
+                                            {sk}
+                                          </span>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </div>
+                                ))
+                              ) : (
+                                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-slate-500 italic text-[11px]">
+                                  Ứng viên chưa cập nhật lịch sử làm việc chính thức tại doanh nghiệp (Hồ sơ Sinh viên / Fresher). Vui lòng tham khảo các dự án thực chiến và học vấn bên dưới.
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* 4. Dự án thực tế (Projects) */}
+                          {cvProjects.length > 0 && (
+                            <div className="space-y-3">
+                              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-l-3 border-emerald-600 pl-2.5">
+                                Dự án thực chiến nổi bật ({cvProjects.length})
+                              </h4>
+                              <div className="pl-3.5 space-y-3">
+                                {cvProjects.map((p: any, idx: number) => (
+                                  <div key={idx} className="p-3 bg-slate-50/70 border border-slate-200 rounded-xl space-y-1.5">
+                                    <div className="flex items-center justify-between">
+                                      <span className="font-bold text-slate-900 text-xs">
+                                        {p.name || `Dự án #${idx + 1}`}
+                                      </span>
+                                      {p.url && (
+                                        <a
+                                          href={p.url}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          className="inline-flex items-center gap-1 text-[11px] text-emerald-700 hover:text-emerald-800 font-medium hover:underline"
+                                        >
+                                          <span>Xem mã nguồn / Demo</span>
+                                          <ExternalLink className="w-3 h-3" />
+                                        </a>
+                                      )}
+                                    </div>
+                                    {p.description && (
+                                      <p className="text-slate-600 text-[11px] leading-relaxed">
+                                        {p.description}
+                                      </p>
+                                    )}
+                                    {Array.isArray(p.technologies) && p.technologies.length > 0 && (
+                                      <div className="flex flex-wrap gap-1 pt-1">
+                                        {p.technologies.map((tech: string, tIdx: number) => (
+                                          <span
+                                            key={tIdx}
+                                            className="px-2 py-0.5 bg-white text-emerald-800 rounded text-[10px] font-medium border border-emerald-200"
+                                          >
+                                            {tech}
+                                          </span>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* 5. Học vấn & Bằng cấp */}
+                          <div className="space-y-2.5">
+                            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-l-3 border-emerald-600 pl-2.5">
+                              Học vấn & Bằng cấp
+                            </h4>
+                            <div className="pl-3.5 space-y-2">
+                              {cvEducations.length > 0 ? (
+                                cvEducations.map((e: any, idx: number) => (
+                                  <div key={idx} className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs">
+                                    <div>
+                                      <span className="font-bold text-slate-900">{e.institution || e.school || "Đại học"}</span>
+                                      {(e.field_of_study || e.degree || e.major) && (
+                                        <span className="text-slate-600"> — {e.field_of_study || e.degree || e.major}</span>
+                                      )}
+                                    </div>
+                                    <div className="text-[11px] text-slate-500 font-mono">
+                                      {e.start_date || e.startDate || ""} {(e.end_date || e.endDate) ? `– ${e.end_date || e.endDate}` : ""}{" "}
+                                      {e.gpa ? `(GPA: ${e.gpa})` : ""}
+                                    </div>
+                                  </div>
+                                ))
+                              ) : (
+                                <p className="text-[11px] text-slate-400 italic">Chưa cập nhật thông tin học vấn</p>
+                              )}
+
+                              {cvCerts.length > 0 && (
+                                <div className="flex flex-wrap gap-2 pt-1">
+                                  {cvCerts.map((cert: any, idx: number) => {
+                                    const certName = typeof cert === "string" ? cert : (cert.name || cert.title || "");
+                                    const certIssuer = typeof cert === "object" && cert.issuer ? ` (${cert.issuer})` : "";
+                                    return (
+                                      <span
+                                        key={idx}
+                                        className="px-2.5 py-1 bg-amber-50 text-amber-900 border border-amber-200 rounded-md text-[10px] font-semibold flex items-center gap-1"
+                                      >
+                                        <Award className="w-3 h-3 text-amber-600" />
+                                        {certName}{certIssuer}
+                                      </span>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* 6. Lời nhắn từ ứng viên */}
+                          <div className="space-y-1.5 pt-3 border-t border-slate-100">
+                            <h4 className="text-xs font-bold text-slate-800">Thư ứng tuyển / Lời nhắn từ ứng viên:</h4>
+                            <p className="text-slate-600 italic text-[11px] bg-slate-50 p-3 rounded-xl border border-slate-200">
+                              {inspectApp.notes
+                                ? `“${inspectApp.notes}”`
+                                : `“Kính gửi Quý công ty, Tôi rất hào hứng với cơ hội ứng tuyển vị trí ${inspectApp.jobTitle}. Với các kỹ năng công nghệ và dự án thực tế đã hoàn thành, tôi tin tưởng sẽ nhanh chóng hòa nhập và đóng góp giá trị cao nhất cho đội ngũ.”`}
                             </p>
                           </div>
-                          <div className="text-right text-[11px] text-slate-500 space-y-0.5">
-                            <p><strong>Email:</strong> {inspectApp.candidateEmail}</p>
-                            <p><strong>Điện thoại:</strong> +84 912 345 678</p>
-                            <p><strong>Địa điểm:</strong> {inspectApp.candidateLocation || "TP. Hồ Chí Minh"}</p>
-                          </div>
                         </div>
-                      </div>
-
-                      {/* 1. Tóm tắt chuyên môn */}
-                      <div className="space-y-2">
-                        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-l-3 border-emerald-600 pl-2.5">
-                          Tóm tắt chuyên môn & Mục tiêu nghề nghiệp
-                        </h4>
-                        <p className="text-slate-600 leading-relaxed font-normal pl-3.5 text-xs">
-                          {inspectApp.candidateSummary ||
-                            "Kỹ sư phần mềm với hơn 3 năm kinh nghiệm thực chiến phát triển ứng dụng Web quy mô lớn sử dụng hệ sinh thái React, Next.js, TypeScript và Spring Boot. Có tư duy kiến trúc vững vàng, kỹ năng tối ưu hóa Core Web Vitals và thiết kế giao diện thân thiện với người dùng."}
-                        </p>
-                      </div>
-
-                      {/* 2. Kỹ năng chuyên môn */}
-                      <div className="space-y-2.5">
-                        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-l-3 border-emerald-600 pl-2.5">
-                          Kỹ năng công nghệ & Năng lực cốt lõi
-                        </h4>
-                        <div className="pl-3.5 space-y-2">
-                          <div>
-                            <span className="text-[11px] font-bold text-slate-700 block mb-1">Kỹ năng kỹ thuật:</span>
-                            <div className="flex flex-wrap gap-1.5">
-                              {(inspectApp.candidateSkills && inspectApp.candidateSkills.length > 0
-                                ? inspectApp.candidateSkills
-                                : ["React", "Next.js", "TypeScript", "Tailwind CSS", "JavaScript ES6+", "RESTful API", "Zustand/Redux", "Node.js", "Spring Boot", "PostgreSQL", "Docker", "Git"]
-                              ).map((s) => (
-                                <span
-                                  key={s}
-                                  className="px-2.5 py-1 bg-slate-100 text-slate-800 rounded-lg font-semibold text-[11px] border border-slate-200"
-                                >
-                                  {s}
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                          <div>
-                            <span className="text-[11px] font-bold text-slate-700 block mb-1">Quy trình & Phương pháp:</span>
-                            <div className="flex flex-wrap gap-1.5">
-                              {["Agile/Scrum", "CI/CD Pipeline", "Clean Architecture", "Code Review", "Unit Testing (Jest)", "Micro-frontends"].map((tool) => (
-                                <span
-                                  key={tool}
-                                  className="px-2 py-0.5 bg-emerald-50 text-emerald-800 rounded-md text-[10px] font-medium border border-emerald-200"
-                                >
-                                  {tool}
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* 3. Kinh nghiệm làm việc */}
-                      <div className="space-y-3">
-                        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-l-3 border-emerald-600 pl-2.5">
-                          Kinh nghiệm làm việc thực tế
-                        </h4>
-                        <div className="pl-3.5 space-y-4">
-                          {/* Role 1 */}
-                          <div className="space-y-1.5">
-                            <div className="flex items-center justify-between">
-                              <span className="font-bold text-slate-900 text-xs">
-                                Senior Frontend Engineer — TechNova Solutions
-                              </span>
-                              <span className="text-[11px] text-emerald-800 font-mono font-medium">
-                                03/2022 – Hiện tại
-                              </span>
-                            </div>
-                            <ul className="list-disc list-inside space-y-1 text-slate-600 text-[11px] leading-relaxed">
-                              <li>Phụ trách xây dựng và duy trì kiến trúc giao diện người dùng Next.js phục vụ hơn 500,000 người dùng hàng tháng.</li>
-                              <li>Tối ưu hóa Core Web Vitals (LCP &lt; 1.2s, CLS &lt; 0.05), nâng cao 25% tỷ lệ chuyển đổi cho doanh nghiệp.</li>
-                              <li>Dẫn dắt đội ngũ 5 kỹ sư Frontend, định hình chuẩn viết mã sạch, unit test và review mã nguồn hàng tuần.</li>
-                            </ul>
-                          </div>
-
-                          {/* Role 2 */}
-                          <div className="space-y-1.5">
-                            <div className="flex items-center justify-between">
-                              <span className="font-bold text-slate-900 text-xs">
-                                Frontend Developer — FPT Software
-                              </span>
-                              <span className="text-[11px] text-slate-500 font-mono font-medium">
-                                07/2020 – 02/2022
-                              </span>
-                            </div>
-                            <ul className="list-disc list-inside space-y-1 text-slate-600 text-[11px] leading-relaxed">
-                              <li>Phát triển các màn hình dashboard tương tác và biểu đồ thống kê thời gian thực với React và TypeScript.</li>
-                              <li>Kết nối và xử lý luồng dữ liệu thông qua RESTful API và WebSocket.</li>
-                              <li>Phối hợp cùng Product Owner hiện thực hóa tính năng sản phẩm đúng tiến độ cam kết.</li>
-                            </ul>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* 4. Học vấn & Chứng chỉ */}
-                      <div className="space-y-2.5">
-                        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-l-3 border-emerald-600 pl-2.5">
-                          Học vấn & Bằng cấp
-                        </h4>
-                        <div className="pl-3.5 space-y-2">
-                          <div className="flex items-center justify-between text-xs">
-                            <div>
-                              <span className="font-bold text-slate-900">Đại học Bách Khoa</span> —{" "}
-                              <span className="text-slate-600">Kỹ sư Khoa học Máy tính & Công nghệ Phần mềm</span>
-                            </div>
-                            <span className="text-[11px] text-slate-500 font-mono">2016 – 2020 (GPA 3.6 / 4.0 - Xuất sắc)</span>
-                          </div>
-                          <div className="flex flex-wrap gap-2 pt-1">
-                            <span className="px-2.5 py-1 bg-amber-50 text-amber-900 border border-amber-200 rounded-md text-[10px] font-semibold flex items-center gap-1">
-                              <Award className="w-3 h-3 text-amber-600" />
-                              AWS Certified Solutions Architect – Associate
-                            </span>
-                            <span className="px-2.5 py-1 bg-blue-50 text-blue-900 border border-blue-200 rounded-md text-[10px] font-semibold flex items-center gap-1">
-                              <Award className="w-3 h-3 text-blue-600" />
-                              Meta Frontend Developer Professional Certificate
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* 5. Lời nhắn từ ứng viên */}
-                      <div className="space-y-1.5 pt-3 border-t border-slate-100">
-                        <h4 className="text-xs font-bold text-slate-800">Thư ứng tuyển / Lời nhắn từ ứng viên:</h4>
-                        <p className="text-slate-600 italic text-[11px] bg-slate-50 p-3 rounded-xl border border-slate-200">
-                          &ldquo;Kính gửi Quý công ty, Tôi rất hào hứng với cơ hội ứng tuyển vị trí {inspectApp.jobTitle}. Với kinh nghiệm vững vàng về phát triển Frontend và tinh thần đổi mới công nghệ, tôi tin tưởng sẽ nhanh chóng hòa nhập và đóng góp giá trị cao nhất cho đội ngũ.&rdquo;
-                        </p>
-                      </div>
-                    </div>
+                      );
+                    })()}
                   </div>
                 )}
 
@@ -889,7 +1018,7 @@ ${inspectApp.candidateSummary || "Kỹ sư phần mềm giàu kinh nghiệm vớ
                 {inspectTab === "ai" && (
                   <div className="space-y-6 text-xs animate-in fade-in">
                     {/* Stale Warning Banner */}
-                    {inspectScreening?.isStale && (
+                    {(inspectScreening?.isStale || (inspectScreening as any)?.is_stale) && (
                       <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                         <div className="flex items-center gap-2 text-amber-900">
                           <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
@@ -910,223 +1039,219 @@ ${inspectApp.candidateSummary || "Kỹ sư phần mềm giàu kinh nghiệm vớ
                     )}
 
                     {/* Hiring Recommendation Banner */}
-                    <div className="p-4 bg-gradient-to-r from-zinc-900 via-zinc-950 to-black rounded-2xl text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md border border-zinc-800">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <Bot className="w-4 h-4 text-amber-400" />
-                          <span className="text-[10px] uppercase font-bold text-zinc-400 tracking-wider">
-                            Khuyến nghị tuyển dụng Bar-Raiser
-                          </span>
-                        </div>
-                        <div className="text-xl font-black mt-1 flex items-center gap-2">
-                          <span>
-                            {inspectScreening?.hiringRecommendation === "STRONG_HIRE"
-                              ? "TUYỂN DỤNG XUẤT SẮC (STRONG HIRE)"
-                              : inspectScreening?.hiringRecommendation === "HIRE"
-                              ? "ĐẠT CHUẨN TUYỂN DỤNG (HIRE)"
-                              : inspectScreening?.hiringRecommendation === "HOLD"
-                              ? "CẦN CÂN NHẮC THÊM (HOLD)"
-                              : inspectScreening?.hiringRecommendation === "REJECT"
-                              ? "CHƯA PHÙ HỢP (REJECT)"
-                              : inspectApp.matchScore >= 80
-                              ? "KHUYẾN NGHỊ PHỎNG VẤN (RECOMMENDED)"
-                              : "ĐANG SÀNG LỌC HỒ SƠ"}
-                          </span>
-                        </div>
-                      </div>
+                    {(() => {
+                      const recRaw = inspectScreening?.hiringRecommendation || (inspectScreening as any)?.hiring_recommendation;
+                      const recText = (() => {
+                        if (recRaw === "STRONG_HIRE") return "TUYỂN DỤNG XUẤT SẮC (STRONG HIRE)";
+                        if (recRaw === "HIRE") return "ĐẠT CHUẨN TUYỂN DỤNG (HIRE)";
+                        if (recRaw === "NEUTRAL" || recRaw === "HOLD") return "CẦN CÂN NHẮC THÊM (NEUTRAL / HOLD)";
+                        if (recRaw === "NO_HIRE" || recRaw === "STRONG_NO_HIRE" || recRaw === "REJECT") return "CHƯA PHÙ HỢP (NO HIRE)";
+                        if (inspectApp.matchScore >= 80) return "KHUYẾN NGHỊ PHỎNG VẤN (RECOMMENDED)";
+                        return "ĐANG SÀNG LỌC HỒ SƠ";
+                      })();
 
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={handleRefreshScreening}
-                          disabled={refreshingScreening}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-semibold border border-white/15 transition cursor-pointer disabled:opacity-50"
-                          title="Làm mới phân tích AI"
-                        >
-                          <RefreshCw className={`w-3.5 h-3.5 ${refreshingScreening ? "animate-spin" : ""}`} />
-                          <span>{refreshingScreening ? "Đang phân tích..." : "Làm mới AI"}</span>
-                        </button>
-                      </div>
-                    </div>
+                      const riskObj = inspectScreening?.riskAnalysis || (inspectScreening as any)?.risk_analysis || {};
+                      const riskLevel = riskObj.risk_level || riskObj.overallRiskLevel || "LOW";
+                      const redFlags: string[] = riskObj.red_flags || riskObj.risks || [];
+                      const depthGaps: string[] = riskObj.technical_depth_gaps || riskObj.mitigations || [];
+                      const questions: any[] = inspectScreening?.suggestedInterviewQuestions || (inspectScreening as any)?.suggested_interview_questions || [];
 
-                    {/* Technical Fit Summary */}
-                    <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-1.5">
-                      <span className="font-bold text-slate-900 flex items-center gap-1.5">
-                        <Sparkles className="w-4 h-4 text-emerald-600" />
-                        Đánh giá độ phù hợp chuyên môn kỹ thuật:
-                      </span>
-                      <p className="text-slate-600 leading-relaxed font-normal">
-                        {inspectScreening?.technicalFitSummary ||
-                          inspectMatch?.explanation ||
-                          `Hồ sơ của ${inspectApp.candidateName} thể hiện chuyên môn vững vàng về các công nghệ trọng tâm (React, Next.js, TypeScript). Ứng viên có kinh nghiệm làm việc thực tế phù hợp với các tiêu chí của vị trí ${inspectApp.jobTitle}. Đề xuất bước tiếp theo là tiến hành phỏng vấn kỹ thuật trực tiếp.`}
-                      </p>
-                    </div>
-
-                    {/* Skills Comparison */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div className="p-4 bg-emerald-50/60 border border-emerald-200 rounded-2xl">
-                        <span className="font-bold text-emerald-800 block mb-2">
-                          Kỹ năng ứng viên đáp ứng ({inspectMatch?.matchedSkills?.length || 0}):
-                        </span>
-                        <div className="flex flex-wrap gap-1.5">
-                          {inspectMatch?.matchedSkills && inspectMatch.matchedSkills.length > 0 ? (
-                            inspectMatch.matchedSkills.map((s) => (
-                              <span
-                                key={s}
-                                className="px-2 py-0.5 bg-white text-emerald-700 font-semibold rounded-md border border-emerald-200 text-[11px]"
-                              >
-                                ✓ {s}
-                              </span>
-                            ))
-                          ) : (
-                            <span className="text-xs text-zinc-400 italic">Chưa ghi nhận kỹ năng phù hợp</span>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="p-4 bg-amber-50/60 border border-amber-200 rounded-2xl">
-                        <span className="font-bold text-amber-800 block mb-2">
-                          Kỹ năng còn thiếu (Skill Gap - {inspectMatch?.missingSkills?.length || 0}):
-                        </span>
-                        <div className="flex flex-wrap gap-1.5">
-                          {inspectMatch?.missingSkills && inspectMatch.missingSkills.length > 0 ? (
-                            inspectMatch.missingSkills.map((s) => (
-                              <span
-                                key={s}
-                                className="px-2 py-0.5 bg-white text-amber-800 font-semibold rounded-md border border-amber-200 text-[11px]"
-                              >
-                                ! {s}
-                              </span>
-                            ))
-                          ) : (
-                            <span className="text-xs text-emerald-700 font-medium">Hồ sơ đã bao phủ đầy đủ các kỹ năng yêu cầu!</span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Risk Analysis Grid */}
-                    <div className="p-4 bg-red-50/50 border border-red-200/80 rounded-2xl space-y-3">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-red-900 flex items-center gap-1.5">
-                          <ShieldAlert className="w-4 h-4 text-red-600" />
-                          Phân tích rủi ro tuyển dụng (Risk Analysis)
-                        </span>
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                            inspectScreening?.riskAnalysis?.overallRiskLevel === "HIGH"
-                              ? "bg-red-100 text-red-800 border border-red-200"
-                              : inspectScreening?.riskAnalysis?.overallRiskLevel === "MEDIUM"
-                              ? "bg-amber-100 text-amber-800 border border-amber-200"
-                              : "bg-emerald-100 text-emerald-800 border border-emerald-200"
-                          }`}
-                        >
-                          Rủi ro: {inspectScreening?.riskAnalysis?.overallRiskLevel || "THẤP (LOW)"}
-                        </span>
-                      </div>
-
-                      <div>
-                        <span className="text-[11px] font-bold text-red-800 block mb-1">
-                          Điểm cần lưu ý hoặc thẩm tra:
-                        </span>
-                        <ul className="space-y-1 text-slate-700">
-                          {(inspectScreening?.riskAnalysis?.risks && inspectScreening.riskAnalysis.risks.length > 0
-                            ? inspectScreening.riskAnalysis.risks
-                            : [
-                                "Cần xác thực kinh nghiệm triển khai dự án quy mô lớn trên môi trường Cloud (AWS/GCP).",
-                                "Kiểm tra mức độ sẵn sàng làm việc theo mô hình Hybrid của ứng viên.",
-                              ]
-                          ).map((r, i) => (
-                            <li key={i} className="flex items-start gap-2">
-                              <span className="text-red-500 font-bold shrink-0">•</span>
-                              <span>{r}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-
-                      <div className="pt-2 border-t border-red-200/60">
-                        <span className="text-[11px] font-bold text-emerald-800 block mb-1">
-                          Biện pháp thẩm tra đề xuất:
-                        </span>
-                        <ul className="space-y-1 text-slate-700">
-                          {(inspectScreening?.riskAnalysis?.mitigations && inspectScreening.riskAnalysis.mitigations.length > 0
-                            ? inspectScreening.riskAnalysis.mitigations
-                            : [
-                                "Tổ chức một buổi phỏng vấn kỹ thuật thực chiến (Live Coding hoặc System Design).",
-                                "Yêu cầu cung cấp Reference Check từ các vị trí công tác trước đây.",
-                              ]
-                          ).map((m, i) => (
-                            <li key={i} className="flex items-start gap-2">
-                              <span className="text-emerald-600 font-bold shrink-0">✓</span>
-                              <span>{m}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    </div>
-
-                    {/* Suggested Interview Questions */}
-                    <div className="p-4 bg-zinc-50 border border-zinc-200 rounded-2xl space-y-3">
-                      <span className="font-bold text-zinc-900 flex items-center gap-1.5">
-                        <HelpCircle className="w-4 h-4 text-zinc-900" />
-                        Bộ câu hỏi phỏng vấn đề xuất theo hồ sơ ứng viên:
-                      </span>
-
-                      <div className="space-y-3">
-                        {(inspectScreening?.suggestedInterviewQuestions && inspectScreening.suggestedInterviewQuestions.length > 0
-                          ? inspectScreening.suggestedInterviewQuestions
-                          : [
-                              {
-                                question: "Bạn đã từng tối ưu hóa hiệu năng render và bundle size trong dự án Next.js như thế nào?",
-                                purpose: "Đánh giá mức độ hiểu biết chuyên sâu về kiến trúc SSR, SSG và Code Splitting.",
-                                expectedAnswerPoints: ["Dynamic Imports", "Image Optimization", "Server Components", "State Minimization"],
-                              },
-                              {
-                                question: "Hãy chia sẻ kinh nghiệm xử lý State Management phức tạp khi ứng dụng mở rộng quy mô?",
-                                purpose: "Kiểm tra kỹ năng lựa chọn giải pháp quản lý trạng thái phù hợp.",
-                                expectedAnswerPoints: ["Zustand vs Redux Toolkit", "Context Performance", "State Normalization"],
-                              },
-                            ]
-                        ).map((q, idx) => (
-                          <div
-                            key={idx}
-                            className="p-3 bg-white rounded-xl border border-zinc-200 space-y-1.5 shadow-2xs"
-                          >
-                            <div className="flex items-start gap-2">
-                              <span className="w-5 h-5 rounded-md bg-zinc-900 text-white font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
-                                Q{idx + 1}
-                              </span>
-                              <span className="font-bold text-slate-900 text-xs">{q.question}</span>
+                      return (
+                        <>
+                          <div className="p-4 bg-gradient-to-r from-zinc-900 via-zinc-950 to-black rounded-2xl text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md border border-zinc-800">
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <Bot className="w-4 h-4 text-amber-400" />
+                                <span className="text-[10px] uppercase font-bold text-zinc-400 tracking-wider">
+                                  Khuyến nghị tuyển dụng Bar-Raiser
+                                </span>
+                              </div>
+                              <div className="text-xl font-black mt-1 flex items-center gap-2">
+                                <span>{recText}</span>
+                              </div>
                             </div>
 
-                            {q.purpose && (
-                              <p className="text-[11px] text-slate-500 italic pl-7">
-                                Mục đích: {q.purpose}
-                              </p>
-                            )}
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={handleRefreshScreening}
+                                disabled={refreshingScreening}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-semibold border border-white/15 transition cursor-pointer disabled:opacity-50"
+                                title="Làm mới phân tích AI"
+                              >
+                                <RefreshCw className={`w-3.5 h-3.5 ${refreshingScreening ? "animate-spin" : ""}`} />
+                                <span>{refreshingScreening ? "Đang phân tích..." : "Làm mới AI"}</span>
+                              </button>
+                            </div>
+                          </div>
 
-                            {q.expectedAnswerPoints && q.expectedAnswerPoints.length > 0 && (
-                              <div className="pl-7 pt-1 border-t border-slate-100">
-                                <span className="text-[10px] font-bold text-zinc-600 uppercase tracking-wider block mb-1">
-                                  Điểm cốt lõi kỳ vọng ở câu trả lời:
-                                </span>
-                                <div className="flex flex-wrap gap-1.5">
-                                  {q.expectedAnswerPoints.map((point, pIdx) => (
+                          {/* Technical Fit Summary */}
+                          <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-1.5">
+                            <span className="font-bold text-slate-900 flex items-center gap-1.5">
+                              <Sparkles className="w-4 h-4 text-emerald-600" />
+                              Đánh giá độ phù hợp chuyên môn kỹ thuật:
+                            </span>
+                            <p className="text-slate-600 leading-relaxed font-normal">
+                              {inspectScreening?.technicalFitSummary ||
+                                (inspectScreening as any)?.technical_fit_summary ||
+                                inspectMatch?.explanation ||
+                                `Hồ sơ của ${inspectApp.candidateName} đã được hệ thống AI so khớp với vị trí ${inspectApp.jobTitle}.`}
+                            </p>
+                          </div>
+
+                          {/* Skills Comparison */}
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div className="p-4 bg-emerald-50/60 border border-emerald-200 rounded-2xl">
+                              <span className="font-bold text-emerald-800 block mb-2">
+                                Kỹ năng ứng viên đáp ứng ({inspectMatch?.matchedSkills?.length || 0}):
+                              </span>
+                              <div className="flex flex-wrap gap-1.5">
+                                {inspectMatch?.matchedSkills && inspectMatch.matchedSkills.length > 0 ? (
+                                  inspectMatch.matchedSkills.map((s) => (
                                     <span
-                                      key={pIdx}
-                                      className="px-2 py-0.5 bg-zinc-100 text-zinc-800 rounded text-[10px] font-medium"
+                                      key={s}
+                                      className="px-2 py-0.5 bg-white text-emerald-700 font-semibold rounded-md border border-emerald-200 text-[11px]"
                                     >
-                                      {point}
+                                      ✓ {s}
                                     </span>
+                                  ))
+                                ) : (
+                                  <span className="text-xs text-zinc-400 italic">Chưa ghi nhận kỹ năng phù hợp</span>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="p-4 bg-amber-50/60 border border-amber-200 rounded-2xl">
+                              <span className="font-bold text-amber-800 block mb-2">
+                                Kỹ năng còn thiếu (Skill Gap - {inspectMatch?.missingSkills?.length || 0}):
+                              </span>
+                              <div className="flex flex-wrap gap-1.5">
+                                {inspectMatch?.missingSkills && inspectMatch.missingSkills.length > 0 ? (
+                                  inspectMatch.missingSkills.map((s) => (
+                                    <span
+                                      key={s}
+                                      className="px-2 py-0.5 bg-white text-amber-800 font-semibold rounded-md border border-amber-200 text-[11px]"
+                                    >
+                                      ! {s}
+                                    </span>
+                                  ))
+                                ) : (
+                                  <span className="text-xs text-emerald-700 font-medium">Hồ sơ đã bao phủ đầy đủ các kỹ năng yêu cầu!</span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Risk Analysis Grid */}
+                          <div className="p-4 bg-red-50/50 border border-red-200/80 rounded-2xl space-y-3">
+                            <div className="flex items-center justify-between">
+                              <span className="font-bold text-red-900 flex items-center gap-1.5">
+                                <ShieldAlert className="w-4 h-4 text-red-600" />
+                                Phân tích rủi ro tuyển dụng (Risk Analysis)
+                              </span>
+                              <span
+                                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                                  riskLevel === "HIGH" || riskLevel === "CRITICAL"
+                                    ? "bg-red-100 text-red-800 border border-red-200"
+                                    : riskLevel === "MEDIUM"
+                                    ? "bg-amber-100 text-amber-800 border border-amber-200"
+                                    : "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                                }`}
+                              >
+                                Rủi ro: {riskLevel}
+                              </span>
+                            </div>
+
+                            <div>
+                              <span className="text-[11px] font-bold text-red-800 block mb-1">
+                                Điểm cần lưu ý hoặc thẩm tra (Red Flags):
+                              </span>
+                              {redFlags.length > 0 ? (
+                                <ul className="space-y-1 text-slate-700">
+                                  {redFlags.map((r, i) => (
+                                    <li key={i} className="flex items-start gap-2">
+                                      <span className="text-red-500 font-bold shrink-0">•</span>
+                                      <span>{r}</span>
+                                    </li>
                                   ))}
-                                </div>
+                                </ul>
+                              ) : (
+                                <p className="text-[11px] text-slate-500 italic">Không phát hiện rủi ro bất thường hoặc mâu thuẫn trong hồ sơ.</p>
+                              )}
+                            </div>
+
+                            {depthGaps.length > 0 && (
+                              <div className="pt-2 border-t border-red-200/60">
+                                <span className="text-[11px] font-bold text-amber-800 block mb-1">
+                                  Khoảng trống chuyên môn cần kiểm tra (Technical Depth Gaps):
+                                </span>
+                                <ul className="space-y-1 text-slate-700">
+                                  {depthGaps.map((m, i) => (
+                                    <li key={i} className="flex items-start gap-2">
+                                      <span className="text-amber-600 font-bold shrink-0">•</span>
+                                      <span>{m}</span>
+                                    </li>
+                                  ))}
+                                </ul>
                               </div>
                             )}
                           </div>
-                        ))}
-                      </div>
-                    </div>
+
+                          {/* Suggested Interview Questions */}
+                          <div className="p-4 bg-zinc-50 border border-zinc-200 rounded-2xl space-y-3">
+                            <span className="font-bold text-zinc-900 flex items-center gap-1.5">
+                              <HelpCircle className="w-4 h-4 text-zinc-900" />
+                              Bộ câu hỏi phỏng vấn đề xuất theo hồ sơ ứng viên ({questions.length}):
+                            </span>
+
+                            <div className="space-y-3">
+                              {questions.length > 0 ? (
+                                questions.map((q: any, idx: number) => {
+                                  const qText = q.question || q.questionText || "";
+                                  const qPurpose = q.purpose || q.targetSkill || "";
+                                  const qCriteria = q.expected_answer_criteria || q.expectedAnswerCriteria || (Array.isArray(q.expectedAnswerPoints) ? q.expectedAnswerPoints.join(", ") : q.expectedAnswerPoints) || "";
+
+                                  return (
+                                    <div
+                                      key={idx}
+                                      className="p-3 bg-white rounded-xl border border-zinc-200 space-y-1.5 shadow-2xs"
+                                    >
+                                      <div className="flex items-start gap-2">
+                                        <span className="w-5 h-5 rounded-md bg-zinc-900 text-white font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
+                                          Q{idx + 1}
+                                        </span>
+                                        <span className="font-bold text-slate-900 text-xs">{qText}</span>
+                                      </div>
+
+                                      {qPurpose && (
+                                        <p className="text-[11px] text-slate-500 italic pl-7">
+                                          Mục đích: {qPurpose}
+                                        </p>
+                                      )}
+
+                                      {qCriteria && (
+                                        <div className="pl-7 pt-1 border-t border-slate-100">
+                                          <span className="text-[10px] font-bold text-zinc-600 uppercase tracking-wider block mb-1">
+                                            Điểm cốt lõi kỳ vọng ở câu trả lời:
+                                          </span>
+                                          <p className="text-[11px] text-slate-700 font-normal leading-relaxed">
+                                            {qCriteria}
+                                          </p>
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })
+                              ) : (
+                                <p className="text-[11px] text-slate-500 italic p-2">
+                                  Hệ thống đang sẵn sàng tạo câu hỏi phỏng vấn khi có dữ liệu đánh giá chi tiết.
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </>
+                      );
+                    })()}
                   </div>
                 )}
 

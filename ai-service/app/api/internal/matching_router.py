@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import logging
 import re
+import unicodedata
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -257,38 +258,75 @@ async def _compute_fast_match_breakdown(
 ) -> tuple[list[str], list[str], str, float | None]:
     """Deterministic skill overlap, skill years evaluation & role relevance explanation (<15ms)."""
     cand_skills: dict[str, dict[str, Any]] = {}
+    cv_filename = ""
 
-    # 1. Fetch Candidate Skills from candidate_skills table
-    try:
-        res = await db.execute(
-            text("SELECT name, years_experience, proficiency FROM candidate_skills WHERE candidate_id = :cid"),
-            {"cid": candidate_id},
-        )
-        for r in res.mappings():
-            if r.get("name") and str(r["name"]).strip():
-                cand_skills[str(r["name"]).strip()] = {
-                    "years": r.get("years_experience"),
-                    "proficiency": r.get("proficiency"),
-                }
-    except Exception as exc:
-        logger.debug("FastMatch: error fetching candidate_skills: %s", exc)
-
-    # If cv_id, also check cvs.metadata
+    # 1. Fetch Skills (from CV if cv_id provided, else from candidate_skills table)
     if cv_id:
         try:
             res = await db.execute(
-                text("SELECT metadata FROM cvs WHERE id = :cv_id"),
+                text("SELECT original_filename, metadata FROM cvs WHERE id = :cv_id"),
                 {"cv_id": cv_id},
             )
             row = res.mappings().first()
-            if row and row.get("metadata"):
-                meta = row["metadata"]
-                if isinstance(meta, dict) and "skills" in meta:
-                    for s in meta["skills"]:
-                        if s and isinstance(s, str) and s.strip() and s.strip() not in cand_skills:
-                            cand_skills[s.strip()] = {"years": None, "proficiency": None}
+            if row:
+                cv_filename = row.get("original_filename") or ""
+                meta = row.get("metadata")
+                if meta and isinstance(meta, dict):
+                    if "skills" in meta and isinstance(meta["skills"], list):
+                        for s in meta["skills"]:
+                            if s and isinstance(s, str) and s.strip():
+                                cand_skills[s.strip()] = {"years": None, "proficiency": None}
+                    if "programming_languages" in meta and isinstance(meta["programming_languages"], list):
+                        for s in meta["programming_languages"]:
+                            if s and isinstance(s, str) and s.strip():
+                                cand_skills[s.strip()] = {"years": None, "proficiency": None}
+                    if "languages" in meta and isinstance(meta["languages"], list):
+                        for s in meta["languages"]:
+                            if s and isinstance(s, str) and s.strip():
+                                cand_skills[s.strip()] = {"years": None, "proficiency": None}
+                    if "certifications" in meta and isinstance(meta["certifications"], list):
+                        for cert in meta["certifications"]:
+                            if isinstance(cert, dict) and cert.get("name"):
+                                cand_skills[cert["name"].strip()] = {"years": None, "proficiency": None}
+                            elif isinstance(cert, str) and cert.strip():
+                                cand_skills[cert.strip()] = {"years": None, "proficiency": None}
+            res_emb = await db.execute(
+                text("SELECT section, source_text FROM cv_embeddings WHERE cv_id = :cv_id AND section IN ('skills', 'full')"),
+                {"cv_id": cv_id},
+            )
+            for emb_row in res_emb.mappings():
+                sec = emb_row.get("section")
+                stext = emb_row.get("source_text") or ""
+                if sec == "skills" and stext:
+                    for part in stext.split(","):
+                        p = part.strip()
+                        if p and p not in cand_skills:
+                            cand_skills[p] = {"years": None, "proficiency": None}
+                elif sec == "full" and stext:
+                    # Detect language certifications like Aptis, IELTS, TOEIC in CV text
+                    for line in stext.split("\n"):
+                        line_lower = line.lower()
+                        for cert_kw in ("aptis", "ielts", "toeic", "toefl"):
+                            if cert_kw in line_lower:
+                                cleaned = line.strip().lstrip("•- \t").strip()
+                                if cleaned and len(cleaned) < 80:
+                                    cand_skills[cleaned] = {"years": None, "proficiency": None}
         except Exception as exc:
-            logger.debug("FastMatch: error fetching cv metadata: %s", exc)
+            logger.debug("FastMatch: error fetching CV skills: %s", exc)
+    else:
+        try:
+            res = await db.execute(
+                text("SELECT name, years_experience, proficiency FROM candidate_skills WHERE candidate_id = :cid"),
+                {"cid": candidate_id},
+            )
+            for r in res.mappings():
+                if r.get("name") and str(r["name"]).strip():
+                    cand_skills[str(r["name"]).strip()] = {
+                        "years": r.get("years_experience"),
+                        "proficiency": r.get("proficiency"),
+                    }
+        except Exception as exc:
+            logger.debug("FastMatch: error fetching candidate_skills: %s", exc)
 
     # 2. Fetch Job Details (title, level, description)
     job_title = ""
@@ -307,42 +345,11 @@ async def _compute_fast_match_breakdown(
     except Exception as exc:
         logger.debug("FastMatch: error fetching job details: %s", exc)
 
-    # 3. Fetch candidate experiences to evaluate role relevance and infer skill tenures
+    # 3. Fetch experiences to evaluate role relevance and infer skill tenures
     exp_items: list[dict[str, Any]] = []
-    try:
-        from app.ai.match_calculator import _compute_role_relevance
-        e_res = await db.execute(
-            text(
-                "SELECT title, company_name, started_on, ended_on, description FROM experiences "
-                "WHERE candidate_id = :cid ORDER BY started_on DESC"
-            ),
-            {"cid": candidate_id},
-        )
-        e_rows = e_res.mappings().all()
-        today = date.today()
-        for er in e_rows:
-            s_on = er.get("started_on") or date(2023, 1, 1)
-            e_on = er.get("ended_on") or today
-            m = max(1, (e_on.year - s_on.year) * 12 + (e_on.month - s_on.month))
-            dur_y = round(m / 12.0, 1)
-            t = er.get("title") or "Position"
-            comp = er.get("company_name") or ""
-            desc = er.get("description") or ""
-            rel = _compute_role_relevance(t, desc, job_title, job_desc)
-            exp_items.append({
-                "title": t,
-                "company": comp,
-                "duration_years": dur_y,
-                "relevance": rel,
-                "relevant_years": round(dur_y * rel, 1),
-                "description": desc,
-            })
-    except Exception as exc:
-        logger.debug("FastMatch: error fetching experiences for breakdown: %s", exc)
-
-    if not exp_items and cv_id:
+    from app.ai.match_calculator import _compute_role_relevance
+    if cv_id:
         try:
-            from app.ai.match_calculator import _compute_role_relevance
             res = await db.execute(
                 text("SELECT metadata FROM cvs WHERE id = :cv_id"),
                 {"cv_id": cv_id},
@@ -367,6 +374,36 @@ async def _compute_fast_match_breakdown(
                         })
         except Exception as exc:
             logger.debug("FastMatch: error fetching cv metadata experiences: %s", exc)
+    else:
+        try:
+            e_res = await db.execute(
+                text(
+                    "SELECT title, company_name, started_on, ended_on, description FROM experiences "
+                    "WHERE candidate_id = :cid ORDER BY started_on DESC"
+                ),
+                {"cid": candidate_id},
+            )
+            e_rows = e_res.mappings().all()
+            today = date.today()
+            for er in e_rows:
+                s_on = er.get("started_on") or date(2023, 1, 1)
+                e_on = er.get("ended_on") or today
+                m = max(1, (e_on.year - s_on.year) * 12 + (e_on.month - s_on.month))
+                dur_y = round(m / 12.0, 1)
+                t = er.get("title") or "Position"
+                comp = er.get("company_name") or ""
+                desc = er.get("description") or ""
+                rel = _compute_role_relevance(t, desc, job_title, job_desc)
+                exp_items.append({
+                    "title": t,
+                    "company": comp,
+                    "duration_years": dur_y,
+                    "relevance": rel,
+                    "relevant_years": round(dur_y * rel, 1),
+                    "description": desc,
+                })
+        except Exception as exc:
+            logger.debug("FastMatch: error fetching experiences for breakdown: %s", exc)
 
     # 4. Fetch Job Requirements (name, minimum_years, is_required)
     job_reqs: list[dict[str, Any]] = []
@@ -412,9 +449,59 @@ async def _compute_fast_match_breakdown(
                 if re.search(rf"\b{re.escape(s.lower())}\b", desc_lower) and not any(jr["name"].lower() == s.lower() for jr in job_reqs):
                     job_reqs.append({"name": s, "minimum_years": 0, "is_required": True})
 
-    # 5. Match calculation with normalization (match / missing check)
+    # 5. Match calculation with accent-aware normalization, tech aliases & alias groups
+    def _remove_accents(text_str: str) -> str:
+        text_str = text_str.replace("đ", "d").replace("Đ", "d")
+        normalized = unicodedata.normalize("NFKD", text_str)
+        return "".join(c for c in normalized if not unicodedata.combining(c))
+
     def _norm(name: str) -> str:
-        return re.sub(r"[^a-z0-9]", "", name.lower())
+        s = name.strip().lower()
+        s = s.replace("c#", "csharp").replace("c++", "cpp").replace(".net", "dotnet").replace("node.js", "nodejs")
+        s = _remove_accents(s)
+        return re.sub(r"[^a-z0-9]", "", s)
+
+    # Common cross-lingual, acronym & methodology synonym clusters
+    SKILL_ALIASES: dict[str, set[str]] = {
+        "english": {
+            "english", "tienganh", "tienganhtot", "tienganhgiaotiep", "tienganhgiaotieptot",
+            "aptis", "ielts", "toeic", "toefl", "b1", "b2", "c1", "aptisesolgeneralb2",
+        },
+        "agilescrum": {
+            "agile", "scrum", "agilescrum", "quytrinhagile", "quytrinhagilescrum",
+            "amhieuquytrinhagilescrum", "hieuquytrinhagilescrum",
+        },
+        "srsbrd": {
+            "srs", "brd", "srsbrd", "viettailieusrsbrd", "bietviettailieusrsbrd",
+            "viettailieusrs", "viettailieubrd", "tailieusrsbrd",
+        },
+        "phantichyeucau": {
+            "phantichyeucau", "requirementanalysis", "requirementsanalysis",
+            "phantichnghiepvu", "businessanalysis", "kynangphantichyeucau",
+        },
+        "tuduylogic": {
+            "tuduylogic", "tuduylogictot", "logicalthinking", "kynangtuduylogic",
+        },
+        "giaotieptot": {
+            "giaotiep", "giaotieptot", "communicationskills", "kynanggiaotiep",
+            "giaotiephieuqua", "giaotieptinhtao",
+        },
+    }
+
+    def _skills_match(c_norm: str, r_norm: str) -> bool:
+        if not c_norm or not r_norm:
+            return False
+        if c_norm == r_norm:
+            return True
+        for group in SKILL_ALIASES.values():
+            if c_norm in group and r_norm in group:
+                return True
+        # Allow substring match ONLY when both tokens are long enough (>= 4 chars)
+        # Prevents short tokens like 'c' (from C#), 'go', 'js' from matching arbitrary words
+        if len(c_norm) >= 4 and len(r_norm) >= 4:
+            if c_norm in r_norm or r_norm in c_norm:
+                return True
+        return False
 
     cand_norm_map = {_norm(s): (s, info) for s, info in cand_skills.items()}
 
@@ -427,13 +514,10 @@ async def _compute_fast_match_breakdown(
         norm_r = _norm(req_name)
 
         found_cand_skill = None
-        if norm_r in cand_norm_map:
-            found_cand_skill = cand_norm_map[norm_r]
-        else:
-            for c_norm, c_val in cand_norm_map.items():
-                if norm_r in c_norm or c_norm in norm_r:
-                    found_cand_skill = c_val
-                    break
+        for c_norm, c_val in cand_norm_map.items():
+            if _skills_match(c_norm, norm_r):
+                found_cand_skill = c_val
+                break
 
         if found_cand_skill:
             matched_skills.append(req_name)
@@ -444,34 +528,54 @@ async def _compute_fast_match_breakdown(
 
     # 6. Education details for section 3
     edu_summary = ""
-    try:
-        e_res = await db.execute(
-            text("SELECT degree, field_of_study, institution FROM educations WHERE candidate_id = :cid ORDER BY started_on DESC LIMIT 1"),
-            {"cid": candidate_id},
-        )
-        e_row = e_res.mappings().first()
-        if e_row:
-            deg = e_row.get("degree") or ""
-            fld = e_row.get("field_of_study") or ""
-            inst = e_row.get("institution") or ""
-            parts = [p for p in [deg, f"ngành {fld}" if fld else "", f"tại {inst}" if inst else ""] if p]
-            edu_summary = " ".join(parts)
-    except Exception as exc:
-        logger.debug("FastMatch: error fetching education for breakdown: %s", exc)
+    if cv_id:
+        try:
+            res = await db.execute(
+                text("SELECT metadata FROM cvs WHERE id = :cv_id"),
+                {"cv_id": cv_id},
+            )
+            row = res.mappings().first()
+            if row and row.get("metadata") and isinstance(row["metadata"], dict):
+                edus = row["metadata"].get("educations") or []
+                if edus and isinstance(edus, list) and isinstance(edus[0], dict):
+                    e_item = edus[0]
+                    deg = e_item.get("degree") or ""
+                    fld = e_item.get("field_of_study") or ""
+                    inst = e_item.get("institution") or ""
+                    parts = [p for p in [deg, f"ngành {fld}" if fld else "", f"tại {inst}" if inst else ""] if p]
+                    edu_summary = " ".join(parts)
+        except Exception as exc:
+            logger.debug("FastMatch: error fetching CV education for breakdown: %s", exc)
+    else:
+        try:
+            e_res = await db.execute(
+                text("SELECT degree, field_of_study, institution FROM educations WHERE candidate_id = :cid ORDER BY started_on DESC LIMIT 1"),
+                {"cid": candidate_id},
+            )
+            e_row = e_res.mappings().first()
+            if e_row:
+                deg = e_row.get("degree") or ""
+                fld = e_row.get("field_of_study") or ""
+                inst = e_row.get("institution") or ""
+                parts = [p for p in [deg, f"ngành {fld}" if fld else "", f"tại {inst}" if inst else ""] if p]
+                edu_summary = " ".join(parts)
+        except Exception as exc:
+            logger.debug("FastMatch: error fetching education for breakdown: %s", exc)
 
     # 7. Assemble 3-part structured explanation
     explanation_sections: list[str] = []
+    source_label = f"Bản CV ({cv_filename})" if (cv_id and cv_filename) else ("Bản CV ứng tuyển" if cv_id else "Hồ sơ")
 
     # Section 1: Skills (matched vs missing)
     total_req = len(job_reqs) if job_reqs else (len(matched_skills) + len(missing_skills))
     if matched_skills and missing_skills:
-        s1 = f"1. Kỹ năng chuyên môn: Trùng khớp {len(matched_skills)}/{total_req} kỹ năng ({', '.join(matched_skills[:6])}). Còn thiếu: {', '.join(missing_skills[:4])}."
+        s1 = f"1. Kỹ năng chuyên môn: {source_label} trùng khớp {len(matched_skills)}/{total_req} kỹ năng ({', '.join(matched_skills[:6])}). Còn thiếu: {', '.join(missing_skills[:4])}."
     elif matched_skills and not missing_skills:
-        s1 = f"1. Kỹ năng chuyên môn: Đáp ứng toàn diện {len(matched_skills)}/{total_req} kỹ năng ({', '.join(matched_skills[:6])}). Nền tảng chuyên môn rất phù hợp với vị trí."
+        s1 = f"1. Kỹ năng chuyên môn: {source_label} đáp ứng toàn diện {len(matched_skills)}/{total_req} kỹ năng ({', '.join(matched_skills[:6])}). Nền tảng chuyên môn rất phù hợp với vị trí."
     elif not matched_skills and missing_skills:
-        s1 = f"1. Kỹ năng chuyên môn: Hồ sơ hiện tại chưa ghi nhận các kỹ năng thiết yếu mà vị trí yêu cầu ({', '.join(missing_skills[:5])})."
+        s1 = f"1. Kỹ năng chuyên môn: {source_label} chưa ghi nhận các kỹ năng thiết yếu mà vị trí yêu cầu ({', '.join(missing_skills[:5])})."
     else:
-        s1 = "1. Kỹ năng chuyên môn: Không có yêu cầu kỹ năng cụ thể được ghi nhận."
+        s1 = f"1. Kỹ năng chuyên môn: {source_label} không có yêu cầu kỹ năng cụ thể được ghi nhận."
     explanation_sections.append(s1)
 
     # Section 2: Role Experience
@@ -904,6 +1008,18 @@ async def deep_match_recruiter_endpoint(
     questions_dump = [q.model_dump() for q in screening_result.suggested_interview_questions]
     risk_dump = screening_result.risk_analysis.model_dump()
 
+    # Ensure recruiter_id is a valid users.id (fallback if caller passed recruiter_profile.id)
+    recruiter_user_id = payload.recruiter_id
+    try:
+        user_check = (await db.execute(text("SELECT id FROM users WHERE id = :uid"), {"uid": recruiter_user_id})).first()
+        if not user_check:
+            rp = (await db.execute(text("SELECT user_id FROM recruiter_profiles WHERE id = :rpid"), {"rpid": recruiter_user_id})).first()
+            if rp and rp[0]:
+                recruiter_user_id = rp[0]
+                logger.info("Resolved recruiter_profile.id %s to user_id %s", payload.recruiter_id, recruiter_user_id)
+    except Exception as exc:
+        logger.debug("Recruiter user fallback resolution failed: %s", exc)
+
     try:
         screening_stmt = select(RecruiterApplicationScreening).where(
             RecruiterApplicationScreening.application_id == payload.application_id,
@@ -912,7 +1028,7 @@ async def deep_match_recruiter_endpoint(
         screening = (await db.execute(screening_stmt)).scalars().first()
         if not screening:
             screening = RecruiterApplicationScreening(
-                recruiter_id=payload.recruiter_id,
+                recruiter_id=recruiter_user_id,
                 application_id=payload.application_id,
                 job_id=payload.job_id,
                 cv_id=cv_id,
@@ -925,7 +1041,7 @@ async def deep_match_recruiter_endpoint(
             )
             db.add(screening)
         else:
-            screening.recruiter_id = payload.recruiter_id
+            screening.recruiter_id = recruiter_user_id
             screening.cv_id = cv_id
             screening.hiring_recommendation = screening_result.hiring_recommendation
             screening.risk_analysis = risk_dump

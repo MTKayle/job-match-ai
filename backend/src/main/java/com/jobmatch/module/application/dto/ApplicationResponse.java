@@ -26,8 +26,16 @@ public class ApplicationResponse {
     private String jobTitle;
     private UUID cvId;
     private String cvOriginalFilename;
+    private java.util.Map<String, Object> cvMetadata;
     private ApplicationStatus status;
     private Boolean isLocked;
+    private java.math.BigDecimal matchScore;
+    private java.math.BigDecimal skillScore;
+    private java.math.BigDecimal experienceScore;
+    private java.math.BigDecimal educationScore;
+    private String matchExplanation;
+    private java.util.List<String> matchedSkills;
+    private java.util.List<String> missingSkills;
     private ZonedDateTime createdAt;
     private ZonedDateTime updatedAt;
 }

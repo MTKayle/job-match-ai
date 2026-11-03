@@ -169,9 +169,10 @@ public class JobController {
     public ResponseEntity<MatchResultResponse> getMatchResult(
             @AuthenticationPrincipal UserPrincipal principal,
             @PathVariable("id") UUID jobId,
+            @RequestParam(name = "cvId", required = false) UUID cvId,
             @RequestParam(name = "refresh", defaultValue = "false") boolean refresh
     ) {
-        MatchResultResponse response = matchService.getMatchResult(principal.getId(), jobId, refresh);
+        MatchResultResponse response = matchService.getMatchResult(principal.getId(), jobId, cvId, refresh);
         if (response == null) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
         }
