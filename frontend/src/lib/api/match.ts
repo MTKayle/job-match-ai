@@ -28,7 +28,8 @@ export interface BackendMatchResultResponse {
 export async function getJobMatchApi(
   jobId: string,
   cvId?: string,
-  refresh: boolean = false
+  refresh: boolean = false,
+  locale?: string
 ): Promise<BackendMatchResultResponse | null> {
   if (!isUuid(jobId) || (cvId && !isUuid(cvId))) {
     return null;
@@ -37,13 +38,14 @@ export async function getJobMatchApi(
     const params = new URLSearchParams();
     if (cvId) params.append("cvId", cvId);
     if (refresh) params.append("refresh", "true");
+    if (locale) params.append("locale", locale);
     const query = params.toString() ? `?${params.toString()}` : "";
 
     return await apiClient<BackendMatchResultResponse>(`/api/v1/jobs/${jobId}/match${query}`, {
       method: "GET",
       requiresAuth: true,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     // Graceful degradation on any client/server error or offline AI
     return null;
   }
@@ -56,7 +58,8 @@ export async function getJobMatchApi(
 export async function getCandidateCoachingApi(
   jobId: string,
   cvId?: string,
-  forceRefresh: boolean = false
+  forceRefresh: boolean = false,
+  locale?: string
 ): Promise<import("@/types").CandidateDeepMatchResult | null> {
   if (!isUuid(jobId) || (cvId && !isUuid(cvId))) {
     return null;
@@ -65,13 +68,14 @@ export async function getCandidateCoachingApi(
     const query = new URLSearchParams();
     if (cvId) query.append("cvId", cvId);
     if (forceRefresh) query.append("forceRefresh", "true");
+    if (locale) query.append("locale", locale);
 
     const endpoint = `/api/v1/jobs/${jobId}/coaching${query.toString() ? `?${query.toString()}` : ""}`;
     return await apiClient<import("@/types").CandidateDeepMatchResult>(endpoint, {
       method: "GET",
       requiresAuth: true,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     return null;
   }
 }

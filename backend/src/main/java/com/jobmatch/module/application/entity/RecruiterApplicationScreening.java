@@ -46,6 +46,15 @@ public class RecruiterApplicationScreening {
     @Builder.Default
     private Integer jdVersion = 1;
 
+    @Column(name = "locale", nullable = false, length = 10)
+    @Builder.Default
+    private String locale = "vi";
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "translations", columnDefinition = "jsonb", nullable = false)
+    @Builder.Default
+    private String translations = "{}";
+
     @Column(name = "hiring_recommendation", nullable = false, length = 50)
     private String hiringRecommendation;
 

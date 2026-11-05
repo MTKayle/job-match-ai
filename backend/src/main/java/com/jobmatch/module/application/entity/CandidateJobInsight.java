@@ -43,6 +43,15 @@ public class CandidateJobInsight {
     @Builder.Default
     private Integer jdVersion = 1;
 
+    @Column(name = "locale", nullable = false, length = 10)
+    @Builder.Default
+    private String locale = "vi";
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "translations", columnDefinition = "jsonb", nullable = false)
+    @Builder.Default
+    private String translations = "{}";
+
     @Column(name = "match_score", nullable = false, precision = 5, scale = 4)
     private BigDecimal matchScore;
 

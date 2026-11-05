@@ -12,6 +12,16 @@ export const CANDIDATE_REFRESH_TOKEN_KEY = "jobmatch_candidate_refresh_token";
 export const RECRUITER_ACCESS_TOKEN_KEY = "jobmatch_recruiter_access_token";
 export const RECRUITER_REFRESH_TOKEN_KEY = "jobmatch_recruiter_refresh_token";
 export const ACTIVE_ROLE_KEY = "jobmatch_user_role";
+export const LOCALE_KEY = "jobmatch_locale";
+
+export function getStoredLocale(): "vi" | "en" {
+  if (typeof window === "undefined") return "vi";
+  try {
+    const stored = localStorage.getItem(LOCALE_KEY);
+    if (stored === "vi" || stored === "en") return stored;
+  } catch {}
+  return "vi";
+}
 
 export interface ApiErrorResponse {
   status: number;
@@ -127,31 +137,6 @@ export function determineRequiredRole(endpoint: string): "candidate" | "recruite
   return null;
 }
 
-const DEMO_CREDENTIALS = {
-  candidate: { email: "thanhvanguyen90@gmail.com", password: "12345678" },
-  recruiter: { email: "thanhvanguyen902@gmail.com", password: "12345678" },
-};
-
-async function loginDemoRole(role: "candidate" | "recruiter"): Promise<string | null> {
-  try {
-    const creds = DEMO_CREDENTIALS[role];
-    const res = await fetch(`${API_BASE_URL}/api/v1/auth/login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(creds),
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (data?.tokens?.accessToken) {
-      saveRoleTokens(role, data.tokens.accessToken, data.tokens.refreshToken);
-      return data.tokens.accessToken;
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
 let isRefreshing = false;
 let refreshSubscribers: ((token: string | null) => void)[] = [];
 
@@ -206,6 +191,11 @@ export async function apiClient<T>(endpoint: string, options: RequestOptions = {
   const isFormData = body instanceof FormData;
   if (!isFormData && !requestHeaders.has("Content-Type")) {
     requestHeaders.set("Content-Type", "application/json");
+  }
+
+  // Attach dynamic Accept-Language header if not explicitly specified
+  if (!requestHeaders.has("Accept-Language")) {
+    requestHeaders.set("Accept-Language", getStoredLocale());
   }
 
   // Attach Role-Aware Bearer token if required

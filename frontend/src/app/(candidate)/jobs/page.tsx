@@ -71,7 +71,8 @@ function JobsPageContent() {
   const [copiedLink, setCopiedLink] = useState(false);
   const [previewCvId, setPreviewCvId] = useState<string | null>(null);
 
-  const { savedJobIds, toggleSaveJob, appliedJobIds, syncAppliedJobs, cvs } = useAppStore();
+  const { language, savedJobIds, toggleSaveJob, appliedJobIds, syncAppliedJobs, cvs } = useAppStore();
+  const isEn = language === "en";
 
   useEffect(() => {
     syncAppliedJobs();
@@ -108,7 +109,7 @@ function JobsPageContent() {
           pageRes.content.map(async (bJob) => {
             const adapted = adaptBackendJob(bJob);
             try {
-              const matchRes = await getJobMatchApi(bJob.id);
+              const matchRes = await getJobMatchApi(bJob.id, undefined, false, language);
               if (matchRes && matchRes.overallScore !== undefined && matchRes.overallScore !== null) {
                 const s = Number(matchRes.overallScore);
                 const normalized = s <= 1 ? Math.round(s * 100) : Math.round(s);
@@ -170,7 +171,7 @@ function JobsPageContent() {
 
   useEffect(() => {
     loadJobs();
-  }, [searchQuery, queryParam, locationFilter, workplaceFilter, minScoreFilter, jobIdParam, onlySaved, savedJobIds]);
+  }, [searchQuery, queryParam, locationFilter, workplaceFilter, minScoreFilter, jobIdParam, onlySaved, savedJobIds, language]);
 
   // Re-sort existing jobs immediately when user changes score sort order
   useEffect(() => {
@@ -196,7 +197,7 @@ function JobsPageContent() {
 
           const [reqs, matchResult] = await Promise.all([
             listJobRequirementsApi(selectedJob.id).catch(() => []),
-            getJobMatchApi(selectedJob.id, effectiveCvId).catch(() => null),
+            getJobMatchApi(selectedJob.id, effectiveCvId, false, language).catch(() => null),
           ]);
 
           if (reqs && reqs.length > 0) {
@@ -230,17 +231,26 @@ function JobsPageContent() {
               overallScore: normalizedScore,
               matchedSkills: realMatched,
               missingSkills: realMissing,
-              relevantExperienceSummary: "Kinh nghiệm và kỹ năng của bạn đã được đối sánh qua AI Vector Matching & Explainable Fast Match.",
-              explanation: matchResult.explanation || `Độ tương thích đạt ${normalizedScore}%.`,
+              relevantExperienceSummary: isEn
+                ? "Your experience and skills have been matched via AI Vector Matching & Explainable Fast Match."
+                : "Kinh nghiệm và kỹ năng của bạn đã được đối sánh qua AI Vector Matching & Explainable Fast Match.",
+              explanation: matchResult.explanation || (isEn ? `Match score reaches ${normalizedScore}%.` : `Độ tương thích đạt ${normalizedScore}%.`),
               skillGapAnalysis: realMissing.map((s) => ({
                 missingSkill: s,
                 importance: "Medium",
-                recommendation: `Bổ sung kiến thức thực tế về ${s} để đạt điểm tương thích tối đa.`,
+                recommendation: isEn
+                  ? `Acquire hands-on knowledge of ${s} to optimize your match score.`
+                  : `Bổ sung kiến thức thực tế về ${s} để đạt điểm tương thích tối đa.`,
               })),
-              interviewPreparationTips: [
-                "Chuẩn bị kỹ phần kiến trúc và kinh nghiệm thực chiến với các kỹ năng cốt lõi.",
-                "Tập trung trả lời các câu hỏi tình huống liên quan đến tối ưu hóa hiệu năng.",
-              ],
+              interviewPreparationTips: isEn
+                ? [
+                    "Review architecture and hands-on experience with core required skills.",
+                    "Focus on situational questions related to performance optimization and system design.",
+                  ]
+                : [
+                    "Chuẩn bị kỹ phần kiến trúc và kinh nghiệm thực chiến với các kỹ năng cốt lõi.",
+                    "Tập trung trả lời các câu hỏi tình huống liên quan đến tối ưu hóa hiệu năng.",
+                  ],
             };
             setMatchAnalysis(breakdown);
             setSelectedJob((prev) => (prev ? { ...prev, matchScore: normalizedScore } : null));
@@ -257,7 +267,9 @@ function JobsPageContent() {
             matchedSkills: [],
             missingSkills: [],
             relevantExperienceSummary: "",
-            explanation: `Chưa có dữ liệu phân tích tương thích AI cho vị trí ${selectedJob.title}.`,
+            explanation: isEn
+              ? `No AI match analysis available yet for ${selectedJob.title}.`
+              : `Chưa có dữ liệu phân tích tương thích AI cho vị trí ${selectedJob.title}.`,
             skillGapAnalysis: [],
             interviewPreparationTips: [],
           });
@@ -269,7 +281,7 @@ function JobsPageContent() {
 
       fetchDetail();
     }
-  }, [selectedJob?.id, previewCvId, appliedJobIds]);
+  }, [selectedJob?.id, previewCvId, appliedJobIds, language]);
 
   const handleShare = () => {
     if (typeof window !== "undefined") {

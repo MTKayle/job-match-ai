@@ -15,7 +15,6 @@ export function AuthInitializer() {
   const initAuth = useAppStore((state) => state.initAuth);
   const currentRole = useAppStore((state) => state.currentRole);
   const setRole = useAppStore((state) => state.setRole);
-  const switchDemoRole = useAppStore((state) => state.switchDemoRole);
   const initializedRef = useRef(false);
 
   // 1. Initial auth check
@@ -45,7 +44,15 @@ export function AuthInitializer() {
         return;
       }
 
-      // Priority 2: If current page is candidate route (jobs, CV, interview, applications)
+      // Priority 2: If user is saved/authenticated as recruiter, preserve recruiter role
+      if (savedRole === "recruiter") {
+        if (currentRole !== "recruiter") {
+          setRole("recruiter");
+        }
+        return;
+      }
+
+      // Priority 3: If current page is candidate route (jobs, CV, interview, applications)
       if (
         pathname.startsWith("/jobs") ||
         pathname.startsWith("/cv") ||
@@ -60,7 +67,7 @@ export function AuthInitializer() {
       }
 
       // Priority 3: Shared routes (e.g., '/', '/profile') -> Restore saved role from localStorage
-      if (savedRole && (savedRole === "recruiter" || savedRole === "candidate")) {
+      if (savedRole === "candidate") {
         if (currentRole !== savedRole) {
           setRole(savedRole);
         }

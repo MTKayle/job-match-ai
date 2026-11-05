@@ -184,16 +184,20 @@ export async function updateApplicationCvApi(
  */
 export async function getApplicationScreeningApi(
   id: string,
-  forceRefresh: boolean = false
+  forceRefresh: boolean = false,
+  locale?: string
 ): Promise<import("@/types").RecruiterDeepMatchResult | null> {
   try {
-    const endpoint = `/api/v1/applications/${id}/screening${forceRefresh ? "?forceRefresh=true" : ""}`;
+    const query = new URLSearchParams();
+    if (forceRefresh) query.append("forceRefresh", "true");
+    if (locale) query.append("locale", locale);
+    const endpoint = `/api/v1/applications/${id}/screening${query.toString() ? `?${query.toString()}` : ""}`;
     return await apiClient<import("@/types").RecruiterDeepMatchResult>(endpoint, {
       method: "GET",
       requiresAuth: true,
     });
   } catch (err: any) {
-    if (err.status === 503 || err.status === 404) {
+    if (err?.status === 503 || err?.status === 404) {
       return null;
     }
     throw err;

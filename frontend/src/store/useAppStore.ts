@@ -38,7 +38,7 @@ interface AppState {
 
   // Real Backend API methods
   initAuth: () => Promise<void>;
-  loginWithApi: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
+  loginWithApi: (email: string, password: string) => Promise<{ success: boolean; role?: UserRole; error?: string }>;
   switchDemoRole: (role: UserRole) => Promise<{ success: boolean; error?: string }>;
   registerWithApi: (fullName: string, email: string, password: string, role: UserRole) => Promise<{ success: boolean; error?: string }>;
   logoutWithApi: () => Promise<void>;
@@ -68,6 +68,17 @@ interface AppState {
   activeInterviewSession: InterviewSession | null;
   setActiveInterviewSession: (session: InterviewSession | null) => void;
 }
+
+export const LOCALE_STORAGE_KEY = "jobmatch_locale";
+
+const getInitialLanguage = (): "vi" | "en" => {
+  if (typeof window === "undefined") return "vi";
+  try {
+    const raw = localStorage.getItem(LOCALE_STORAGE_KEY);
+    if (raw === "en" || raw === "vi") return raw;
+  } catch {}
+  return "vi";
+};
 
 const getInitialSavedJobs = (): string[] => {
   if (typeof window === "undefined") return [];
@@ -235,8 +246,15 @@ function parseCvMetadataToExtractedData(
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
-  language: "vi",
-  setLanguage: (lang) => set({ language: lang }),
+  language: getInitialLanguage(),
+  setLanguage: (lang) => {
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem(LOCALE_STORAGE_KEY, lang);
+      } catch {}
+    }
+    set({ language: lang });
+  },
 
   currentRole: "candidate",
   setRole: (role) => {
@@ -246,7 +264,6 @@ export const useAppStore = create<AppState>((set, get) => ({
       } catch {}
     }
     set({ currentRole: role });
-    get().switchDemoRole(role).catch(() => {});
     get().syncNotifications().catch(() => {});
   },
 
@@ -708,7 +725,15 @@ export const useAppStore = create<AppState>((set, get) => ({
             : state.candidate,
         recruiter:
           role === "recruiter"
-            ? { ...state.recruiter, id: res.user.id, name: res.user.fullName, email: res.user.email }
+            ? {
+                ...state.recruiter,
+                id: res.user.id,
+                name: res.user.fullName,
+                email: res.user.email,
+                avatar:
+                  state.recruiter.avatar ||
+                  `https://ui-avatars.com/api/?name=${encodeURIComponent(res.user.fullName || "Recruiter")}&background=0D8ABC&color=fff`,
+              }
             : state.recruiter,
       }));
 
@@ -732,8 +757,13 @@ export const useAppStore = create<AppState>((set, get) => ({
           // Profile may not be created yet
         }
       }
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem("jobmatch_user_role", role);
+        } catch {}
+      }
       get().syncNotifications().catch(() => {});
-      return { success: true };
+      return { success: true, role };
     } catch (err: any) {
       const msg = err.message || "Đăng nhập thất bại";
       set({ isLoadingAuth: false, authError: msg });
@@ -742,11 +772,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   switchDemoRole: async (role) => {
-    if (role === "recruiter") {
-      return get().loginWithApi("thanhvanguyen902@gmail.com", "12345678");
-    } else {
-      return get().loginWithApi("thanhvanguyen90@gmail.com", "12345678");
-    }
+    get().setRole(role);
+    return { success: true };
   },
 
   registerWithApi: async (fullName, email, password, role) => {

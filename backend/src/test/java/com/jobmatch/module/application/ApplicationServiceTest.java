@@ -207,10 +207,35 @@ class ApplicationServiceTest {
 
         when(recruiterProfileRepository.findByUserId(recruiterUserId)).thenReturn(Optional.of(recruiter));
         when(applicationRepository.findById(appId)).thenReturn(Optional.of(application));
-        when(aiServiceClient.computeRecruiterDeepMatch(recruiter.getId(), appId, jobId, cvId, false))
+        when(aiServiceClient.computeRecruiterDeepMatch(recruiterUserId, appId, jobId, cvId, false, "vi"))
                 .thenReturn(mockResult);
 
         RecruiterDeepMatchResult result = applicationService.getApplicationScreening(recruiterUserId, appId, false);
+
+        assertThat(result).isNotNull();
+        assertThat(result.getHiringRecommendation()).isEqualTo("YES");
+    }
+
+    @Test
+    @DisplayName("getApplicationScreening: with English locale propagates to AI client")
+    void getApplicationScreening_withLocale_Success() {
+        UUID appId = UUID.randomUUID();
+        Application application = Application.builder()
+                .id(appId).candidate(candidate).job(job).cv(cv).status(ApplicationStatus.APPLIED).build();
+
+        RecruiterDeepMatchResult mockResult = RecruiterDeepMatchResult.builder()
+                .applicationId(appId)
+                .jobId(jobId)
+                .cvId(cvId)
+                .hiringRecommendation("YES")
+                .build();
+
+        when(recruiterProfileRepository.findByUserId(recruiterUserId)).thenReturn(Optional.of(recruiter));
+        when(applicationRepository.findById(appId)).thenReturn(Optional.of(application));
+        when(aiServiceClient.computeRecruiterDeepMatch(recruiterUserId, appId, jobId, cvId, false, "en"))
+                .thenReturn(mockResult);
+
+        RecruiterDeepMatchResult result = applicationService.getApplicationScreening(recruiterUserId, appId, false, "en");
 
         assertThat(result).isNotNull();
         assertThat(result.getHiringRecommendation()).isEqualTo("YES");

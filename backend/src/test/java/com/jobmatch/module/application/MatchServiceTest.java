@@ -131,7 +131,7 @@ class MatchServiceTest {
                 .matchedSkills(List.of("Java", "Spring Boot"))
                 .missingSkills(List.of("Docker"))
                 .build();
-        when(aiServiceClient.getFastMatch(candidateId, jobId, appliedCvId)).thenReturn(fastResult);
+        when(aiServiceClient.getFastMatch(candidateId, jobId, appliedCvId, "vi")).thenReturn(fastResult);
 
         MatchResultResponse response = matchService.getMatchResult(userId, jobId, null, false);
 
@@ -164,7 +164,7 @@ class MatchServiceTest {
                 .matchedSkills(List.of("React"))
                 .missingSkills(List.of("Java", "Spring Boot"))
                 .build();
-        when(aiServiceClient.getFastMatch(candidateId, jobId, previewCvId)).thenReturn(previewResult);
+        when(aiServiceClient.getFastMatch(candidateId, jobId, previewCvId, "vi")).thenReturn(previewResult);
 
         MatchResultResponse response = matchService.getMatchResult(userId, jobId, previewCvId, false);
 
@@ -205,5 +205,180 @@ class MatchServiceTest {
         assertThat(response.getMatchedSkills()).contains("PostgreSQL");
 
         verify(matchResultRepository).findByCandidateIdAndJobId(candidateId, jobId);
+    }
+
+    @Test
+    @DisplayName("getCandidateCoaching: with locale propagates locale to AiServiceClient")
+    void getCandidateCoaching_withLocale_PropagatesToAiClient() {
+        when(candidateProfileRepository.findByUserId(userId)).thenReturn(Optional.of(candidate));
+        when(jobRepository.existsById(jobId)).thenReturn(true);
+        when(cvRepository.findByCandidateIdOrderByCreatedAtDesc(candidateId)).thenReturn(List.of(appliedCv));
+
+        com.jobmatch.core.client.dto.CandidateDeepMatchResult mockCoaching = com.jobmatch.core.client.dto.CandidateDeepMatchResult.builder()
+                .candidateId(candidateId)
+                .cvId(appliedCvId)
+                .jobId(jobId)
+                .matchScore(new BigDecimal("0.8900"))
+                .strengths(List.of("Strong Java fundamentals"))
+                .build();
+        when(aiServiceClient.computeCandidateDeepMatch(candidateId, appliedCvId, jobId, false, "en"))
+                .thenReturn(mockCoaching);
+
+        com.jobmatch.core.client.dto.CandidateDeepMatchResult result =
+                matchService.getCandidateCoaching(userId, jobId, null, false, "en");
+
+        assertThat(result).isNotNull();
+        assertThat(result.getMatchScore()).isEqualTo(new BigDecimal("0.8900"));
+        assertThat(result.getStrengths()).containsExactly("Strong Java fundamentals");
+    }
+
+    @Test
+    @DisplayName("getMatchResult: with English locale provides English fallback explanation for applied job")
+    void getMatchResult_withEnglishLocale_ReturnsEnglishFallbackExplanation() {
+        when(candidateProfileRepository.findByUserId(userId)).thenReturn(Optional.of(candidate));
+        when(jobRepository.findById(jobId)).thenReturn(Optional.of(job));
+        when(applicationRepository.findByCandidateIdAndJobId(candidateId, jobId)).thenReturn(Optional.of(application));
+
+        ApplicationMatch appMatch = ApplicationMatch.builder()
+                .id(UUID.randomUUID())
+                .application(application)
+                .cv(appliedCv)
+                .overallScore(new BigDecimal("0.8500"))
+                .skillScore(new BigDecimal("0.9000"))
+                .experienceScore(new BigDecimal("0.8000"))
+                .educationScore(new BigDecimal("0.7500"))
+                .createdAt(ZonedDateTime.now())
+                .build();
+        when(applicationMatchRepository.findByApplicationId(application.getId())).thenReturn(Optional.of(appMatch));
+
+        // AI service returns fast match with null explanation to trigger fallback
+        FastMatchResult fastResultWithoutExplanation = FastMatchResult.builder()
+                .candidateId(candidateId)
+                .jobId(jobId)
+                .overallScore(new BigDecimal("0.8500"))
+                .skillScore(new BigDecimal("0.9000"))
+                .experienceScore(new BigDecimal("0.8000"))
+                .educationScore(new BigDecimal("0.7500"))
+                .educationStatus("SCORED")
+                .explanation(null)
+                .build();
+        when(aiServiceClient.getFastMatch(candidateId, jobId, appliedCvId, "en")).thenReturn(fastResultWithoutExplanation);
+
+        MatchResultResponse response = matchService.getMatchResult(userId, jobId, null, false, "en");
+
+        assertThat(response).isNotNull();
+        assertThat(response.getExplanation()).startsWith("Evaluation score from applied CV:");
+    }
+
+    @Test
+    @DisplayName("getMatchResult: with English locale propagates 'en' to FastMatch for applied job")
+    void getMatchResult_withExplicitEnglishLocale_propagatesLocaleToFastMatch_forAppliedJob() {
+        when(candidateProfileRepository.findByUserId(userId)).thenReturn(Optional.of(candidate));
+        when(jobRepository.findById(jobId)).thenReturn(Optional.of(job));
+        when(applicationRepository.findByCandidateIdAndJobId(candidateId, jobId)).thenReturn(Optional.of(application));
+
+        ApplicationMatch appMatch = ApplicationMatch.builder()
+                .id(UUID.randomUUID())
+                .application(application)
+                .cv(appliedCv)
+                .overallScore(new BigDecimal("0.8800"))
+                .skillScore(new BigDecimal("0.9200"))
+                .experienceScore(new BigDecimal("0.8500"))
+                .educationScore(new BigDecimal("0.8000"))
+                .createdAt(ZonedDateTime.now())
+                .build();
+        when(applicationMatchRepository.findByApplicationId(application.getId())).thenReturn(Optional.of(appMatch));
+
+        FastMatchResult englishFastResult = FastMatchResult.builder()
+                .candidateId(candidateId)
+                .jobId(jobId)
+                .overallScore(new BigDecimal("0.8800"))
+                .skillScore(new BigDecimal("0.9200"))
+                .experienceScore(new BigDecimal("0.8500"))
+                .educationScore(new BigDecimal("0.8000"))
+                .educationStatus("SCORED")
+                .explanation("Candidate possesses strong Java experience and cloud foundations.")
+                .matchedSkills(List.of("Java", "Spring Boot", "AWS"))
+                .missingSkills(List.of("Kubernetes"))
+                .build();
+        when(aiServiceClient.getFastMatch(candidateId, jobId, appliedCvId, "en")).thenReturn(englishFastResult);
+
+        MatchResultResponse response = matchService.getMatchResult(userId, jobId, null, false, "en");
+
+        assertThat(response).isNotNull();
+        assertThat(response.getExplanation()).contains("strong Java experience");
+        verify(aiServiceClient).getFastMatch(candidateId, jobId, appliedCvId, "en");
+    }
+
+    @Test
+    @DisplayName("getMatchResult: with English locale propagates 'en' to FastMatch for preview CV")
+    void getMatchResult_withExplicitEnglishLocale_propagatesLocaleToFastMatch_forCvPreview() {
+        when(candidateProfileRepository.findByUserId(userId)).thenReturn(Optional.of(candidate));
+        when(jobRepository.findById(jobId)).thenReturn(Optional.of(job));
+        when(applicationRepository.findByCandidateIdAndJobId(candidateId, jobId)).thenReturn(Optional.empty());
+        when(cvRepository.findByIdAndCandidateId(previewCvId, candidateId)).thenReturn(Optional.of(previewCv));
+
+        FastMatchResult englishPreviewResult = FastMatchResult.builder()
+                .candidateId(candidateId)
+                .jobId(jobId)
+                .overallScore(new BigDecimal("0.7200"))
+                .skillScore(new BigDecimal("0.7500"))
+                .experienceScore(new BigDecimal("0.7000"))
+                .educationScore(new BigDecimal("0.7000"))
+                .educationStatus("SCORED")
+                .explanation("Candidate matches 72% based on Frontend skills in CV: Preview_React_CV.pdf")
+                .matchedSkills(List.of("React", "TypeScript"))
+                .missingSkills(List.of("Java"))
+                .build();
+        when(aiServiceClient.getFastMatch(candidateId, jobId, previewCvId, "en")).thenReturn(englishPreviewResult);
+
+        MatchResultResponse response = matchService.getMatchResult(userId, jobId, previewCvId, false, "en");
+
+        assertThat(response).isNotNull();
+        assertThat(response.getExplanation()).contains("Candidate matches 72%");
+        verify(aiServiceClient).getFastMatch(candidateId, jobId, previewCvId, "en");
+    }
+
+    @Test
+    @DisplayName("getMatchResult: with English locale propagates 'en' to FastMatch when refreshing profile match")
+    void getMatchResult_withExplicitEnglishLocale_propagatesLocaleToFastMatch_forProfileMatch() {
+        when(candidateProfileRepository.findByUserId(userId)).thenReturn(Optional.of(candidate));
+        when(jobRepository.findById(jobId)).thenReturn(Optional.of(job));
+        when(applicationRepository.findByCandidateIdAndJobId(candidateId, jobId)).thenReturn(Optional.empty());
+
+        MatchResult existingMatch = MatchResult.builder()
+                .id(UUID.randomUUID())
+                .candidate(candidate)
+                .job(job)
+                .overallScore(new BigDecimal("0.7500"))
+                .skillScore(new BigDecimal("0.7500"))
+                .experienceScore(new BigDecimal("0.7500"))
+                .educationScore(new BigDecimal("0.7500"))
+                .matchedSkills(List.of("Java"))
+                .explanation("Legacy explanation")
+                .build();
+        when(matchResultRepository.findByCandidateIdAndJobId(candidateId, jobId)).thenReturn(Optional.of(existingMatch));
+
+        FastMatchResult freshEnglishResult = FastMatchResult.builder()
+                .candidateId(candidateId)
+                .jobId(jobId)
+                .overallScore(new BigDecimal("0.8200"))
+                .skillScore(new BigDecimal("0.8500"))
+                .experienceScore(new BigDecimal("0.8000"))
+                .educationScore(new BigDecimal("0.8000"))
+                .educationStatus("SCORED")
+                .explanation("Refreshed English evaluation based on updated profile.")
+                .matchedSkills(List.of("Java", "Spring Boot"))
+                .missingSkills(List.of())
+                .build();
+        when(aiServiceClient.getFastMatch(candidateId, jobId, null, "en")).thenReturn(freshEnglishResult);
+        when(matchResultRepository.save(any(MatchResult.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        MatchResultResponse response = matchService.getMatchResult(userId, jobId, null, true, "en");
+
+        assertThat(response).isNotNull();
+        assertThat(response.getOverallScore()).isEqualTo(new BigDecimal("0.8200"));
+        assertThat(response.getExplanation()).isEqualTo("Refreshed English evaluation based on updated profile.");
+        verify(aiServiceClient).getFastMatch(candidateId, jobId, null, "en");
     }
 }
