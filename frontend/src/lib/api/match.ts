@@ -71,18 +71,54 @@ export async function getCandidateCoachingApi(
     if (locale) query.append("locale", locale);
 
     const endpoint = `/api/v1/jobs/${jobId}/coaching${query.toString() ? `?${query.toString()}` : ""}`;
-    return await apiClient<import("@/types").CandidateDeepMatchResult>(endpoint, {
+    const raw = await apiClient<any>(endpoint, {
       method: "GET",
       requiresAuth: true,
     });
+    if (!raw) return null;
+
+    const rawScore = raw.matchScore ?? raw.match_score ?? 0;
+    const strengths: string[] = Array.isArray(raw.strengths)
+      ? raw.strengths
+      : Array.isArray(raw.core_strengths)
+      ? raw.core_strengths
+      : [];
+    const skillGaps: string[] = Array.isArray(raw.skillGaps)
+      ? raw.skillGaps
+      : Array.isArray(raw.skill_gaps)
+      ? raw.skill_gaps
+      : [];
+    const cvCustomizationTips: string[] = Array.isArray(raw.cvCustomizationTips)
+      ? raw.cvCustomizationTips
+      : Array.isArray(raw.cv_customization_tips)
+      ? raw.cv_customization_tips
+      : [];
+    const interviewTips: string[] = Array.isArray(raw.interviewTips)
+      ? raw.interviewTips
+      : Array.isArray(raw.interviewTalkingPoints)
+      ? raw.interviewTalkingPoints
+      : Array.isArray(raw.interview_talking_points)
+      ? raw.interview_talking_points
+      : [];
+
+    return {
+      ...raw,
+      candidateId: raw.candidateId ?? raw.candidate_id ?? "",
+      jobId: raw.jobId ?? raw.job_id ?? jobId,
+      cvId: raw.cvId ?? raw.cv_id ?? cvId,
+      matchScore: typeof rawScore === "number" ? rawScore : Number(rawScore) || 0,
+      strengths,
+      skillGaps,
+      cvCustomizationTips,
+      interviewTips,
+      interviewTalkingPoints: interviewTips,
+      preparationAdvice: raw.preparationAdvice || (cvCustomizationTips.length > 0 ? cvCustomizationTips[0] : ""),
+    };
   } catch (err: unknown) {
     return null;
   }
 }
 
-/**
- * Recruiter: Get candidates ranking sorted by match score
- */
 export async function getJobCandidatesRankingApi(
   jobId: string,
   params: PaginationParams = {}

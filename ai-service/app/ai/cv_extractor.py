@@ -225,7 +225,8 @@ def extract_text_from_pdf(file_bytes: bytes) -> str:
         return ""
 
     try:
-        reader = PdfReader(io.BytesIO(file_bytes))
+        clean_bytes = file_bytes.lstrip() if isinstance(file_bytes, (bytes, bytearray)) else file_bytes
+        reader = PdfReader(io.BytesIO(clean_bytes))
         pages: list[str] = []
         for page in reader.pages:
             page_text = page.extract_text() or ""

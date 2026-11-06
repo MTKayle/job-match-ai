@@ -23,9 +23,11 @@ interface CareerCoachingCardProps {
   jobId: string;
   jobTitle: string;
   companyName: string;
+  cvId?: string;
+  matchScore?: number;
 }
 
-export function CareerCoachingCard({ jobId, jobTitle, companyName }: CareerCoachingCardProps) {
+export function CareerCoachingCard({ jobId, jobTitle, companyName, cvId, matchScore }: CareerCoachingCardProps) {
   const { language } = useAppStore();
   const isEn = language === "en";
   const [coaching, setCoaching] = useState<CandidateDeepMatchResult | null>(null);
@@ -36,7 +38,7 @@ export function CareerCoachingCard({ jobId, jobTitle, companyName }: CareerCoach
     setLoading(true);
     setError(null);
     try {
-      const res = await getCandidateCoachingApi(jobId, undefined, forceRefresh, language);
+      const res = await getCandidateCoachingApi(jobId, cvId, forceRefresh, language);
       if (res) {
         setCoaching(res);
       } else {
@@ -53,7 +55,79 @@ export function CareerCoachingCard({ jobId, jobTitle, companyName }: CareerCoach
     if (coaching) {
       fetchCoaching(false);
     }
-  }, [language]);
+  }, [language, cvId]);
+
+  // Safe normalized fields to prevent any TypeError crashes on undefined properties
+  const strengths: string[] = Array.isArray(coaching?.strengths)
+    ? coaching.strengths
+    : Array.isArray((coaching as any)?.core_strengths)
+    ? (coaching as any).core_strengths
+    : [];
+
+  const skillGaps: string[] = Array.isArray(coaching?.skillGaps)
+    ? coaching.skillGaps
+    : Array.isArray((coaching as any)?.skill_gaps)
+    ? (coaching as any).skill_gaps
+    : [];
+
+  const cvTips: string[] = Array.isArray(coaching?.cvCustomizationTips)
+    ? coaching.cvCustomizationTips
+    : Array.isArray((coaching as any)?.cv_custom_tips)
+    ? (coaching as any).cv_custom_tips
+    : Array.isArray((coaching as any)?.cv_customization_tips)
+    ? (coaching as any).cv_customization_tips
+    : [];
+
+  const interviewTips: string[] = Array.isArray(coaching?.interviewTips)
+    ? coaching.interviewTips
+    : Array.isArray((coaching as any)?.interviewTalkingPoints)
+    ? (coaching as any).interviewTalkingPoints
+    : Array.isArray((coaching as any)?.interview_talking_points)
+    ? (coaching as any).interview_talking_points
+    : [];
+
+  // Determine qualitative coaching verdict based on the real match score (Single Source of Truth)
+  const effectiveScore = typeof matchScore === "number" ? matchScore : 0;
+
+  const getVerdict = (score: number) => {
+    if (score >= 80) {
+      return {
+        badgeText: isEn ? "Interview Ready" : "Sẵn sàng phỏng vấn",
+        badgeBg: "bg-emerald-50 text-emerald-800 border-emerald-200",
+        icon: CheckCircle2,
+        iconColor: "text-emerald-600",
+        headline: isEn ? "High Technical Alignment — Ready to Excel" : "Độ tương thích kỹ năng cao — Sẵn sàng phỏng vấn",
+        summary: isEn
+          ? "Your profile aligns well with the position's core requirements. Focus on the strategic talking points below to ace the interview."
+          : "Hồ sơ của bạn đáp ứng rất tốt các tiêu chuẩn trọng yếu của vị trí. Hãy tập trung vào các mẹo và chiến lược phỏng vấn đào sâu dưới đây.",
+      };
+    }
+    if (score >= 60) {
+      return {
+        badgeText: isEn ? "Solid Foundation" : "Phù hợp cơ bản",
+        badgeBg: "bg-blue-50 text-blue-800 border-blue-200",
+        icon: CheckCircle2,
+        iconColor: "text-blue-600",
+        headline: isEn ? "Solid Foundation — Target Specific Gaps" : "Nền tảng kỹ năng cơ bản — Cần hoàn thiện điểm khuyết",
+        summary: isEn
+          ? "You meet the core qualifications. Tailor your resume using the coach tips below to address missing competencies."
+          : "Bạn đáp ứng các yêu cầu nền tảng của công việc. Hãy áp dụng các mẹo tối ưu CV và chuẩn bị kỹ câu hỏi phỏng vấn để ghi điểm tối đa.",
+      };
+    }
+    return {
+      badgeText: isEn ? "Transferable Potential" : "Có tiềm năng chuyển đổi ngành",
+      badgeBg: "bg-amber-50 text-amber-900 border-amber-200",
+      icon: Target,
+      iconColor: "text-amber-600",
+      headline: isEn ? "Transferable Skill Potential — Strategic Preparation Needed" : "Tiềm năng chuyển đổi — Cần chiến lược phỏng vấn để bứt phá",
+      summary: isEn
+        ? "Your current profile has skill gaps for this specific title, but your technical background provides strong foundation. Leverage the coaching advice below to present your transferable strengths."
+        : "Hồ sơ hiện tại còn khoảng trống về kỹ năng chuyên môn đặc thù, nhưng nền tảng công nghệ và tư duy logic là lợi thế lớn. Hãy tận dụng bộ chiến lược bên dưới để thể hiện tiềm năng thích ứng.",
+    };
+  };
+
+  const verdict = getVerdict(effectiveScore);
+  const VerdictIcon = verdict.icon;
 
   return (
     <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-xs overflow-hidden mt-6">
@@ -142,20 +216,25 @@ export function CareerCoachingCard({ jobId, jobTitle, companyName }: CareerCoach
 
         {coaching && !loading && (
           <div className="space-y-5 text-xs">
-            {/* Score & Verdict Banner */}
-            <div className="p-4 bg-zinc-50 rounded-2xl border border-zinc-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <span className="text-[10px] font-bold uppercase text-zinc-500 tracking-wider block">
-                  {isEn ? "In-depth Competency Match" : "Độ tương thích năng lực chuyên sâu"}
-                </span>
-                <span className="text-2xl font-black text-zinc-950">
-                  {Math.round(coaching.matchScore <= 1 ? coaching.matchScore * 100 : coaching.matchScore)}% {isEn ? "Match Score" : "Điểm Phù Hợp"}
-                </span>
+            {/* Executive Coaching Verdict Banner (Qualitative Analysis, No duplicate score) */}
+            <div className="p-4 sm:p-5 bg-gradient-to-br from-zinc-50 to-slate-50 rounded-2xl border border-zinc-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] font-bold uppercase text-zinc-500 tracking-wider">
+                    {isEn ? "Executive Coach Assessment" : "Đánh giá định hướng từ Senior Career Coach"}
+                  </span>
+                </div>
+                <h4 className="text-sm sm:text-base font-bold text-zinc-950">
+                  {verdict.headline}
+                </h4>
+                <p className="text-xs text-slate-600 leading-relaxed max-w-2xl">
+                  {verdict.summary}
+                </p>
               </div>
-              <div className="flex items-center gap-2">
-                <span className="px-3 py-1 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-full font-bold text-xs flex items-center gap-1.5">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                  {isEn ? "Interview Ready" : "Sẵn sàng phỏng vấn"}
+              <div className="shrink-0 self-start sm:self-auto">
+                <span className={`px-3.5 py-1.5 rounded-full font-bold text-xs flex items-center gap-1.5 border shadow-2xs ${verdict.badgeBg}`}>
+                  <VerdictIcon className={`w-4 h-4 ${verdict.iconColor}`} />
+                  {verdict.badgeText}
                 </span>
               </div>
             </div>
@@ -166,55 +245,76 @@ export function CareerCoachingCard({ jobId, jobTitle, companyName }: CareerCoach
               <div className="p-4 bg-emerald-50/50 border border-emerald-200/80 rounded-2xl space-y-2.5">
                 <div className="flex items-center gap-1.5 text-emerald-900 font-bold">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>{isEn ? `Core Strengths (${coaching.strengths.length})` : `Thế mạnh cốt lõi nổi bật (${coaching.strengths.length})`}</span>
+                  <span>{isEn ? `Core Strengths (${strengths.length})` : `Thế mạnh cốt lõi nổi bật (${strengths.length})`}</span>
                 </div>
-                <ul className="space-y-2 text-slate-700">
-                  {coaching.strengths.map((s, idx) => (
-                    <li key={idx} className="flex items-start gap-2">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 shrink-0 mt-1.5" />
-                      <span>{s}</span>
-                    </li>
-                  ))}
-                </ul>
+                {strengths.length > 0 ? (
+                  <ul className="space-y-2 text-slate-700">
+                    {strengths.map((s, idx) => (
+                      <li key={idx} className="flex items-start gap-2">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 shrink-0 mt-1.5" />
+                        <span>{s}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-slate-400 italic text-xs">{isEn ? "No specific strengths highlighted." : "Chưa có dữ liệu thế mạnh đặc thù."}</p>
+                )}
               </div>
 
               {/* Skill Gaps */}
               <div className="p-4 bg-amber-50/50 border border-amber-200/80 rounded-2xl space-y-2.5">
                 <div className="flex items-center gap-1.5 text-amber-900 font-bold">
                   <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                  <span>{isEn ? `Areas to Improve Before Interview (${coaching.skillGaps.length})` : `Điểm cần hoàn thiện trước phỏng vấn (${coaching.skillGaps.length})`}</span>
+                  <span>{isEn ? `Areas to Improve Before Interview (${skillGaps.length})` : `Điểm cần hoàn thiện trước phỏng vấn (${skillGaps.length})`}</span>
                 </div>
-                <ul className="space-y-2 text-slate-700">
-                  {coaching.skillGaps.map((g, idx) => (
-                    <li key={idx} className="flex items-start gap-2">
-                      <span className="w-1.5 h-1.5 rounded-full bg-amber-600 shrink-0 mt-1.5" />
-                      <span>{g}</span>
-                    </li>
-                  ))}
-                </ul>
+                {skillGaps.length > 0 ? (
+                  <ul className="space-y-2 text-slate-700">
+                    {skillGaps.map((g, idx) => (
+                      <li key={idx} className="flex items-start gap-2">
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-600 shrink-0 mt-1.5" />
+                        <span>{g}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-emerald-700 font-medium text-xs">
+                    {isEn ? "Great match! No critical skill gaps identified." : "Hồ sơ đáp ứng tốt, không có thiếu sót kỹ năng trọng yếu nào."}
+                  </p>
+                )}
               </div>
             </div>
 
-            {/* Preparation Advice */}
-            {coaching.preparationAdvice && (
-              <div className="p-4 bg-blue-50/50 border border-blue-200/80 rounded-2xl space-y-2">
+            {/* Preparation Advice & CV Customization */}
+            {(cvTips.length > 0 || coaching.preparationAdvice) && (
+              <div className="p-4 bg-blue-50/50 border border-blue-200/80 rounded-2xl space-y-2.5">
                 <div className="flex items-center gap-1.5 text-blue-900 font-bold">
                   <Lightbulb className="w-4 h-4 text-blue-600 shrink-0" />
-                  <span>{isEn ? "Preparation Advice from Senior Coach" : "Lời khuyên chuẩn bị hồ sơ từ Senior Coach"}</span>
+                  <span>{isEn ? "CV Customization & Strategy from Senior Coach" : "Lời khuyên tối ưu CV & Chiến lược từ Senior Coach"}</span>
                 </div>
-                <p className="text-slate-700 leading-relaxed">{coaching.preparationAdvice}</p>
+                {cvTips.length > 0 ? (
+                  <ul className="space-y-2 text-slate-700">
+                    {cvTips.map((tip, idx) => (
+                      <li key={idx} className="flex items-start gap-2">
+                        <span className="w-1.5 h-1.5 rounded-full bg-blue-600 shrink-0 mt-1.5" />
+                        <span>{tip}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-slate-700 leading-relaxed">{coaching.preparationAdvice}</p>
+                )}
               </div>
             )}
 
-            {/* Interview Tips */}
-            {coaching.interviewTips && coaching.interviewTips.length > 0 && (
+            {/* Interview Talking Points / Tips */}
+            {interviewTips.length > 0 && (
               <div className="p-4 bg-zinc-50 border border-zinc-200 rounded-2xl space-y-2.5">
                 <div className="flex items-center gap-1.5 text-zinc-900 font-bold">
-                  <Target className="w-4 h-4 text-zinc-900 shrink-0" />
-                  <span>{isEn ? `Key Interview Tips (${coaching.interviewTips.length} strategies)` : `Mẹo phỏng vấn then chốt (${coaching.interviewTips.length} chiến lược)`}</span>
+                  <Target className="w-4 h-4 text-zinc-900" />
+                  <span>{isEn ? `Key Interview Talking Points (${interviewTips.length} strategies)` : `Chiến lược trả lời phỏng vấn then chốt (${interviewTips.length} chiến lược)`}</span>
                 </div>
                 <div className="space-y-2">
-                  {coaching.interviewTips.map((tip, idx) => (
+                  {interviewTips.map((tip, idx) => (
                     <div key={idx} className="flex items-start gap-2.5 p-2 bg-white rounded-xl border border-zinc-200/80">
                       <span className="w-5 h-5 rounded-lg bg-zinc-900 text-white font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
                         {idx + 1}

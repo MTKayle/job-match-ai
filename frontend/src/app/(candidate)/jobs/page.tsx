@@ -1122,6 +1122,8 @@ function JobsPageContent() {
                           jobId={selectedJob.id}
                           jobTitle={selectedJob.title}
                           companyName={selectedJob.company}
+                          cvId={appliedJobIds.includes(selectedJob.id) ? undefined : (previewCvId || undefined)}
+                          matchScore={matchAnalysis.overallScore}
                         />
                       </>
                     )}

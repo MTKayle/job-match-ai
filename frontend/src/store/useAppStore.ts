@@ -80,10 +80,34 @@ const getInitialLanguage = (): "vi" | "en" => {
   return "vi";
 };
 
+function getUserScopedStorageKey(prefix: string): string {
+  if (typeof window === "undefined") return `${prefix}_guest`;
+  try {
+    const token = localStorage.getItem("jobmatch_access_token");
+    if (token) {
+      const parts = token.split(".");
+      if (parts.length === 3) {
+        const payload = JSON.parse(atob(parts[1]));
+        const key = payload.email || payload.sub;
+        if (key) return `${prefix}_${key.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+      }
+    }
+  } catch {}
+  return `${prefix}_guest`;
+}
+
+function getUserNotifStorageKey(): string {
+  return getUserScopedStorageKey("jobmatch_notifs");
+}
+
 const getInitialSavedJobs = (): string[] => {
   if (typeof window === "undefined") return [];
   try {
-    const raw = localStorage.getItem("jobmatch_saved_jobs");
+    localStorage.removeItem("jobmatch_saved_jobs");
+    const token = localStorage.getItem("jobmatch_access_token");
+    if (!token) return [];
+    const key = getUserScopedStorageKey("jobmatch_saved_jobs");
+    const raw = localStorage.getItem(key);
     return raw ? JSON.parse(raw) : [];
   } catch {
     return [];
@@ -93,28 +117,16 @@ const getInitialSavedJobs = (): string[] => {
 const getInitialAppliedJobs = (): string[] => {
   if (typeof window === "undefined") return [];
   try {
-    const raw = localStorage.getItem("jobmatch_applied_jobs");
+    localStorage.removeItem("jobmatch_applied_jobs");
+    const token = localStorage.getItem("jobmatch_access_token");
+    if (!token) return [];
+    const key = getUserScopedStorageKey("jobmatch_applied_jobs");
+    const raw = localStorage.getItem(key);
     return raw ? JSON.parse(raw) : [];
   } catch {
     return [];
   }
 };
-
-function getUserNotifStorageKey(): string {
-  if (typeof window === "undefined") return "jobmatch_notifs_guest";
-  try {
-    const token = localStorage.getItem("jobmatch_access_token");
-    if (token) {
-      const parts = token.split(".");
-      if (parts.length === 3) {
-        const payload = JSON.parse(atob(parts[1]));
-        const key = payload.email || payload.sub;
-        if (key) return `jobmatch_notifs_${key.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
-      }
-    }
-  } catch {}
-  return "jobmatch_notifs_guest";
-}
 
 const getInitialReadNotifIds = (): string[] => {
   if (typeof window === "undefined") return [];
@@ -132,6 +144,8 @@ const getInitialNotifications = (): AppNotification[] => {
   try {
     // Purge legacy global key so old accounts cannot bleed notifications
     localStorage.removeItem("jobmatch_notifications");
+          localStorage.removeItem("jobmatch_applied_jobs");
+          localStorage.removeItem("jobmatch_saved_jobs");
     const key = getUserNotifStorageKey();
     const raw = localStorage.getItem(key);
     if (raw) return JSON.parse(raw);
@@ -481,6 +495,9 @@ export const useAppStore = create<AppState>((set, get) => ({
         backendConnected: false,
         notifications: [],
         unreadNotificationCount: 0,
+        appliedJobIds: [],
+        savedJobIds: [],
+        cvs: [],
         candidate: {
           id: "",
           name: "",
@@ -626,6 +643,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       // If candidate, attempt fetching backend CVs
       if (role === "candidate") {
         get().fetchBackendCvs();
+        get().syncAppliedJobs().catch(() => {});
       } else if (role === "recruiter") {
         try {
           const recProfile = await getRecruiterProfileApi();
@@ -739,6 +757,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
       if (role === "candidate") {
         get().fetchBackendCvs();
+        get().syncAppliedJobs().catch(() => {});
       } else if (role === "recruiter") {
         try {
           const recProfile = await getRecruiterProfileApi();
@@ -820,6 +839,10 @@ export const useAppStore = create<AppState>((set, get) => ({
             : state.recruiter,
       }));
 
+      if (role === "candidate") {
+        get().fetchBackendCvs();
+        get().syncAppliedJobs().catch(() => {});
+      }
       get().syncNotifications().catch(() => {});
       return { success: true };
     } catch (err: any) {
@@ -898,7 +921,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         : [...state.savedJobIds, jobId];
       if (typeof window !== "undefined") {
         try {
-          localStorage.setItem("jobmatch_saved_jobs", JSON.stringify(nextSaved));
+          const key = getUserScopedStorageKey("jobmatch_saved_jobs");
+          localStorage.setItem(key, JSON.stringify(nextSaved));
         } catch {}
       }
       return {
@@ -916,7 +940,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       const nextApplied = Array.from(new Set([...state.appliedJobIds, jobId]));
       if (typeof window !== "undefined") {
         try {
-          localStorage.setItem("jobmatch_applied_jobs", JSON.stringify(nextApplied));
+          const key = getUserScopedStorageKey("jobmatch_applied_jobs");
+          localStorage.setItem(key, JSON.stringify(nextApplied));
         } catch {}
       }
       return { appliedJobIds: nextApplied };
@@ -924,17 +949,25 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   syncAppliedJobs: async () => {
     try {
+      const token = typeof window !== "undefined" ? localStorage.getItem("jobmatch_access_token") : null;
+      if (!token) {
+        set({ appliedJobIds: [] });
+        return;
+      }
       const { listCandidateApplicationsApi } = await import("@/lib/api/application");
       const res = await listCandidateApplicationsApi({ size: 100 });
-      if (res && res.content) {
-        const ids = res.content.map((a) => a.jobId);
-        const combined = Array.from(new Set([...get().appliedJobIds, ...ids]));
+      if (res && res.content && Array.isArray(res.content)) {
+        const backendAppliedJobIds = res.content
+          .map((a) => a.jobId)
+          .filter((id) => Boolean(id));
+
+        const key = getUserScopedStorageKey("jobmatch_applied_jobs");
         if (typeof window !== "undefined") {
           try {
-            localStorage.setItem("jobmatch_applied_jobs", JSON.stringify(combined));
+            localStorage.setItem(key, JSON.stringify(backendAppliedJobIds));
           } catch {}
         }
-        set({ appliedJobIds: combined });
+        set({ appliedJobIds: backendAppliedJobIds });
       }
     } catch {
       // Fallback
