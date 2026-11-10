@@ -32,16 +32,30 @@ public class InterviewController {
 
     private final InterviewService interviewService;
 
-    @Operation(summary = "Create or start a new AI interview session")
-    @PostMapping("/session")
+    @Operation(summary = "Create or start a new AI interview practice session")
+    @PostMapping({"/session", "/practice"})
     @SecurityRequirement(name = "BearerAuth")
     @PreAuthorize("hasRole('CANDIDATE')")
     public ResponseEntity<InterviewSessionResponse> createSession(
             @AuthenticationPrincipal UserPrincipal principal,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKeyHeader,
             @Valid @RequestBody CreateInterviewSessionRequest request
     ) {
+        // If idempotency key was supplied via header, prioritize or fallback to request body
+        CreateInterviewSessionRequest finalRequest = request;
+        if (idempotencyKeyHeader != null && !idempotencyKeyHeader.isBlank() && (request.idempotencyKey() == null || request.idempotencyKey().isBlank())) {
+            finalRequest = new CreateInterviewSessionRequest(
+                    request.jobId(),
+                    request.cvId(),
+                    request.withoutCv(),
+                    idempotencyKeyHeader.trim(),
+                    request.mode(),
+                    request.language(),
+                    request.maxQuestions()
+            );
+        }
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(interviewService.createSession(principal.getId(), request));
+                .body(interviewService.createSession(principal.getId(), finalRequest));
     }
 
     @Operation(summary = "Get an interview session by ID")

@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     # Gemini API Settings
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_live_model: str = "gemini-3.8-live"
     gemini_embedding_model: str = "gemini-embedding-001"
     gemini_timeout_seconds: float = 30.0
 

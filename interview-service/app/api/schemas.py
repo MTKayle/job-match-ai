@@ -7,7 +7,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 
 class CreateInternalSessionRequest(BaseModel):
@@ -56,6 +56,13 @@ class InterviewSessionResponse(BaseModel):
     completed_at: datetime | None = Field(default=None, alias="completedAt")
     created_at: datetime = Field(alias="createdAt")
     updated_at: datetime = Field(alias="updatedAt")
+
+    @computed_field(alias="wsUrl")
+    @property
+    def ws_url(self) -> str | None:
+        if self.session_token and self.id:
+            return f"/ws/interview/{self.id}?token={self.session_token}"
+        return None
 
 
 class InterviewReportResponse(BaseModel):

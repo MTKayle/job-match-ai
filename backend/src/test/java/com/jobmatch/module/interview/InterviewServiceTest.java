@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jobmatch.core.exception.ConflictException;
 import com.jobmatch.core.exception.ForbiddenException;
 import com.jobmatch.core.exception.ResourceNotFoundException;
+import com.jobmatch.module.application.entity.Application;
 import com.jobmatch.module.application.repository.ApplicationRepository;
 import com.jobmatch.module.auth.entity.User;
 import com.jobmatch.module.candidate.entity.CV;
@@ -218,6 +219,42 @@ class InterviewServiceTest {
 
         CreateInterviewSessionRequest request = new CreateInterviewSessionRequest(
                 jobId, null, InterviewMode.TEXT, InterviewLanguage.flexible, 5
+        );
+
+        InterviewSessionResponse response = interviewService.createSession(userId, request);
+
+        assertThat(response).isNotNull();
+        ArgumentCaptor<CreateInternalSessionRequest> captor = ArgumentCaptor.forClass(CreateInternalSessionRequest.class);
+        verify(interviewServiceClient).createSession(captor.capture());
+        assertThat(captor.getValue().cvId()).isNull();
+        assertThat(captor.getValue().applicationId()).isNull();
+    }
+
+    @Test
+    @DisplayName("createSession: explicitly withoutCv decouples existing applied application")
+    void createSession_explicitlyWithoutCv_decouplesExistingApplication() {
+        Application appMock = mock(Application.class);
+        when(appMock.getId()).thenReturn(UUID.randomUUID());
+
+        when(candidateProfileRepository.findByUserId(userId)).thenReturn(Optional.of(candidate));
+        when(jobRepository.findById(jobId)).thenReturn(Optional.of(job));
+        when(applicationRepository.findByCandidateIdAndJobId(candidateId, jobId)).thenReturn(Optional.of(appMock));
+        when(experienceRepository.findByCandidateIdOrderByStartedOnDesc(candidateId)).thenReturn(Collections.emptyList());
+        when(educationRepository.findByCandidateIdOrderByStartedOnDesc(candidateId)).thenReturn(Collections.emptyList());
+        when(skillRepository.findByCandidateIdOrderByNameAsc(candidateId)).thenReturn(Collections.emptyList());
+        when(certificateRepository.findByCandidateIdOrderByIssuedOnDesc(candidateId)).thenReturn(Collections.emptyList());
+        when(jobRequirementRepository.findByJobIdOrderByCategoryAscNameAsc(jobId)).thenReturn(Collections.emptyList());
+
+        InterviewSessionResponse clientResponse = new InterviewSessionResponse(
+                sessionId, candidateId, jobId, null,
+                InterviewSessionStatus.PENDING, InterviewMode.TEXT, InterviewLanguage.flexible, 5,
+                "session-token-123", ZonedDateTime.now().plusHours(1),
+                null, null, null, ZonedDateTime.now(), ZonedDateTime.now()
+        );
+        when(interviewServiceClient.createSession(any(CreateInternalSessionRequest.class))).thenReturn(clientResponse);
+
+        CreateInterviewSessionRequest request = new CreateInterviewSessionRequest(
+                jobId, null, true, null, InterviewMode.TEXT, InterviewLanguage.flexible, 5
         );
 
         InterviewSessionResponse response = interviewService.createSession(userId, request);

@@ -1,7 +1,7 @@
 """Add current_state, turns_in_state, and followups_in_state to interview_sessions.
 
 Revision ID: 0003_interview_state_tracking
-Revises: 0002_practice_domain_and_idempotency
+Revises: 0002_practice_idempotency
 Create Date: 2026-11-10
 """
 
@@ -11,7 +11,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision: str = "0003_interview_state_tracking"
-down_revision: str | None = "0002_practice_domain_and_idempotency"
+down_revision: str | None = "0002_practice_idempotency"
 branch_labels: Sequence[str] | None = None
 depends_on: Sequence[str] | None = None
 

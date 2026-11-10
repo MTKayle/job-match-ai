@@ -1,6 +1,6 @@
 """Add application_id, interview_type, idempotency_key, and partial unique indexes for practice interview.
 
-Revision ID: 0002_practice_domain_and_idempotency
+Revision ID: 0002_practice_idempotency
 Revises: 0001_init_interview_schema
 Create Date: 2026-11-10
 """
@@ -11,7 +11,7 @@ from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
-revision: str = "0002_practice_domain_and_idempotency"
+revision: str = "0002_practice_idempotency"
 down_revision: str | None = "0001_init_interview_schema"
 branch_labels: Sequence[str] | None = None
 depends_on: Sequence[str] | None = None

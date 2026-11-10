@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.internal.sessions import router as internal_router
+from app.api.ws.interview_ws import router as ws_router
 from app.core.config import settings
 
 app = FastAPI(
@@ -25,6 +26,7 @@ app.add_middleware(
 
 # Mount Routers
 app.include_router(internal_router, prefix="/internal", tags=["Internal"])
+app.include_router(ws_router, prefix="/ws", tags=["WebSocket"])
 
 
 @app.get("/health", tags=["Health"])

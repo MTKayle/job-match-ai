@@ -87,6 +87,7 @@ public class InterviewService {
         if (Boolean.TRUE.equals(request.withoutCv())) {
             // Case 4: Explicitly practicing without CV (pure JD requirements)
             cv = null;
+            applicationId = null;
         } else if (request.cvId() != null) {
             // Case 2/3: Specific CV selected by candidate
             cv = cvRepository.findById(request.cvId())

@@ -1,5 +1,7 @@
 package com.jobmatch.module.interview.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import java.math.BigDecimal;
 import java.time.ZonedDateTime;
 import java.util.UUID;
@@ -58,5 +60,16 @@ public record InterviewSessionResponse(
             ZonedDateTime updatedAt
     ) {
         this(id, candidateId, jobId, cvId, null, "PRACTICE", null, status, mode, language, maxQuestions, sessionToken, tokenExpiresAt, overallScore, startedAt, completedAt, createdAt, updatedAt);
+    }
+
+    /**
+     * Helper computed field: full relative WebSocket URL with token.
+     */
+    @JsonProperty("wsUrl")
+    public String getWsUrl() {
+        if (sessionToken == null || id == null) {
+            return null;
+        }
+        return "/ws/interview/" + id + "?token=" + sessionToken;
     }
 }
