@@ -21,14 +21,25 @@ export interface BackendMatchResultResponse {
 
 /**
  * Candidate: Get AI match analysis for a job
+ * Optional cvId allows previewing match score with a specific CV from Candidate's storage.
+ * If candidate already applied, returns match score with the submitted CV.
  * Returns null if AI service is not available (graceful degradation)
  */
-export async function getJobMatchApi(jobId: string): Promise<BackendMatchResultResponse | null> {
-  if (!isUuid(jobId)) {
+export async function getJobMatchApi(
+  jobId: string,
+  cvId?: string,
+  refresh: boolean = false
+): Promise<BackendMatchResultResponse | null> {
+  if (!isUuid(jobId) || (cvId && !isUuid(cvId))) {
     return null;
   }
   try {
-    return await apiClient<BackendMatchResultResponse>(`/api/v1/jobs/${jobId}/match`, {
+    const params = new URLSearchParams();
+    if (cvId) params.append("cvId", cvId);
+    if (refresh) params.append("refresh", "true");
+    const query = params.toString() ? `?${params.toString()}` : "";
+
+    return await apiClient<BackendMatchResultResponse>(`/api/v1/jobs/${jobId}/match${query}`, {
       method: "GET",
       requiresAuth: true,
     });

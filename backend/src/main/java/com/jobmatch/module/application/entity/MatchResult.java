@@ -46,8 +46,11 @@ public class MatchResult {
     @Column(name = "experience_score", nullable = false, precision = 5, scale = 4)
     private BigDecimal experienceScore;
 
-    @Column(name = "education_score", nullable = false, precision = 5, scale = 4)
+    @Column(name = "education_score", precision = 5, scale = 4)
     private BigDecimal educationScore;
+
+    @Column(name = "education_status", length = 30)
+    private String educationStatus;
 
     @Column(name = "explanation", columnDefinition = "TEXT")
     private String explanation;

@@ -213,10 +213,7 @@ export async function apiClient<T>(endpoint: string, options: RequestOptions = {
     const targetRole = determineRequiredRole(endpoint);
     let token: string | null = null;
     if (targetRole) {
-      token = getRoleAccessToken(targetRole);
-      if (!token) {
-        token = await loginDemoRole(targetRole);
-      }
+      token = getRoleAccessToken(targetRole) || getStoredAccessToken();
     } else {
       const activeRole = (typeof window !== "undefined" ? localStorage.getItem(ACTIVE_ROLE_KEY) : null) as "candidate" | "recruiter" | null;
       if (activeRole) {
@@ -242,26 +239,6 @@ export async function apiClient<T>(endpoint: string, options: RequestOptions = {
   } catch (networkErr: unknown) {
     const msg = networkErr instanceof Error ? networkErr.message : "Network error";
     throw new ApiError(0, `Không thể kết nối đến máy chủ (${API_BASE_URL}): ${msg}`, "NETWORK_ERROR");
-  }
-
-  // Handle 403 Forbidden -> Auto-recover with correct demo role token if available
-  if (response.status === 403 && requiresAuth && !endpoint.includes("/api/v1/auth/")) {
-    const targetRole = determineRequiredRole(endpoint);
-    if (targetRole) {
-      const freshToken = await loginDemoRole(targetRole);
-      if (freshToken) {
-        requestHeaders.set("Authorization", `Bearer ${freshToken}`);
-        const retryRes = await fetch(url, {
-          ...customConfig,
-          headers: requestHeaders,
-          body,
-        });
-        if (retryRes.ok) {
-          if (retryRes.status === 204) return null as T;
-          return (await retryRes.json()) as T;
-        }
-      }
-    }
   }
 
   // Handle 401 Unauthorized -> Attempt token refresh

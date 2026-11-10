@@ -77,7 +77,21 @@ export function adaptBackendApplication(
     cvTitle: backendApp.cvOriginalFilename || extra?.cvTitle || "CV_Ung_Tuyen.pdf",
     appliedAt: backendApp.createdAt,
     status: mapBackendApplicationStatus(backendApp.status),
-    matchScore: extra?.matchScore ?? 85,
+    matchScore: (() => {
+      const raw = backendApp.matchScore !== undefined && backendApp.matchScore !== null
+        ? backendApp.matchScore
+        : extra?.matchScore;
+      if (raw === undefined || raw === null) return 85;
+      const num = Number(raw);
+      return num <= 1 ? Math.round(num * 100) : Math.round(num);
+    })(),
+    skillScore: backendApp.skillScore !== undefined && backendApp.skillScore !== null ? Number(backendApp.skillScore) : undefined,
+    experienceScore: backendApp.experienceScore !== undefined && backendApp.experienceScore !== null ? Number(backendApp.experienceScore) : undefined,
+    educationScore: backendApp.educationScore !== undefined && backendApp.educationScore !== null ? Number(backendApp.educationScore) : undefined,
+    matchExplanation: backendApp.matchExplanation,
+    matchedSkills: Array.isArray(backendApp.matchedSkills) ? backendApp.matchedSkills : [],
+    missingSkills: Array.isArray(backendApp.missingSkills) ? backendApp.missingSkills : [],
+    cvMetadata: backendApp.cvMetadata || null,
     isLocked: backendApp.isLocked ?? false,
   };
 }

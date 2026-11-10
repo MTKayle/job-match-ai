@@ -40,8 +40,21 @@ public class ApplicationMatch {
     @Column(name = "experience_score", nullable = false, precision = 5, scale = 4)
     private BigDecimal experienceScore;
 
-    @Column(name = "education_score", nullable = false, precision = 5, scale = 4)
+    @Column(name = "education_score", precision = 5, scale = 4)
     private BigDecimal educationScore;
+
+    @Column(name = "explanation", columnDefinition = "TEXT")
+    private String explanation;
+
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name = "matched_skills", columnDefinition = "jsonb")
+    @Builder.Default
+    private java.util.List<String> matchedSkills = new java.util.ArrayList<>();
+
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(name = "missing_skills", columnDefinition = "jsonb")
+    @Builder.Default
+    private java.util.List<String> missingSkills = new java.util.ArrayList<>();
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

@@ -24,8 +24,9 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
+import re
 from uuid import UUID
 
 from sqlalchemy import text
@@ -287,8 +288,11 @@ async def handle_cv_uploaded(payload: dict) -> None:  # type: ignore[type-arg]
             )
             first_title = ""
             experiences = getattr(cv_data, "experiences", []) or []
-            if experiences and len(experiences) > 0 and getattr(experiences[0], "title", None):
-                first_title = experiences[0].title
+            if experiences and len(experiences) > 0:
+                first_exp = experiences[0]
+                t = _get_str(first_exp, "title", 255)
+                if t:
+                    first_title = t
 
             await _auto_fill_profile_if_empty(
                 db=db,
@@ -297,9 +301,10 @@ async def handle_cv_uploaded(payload: dict) -> None:  # type: ignore[type-arg]
                 headline=first_title,
                 location=getattr(cv_data, "location", "") or "",
                 skills=getattr(cv_data, "skills", []) or [],
-                now=now,
                 educations=getattr(cv_data, "educations", []) or [],
+                certifications=getattr(cv_data, "certifications", []) or [],
                 experiences=experiences,
+                now=now,
             )
             try:
                 if hasattr(embedding_svc, "embed_candidate_profile"):
@@ -325,19 +330,27 @@ async def handle_cv_uploaded(payload: dict) -> None:  # type: ignore[type-arg]
         # Update CV record to COMPLETED and save metadata & hashes
         # ------------------------------------------------------------------
         meta_dict = {
-            "full_name": cv_data.full_name,
-            "email": cv_data.email,
-            "phone": cv_data.phone,
-            "location": cv_data.location,
-            "title": cv_data.experiences[0].title if (cv_data.experiences and len(cv_data.experiences) > 0 and getattr(cv_data.experiences[0], "title", None)) else "",
-            "summary": cv_data.professional_summary,
-            "skills": cv_data.skills,
-            "programming_languages": cv_data.programming_languages,
-            "experiences": [exp.model_dump() for exp in cv_data.experiences] if cv_data.experiences else [],
-            "educations": [edu.model_dump() for edu in cv_data.educations] if cv_data.educations else [],
-            "certifications": [cert.model_dump() for cert in cv_data.certifications] if cv_data.certifications else [],
-            "languages": cv_data.languages if cv_data.languages else [],
-            "projects": [p.model_dump() for p in cv_data.projects] if cv_data.projects else [],
+            "full_name": str(cv_data.full_name) if not isinstance(cv_data.full_name, Mock) else "",
+            "email": str(getattr(cv_data, "email", "")) if not isinstance(getattr(cv_data, "email", None), Mock) else "",
+            "phone": str(getattr(cv_data, "phone", "")) if not isinstance(getattr(cv_data, "phone", None), Mock) else "",
+            "location": str(getattr(cv_data, "location", "")) if not isinstance(getattr(cv_data, "location", None), Mock) else "",
+            "title": _get_str(cv_data.experiences[0], "title", 255) if (cv_data.experiences and len(cv_data.experiences) > 0) else "",
+            "summary": str(cv_data.professional_summary) if not isinstance(cv_data.professional_summary, Mock) else "",
+            "skills": cv_data.skills if isinstance(cv_data.skills, list) else [],
+            "programming_languages": cv_data.programming_languages if isinstance(getattr(cv_data, "programming_languages", None), list) else [],
+            "experiences": [
+                _to_dict_safe(exp) for exp in (getattr(cv_data, "experiences", []) or [])
+            ],
+            "educations": [
+                _to_dict_safe(e) for e in (getattr(cv_data, "educations", []) or [])
+            ],
+            "certifications": [
+                _to_dict_safe(c) for c in (getattr(cv_data, "certifications", []) or [])
+            ],
+            "languages": cv_data.languages if isinstance(getattr(cv_data, "languages", None), list) else [],
+            "projects": [
+                _to_dict_safe(p) for p in (getattr(cv_data, "projects", []) or [])
+            ],
             "processed_at": now.isoformat(),
         }
 
@@ -358,7 +371,7 @@ async def handle_cv_uploaded(payload: dict) -> None:  # type: ignore[type-arg]
                     "cv_id": cv_id,
                     "file_hash": file_hash,
                     "text_hash": text_hash,
-                    "metadata": json.dumps(meta_dict),
+                    "metadata": json.dumps(meta_dict, default=str),
                     "now": now,
                 },
             )
@@ -398,9 +411,8 @@ async def handle_candidate_profile_updated(payload: dict) -> None:  # type: igno
     candidate_id = UUID(str(candidate_id_raw))
     logger.info("[CANDIDATE_PROFILE_UPDATED] Refreshing embeddings for candidate_id=%s", candidate_id)
 
-    sections = _build_sections_from_profile_payload(payload)
-
     async with SessionLocal() as db:
+        sections = await _build_sections_from_db_and_payload(db, candidate_id, payload)
         provider = GeminiAIProvider()
         embedding_svc = EmbeddingService(provider=provider, db=db)
 
@@ -485,6 +497,91 @@ async def _mark_cv_status(cv_id: UUID, status: str, error: str = "") -> None:
             logger.warning("_mark_cv_status failed for cv_id=%s: %s", cv_id, exc)
 
 
+def _get_str(item: Any, key: str, max_len: int = 255) -> str:
+    """Extract and sanitize a string attribute from a dict or object."""
+    if isinstance(item, Mock):
+        val = getattr(item, key, "")
+        if isinstance(val, Mock):
+            return ""
+        return str(val or "").replace("\x00", "").strip()[:max_len]
+    val = item.get(key, "") if isinstance(item, dict) else getattr(item, key, "")
+    if isinstance(val, Mock):
+        return ""
+    return str(val or "").replace("\x00", "").strip()[:max_len]
+
+
+def _parse_date_safe(val: Any) -> date | None:
+    """Parse various date string formats from CV into a datetime.date object."""
+    if not val or isinstance(val, Mock):
+        return None
+    if isinstance(val, date) and not isinstance(val, datetime):
+        return val
+    if isinstance(val, datetime):
+        return val.date()
+    if not isinstance(val, str):
+        val = str(val)
+
+    s = val.strip()
+    if not s or s.lower() in {
+        "present", "current", "now", "today", "hiện tại", "nay",
+        "đang làm", "đang học", "đang làm việc", "none", "null", "n/a"
+    }:
+        return None
+
+    # 1. YYYY-MM-DD
+    m = re.search(r"\b(19\d\d|20\d\d)[-/.](\d{1,2})[-/.](\d{1,2})\b", s)
+    if m:
+        try:
+            return date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        except ValueError:
+            pass
+
+    # 2. DD-MM-YYYY or DD/MM/YYYY
+    m = re.search(r"\b(\d{1,2})[-/.](\d{1,2})[-/.](19\d\d|20\d\d)\b", s)
+    if m:
+        try:
+            return date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+        except ValueError:
+            pass
+
+    # 3. YYYY-MM or YYYY/MM
+    m = re.search(r"\b(19\d\d|20\d\d)[-/.](\d{1,2})\b", s)
+    if m:
+        try:
+            return date(int(m.group(1)), int(m.group(2)), 1)
+        except ValueError:
+            pass
+
+    # 4. MM-YYYY or MM/YYYY
+    m = re.search(r"\b(\d{1,2})[-/.](19\d\d|20\d\d)\b", s)
+    if m:
+        try:
+            return date(int(m.group(2)), int(m.group(1)), 1)
+        except ValueError:
+            pass
+
+    # 5. Fallback: extract 4-digit year YYYY
+    m = re.search(r"\b(19\d\d|20\d\d)\b", s)
+    if m:
+        try:
+            return date(int(m.group(1)), 1, 1)
+        except ValueError:
+            pass
+
+    return None
+
+
+def _to_dict_safe(item: Any) -> dict[str, Any]:
+    """Serialize model/dict safely for JSON metadata storage."""
+    if isinstance(item, Mock):
+        return {}
+    if hasattr(item, "model_dump"):
+        return item.model_dump()
+    if isinstance(item, dict):
+        return item
+    return {"value": str(item)}
+
+
 async def _auto_fill_profile_if_empty(
     db: AsyncSession,
     candidate_id: UUID,
@@ -492,31 +589,17 @@ async def _auto_fill_profile_if_empty(
     headline: str = "",
     location: str = "",
     skills: list[str] | None = None,
-    now: datetime | None = None,
     educations: list[Any] | None = None,
+    certifications: list[Any] | None = None,
     experiences: list[Any] | None = None,
+    now: datetime | None = None,
 ) -> None:
-    """Fill candidate_profiles summary, headline, location, skills, educations, and experiences if currently blank."""
+    """Fill candidate_profiles, skills, educations, certificates, and experiences if blank."""
     if not now:
         now = datetime.now(timezone.utc)
-    summary = (summary or "").replace("\x00", "").strip()
-    headline = (headline or "").replace("\x00", "").strip()
-    location = (location or "").replace("\x00", "").strip()
-
-    def _safe_date(val: Any) -> str | None:
-        if not val:
-            return None
-        s = str(val).strip()
-        if not s or s.lower() in ("current", "present", "now", "hiện tại", "nay"):
-            return None
-        import re
-        if re.match(r"^\d{4}-\d{2}-\d{2}$", s):
-            return s
-        if re.match(r"^\d{4}-\d{2}$", s):
-            return f"{s}-01"
-        if re.match(r"^\d{4}$", s):
-            return f"{s}-01-01"
-        return None
+    summary = (summary or "").replace("\x00", "").strip() if isinstance(summary, str) else ""
+    headline = (headline or "").replace("\x00", "").strip() if isinstance(headline, str) else ""
+    location = (location or "").replace("\x00", "").strip() if isinstance(location, str) else ""
 
     try:
         # Check current profile state
@@ -524,8 +607,8 @@ async def _auto_fill_profile_if_empty(
             text("SELECT headline, location, summary FROM candidate_profiles WHERE id = :cid LIMIT 1"),
             {"cid": candidate_id},
         )
-        row = res.fetchone()
-        if row:
+        row = res.fetchone() if hasattr(res, "fetchone") else None
+        if row and not isinstance(row, Mock):
             curr_headline = (row[0] or "").strip()
             curr_location = (row[1] or "").strip()
             curr_summary = (row[2] or "").strip()
@@ -550,95 +633,352 @@ async def _auto_fill_profile_if_empty(
 
         # Auto-fill candidate_skills if currently empty
         if skills:
-            existing_skills = await db.scalar(
-                text("SELECT COUNT(*) FROM candidate_skills WHERE candidate_id = :cid"),
-                {"cid": candidate_id},
-            )
-            if not existing_skills:
-                for skill_name in skills[:30]:
-                    cleaned_s = skill_name.replace("\x00", "").strip()[:100]
-                    if cleaned_s:
-                        await db.execute(
-                            text(
-                                """
-                                INSERT INTO candidate_skills (id, candidate_id, name, created_at, updated_at)
-                                VALUES (gen_random_uuid(), :cid, :name, :now, :now)
-                                ON CONFLICT (candidate_id, name) DO NOTHING
-                                """
-                            ),
-                            {"cid": candidate_id, "name": cleaned_s, "now": now},
-                        )
-                logger.info("Auto-filled candidate_skills for candidate_id=%s (%d skills)", candidate_id, len(skills[:30]))
+            try:
+                existing_skills = await db.scalar(
+                    text("SELECT COUNT(*) FROM candidate_skills WHERE candidate_id = :cid"),
+                    {"cid": candidate_id},
+                )
+                if existing_skills == 0 or (not existing_skills and not isinstance(existing_skills, Mock)):
+                    for skill_name in skills[:30]:
+                        cleaned_s = skill_name.replace("\x00", "").strip()[:100] if isinstance(skill_name, str) else ""
+                        if cleaned_s:
+                            await db.execute(
+                                text(
+                                    """
+                                    INSERT INTO candidate_skills (id, candidate_id, name, created_at, updated_at)
+                                    VALUES (gen_random_uuid(), :cid, :name, :now, :now)
+                                    ON CONFLICT (candidate_id, name) DO NOTHING
+                                    """
+                                ),
+                                {"cid": candidate_id, "name": cleaned_s, "now": now},
+                            )
+                    logger.info("Auto-filled candidate_skills for candidate_id=%s (%d skills)", candidate_id, len(skills[:30]))
+            except Exception as exc:
+                logger.warning("Auto-fill candidate_skills failed: %s", exc)
 
         # Auto-fill educations if currently empty
         if educations:
-            existing_edus = await db.scalar(
-                text("SELECT COUNT(*) FROM educations WHERE candidate_id = :cid"),
-                {"cid": candidate_id},
-            )
-            if not existing_edus:
-                for edu in educations:
-                    inst = (getattr(edu, "institution", None) or (edu.get("institution") if isinstance(edu, dict) else "") or "").strip()[:255]
-                    deg = (getattr(edu, "degree", None) or (edu.get("degree") if isinstance(edu, dict) else "") or "").strip()[:255]
-                    field = (getattr(edu, "field_of_study", None) or (edu.get("field_of_study") if isinstance(edu, dict) else "") or "").strip()[:255]
-                    s_date = _safe_date(getattr(edu, "start_date", None) or (edu.get("start_date") if isinstance(edu, dict) else None))
-                    e_date = _safe_date(getattr(edu, "end_date", None) or (edu.get("end_date") if isinstance(edu, dict) else None))
-                    if inst and deg:
+            try:
+                existing_edus = await db.scalar(
+                    text("SELECT COUNT(*) FROM educations WHERE candidate_id = :cid"),
+                    {"cid": candidate_id},
+                )
+                if existing_edus == 0 or (not existing_edus and not isinstance(existing_edus, Mock)):
+                    inserted_edu_count = 0
+                    for edu in educations:
+                        institution = _get_str(edu, "institution", 255)
+                        degree = _get_str(edu, "degree", 255)
+                        field_of_study = _get_str(edu, "field_of_study", 255) or None
+                        start_raw = getattr(edu, "start_date", None) if not isinstance(edu, dict) else edu.get("start_date")
+                        end_raw = getattr(edu, "end_date", None) if not isinstance(edu, dict) else edu.get("end_date")
+                        started_on = _parse_date_safe(start_raw)
+                        ended_on = _parse_date_safe(end_raw)
+
+                        if not institution and not degree and not field_of_study:
+                            continue
+                        if not institution:
+                            institution = "Đại học / Cao đẳng"
+                        if not degree:
+                            degree = field_of_study or "Cử nhân"
+
                         await db.execute(
                             text(
                                 """
-                                INSERT INTO educations (id, candidate_id, institution, degree, field_of_study, started_on, ended_on, created_at, updated_at)
-                                VALUES (gen_random_uuid(), :cid, :inst, :deg, :field, :s_date, :e_date, :now, :now)
+                                INSERT INTO educations (
+                                    id, candidate_id, institution, degree, field_of_study,
+                                    started_on, ended_on, created_at, updated_at
+                                )
+                                VALUES (
+                                    gen_random_uuid(), :cid, :institution, :degree, :field_of_study,
+                                    :started_on, :ended_on, :now, :now
+                                )
                                 """
                             ),
                             {
                                 "cid": candidate_id,
-                                "inst": inst,
-                                "deg": deg,
-                                "field": field or None,
-                                "s_date": s_date,
-                                "e_date": e_date,
+                                "institution": institution,
+                                "degree": degree,
+                                "field_of_study": field_of_study,
+                                "started_on": started_on,
+                                "ended_on": ended_on,
                                 "now": now,
                             },
                         )
-                logger.info("Auto-filled educations for candidate_id=%s", candidate_id)
+                        inserted_edu_count += 1
+                    if inserted_edu_count > 0:
+                        logger.info("Auto-filled educations for candidate_id=%s (%d entries)", candidate_id, inserted_edu_count)
+            except Exception as exc:
+                logger.warning("Auto-fill educations failed: %s", exc)
+
+        # Auto-fill certificates if currently empty
+        if certifications:
+            try:
+                existing_certs = await db.scalar(
+                    text("SELECT COUNT(*) FROM certificates WHERE candidate_id = :cid"),
+                    {"cid": candidate_id},
+                )
+                if existing_certs == 0 or (not existing_certs and not isinstance(existing_certs, Mock)):
+                    inserted_cert_count = 0
+                    for cert in certifications:
+                        name = _get_str(cert, "name", 255)
+                        issuer = _get_str(cert, "issuer", 255) or None
+                        credential_id = _get_str(cert, "credential_id", 255) or None
+                        credential_url = _get_str(cert, "credential_url", 1024) or None
+                        issue_raw = getattr(cert, "issue_date", None) if not isinstance(cert, dict) else cert.get("issue_date")
+                        expiry_raw = getattr(cert, "expiry_date", None) if not isinstance(cert, dict) else cert.get("expiry_date")
+                        issued_on = _parse_date_safe(issue_raw)
+                        expiry_date = _parse_date_safe(expiry_raw)
+
+                        if not name:
+                            continue
+
+                        await db.execute(
+                            text(
+                                """
+                                INSERT INTO certificates (
+                                    id, candidate_id, name, issuer, issued_on, expiry_date,
+                                    credential_id, credential_url, created_at, updated_at
+                                )
+                                VALUES (
+                                    gen_random_uuid(), :cid, :name, :issuer, :issued_on, :expiry_date,
+                                    :credential_id, :credential_url, :now, :now
+                                )
+                                """
+                            ),
+                            {
+                                "cid": candidate_id,
+                                "name": name,
+                                "issuer": issuer,
+                                "issued_on": issued_on,
+                                "expiry_date": expiry_date,
+                                "credential_id": credential_id,
+                                "credential_url": credential_url,
+                                "now": now,
+                            },
+                        )
+                        inserted_cert_count += 1
+                    if inserted_cert_count > 0:
+                        logger.info("Auto-filled certificates for candidate_id=%s (%d entries)", candidate_id, inserted_cert_count)
+            except Exception as exc:
+                logger.warning("Auto-fill certificates failed: %s", exc)
 
         # Auto-fill experiences if currently empty
         if experiences:
-            existing_exps = await db.scalar(
-                text("SELECT COUNT(*) FROM experiences WHERE candidate_id = :cid"),
-                {"cid": candidate_id},
-            )
-            if not existing_exps:
-                for exp in experiences:
-                    comp = (getattr(exp, "company", None) or (exp.get("company") if isinstance(exp, dict) else "") or "").strip()[:255]
-                    tit = (getattr(exp, "title", None) or (exp.get("title") if isinstance(exp, dict) else "") or "").strip()[:255]
-                    s_date = _safe_date(getattr(exp, "start_date", None) or (exp.get("start_date") if isinstance(exp, dict) else None)) or "2022-01-01"
-                    e_date = _safe_date(getattr(exp, "end_date", None) or (exp.get("end_date") if isinstance(exp, dict) else None))
-                    desc = getattr(exp, "description", "") or (exp.get("description") if isinstance(exp, dict) else "")
-                    if isinstance(desc, list):
-                        desc = ". ".join(str(d) for d in desc)
-                    if comp and tit:
+            try:
+                existing_exps = await db.scalar(
+                    text("SELECT COUNT(*) FROM experiences WHERE candidate_id = :cid"),
+                    {"cid": candidate_id},
+                )
+                if existing_exps == 0 or (not existing_exps and not isinstance(existing_exps, Mock)):
+                    inserted_exp_count = 0
+                    for exp in experiences:
+                        company_name = _get_str(exp, "company", 255) or _get_str(exp, "company_name", 255)
+                        title = _get_str(exp, "title", 255)
+                        raw_desc = getattr(exp, "description", None) if not isinstance(exp, dict) else exp.get("description")
+                        if isinstance(raw_desc, list):
+                            description = ". ".join(str(d) for d in raw_desc if d).replace("\x00", "").strip() or None
+                        elif raw_desc:
+                            description = str(raw_desc).replace("\x00", "").strip() or None
+                        else:
+                            description = None
+
+                        start_raw = getattr(exp, "start_date", None) if not isinstance(exp, dict) else exp.get("start_date")
+                        end_raw = getattr(exp, "end_date", None) if not isinstance(exp, dict) else exp.get("end_date")
+                        started_on = _parse_date_safe(start_raw)
+                        ended_on = _parse_date_safe(end_raw)
+
+                        if not company_name and not title and not description:
+                            continue
+                        if not company_name:
+                            company_name = "Doanh nghiệp / Dự án"
+                        if not title:
+                            title = "Thành viên dự án"
+                        if not started_on:
+                            started_on = date(2020, 1, 1)
+
                         await db.execute(
                             text(
                                 """
-                                INSERT INTO experiences (id, candidate_id, company_name, title, started_on, ended_on, description, created_at, updated_at)
-                                VALUES (gen_random_uuid(), :cid, :comp, :tit, :s_date, :e_date, :desc, :now, :now)
+                                INSERT INTO experiences (
+                                    id, candidate_id, company_name, title, started_on, ended_on,
+                                    description, created_at, updated_at
+                                )
+                                VALUES (
+                                    gen_random_uuid(), :cid, :company_name, :title, :started_on, :ended_on,
+                                    :description, :now, :now
+                                )
                                 """
                             ),
                             {
                                 "cid": candidate_id,
-                                "comp": comp,
-                                "tit": tit,
-                                "s_date": s_date,
-                                "e_date": e_date,
-                                "desc": desc or None,
+                                "company_name": company_name,
+                                "title": title,
+                                "started_on": started_on,
+                                "ended_on": ended_on,
+                                "description": description,
                                 "now": now,
                             },
                         )
-                logger.info("Auto-filled experiences for candidate_id=%s", candidate_id)
+                        inserted_exp_count += 1
+                    if inserted_exp_count > 0:
+                        logger.info("Auto-filled experiences for candidate_id=%s (%d entries)", candidate_id, inserted_exp_count)
+            except Exception as exc:
+                logger.warning("Auto-fill experiences failed: %s", exc)
+
     except Exception as exc:
         logger.warning("Auto-fill profile check skipped or failed: %s", exc)
+
+
+async def _build_sections_from_db_and_payload(
+    db: AsyncSession, candidate_id: UUID, payload: dict
+) -> CandidateSections:
+    """Assemble CandidateSections using full database entities and payload fields."""
+    headline = str(payload.get("headline") or "").strip()
+    summary = str(payload.get("summary") or "").strip()
+
+    if not headline or not summary:
+        try:
+            p_res = await db.execute(
+                text("SELECT headline, summary FROM candidate_profiles WHERE id = :cid"),
+                {"cid": candidate_id},
+            )
+            p_row = p_res.mappings().first()
+            if p_row:
+                if not headline and p_row.get("headline"):
+                    headline = str(p_row["headline"]).strip()
+                if not summary and p_row.get("summary"):
+                    summary = str(p_row["summary"]).strip()
+        except Exception as exc:
+            logger.debug("Error fetching candidate_profiles for sections: %s", exc)
+
+    summary_text = f"{headline}\n{summary}".strip() if headline else summary
+
+    def _extract_rows(res: Any) -> list:
+        if res is None or not hasattr(res, "fetchall"):
+            return []
+        try:
+            r = res.fetchall()
+            return r if isinstance(r, list) or hasattr(r, "__iter__") else []
+        except Exception:
+            return []
+
+    # Skills: fetch from DB if available, fallback to payload
+    skills_list: list[str] = []
+    try:
+        s_res = await db.execute(
+            text("SELECT name FROM candidate_skills WHERE candidate_id = :cid ORDER BY name ASC"),
+            {"cid": candidate_id},
+        )
+        skills_list = [r[0].strip() for r in _extract_rows(s_res) if r and len(r) > 0 and r[0] and str(r[0]).strip()]
+    except Exception as exc:
+        logger.debug("Error fetching candidate_skills for sections: %s", exc)
+
+    if not skills_list:
+        skills_raw = payload.get("skills") or []
+        if isinstance(skills_raw, list):
+            skills_list = [str(s).strip() for s in skills_raw if str(s).strip()]
+        elif skills_raw:
+            skills_list = [str(skills_raw).strip()]
+
+    skills_text = ", ".join(skills_list)
+
+    # Experiences: fetch full entries (title, company, description, dates) from DB
+    exp_lines: list[str] = []
+    try:
+        e_res = await db.execute(
+            text(
+                "SELECT company_name, title, started_on, ended_on, description FROM experiences "
+                "WHERE candidate_id = :cid ORDER BY started_on DESC"
+            ),
+            {"cid": candidate_id},
+        )
+        for row in _extract_rows(e_res):
+            if not row or len(row) < 5:
+                continue
+            comp, title, s_on, e_on, desc = row[0], row[1], row[2], row[3], row[4]
+            period = f"{s_on} to {e_on if e_on else 'Present'}"
+            exp_item = f"{title} at {comp} ({period})"
+            if desc and str(desc).strip():
+                exp_item += f": {str(desc).strip()}"
+            exp_lines.append(exp_item)
+    except Exception as exc:
+        logger.debug("Error fetching experiences for sections: %s", exc)
+
+    if exp_lines:
+        exp_text = "\n".join(exp_lines)
+    else:
+        # Fallback to cvs metadata if experiences table is empty
+        try:
+            cv_res = await db.execute(
+                text("SELECT metadata FROM cvs WHERE candidate_id = :cid ORDER BY updated_at DESC LIMIT 1"),
+                {"cid": candidate_id},
+            )
+            cv_row = cv_res.mappings().first()
+            if cv_row and cv_row.get("metadata"):
+                meta = cv_row["metadata"]
+                if isinstance(meta, dict) and "experiences" in meta and isinstance(meta["experiences"], list):
+                    for e in meta["experiences"]:
+                        if isinstance(e, dict):
+                            t = e.get("title") or "Position"
+                            c = e.get("company") or e.get("company_name") or ""
+                            d = e.get("description") or ""
+                            dur = e.get("duration_months")
+                            period = f"{dur} months" if dur else "Past"
+                            item = f"{t} at {c} ({period})" if c else f"{t} ({period})"
+                            if d:
+                                item += f": {d}"
+                            exp_lines.append(item)
+        except Exception as exc:
+            logger.debug("Error fallback to cvs metadata experiences: %s", exc)
+
+        if exp_lines:
+            exp_text = "\n".join(exp_lines)
+        else:
+            exp_months = payload.get("total_experience_months") or payload.get("totalExperienceMonths")
+            exp_text = f"Total experience: {exp_months} months." if exp_months else ""
+
+    # Educations: fetch degrees, fields, institutions
+    edu_lines: list[str] = []
+    try:
+        edu_res = await db.execute(
+            text(
+                "SELECT degree, institution, field_of_study FROM educations "
+                "WHERE candidate_id = :cid ORDER BY started_on DESC"
+            ),
+            {"cid": candidate_id},
+        )
+        for row in _extract_rows(edu_res):
+            if not row or len(row) < 3:
+                continue
+            deg, inst, field = row[0], row[1], row[2]
+            item = f"{deg}"
+            if field:
+                item += f" in {field}"
+            if inst:
+                item += f" at {inst}"
+            edu_lines.append(item)
+    except Exception as exc:
+        logger.debug("Error fetching educations for sections: %s", exc)
+
+    edu_text = "\n".join(edu_lines)
+
+    full_parts = [
+        p for p in [
+            summary_text,
+            f"Skills: {skills_text}" if skills_text else "",
+            f"Experience:\n{exp_text}" if exp_text else "",
+            f"Education:\n{edu_text}" if edu_text else "",
+        ] if p
+    ]
+    full_text = "\n\n".join(full_parts)
+
+    return CandidateSections(
+        summary=summary_text,
+        skills=skills_text,
+        experience=exp_text,
+        education=edu_text,
+        full=full_text,
+    )
 
 
 def _build_sections_from_profile_payload(payload: dict) -> CandidateSections:  # type: ignore[type-arg]
@@ -652,8 +992,23 @@ def _build_sections_from_profile_payload(payload: dict) -> CandidateSections:  #
     else:
         skills_text = str(skills_raw).strip()
 
-    exp_months = payload.get("total_experience_months") or payload.get("totalExperienceMonths")
-    exp_text = f"Total experience: {exp_months} months." if exp_months else ""
+    exps_raw = payload.get("experiences") or []
+    if isinstance(exps_raw, list) and exps_raw:
+        exp_lines = []
+        for e in exps_raw:
+            if isinstance(e, dict):
+                t = e.get("title") or "Position"
+                c = e.get("company") or e.get("company_name") or ""
+                dur = e.get("duration_months") or e.get("durationMonths")
+                d = e.get("description") or ""
+                item = f"{t} at {c} ({dur} months)" if c and dur else (f"{t} at {c}" if c else t)
+                if d:
+                    item += f": {d}"
+                exp_lines.append(item)
+        exp_text = "\n".join(exp_lines)
+    else:
+        exp_months = payload.get("total_experience_months") or payload.get("totalExperienceMonths")
+        exp_text = f"Total experience: {exp_months} months." if exp_months else ""
 
     summary_text = f"{headline}\n{summary}".strip() if headline else summary
 

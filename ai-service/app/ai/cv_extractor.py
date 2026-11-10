@@ -155,7 +155,10 @@ class CVExtractedData(BaseModel):
         fields so that the resulting vector captures the semantics of that
         dimension of the candidate's profile.
         """
-        skills_text = ", ".join(self.skills) if self.skills else ""
+        skills_items = list(self.skills) if self.skills else []
+        if self.languages:
+            skills_items.extend(f"Language: {l}" for l in self.languages if l and l.strip())
+        skills_text = ", ".join(skills_items)
 
         experience_parts: list[str] = []
         for exp in self.experiences:

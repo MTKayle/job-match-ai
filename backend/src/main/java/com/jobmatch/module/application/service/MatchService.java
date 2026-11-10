@@ -5,8 +5,14 @@ import com.jobmatch.core.client.dto.CandidateDeepMatchResult;
 import com.jobmatch.core.exception.ForbiddenException;
 import com.jobmatch.core.exception.ResourceNotFoundException;
 import com.jobmatch.module.application.dto.MatchResultResponse;
+import com.jobmatch.module.application.entity.Application;
+import com.jobmatch.module.application.entity.ApplicationMatch;
 import com.jobmatch.module.application.entity.MatchResult;
+import com.jobmatch.module.application.repository.ApplicationMatchRepository;
+import com.jobmatch.module.application.repository.ApplicationRepository;
 import com.jobmatch.module.application.repository.MatchResultRepository;
+import com.jobmatch.module.auth.entity.User;
+import com.jobmatch.module.auth.repository.UserRepository;
 import com.jobmatch.module.candidate.entity.CV;
 import com.jobmatch.module.candidate.entity.CandidateProfile;
 import com.jobmatch.module.candidate.repository.CVRepository;
@@ -30,25 +36,170 @@ import java.util.UUID;
 public class MatchService {
 
     private final MatchResultRepository matchResultRepository;
+    private final ApplicationRepository applicationRepository;
+    private final ApplicationMatchRepository applicationMatchRepository;
     private final CandidateProfileRepository candidateProfileRepository;
     private final JobRepository jobRepository;
     private final RecruiterProfileRepository recruiterProfileRepository;
     private final CVRepository cvRepository;
     private final AiServiceClient aiServiceClient;
+    private final UserRepository userRepository;
 
     @Transactional
     public MatchResultResponse getMatchResult(UUID userId, UUID jobId) {
+        return getMatchResult(userId, jobId, null, false);
+    }
+
+    @Transactional
+    public MatchResultResponse getMatchResult(UUID userId, UUID jobId, boolean refresh) {
+        return getMatchResult(userId, jobId, null, refresh);
+    }
+
+    @Transactional
+    public MatchResultResponse getMatchResult(UUID userId, UUID jobId, UUID cvId, boolean refresh) {
         CandidateProfile candidate = candidateProfileRepository.findByUserId(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("Candidate profile not found"));
+                .orElseGet(() -> {
+                    User user = userRepository.findById(userId)
+                            .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+                    CandidateProfile newProfile = CandidateProfile.builder()
+                            .user(user)
+                            .build();
+                    return candidateProfileRepository.save(newProfile);
+                });
 
         Job job = jobRepository.findById(jobId)
                 .orElseThrow(() -> new ResourceNotFoundException("Job", "id", jobId));
 
+        // 1. Check if candidate has ALREADY applied for this job
+        // User requirement: "thêm check nếu job nào đã ứng tuyển rồi thì không lấy match profile nữa mà sẽ lấy match với cv"
+        Optional<Application> existingAppOpt = applicationRepository.findByCandidateIdAndJobId(candidate.getId(), job.getId());
+        if (existingAppOpt.isPresent()) {
+            Application app = existingAppOpt.get();
+            UUID appliedCvId = app.getCv() != null ? app.getCv().getId() : null;
+            Optional<ApplicationMatch> appMatchOpt = applicationMatchRepository.findByApplicationId(app.getId());
+
+            if (appMatchOpt.isPresent() && !refresh && appMatchOpt.get().getOverallScore() != null) {
+                ApplicationMatch appMatch = appMatchOpt.get();
+                com.jobmatch.core.client.dto.FastMatchResult fast = appliedCvId != null
+                        ? aiServiceClient.getFastMatch(candidate.getId(), job.getId(), appliedCvId)
+                        : null;
+
+                return MatchResultResponse.builder()
+                        .id(appMatch.getId())
+                        .candidateId(candidate.getId())
+                        .jobId(job.getId())
+                        .overallScore(appMatch.getOverallScore())
+                        .skillScore(appMatch.getSkillScore())
+                        .experienceScore(appMatch.getExperienceScore())
+                        .educationScore(appMatch.getEducationScore())
+                        .educationStatus(fast != null ? fast.getEducationStatus() : "VERIFIED")
+                        .explanation(fast != null && fast.getExplanation() != null ? fast.getExplanation()
+                                : "Điểm đánh giá từ CV ứng tuyển: " + (app.getCv() != null ? app.getCv().getOriginalFilename() : "CV"))
+                        .matchedSkills(fast != null && fast.getMatchedSkills() != null ? fast.getMatchedSkills() : List.of())
+                        .missingSkills(fast != null && fast.getMissingSkills() != null ? fast.getMissingSkills() : List.of())
+                        .createdAt(appMatch.getCreatedAt())
+                        .build();
+            }
+
+            if (appliedCvId != null) {
+                com.jobmatch.core.client.dto.FastMatchResult fresh = aiServiceClient.getFastMatch(candidate.getId(), job.getId(), appliedCvId);
+                if (fresh != null) {
+                    ApplicationMatch appMatch = appMatchOpt.orElseGet(() -> ApplicationMatch.builder()
+                            .application(app)
+                            .cv(app.getCv())
+                            .build());
+                    appMatch.setOverallScore(fresh.getOverallScore());
+                    appMatch.setSkillScore(fresh.getSkillScore());
+                    appMatch.setExperienceScore(fresh.getExperienceScore());
+                    appMatch.setEducationScore(fresh.getEducationScore());
+                    appMatch = applicationMatchRepository.save(appMatch);
+
+                    return MatchResultResponse.builder()
+                            .id(appMatch.getId())
+                            .candidateId(candidate.getId())
+                            .jobId(job.getId())
+                            .overallScore(fresh.getOverallScore())
+                            .skillScore(fresh.getSkillScore())
+                            .experienceScore(fresh.getExperienceScore())
+                            .educationScore(fresh.getEducationScore())
+                            .educationStatus(fresh.getEducationStatus())
+                            .explanation(fresh.getExplanation() != null ? fresh.getExplanation()
+                                    : "Điểm đánh giá từ CV ứng tuyển: " + (app.getCv() != null ? app.getCv().getOriginalFilename() : "CV"))
+                            .matchedSkills(fresh.getMatchedSkills() != null ? fresh.getMatchedSkills() : List.of())
+                            .missingSkills(fresh.getMissingSkills() != null ? fresh.getMissingSkills() : List.of())
+                            .createdAt(appMatch.getCreatedAt())
+                            .build();
+                } else if (appMatchOpt.isPresent()) {
+                    ApplicationMatch appMatch = appMatchOpt.get();
+                    return MatchResultResponse.builder()
+                            .id(appMatch.getId())
+                            .candidateId(candidate.getId())
+                            .jobId(job.getId())
+                            .overallScore(appMatch.getOverallScore())
+                            .skillScore(appMatch.getSkillScore())
+                            .experienceScore(appMatch.getExperienceScore())
+                            .educationScore(appMatch.getEducationScore())
+                            .educationStatus("VERIFIED")
+                            .explanation("Điểm đánh giá từ CV ứng tuyển: " + (app.getCv() != null ? app.getCv().getOriginalFilename() : "CV"))
+                            .matchedSkills(List.of())
+                            .missingSkills(List.of())
+                            .createdAt(appMatch.getCreatedAt())
+                            .build();
+                }
+            }
+
+            // Fallback for applied job when appliedCvId is null or calculation pending
+            return MatchResultResponse.builder()
+                    .candidateId(candidate.getId())
+                    .jobId(job.getId())
+                    .overallScore(java.math.BigDecimal.ZERO)
+                    .skillScore(java.math.BigDecimal.ZERO)
+                    .experienceScore(java.math.BigDecimal.ZERO)
+                    .educationScore(java.math.BigDecimal.ZERO)
+                    .educationStatus("PENDING")
+                    .explanation("Hồ sơ đã nộp nhưng chưa có kết quả đánh giá chi tiết cho CV.")
+                    .matchedSkills(List.of())
+                    .missingSkills(List.of())
+                    .createdAt(app.getCreatedAt())
+                    .build();
+        }
+
+        // 2. Candidate has NOT applied, but cvId is specified (preview match score by specific CV)
+        // User requirement: "Nếu ứng viên có 3 bản CV trong kho (CV Java, CV Python, CV React) và muốn chọn thử xem CV nào điểm cao nhất với Job này trước khi ấn nộp"
+        if (cvId != null) {
+            CV cv = cvRepository.findByIdAndCandidateId(cvId, candidate.getId())
+                    .orElseThrow(() -> new ResourceNotFoundException("CV", "id", cvId));
+
+            com.jobmatch.core.client.dto.FastMatchResult preview = aiServiceClient.getFastMatch(candidate.getId(), job.getId(), cv.getId());
+            if (preview != null) {
+                return MatchResultResponse.builder()
+                        .candidateId(candidate.getId())
+                        .jobId(job.getId())
+                        .overallScore(preview.getOverallScore())
+                        .skillScore(preview.getSkillScore())
+                        .experienceScore(preview.getExperienceScore())
+                        .educationScore(preview.getEducationScore())
+                        .educationStatus(preview.getEducationStatus())
+                        .explanation(preview.getExplanation() != null ? preview.getExplanation()
+                                : "Điểm xem trước theo CV: " + cv.getOriginalFilename())
+                        .matchedSkills(preview.getMatchedSkills() != null ? preview.getMatchedSkills() : List.of())
+                        .missingSkills(preview.getMissingSkills() != null ? preview.getMissingSkills() : List.of())
+                        .createdAt(java.time.ZonedDateTime.now())
+                        .build();
+            }
+        }
+
+        // 3. Fallback: match based on candidate profile (stored in match_results)
         Optional<MatchResult> existingMatch = matchResultRepository.findByCandidateIdAndJobId(candidate.getId(), job.getId());
         if (existingMatch.isPresent()) {
             MatchResult match = existingMatch.get();
-            // Auto-refresh legacy records that have dummy placeholder explanation, missing skills, or zero score
-            if (match.getOverallScore() == null || match.getOverallScore().doubleValue() <= 0.0 ||
+            boolean isStale = candidate.getUpdatedAt() != null && (
+                    (match.getUpdatedAt() != null && candidate.getUpdatedAt().isAfter(match.getUpdatedAt().toInstant())) ||
+                    (match.getUpdatedAt() == null && match.getCreatedAt() != null && candidate.getUpdatedAt().isAfter(match.getCreatedAt().toInstant()))
+            );
+            // Auto-refresh legacy records that have dummy placeholder explanation, missing skills, zero score, or if requested/stale
+            if (refresh || isStale ||
+                match.getOverallScore() == null || match.getOverallScore().doubleValue() <= 0.0 ||
                 match.getExplanation() == null || match.getExplanation().startsWith("Preliminary match") ||
                 match.getMatchedSkills() == null || match.getMatchedSkills().isEmpty()) {
                 com.jobmatch.core.client.dto.FastMatchResult fresh = aiServiceClient.getFastMatch(candidate.getId(), job.getId());
@@ -57,6 +208,7 @@ public class MatchService {
                     match.setSkillScore(fresh.getSkillScore());
                     match.setExperienceScore(fresh.getExperienceScore());
                     match.setEducationScore(fresh.getEducationScore());
+                    match.setEducationStatus(fresh.getEducationStatus());
                     if (fresh.getExplanation() != null && !fresh.getExplanation().isBlank()) {
                         match.setExplanation(fresh.getExplanation());
                     }
@@ -88,6 +240,7 @@ public class MatchService {
                     .skillScore(computed.getSkillScore())
                     .experienceScore(computed.getExperienceScore())
                     .educationScore(computed.getEducationScore())
+                    .educationStatus(computed.getEducationStatus())
                     .explanation(explanation)
                     .matchedSkills(computed.getMatchedSkills() != null ? computed.getMatchedSkills() : List.of())
                     .missingSkills(computed.getMissingSkills() != null ? computed.getMissingSkills() : List.of())
@@ -113,7 +266,35 @@ public class MatchService {
         }
 
         return matchResultRepository.findByJobIdOrderByOverallScoreDesc(jobId, pageable)
-                .map(this::mapToResponse);
+                .map(match -> {
+                    // If candidate already applied, prioritize their actual ApplicationMatch
+                    Optional<Application> appOpt = applicationRepository.findByCandidateIdAndJobId(match.getCandidate().getId(), jobId);
+                    if (appOpt.isPresent()) {
+                        Optional<ApplicationMatch> appMatchOpt = applicationMatchRepository.findByApplicationId(appOpt.get().getId());
+                        if (appMatchOpt.isPresent()) {
+                            ApplicationMatch appMatch = appMatchOpt.get();
+                            return MatchResultResponse.builder()
+                                    .id(appMatch.getId())
+                                    .candidateId(match.getCandidate().getId())
+                                    .jobId(jobId)
+                                    .overallScore(appMatch.getOverallScore())
+                                    .skillScore(appMatch.getSkillScore())
+                                    .experienceScore(appMatch.getExperienceScore())
+                                    .educationScore(appMatch.getEducationScore())
+                                    .educationStatus(match.getEducationStatus())
+                                    .explanation(appMatch.getExplanation() != null ? appMatch.getExplanation() : match.getExplanation())
+                                    .matchedSkills(appMatch.getMatchedSkills() != null && !appMatch.getMatchedSkills().isEmpty()
+                                            ? appMatch.getMatchedSkills()
+                                            : (match.getMatchedSkills() != null ? match.getMatchedSkills() : List.of()))
+                                    .missingSkills(appMatch.getMissingSkills() != null && !appMatch.getMissingSkills().isEmpty()
+                                            ? appMatch.getMissingSkills()
+                                            : (match.getMissingSkills() != null ? match.getMissingSkills() : List.of()))
+                                    .createdAt(appMatch.getCreatedAt())
+                                    .build();
+                        }
+                    }
+                    return mapToResponse(match);
+                });
     }
 
     private MatchResultResponse mapToResponse(MatchResult match) {
@@ -125,6 +306,7 @@ public class MatchService {
                 .skillScore(match.getSkillScore())
                 .experienceScore(match.getExperienceScore())
                 .educationScore(match.getEducationScore())
+                .educationStatus(match.getEducationStatus())
                 .explanation(match.getExplanation())
                 .matchedSkills(match.getMatchedSkills() != null ? match.getMatchedSkills() : List.of())
                 .missingSkills(match.getMissingSkills() != null ? match.getMissingSkills() : List.of())

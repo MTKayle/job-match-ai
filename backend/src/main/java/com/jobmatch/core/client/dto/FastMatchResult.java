@@ -45,6 +45,10 @@ public class FastMatchResult {
     @JsonAlias({"educationScore", "education_score"})
     private BigDecimal educationScore;
 
+    @JsonProperty("education_status")
+    @JsonAlias({"educationStatus", "education_status"})
+    private String educationStatus;
+
     @JsonProperty("explanation")
     private String explanation;
 

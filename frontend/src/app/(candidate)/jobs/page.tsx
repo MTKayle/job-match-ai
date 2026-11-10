@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { Job, MatchBreakdown } from "@/types";
 import { listPublicJobsApi, listJobRequirementsApi } from "@/lib/api/job";
 import { getJobMatchApi } from "@/lib/api/match";
-import { adaptBackendJob } from "@/lib/adapters/jobAdapter";
+import { adaptBackendJob, parseJobDescriptionSections } from "@/lib/adapters/jobAdapter";
 import { useAppStore } from "@/store/useAppStore";
 import { formatSalary, formatDate } from "@/lib/utils";
 import { MatchScoreCard } from "@/components/candidate/MatchScoreCard";
@@ -36,6 +36,7 @@ import {
   Check,
   Filter,
   ArrowUpDown,
+  FileText,
 } from "lucide-react";
 
 function JobsPageContent() {
@@ -68,12 +69,17 @@ function JobsPageContent() {
   const [isApplyModalOpen, setIsApplyModalOpen] = useState(false);
   const [appliedSuccess, setAppliedSuccess] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [previewCvId, setPreviewCvId] = useState<string | null>(null);
 
-  const { savedJobIds, toggleSaveJob, appliedJobIds, syncAppliedJobs } = useAppStore();
+  const { savedJobIds, toggleSaveJob, appliedJobIds, syncAppliedJobs, cvs } = useAppStore();
 
   useEffect(() => {
     syncAppliedJobs();
   }, [syncAppliedJobs]);
+
+  useEffect(() => {
+    setPreviewCvId(null);
+  }, [selectedJob?.id]);
 
   useEffect(() => {
     if (filterParam === "saved") {
@@ -185,9 +191,12 @@ function JobsPageContent() {
 
       const fetchDetail = async () => {
         try {
+          const isAlreadyApplied = appliedJobIds.includes(selectedJob.id);
+          const effectiveCvId = isAlreadyApplied ? undefined : (previewCvId || undefined);
+
           const [reqs, matchResult] = await Promise.all([
             listJobRequirementsApi(selectedJob.id).catch(() => []),
-            getJobMatchApi(selectedJob.id).catch(() => null),
+            getJobMatchApi(selectedJob.id, effectiveCvId).catch(() => null),
           ]);
 
           if (reqs && reqs.length > 0) {
@@ -260,7 +269,7 @@ function JobsPageContent() {
 
       fetchDetail();
     }
-  }, [selectedJob?.id]);
+  }, [selectedJob?.id, previewCvId, appliedJobIds]);
 
   const handleShare = () => {
     if (typeof window !== "undefined") {
@@ -269,6 +278,92 @@ function JobsPageContent() {
       setTimeout(() => setCopiedLink(false), 2000);
     }
   };
+
+  // Cleanly parse and structure sections for the selected job to ensure no raw headers or duplicate sections
+  const jobSections = useMemo(() => {
+    if (!selectedJob) return null;
+
+    const parsed = parseJobDescriptionSections(selectedJob.description || "");
+
+    // 1. Summary: prefer roleSummary, or parsed summary, or first line (no markdown headers!)
+    const summary =
+      (selectedJob.roleSummary && selectedJob.roleSummary !== selectedJob.title
+        ? selectedJob.roleSummary
+        : parsed.summary) ||
+      (selectedJob.description
+        ? selectedJob.description.split("\n")[0].replace(/^[#•\-\*\+]\s*/, "").trim()
+        : "Chưa có mô tả chi tiết.");
+
+    // 2. Responsibilities: only clean responsibility bullet points
+    const rawResp =
+      parsed.responsibilities.length > 0
+        ? parsed.responsibilities
+        : (selectedJob.responsibilities || []);
+
+    const responsibilities = rawResp
+      .map((r) => r.replace(/^[•\-\*\+]\s*/, "").replace(/^\d+[\.\)]\s*/, "").trim())
+      .filter(
+        (r) =>
+          r.length > 0 &&
+          !r.startsWith("#") &&
+          !/^(?:trách nhiệm|yêu cầu|quyền lợi|mô tả)/i.test(r) &&
+          r !== summary
+      );
+
+    // 3. Requirements: unified list without headers
+    const rawReqs =
+      selectedJob.requirements && selectedJob.requirements.length > 0
+        ? selectedJob.requirements
+        : parsed.requirements.length > 0
+        ? parsed.requirements
+        : [];
+
+    const requirements = rawReqs
+      .map((r) => r.replace(/^[•\-\*\+]\s*/, "").replace(/^\d+[\.\)]\s*/, "").trim())
+      .filter(
+        (r) =>
+          r.length > 0 &&
+          !r.startsWith("#") &&
+          !/^(?:trách nhiệm|yêu cầu|quyền lợi|mô tả)/i.test(r)
+      );
+
+    // Distinct skills that are NOT already represented in requirements
+    const skills = selectedJob.skillsRequired || [];
+    const distinctSkillTags = skills.filter(
+      (s) =>
+        s.trim().length > 0 &&
+        !requirements.some((r) => {
+          const rLow = r.toLowerCase().trim();
+          const sLow = s.toLowerCase().trim();
+          return rLow === sLow || rLow.includes(sLow) || sLow.includes(rLow);
+        })
+    );
+
+    // 4. Benefits
+    const rawBenefits =
+      parsed.benefits.length > 0
+        ? parsed.benefits
+        : (selectedJob.benefits && selectedJob.benefits.length > 0
+            ? selectedJob.benefits
+            : [
+                "Thưởng tháng 13 + thưởng hiệu quả kinh doanh dự án",
+                "Bảo hiểm sức khỏe cao cấp cho nhân viên và người thân",
+                "Môi trường công nghệ hiện đại, khuyến khích ứng dụng GenAI",
+                "Trợ cấp đào tạo và thi chứng chỉ quốc tế",
+              ]);
+
+    const benefits = rawBenefits
+      .map((b) => b.replace(/^[•\-\*\+★]\s*/, "").trim())
+      .filter((b) => b.length > 0 && !b.startsWith("#") && !/^(?:quyền lợi|chế độ)/i.test(b));
+
+    return {
+      summary,
+      responsibilities: responsibilities.length > 0 ? responsibilities : ["Tham gia thực hiện công việc chuyên môn theo phân công."],
+      requirements: requirements.length > 0 ? requirements : (skills.length > 0 ? skills : ["Có tinh thần trách nhiệm và sẵn sàng học hỏi."]),
+      distinctSkillTags,
+      benefits: benefits.length > 0 ? benefits : ["Chế độ đãi ngộ cạnh tranh theo năng lực."],
+    };
+  }, [selectedJob]);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 w-full flex-1 flex flex-col">
@@ -883,7 +978,9 @@ function JobsPageContent() {
                         <Briefcase className="w-4 h-4 text-zinc-900" />
                         <span>Mô tả công việc & Mục tiêu vị trí</span>
                       </h4>
-                      <p className="text-slate-700 leading-relaxed">{selectedJob.description}</p>
+                      <p className="text-slate-700 leading-relaxed whitespace-pre-line">
+                        {jobSections?.summary || selectedJob.description}
+                      </p>
                     </div>
 
                     {/* Section 2: Responsibilities */}
@@ -893,7 +990,7 @@ function JobsPageContent() {
                         <span>Trách nhiệm công việc chính</span>
                       </h4>
                       <div className="space-y-2.5">
-                        {selectedJob.responsibilities.map((r, i) => (
+                        {jobSections?.responsibilities.map((r, i) => (
                           <div key={i} className="flex items-start gap-2.5 p-2 rounded-lg hover:bg-slate-50/80 transition">
                             <span className="w-5 h-5 rounded-full bg-zinc-100 text-zinc-900 flex items-center justify-center font-bold text-[11px] shrink-0 mt-0.5 border border-zinc-200">
                               {i + 1}
@@ -904,47 +1001,49 @@ function JobsPageContent() {
                       </div>
                     </div>
 
-                    {/* Section 3: Requirements */}
+                    {/* Section 3: Requirements & Core Skills (Combined) */}
                     <div>
                       <h4 className="font-bold text-sm text-slate-900 mb-3 flex items-center gap-2">
                         <Award className="w-4 h-4 text-zinc-900" />
                         <span>Yêu cầu ứng viên & Tiêu chuẩn tuyển dụng</span>
                       </h4>
                       <div className="space-y-2">
-                        {selectedJob.requirements.map((req, i) => (
+                        {jobSections?.requirements.map((req, i) => (
                           <div key={i} className="flex items-start gap-2.5">
                             <CheckCircle2 className="w-4 h-4 text-zinc-900 shrink-0 mt-0.5" />
                             <span className="text-slate-700">{req}</span>
                           </div>
                         ))}
                       </div>
+
+                      {/* Display complementary skills if distinct from the requirements list */}
+                      {jobSections?.distinctSkillTags && jobSections.distinctSkillTags.length > 0 && (
+                        <div className="mt-4 pt-3.5 border-t border-slate-200/80">
+                          <h5 className="font-semibold text-xs text-slate-800 mb-2">
+                            Kỹ năng chuyên môn bổ trợ
+                          </h5>
+                          <div className="flex flex-wrap gap-2">
+                            {jobSections.distinctSkillTags.map((s) => (
+                              <span
+                                key={s}
+                                className="px-3 py-1 bg-zinc-100 text-zinc-900 font-semibold rounded-lg border border-zinc-200/90 text-xs shadow-2xs"
+                              >
+                                {s}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
 
-                    {/* Section 4: Skills Required */}
-                    <div>
-                      <h4 className="font-bold text-sm text-slate-900 mb-2.5">
-                        Kỹ năng cốt lõi yêu cầu
-                      </h4>
-                      <div className="flex flex-wrap gap-2">
-                        {selectedJob.skillsRequired.map((s) => (
-                          <span
-                            key={s}
-                            className="px-3 py-1 bg-zinc-100 text-zinc-900 font-semibold rounded-lg border border-zinc-200/90 text-xs shadow-2xs"
-                          >
-                            {s}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Section 5: Benefits */}
+                    {/* Section 4: Benefits */}
                     <div className="bg-amber-50/40 p-4 rounded-xl border border-amber-200/70">
                       <h4 className="font-bold text-sm text-amber-950 mb-3 flex items-center gap-2">
                         <Gift className="w-4 h-4 text-amber-600" />
                         <span>Chế độ đãi ngộ & Quyền lợi nhân sự</span>
                       </h4>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-slate-700">
-                        {selectedJob.benefits.map((b, i) => (
+                        {jobSections?.benefits.map((b, i) => (
                           <div key={i} className="flex items-start gap-2">
                             <span className="text-amber-500 font-bold shrink-0">★</span>
                             <span className="text-xs">{b}</span>
@@ -983,6 +1082,52 @@ function JobsPageContent() {
 
                 {activeTab === "match" && (
                   <div>
+                    {appliedJobIds.includes(selectedJob.id) ? (
+                      <div className="mb-4 p-3.5 bg-emerald-50 border border-emerald-200/90 rounded-2xl flex items-center gap-3 text-emerald-950 text-xs animate-in fade-in">
+                        <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                        <div>
+                          <span className="font-bold">Đã nộp hồ sơ ứng tuyển: </span>
+                          Điểm số và phân tích dưới đây được đo lường chính xác từ bản CV bạn đã nộp cho vị trí này.
+                        </div>
+                      </div>
+                    ) : cvs && cvs.length > 0 ? (
+                      <div className="mb-4 p-3.5 bg-zinc-50 border border-zinc-200/90 rounded-2xl flex flex-wrap items-center justify-between gap-3 animate-in fade-in">
+                        <div className="flex items-center gap-2">
+                          <FileText className="w-4 h-4 text-zinc-900" />
+                          <span className="text-xs font-bold text-zinc-800">
+                            Xem trước điểm theo từng CV:
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setPreviewCvId(null)}
+                            className={`px-3 py-1 text-xs font-semibold rounded-lg transition cursor-pointer ${
+                              previewCvId === null
+                                ? "bg-zinc-900 text-white shadow-xs"
+                                : "bg-white text-zinc-700 hover:bg-zinc-100 border border-zinc-200"
+                            }`}
+                          >
+                            Hồ sơ mặc định
+                          </button>
+                          {cvs.map((c) => (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onClick={() => setPreviewCvId(c.id)}
+                              className={`px-3 py-1 text-xs font-semibold rounded-lg transition cursor-pointer ${
+                                previewCvId === c.id
+                                  ? "bg-zinc-900 text-white shadow-xs"
+                                  : "bg-white text-zinc-700 hover:bg-zinc-100 border border-zinc-200"
+                              }`}
+                            >
+                              {c.title}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ) : null}
+
                     {analysisLoading || !matchAnalysis ? (
                       <div className="py-12 text-center text-xs text-slate-500">
                         Đang phân tích điểm tương thích với CV...

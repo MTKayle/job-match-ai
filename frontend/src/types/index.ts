@@ -18,6 +18,7 @@ export interface Job {
   maxSalary?: number;
   currency: string;
   description: string;
+  roleSummary?: string;
   responsibilities: string[];
   requirements: string[];
   skillsRequired: string[];
@@ -125,6 +126,13 @@ export interface Application {
   appliedAt: string;
   status: ApplicationStatus;
   matchScore: number;
+  skillScore?: number;
+  experienceScore?: number;
+  educationScore?: number;
+  matchExplanation?: string;
+  matchedSkills?: string[];
+  missingSkills?: string[];
+  cvMetadata?: any;
   notes?: string;
   isLocked?: boolean;
 }
@@ -140,29 +148,44 @@ export interface CandidateDeepMatchResult {
 }
 
 export interface RecruiterRiskAnalysis {
-  overallRiskLevel: "LOW" | "MEDIUM" | "HIGH" | string;
-  risks: string[];
-  mitigations: string[];
+  overallRiskLevel?: "LOW" | "MEDIUM" | "HIGH" | string;
+  risk_level?: string;
+  risks?: string[];
+  red_flags?: string[];
+  mitigations?: string[];
+  technical_depth_gaps?: string[];
+  job_hopping_risk?: string;
 }
 
 export interface SuggestedInterviewQuestion {
   question: string;
   purpose: string;
-  expectedAnswerPoints: string[];
+  expectedAnswerPoints?: string[];
+  expected_answer_criteria?: string;
 }
 
 export interface RecruiterDeepMatchResult {
   id?: string;
   recruiterId?: string;
-  applicationId: string;
-  jobId: string;
+  recruiter_id?: string;
+  applicationId?: string;
+  application_id?: string;
+  jobId?: string;
+  job_id?: string;
   cvId?: string;
+  cv_id?: string;
   jdVersion?: number;
-  hiringRecommendation: "STRONG_HIRE" | "HIRE" | "HOLD" | "REJECT" | string;
-  riskAnalysis: RecruiterRiskAnalysis;
-  technicalFitSummary: string;
-  suggestedInterviewQuestions: SuggestedInterviewQuestion[];
+  jd_version?: number;
+  hiringRecommendation?: "STRONG_HIRE" | "HIRE" | "HOLD" | "REJECT" | string;
+  hiring_recommendation?: string;
+  riskAnalysis?: RecruiterRiskAnalysis;
+  risk_analysis?: RecruiterRiskAnalysis;
+  technicalFitSummary?: string;
+  technical_fit_summary?: string;
+  suggestedInterviewQuestions?: SuggestedInterviewQuestion[];
+  suggested_interview_questions?: SuggestedInterviewQuestion[];
   isStale?: boolean;
+  is_stale?: boolean;
   cached?: boolean;
 }
 

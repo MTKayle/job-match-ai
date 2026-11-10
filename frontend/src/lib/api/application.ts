@@ -22,8 +22,16 @@ export interface BackendApplicationResponse {
   jobTitle: string;
   cvId: string;
   cvOriginalFilename?: string;
+  cvMetadata?: any;
   status: BackendApplicationStatus;
   isLocked?: boolean;
+  matchScore?: number;
+  skillScore?: number;
+  experienceScore?: number;
+  educationScore?: number;
+  matchExplanation?: string;
+  matchedSkills?: string[];
+  missingSkills?: string[];
   createdAt: string;
   updatedAt: string;
 }

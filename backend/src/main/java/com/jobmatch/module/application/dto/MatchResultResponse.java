@@ -24,6 +24,9 @@ public class MatchResultResponse {
     private BigDecimal skillScore;
     private BigDecimal experienceScore;
     private BigDecimal educationScore;
+    @JsonProperty("education_status")
+    @JsonAlias({"educationStatus", "education_status"})
+    private String educationStatus;
     private String explanation;
 
     @JsonProperty("matched_skills")

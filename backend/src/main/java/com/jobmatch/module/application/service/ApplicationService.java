@@ -16,8 +16,10 @@ import com.jobmatch.module.application.dto.ApplicationStatusHistoryResponse;
 import com.jobmatch.module.application.dto.ApplicationStatusUpdateRequest;
 import com.jobmatch.module.application.dto.UpdateApplicationCvRequest;
 import com.jobmatch.module.application.entity.Application;
+import com.jobmatch.module.application.entity.ApplicationMatch;
 import com.jobmatch.module.application.entity.ApplicationStatus;
 import com.jobmatch.module.application.entity.ApplicationStatusHistory;
+import com.jobmatch.module.application.repository.ApplicationMatchRepository;
 import com.jobmatch.module.application.repository.ApplicationRepository;
 import com.jobmatch.module.application.repository.ApplicationStatusHistoryRepository;
 import com.jobmatch.module.auth.entity.User;
@@ -39,13 +41,16 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class ApplicationService {
 
     private final ApplicationRepository applicationRepository;
+    private final ApplicationMatchRepository applicationMatchRepository;
     private final ApplicationStatusHistoryRepository historyRepository;
     private final CandidateProfileRepository candidateProfileRepository;
     private final JobRepository jobRepository;
@@ -56,6 +61,7 @@ public class ApplicationService {
     private final AiServiceClient aiServiceClient;
     private final NotificationService notificationService;
     private final EventPublisher eventPublisher;
+    private final com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
 
     @Transactional
     public ApplicationResponse apply(UUID userId, ApplicationRequest request) {
@@ -243,13 +249,14 @@ public class ApplicationService {
             throw new ForbiddenException("You don't have permission to view this application");
         }
 
-        return mapToResponse(application);
+        ApplicationMatch match = applicationMatchRepository.findByApplicationId(application.getId()).orElse(null);
+        return mapToResponse(application, match);
     }
 
     @Transactional(readOnly = true)
     public Page<ApplicationResponse> listCandidateApplications(UUID userId, Pageable pageable) {
         return candidateProfileRepository.findByUserId(userId)
-                .map(candidate -> applicationRepository.findByCandidateId(candidate.getId(), pageable).map(this::mapToResponse))
+                .map(candidate -> mapPageToResponse(applicationRepository.findByCandidateId(candidate.getId(), pageable)))
                 .orElseGet(() -> Page.empty(pageable));
     }
 
@@ -265,8 +272,7 @@ public class ApplicationService {
             throw new ForbiddenException("You don't have permission to view applications for this job");
         }
 
-        return applicationRepository.findByJobId(jobId, pageable)
-                .map(this::mapToResponse);
+        return mapPageToResponse(applicationRepository.findByJobId(jobId, pageable));
     }
 
     @Transactional(readOnly = true)
@@ -278,8 +284,7 @@ public class ApplicationService {
             return Page.empty(pageable);
         }
 
-        return applicationRepository.findByCompanyId(recruiter.getCompany().getId(), pageable)
-                .map(this::mapToResponse);
+        return mapPageToResponse(applicationRepository.findByCompanyId(recruiter.getCompany().getId(), pageable));
     }
 
     @Transactional(readOnly = true)
@@ -305,7 +310,22 @@ public class ApplicationService {
         };
     }
 
+    private Page<ApplicationResponse> mapPageToResponse(Page<Application> page) {
+        if (page.isEmpty()) {
+            return page.map(this::mapToResponse);
+        }
+        List<UUID> appIds = page.getContent().stream().map(Application::getId).toList();
+        Map<UUID, ApplicationMatch> matchMap = applicationMatchRepository.findByApplicationIdIn(appIds).stream()
+                .collect(Collectors.toMap(m -> m.getApplication().getId(), m -> m, (a, b) -> a));
+        return page.map(app -> mapToResponse(app, matchMap.get(app.getId())));
+    }
+
     private ApplicationResponse mapToResponse(Application application) {
+        ApplicationMatch match = applicationMatchRepository.findByApplicationId(application.getId()).orElse(null);
+        return mapToResponse(application, match);
+    }
+
+    private ApplicationResponse mapToResponse(Application application, ApplicationMatch match) {
         var candidate = application.getCandidate();
         var candidateUser = candidate != null ? candidate.getUser() : null;
         var cv = application.getCv();
@@ -318,6 +338,25 @@ public class ApplicationService {
             }
         } catch (Exception ignored) {}
 
+        java.util.Map<String, Object> cvMetadata = null;
+        try {
+            if (cv != null && cv.getMetadata() != null && !cv.getMetadata().isBlank()) {
+                cvMetadata = objectMapper.readValue(
+                        cv.getMetadata(),
+                        new com.fasterxml.jackson.core.type.TypeReference<java.util.Map<String, Object>>() {}
+                );
+            }
+        } catch (Exception ignored) {}
+
+        if ((skills == null || skills.isEmpty()) && cvMetadata != null && cvMetadata.get("skills") instanceof java.util.List<?> sList) {
+            skills = sList.stream().map(Object::toString).toList();
+        }
+
+        String summary = candidate != null ? candidate.getSummary() : null;
+        if ((summary == null || summary.isBlank()) && cvMetadata != null && cvMetadata.get("summary") != null) {
+            summary = cvMetadata.get("summary").toString();
+        }
+
         return ApplicationResponse.builder()
                 .id(application.getId())
                 .candidateId(candidate != null ? candidate.getId() : null)
@@ -325,14 +364,22 @@ public class ApplicationService {
                 .candidateEmail(candidateUser != null ? candidateUser.getEmail() : null)
                 .candidateHeadline(candidate != null ? candidate.getHeadline() : null)
                 .candidateLocation(candidate != null ? candidate.getLocation() : null)
-                .candidateSummary(candidate != null ? candidate.getSummary() : null)
+                .candidateSummary(summary)
                 .candidateSkills(skills)
                 .jobId(application.getJob().getId())
                 .jobTitle(application.getJob().getTitle())
                 .cvId(cv != null ? cv.getId() : null)
                 .cvOriginalFilename(cv != null ? cv.getOriginalFilename() : null)
+                .cvMetadata(cvMetadata)
                 .status(application.getStatus())
                 .isLocked(Boolean.TRUE.equals(application.getIsLocked()))
+                .matchScore(match != null ? match.getOverallScore() : null)
+                .skillScore(match != null ? match.getSkillScore() : null)
+                .experienceScore(match != null ? match.getExperienceScore() : null)
+                .educationScore(match != null ? match.getEducationScore() : null)
+                .matchExplanation(match != null ? match.getExplanation() : null)
+                .matchedSkills(match != null && match.getMatchedSkills() != null ? match.getMatchedSkills() : java.util.List.of())
+                .missingSkills(match != null && match.getMissingSkills() != null ? match.getMissingSkills() : java.util.List.of())
                 .createdAt(application.getCreatedAt())
                 .updatedAt(application.getUpdatedAt())
                 .build();
@@ -365,7 +412,7 @@ public class ApplicationService {
 
         UUID cvId = application.getCv() != null ? application.getCv().getId() : null;
         return aiServiceClient.computeRecruiterDeepMatch(
-                recruiter.getId(),
+                userId,
                 application.getId(),
                 application.getJob().getId(),
                 cvId,

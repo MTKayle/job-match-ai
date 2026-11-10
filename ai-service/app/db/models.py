@@ -133,7 +133,7 @@ class ApplicationMatch(Base):
     overall_score: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False)
     skill_score: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False)
     experience_score: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False)
-    education_score: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False)
+    education_score: Mapped[Decimal | None] = mapped_column(Numeric(5, 4), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
     )

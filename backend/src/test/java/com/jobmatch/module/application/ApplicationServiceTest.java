@@ -10,6 +10,7 @@ import com.jobmatch.module.application.dto.ApplicationResponse;
 import com.jobmatch.module.application.dto.ApplicationStatusUpdateRequest;
 import com.jobmatch.module.application.entity.Application;
 import com.jobmatch.module.application.entity.ApplicationStatus;
+import com.jobmatch.module.application.repository.ApplicationMatchRepository;
 import com.jobmatch.module.application.repository.ApplicationRepository;
 import com.jobmatch.module.application.repository.ApplicationStatusHistoryRepository;
 import com.jobmatch.module.application.service.ApplicationService;
@@ -46,6 +47,7 @@ import static org.mockito.Mockito.*;
 class ApplicationServiceTest {
 
     @Mock private ApplicationRepository applicationRepository;
+    @Mock private ApplicationMatchRepository applicationMatchRepository;
     @Mock private ApplicationStatusHistoryRepository historyRepository;
     @Mock private CandidateProfileRepository candidateProfileRepository;
     @Mock private JobRepository jobRepository;

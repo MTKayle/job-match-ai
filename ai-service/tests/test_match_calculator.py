@@ -22,6 +22,7 @@ from app.ai.match_calculator import (
     SkillGap,
     SuggestedInterviewQuestion,
     _cosine_similarity,
+    _compute_role_relevance,
     _score_to_recommendation,
     make_match_calculator,
 )
@@ -271,6 +272,206 @@ class TestFastMatchPartialCoverage:
         from app.ai.match_calculator import _SECTION_WEIGHTS
         total = sum(_SECTION_WEIGHTS.values())
         assert total == pytest.approx(1.0, abs=1e-9)
+
+    @pytest.mark.asyncio
+    async def test_missing_core_skills_penalized_in_denominator(self):
+        """A candidate with only experience is penalized for missing mandatory skills."""
+        dim = 4
+        vec = [1.0] * dim
+        # Candidate has ONLY experience, missing core skills
+        candidate_embs = {"experience": vec}
+        # Job has requirements and experience
+        job_embs = {"requirements": vec, "experience": vec}
+        svc = _make_mock_embedding_svc(candidate_embs, job_embs)
+        provider = _make_mock_provider()
+        calc = MatchCalculator(provider=provider, embedding_svc=svc)
+
+        result = await calc.fast_match(uuid4(), uuid4())
+
+        # Experience ("experience", "requirements") score = 1.0 (weight 0.25)
+        # Skills is missing (core weights 0.35 + 0.10 = 0.45 added to denominator)
+        # Total weight = 0.25 + 0.45 = 0.70
+        # Expected overall = (1.0 * 0.25) / 0.70 ≈ 0.3571
+        assert result.overall_score == pytest.approx(0.3571, abs=1e-3)
+        assert "skills" in result.sections_missing_candidate
+        assert result.education_status == "NOT_REQUIRED_NA"
+        assert result.education_score is None
+
+    @pytest.mark.asyncio
+    async def test_missing_optional_education_penalized_when_job_mandates_it(self):
+        """When JD mandates a degree and candidate is missing education, it is penalized."""
+        dim = 4
+        vec = [1.0] * dim
+        candidate_embs = {"skills": vec, "experience": vec}
+        job_embs = {"requirements": vec, "experience": vec}
+        svc = _make_mock_embedding_svc(candidate_embs, job_embs)
+        provider = _make_mock_provider()
+        calc = MatchCalculator(provider=provider, embedding_svc=svc)
+
+        # Mock job education requirement check to True (mandatory)
+        calc._check_job_education_requirement = AsyncMock(return_value=(True, True))
+
+        result = await calc.fast_match(uuid4(), uuid4())
+
+        # Skills ("skills", "requirements" = 0.35) + Exp ("experience", "requirements" = 0.25) = 0.60
+        # Missing mandatory edu weight (0.10) added to denominator: 0.35 + 0.25 + 0.10 = 0.70
+        # Expected overall = 0.60 / 0.70 ≈ 0.8571
+        assert result.overall_score == pytest.approx(0.8571, abs=1e-3)
+        assert result.education_score == 0.0
+        assert result.education_status == "MISSING_MANDATORY"
+
+    @pytest.mark.asyncio
+    async def test_experience_3y_scores_higher_than_1y_for_5y_requirement(self):
+        """When JD requires 5 years, candidate with 3 years must score higher than candidate with 1 year."""
+        dim = 4
+        vec = [1.0] * dim
+        candidate_embs = {"skills": vec, "experience": vec}
+        job_embs = {"requirements": vec, "preferred": vec, "summary": vec, "full": vec}
+
+        # 1. Candidate with 1 year
+        svc1 = _make_mock_embedding_svc(candidate_embs, job_embs)
+        calc1 = MatchCalculator(provider=_make_mock_provider(), embedding_svc=svc1)
+        calc1._check_job_experience_requirement = AsyncMock(return_value=(5.0, True))
+        calc1._get_candidate_experience_years = AsyncMock(return_value=1.0)
+
+        res1 = await calc1.fast_match(uuid4(), uuid4())
+
+        # 2. Candidate with 3 years
+        svc2 = _make_mock_embedding_svc(candidate_embs, job_embs)
+        calc2 = MatchCalculator(provider=_make_mock_provider(), embedding_svc=svc2)
+        calc2._check_job_experience_requirement = AsyncMock(return_value=(5.0, True))
+        calc2._get_candidate_experience_years = AsyncMock(return_value=3.0)
+
+        res2 = await calc2.fast_match(uuid4(), uuid4())
+
+        # 3. Candidate with 5 years
+        svc3 = _make_mock_embedding_svc(candidate_embs, job_embs)
+        calc3 = MatchCalculator(provider=_make_mock_provider(), embedding_svc=svc3)
+        calc3._check_job_experience_requirement = AsyncMock(return_value=(5.0, True))
+        calc3._get_candidate_experience_years = AsyncMock(return_value=5.0)
+
+        res3 = await calc3.fast_match(uuid4(), uuid4())
+
+        # Verify: 3y score > 1y score, and 5y score > 3y score
+        assert res1.experience_score is not None
+        assert res2.experience_score is not None
+        assert res3.experience_score is not None
+        assert res2.experience_score > res1.experience_score
+        assert res3.experience_score > res2.experience_score
+        assert res2.overall_score > res1.overall_score
+        assert res3.overall_score > res2.overall_score
+
+    def test_compute_role_relevance_taxonomy(self):
+        """Verify role relevance matches positions domain-agnostically across diverse industries."""
+        # Exact / Acronym / Profession match in IT
+        assert _compute_role_relevance("Project Manager", "", "Project Manager") == 1.0
+        assert _compute_role_relevance("PM at FPT", "", "Project Manager") == 1.0
+        assert _compute_role_relevance("Backend Developer", "", "Senior Java Backend Engineer") == 1.0
+
+        # Multi-industry: Marketing, Accounting, Healthcare, Construction, Education
+        assert _compute_role_relevance("Chuyên viên Marketing", "", "Trưởng phòng Marketing") >= 0.8
+        assert _compute_role_relevance("Kế toán kho", "", "Kế toán trưởng") >= 0.8
+        assert _compute_role_relevance("Điều dưỡng viên", "", "Y tá điều dưỡng") >= 0.8
+        assert _compute_role_relevance("Kỹ sư xây dựng dân dụng", "", "Kỹ sư giám sát xây dựng") >= 0.7
+        assert _compute_role_relevance("Giáo viên tiếng Anh", "", "Giảng viên tiếng Anh") >= 0.8
+
+        # Unrelated roles get low relevance
+        assert _compute_role_relevance("Lập trình viên", "", "Kế toán viên") == 0.15
+        assert _compute_role_relevance("Đầu bếp", "", "Bác sĩ") == 0.15
+        assert _compute_role_relevance("Nhân viên bán hàng", "", "Trưởng phòng Marketing") == 0.15
+
+    @pytest.mark.asyncio
+    async def test_candidate_pm_experience_scores_higher_than_ba_for_pm_job(self):
+        """Candidate with 2y PM experience must score higher than candidate with 2y BA experience for a PM job."""
+        dim = 4
+        vec = [1.0] * dim
+        candidate_embs = {"skills": vec, "experience": vec}
+        job_embs = {"requirements": vec, "preferred": vec, "summary": vec, "full": vec}
+
+        # 1. Candidate with 2 years as Business Analyst
+        svc_ba = _make_mock_embedding_svc(candidate_embs, job_embs)
+        calc_ba = MatchCalculator(provider=_make_mock_provider(), embedding_svc=svc_ba)
+        calc_ba._check_job_experience_requirement = AsyncMock(return_value=(2.0, True))
+        # 2 years BA -> relevant_years = 2.0 * 0.55 = 1.10
+        calc_ba._get_candidate_experience_details = AsyncMock(
+            return_value=(2.0, 1.10, [{"title": "Business Analyst", "duration_years": 2.0, "relevance": 0.55, "relevant_years": 1.10}])
+        )
+        res_ba = await calc_ba.fast_match(uuid4(), uuid4())
+
+        # 2. Candidate with 2 years as Project Manager
+        svc_pm = _make_mock_embedding_svc(candidate_embs, job_embs)
+        calc_pm = MatchCalculator(provider=_make_mock_provider(), embedding_svc=svc_pm)
+        calc_pm._check_job_experience_requirement = AsyncMock(return_value=(2.0, True))
+        # 2 years PM -> relevant_years = 2.0 * 1.0 = 2.0
+        calc_pm._get_candidate_experience_details = AsyncMock(
+            return_value=(2.0, 2.0, [{"title": "PM at FPT", "duration_years": 2.0, "relevance": 1.0, "relevant_years": 2.0}])
+        )
+        res_pm = await calc_pm.fast_match(uuid4(), uuid4())
+
+        # Verify: PM candidate gets significantly higher experience & overall score than BA candidate!
+        assert res_pm.experience_score is not None
+        assert res_ba.experience_score is not None
+        assert res_pm.experience_score > res_ba.experience_score
+        assert res_pm.overall_score > res_ba.overall_score
+
+    @pytest.mark.asyncio
+    async def test_experience_not_mandatory_does_not_penalize_missing_candidate(self):
+        """When JD does NOT require experience (e.g. Intern/Fresher), candidate without experience is NOT penalized."""
+        dim = 4
+        vec = [1.0] * dim
+        # Candidate has only skills, NO experience
+        candidate_embs = {"skills": vec}
+        job_embs = {"requirements": vec}
+        svc = _make_mock_embedding_svc(candidate_embs, job_embs)
+        calc = MatchCalculator(provider=_make_mock_provider(), embedding_svc=svc)
+
+        # Job requires 0 years and not mandatory
+        calc._check_job_experience_requirement = AsyncMock(return_value=(0.0, False))
+        calc._get_candidate_experience_years = AsyncMock(return_value=0.0)
+
+        result = await calc.fast_match(uuid4(), uuid4())
+
+        # Skills ("skills", "requirements" = 0.35)
+        # Experience weight is NOT added to denominator
+        # So overall score is not penalized to 0!
+        assert result.overall_score == pytest.approx(1.0, abs=1e-3)
+        assert result.experience_status == "NOT_REQUIRED_NA"
+
+    @pytest.mark.asyncio
+    async def test_check_job_experience_from_job_embeddings(self):
+        """Verify _check_job_experience_requirement extracts years from job_embeddings source_text."""
+        mock_db = AsyncMock()
+        mock_res = MagicMock()
+        mock_res.fetchall.return_value = [
+            ("requirements", "Minimum experience: 4.5 years\nRequired skills: Java (4.5y), Spring Boot"),
+        ]
+        mock_db.execute = AsyncMock(return_value=mock_res)
+
+        svc = MagicMock()
+        svc._db = mock_db
+        calc = MatchCalculator(provider=_make_mock_provider(), embedding_svc=svc)
+
+        years, is_mandatory = await calc._check_job_experience_requirement(uuid4())
+        assert years == 4.5
+        assert is_mandatory is True
+
+    @pytest.mark.asyncio
+    async def test_check_job_education_from_job_embeddings(self):
+        """Verify _check_job_education_requirement extracts education from job_embeddings source_text."""
+        mock_db = AsyncMock()
+        mock_res = MagicMock()
+        mock_res.fetchall.return_value = [
+            ("requirements", "Education: Bachelor of Science in Computer Science\nRequired skills: Java"),
+        ]
+        mock_db.execute = AsyncMock(return_value=mock_res)
+
+        svc = MagicMock()
+        svc._db = mock_db
+        calc = MatchCalculator(provider=_make_mock_provider(), embedding_svc=svc)
+
+        has_edu, is_mandatory = await calc._check_job_education_requirement(uuid4())
+        assert has_edu is True
+        assert is_mandatory is True
 
 
 # ---------------------------------------------------------------------------

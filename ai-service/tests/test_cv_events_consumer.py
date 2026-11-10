@@ -12,17 +12,18 @@ Tests:
 4. Consumer message routing and error resilience.
 """
 
-from __future__ import annotations
-
+from datetime import date
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
 
-from app.ai.cv_extractor import CVExtractedData
+from app.ai.cv_extractor import CVExtractedData, EducationEntry, CertificationEntry, WorkExperience
 from app.ai.embedding_service import CandidateSections, EmbeddingResult
 from app.kafka.cv_event_handler import (
+    _auto_fill_profile_if_empty,
     _build_sections_from_profile_payload,
+    _parse_date_safe,
     handle_candidate_profile_updated,
     handle_cv_uploaded,
 )
@@ -360,3 +361,113 @@ class TestCvConsumerMessageRouting:
             await _handle_message(consumer, msg)
 
         consumer.commit.assert_awaited_once()
+
+
+# ---------------------------------------------------------------------------
+# Test auto-fill profile for educations, certificates, and experiences
+# ---------------------------------------------------------------------------
+
+
+class TestAutoFillProfileAndDateParsing:
+    def test_parse_date_safe(self) -> None:
+        assert _parse_date_safe("2021-08-15") == date(2021, 8, 15)
+        assert _parse_date_safe("15/08/2021") == date(2021, 8, 15)
+        assert _parse_date_safe("15-08-2021") == date(2021, 8, 15)
+        assert _parse_date_safe("2021-08") == date(2021, 8, 1)
+        assert _parse_date_safe("08/2021") == date(2021, 8, 1)
+        assert _parse_date_safe("2021") == date(2021, 1, 1)
+        assert _parse_date_safe("Present") is None
+        assert _parse_date_safe("Hiện tại") is None
+        assert _parse_date_safe("now") is None
+        assert _parse_date_safe("") is None
+        assert _parse_date_safe(None) is None
+
+    @pytest.mark.asyncio
+    async def test_auto_fill_inserts_educations_and_certificates(self) -> None:
+        cid = uuid4()
+        mock_db = AsyncMock()
+
+        # Mock SELECT queries to return 0 existing records
+        mock_db.scalar = AsyncMock(return_value=0)
+        mock_db.execute = AsyncMock(return_value=MagicMock(fetchone=MagicMock(return_value=None)))
+
+        edus = [
+            EducationEntry(
+                institution="Đại học Bách Khoa Hà Nội",
+                degree="Kỹ sư",
+                field_of_study="Công nghệ Thông tin",
+                start_date="2018-09",
+                end_date="2023-06",
+            )
+        ]
+        certs = [
+            CertificationEntry(
+                name="AWS Certified Solutions Architect",
+                issuer="Amazon Web Services",
+                issue_date="2023-11",
+                credential_id="AWS-123456",
+            )
+        ]
+        exps = [
+            WorkExperience(
+                company="Tech Corp",
+                title="Software Engineer",
+                start_date="2023-07",
+                end_date="Present",
+                description="Built microservices in Python",
+            )
+        ]
+
+        await _auto_fill_profile_if_empty(
+            db=mock_db,
+            candidate_id=cid,
+            summary="Experienced dev",
+            headline="Backend Developer",
+            location="Hanoi",
+            skills=["Python", "FastAPI"],
+            educations=edus,
+            certifications=certs,
+            experiences=exps,
+        )
+
+        # Inspect calls to execute to verify INSERT INTO educations, certificates, experiences
+        executed_sqls = [call.args[0].text if hasattr(call.args[0], "text") else str(call.args[0]) for call in mock_db.execute.call_args_list]
+
+        assert any("INSERT INTO educations" in sql for sql in executed_sqls)
+        assert any("INSERT INTO certificates" in sql for sql in executed_sqls)
+        assert any("INSERT INTO experiences" in sql for sql in executed_sqls)
+        assert any("INSERT INTO candidate_skills" in sql for sql in executed_sqls)
+
+    @pytest.mark.asyncio
+    async def test_auto_fill_skips_when_already_populated(self) -> None:
+        cid = uuid4()
+        mock_db = AsyncMock()
+
+        # Mock SELECT queries to return > 0 existing records (user already has data)
+        mock_db.scalar = AsyncMock(return_value=2)
+        mock_db.execute = AsyncMock(return_value=MagicMock(fetchone=MagicMock(return_value=("Lead", "Hanoi", "Existing summary"))))
+
+        edus = [EducationEntry(institution="HUST", degree="Engineer")]
+        certs = [CertificationEntry(name="AWS SAA")]
+        exps = [WorkExperience(company="Acme", title="Dev")]
+
+        await _auto_fill_profile_if_empty(
+            db=mock_db,
+            candidate_id=cid,
+            summary="New summary",
+            headline="New headline",
+            location="New location",
+            skills=["Python"],
+            educations=edus,
+            certifications=certs,
+            experiences=exps,
+        )
+
+        executed_sqls = [call.args[0].text if hasattr(call.args[0], "text") else str(call.args[0]) for call in mock_db.execute.call_args_list]
+
+        # No INSERT statements should have run
+        assert not any("INSERT INTO educations" in sql for sql in executed_sqls)
+        assert not any("INSERT INTO certificates" in sql for sql in executed_sqls)
+        assert not any("INSERT INTO experiences" in sql for sql in executed_sqls)
+        assert not any("INSERT INTO candidate_skills" in sql for sql in executed_sqls)
+
