@@ -1,0 +1,287 @@
+"""Internal REST API endpoints for Java Core session management."""
+
+from __future__ import annotations
+
+import asyncio
+import secrets
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.adapter import extract_job_title
+from app.api.deps import validate_internal_key
+from app.api.schemas import (
+    CreateInternalSessionRequest,
+    InterviewReportResponse,
+    InterviewSessionResponse,
+)
+from app.core.config import settings
+from app.db.models import InterviewSession
+from app.db.session import get_db_session
+
+router = APIRouter(dependencies=[Depends(validate_internal_key)])
+
+_session_locks: dict[tuple[UUID, UUID], tuple[asyncio.Lock, int]] = {}
+_session_locks_guard = asyncio.Lock()
+
+
+@asynccontextmanager
+async def _candidate_job_lock(candidate_id: UUID, job_id: UUID):
+    """Serialize concurrent session creation requests for the identical (candidate_id, job_id)."""
+    key = (candidate_id, job_id)
+    async with _session_locks_guard:
+        if key in _session_locks:
+            lock, ref_count = _session_locks[key]
+            _session_locks[key] = (lock, ref_count + 1)
+        else:
+            lock = asyncio.Lock()
+            _session_locks[key] = (lock, 1)
+
+    acquired = False
+    try:
+        await lock.acquire()
+        acquired = True
+        yield
+    finally:
+        if acquired:
+            lock.release()
+        async with _session_locks_guard:
+            current_lock, ref_count = _session_locks.get(key, (lock, 0))
+            if ref_count <= 1:
+                _session_locks.pop(key, None)
+            else:
+                _session_locks[key] = (current_lock, ref_count - 1)
+
+
+@router.post(
+    "/sessions",
+    response_model=InterviewSessionResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a new interview session",
+)
+async def create_internal_session(
+    payload: CreateInternalSessionRequest,
+    idempotency_key_header: str | None = Header(default=None, alias="Idempotency-Key"),
+    db: AsyncSession = Depends(get_db_session),
+) -> InterviewSessionResponse:
+    """Create a new interview session requested by Java Core.
+
+    Validates X-Internal-Key, supports Idempotency Key safe replay,
+    prevents duplicate active/pending sessions per (candidate_id, job_id),
+    allows new sessions when prior sessions are COMPLETED,
+    and returns initial session details including a 1-hour sessionToken.
+    """
+    effective_idempotency_key = idempotency_key_header or payload.idempotency_key
+
+    # 1. Fast Idempotency Replay Check (outside lock or inside lock)
+    if effective_idempotency_key:
+        idemp_query = select(InterviewSession).where(
+            InterviewSession.idempotency_key == effective_idempotency_key
+        )
+        idemp_result = await db.execute(idemp_query)
+        existing_replayed = idemp_result.scalars().first()
+        if existing_replayed:
+            # Safe Replay: Identical operation retry (e.g. client timeout or network retry)
+            return InterviewSessionResponse.model_validate(existing_replayed)
+
+    async with _candidate_job_lock(payload.candidate_id, payload.job_id):
+        # Double check idempotency under lock
+        if effective_idempotency_key:
+            idemp_query = select(InterviewSession).where(
+                InterviewSession.idempotency_key == effective_idempotency_key
+            )
+            idemp_result = await db.execute(idemp_query)
+            existing_replayed = idemp_result.scalars().first()
+            if existing_replayed:
+                return InterviewSessionResponse.model_validate(existing_replayed)
+
+        # 2. Check for conflicting ACTIVE or PENDING session for this candidate and job
+        query = select(InterviewSession).where(
+            InterviewSession.candidate_id == payload.candidate_id,
+            InterviewSession.job_id == payload.job_id,
+            InterviewSession.status.in_(["PENDING", "ACTIVE"]),
+        )
+        result = await db.execute(query)
+        active_conflict = result.scalars().first()
+        if active_conflict:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="An active or pending interview session already exists for this job",
+            )
+
+        # 3. Generate 1-hour session token
+        session_token = secrets.token_urlsafe(32)
+        now = datetime.now(UTC)
+        token_expires_at = now + timedelta(seconds=settings.session_token_ttl_seconds)
+
+        # 4. Persist new InterviewSession in PENDING status
+        new_session = InterviewSession(
+            candidate_id=payload.candidate_id,
+            job_id=payload.job_id,
+            cv_id=payload.cv_id,
+            application_id=payload.application_id,
+            interview_type=payload.interview_type or "PRACTICE",
+            idempotency_key=effective_idempotency_key,
+            status="PENDING",
+            current_state="INTRODUCTION",
+            turns_in_state=0,
+            followups_in_state=0,
+            mode=payload.mode,
+            language=payload.language,
+            max_questions=payload.max_questions,
+            session_token=session_token,
+            token_expires_at=token_expires_at,
+            snapshot_data=payload.snapshot_data,
+            created_at=now,
+            updated_at=now,
+        )
+        db.add(new_session)
+        try:
+            await db.commit()
+            await db.refresh(new_session)
+        except IntegrityError as exc:
+            await db.rollback()
+            # Multi-worker / multi-pod race condition defense:
+            if effective_idempotency_key:
+                idemp_res = await db.execute(
+                    select(InterviewSession).where(
+                        InterviewSession.idempotency_key == effective_idempotency_key
+                    )
+                )
+                replayed = idemp_res.scalars().first()
+                if replayed:
+                    return InterviewSessionResponse.model_validate(replayed)
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="An active or pending interview session already exists for this job",
+            ) from exc
+
+        return InterviewSessionResponse.model_validate(new_session)
+
+
+@router.get(
+    "/sessions/{sessionId}",
+    response_model=InterviewSessionResponse,
+    summary="Fetch interview session details by ID",
+)
+async def get_internal_session(
+    sessionId: UUID,
+    db: AsyncSession = Depends(get_db_session),
+) -> InterviewSessionResponse:
+    """Fetch session details. The sessionToken is masked to null for read queries."""
+    result = await db.execute(
+        select(InterviewSession).where(InterviewSession.id == sessionId)
+    )
+    session = result.scalars().first()
+    if not session:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"InterviewSession not found with id: {sessionId}",
+        )
+
+    resp = InterviewSessionResponse.model_validate(session)
+    resp.session_token = None
+    return resp
+
+
+@router.get(
+    "/candidates/{candidateId}/sessions",
+    response_model=list[InterviewSessionResponse],
+    summary="List interview sessions for candidate (path param)",
+)
+async def list_candidate_sessions_by_path(
+    candidateId: UUID,
+    db: AsyncSession = Depends(get_db_session),
+) -> list[InterviewSessionResponse]:
+    """Internal query endpoint for listing all interview sessions belonging to candidateId."""
+    return await _query_candidate_sessions(candidateId, db)
+
+
+@router.get(
+    "/sessions",
+    response_model=list[InterviewSessionResponse],
+    summary="List interview sessions (optional candidateId query filter)",
+)
+async def list_internal_sessions(
+    candidateId: UUID | None = Query(default=None, alias="candidateId"),
+    db: AsyncSession = Depends(get_db_session),
+) -> list[InterviewSessionResponse]:
+    """Query sessions matching Java Core's GET /internal/sessions?candidateId=... query contract."""
+    query = select(InterviewSession)
+    if candidateId is not None:
+        query = query.where(InterviewSession.candidate_id == candidateId)
+    query = query.order_by(InterviewSession.created_at.desc())
+
+    result = await db.execute(query)
+    sessions = result.scalars().all()
+
+    responses = []
+    for s in sessions:
+        r = InterviewSessionResponse.model_validate(s)
+        r.session_token = None
+        responses.append(r)
+    return responses
+
+
+@router.get(
+    "/sessions/{sessionId}/report",
+    response_model=InterviewReportResponse,
+    summary="Fetch interview evaluation report by session ID",
+)
+async def get_internal_session_report(
+    sessionId: UUID,
+    db: AsyncSession = Depends(get_db_session),
+) -> InterviewReportResponse:
+    """Fetch evaluation report for the session, resolving jobTitle from snapshotData."""
+    result = await db.execute(
+        select(InterviewSession).where(InterviewSession.id == sessionId)
+    )
+    session = result.scalars().first()
+    if not session:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"InterviewSession not found with id: {sessionId}",
+        )
+    if session.final_report is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"InterviewReport not found for session: {sessionId}",
+        )
+
+    job_title = extract_job_title(session.snapshot_data)
+    return InterviewReportResponse(
+        sessionId=session.id,
+        candidateId=session.candidate_id,
+        jobId=session.job_id,
+        jobTitle=job_title,
+        status=session.status,
+        overallScore=session.overall_score,
+        finalReport=session.final_report,
+        completedAt=session.completed_at,
+        createdAt=session.created_at,
+    )
+
+
+async def _query_candidate_sessions(
+    candidate_id: UUID,
+    db: AsyncSession,
+) -> list[InterviewSessionResponse]:
+    query = (
+        select(InterviewSession)
+        .where(InterviewSession.candidate_id == candidate_id)
+        .order_by(InterviewSession.created_at.desc())
+    )
+    result = await db.execute(query)
+    sessions = result.scalars().all()
+
+    responses = []
+    for s in sessions:
+        r = InterviewSessionResponse.model_validate(s)
+        r.session_token = None
+        responses.append(r)
+    return responses

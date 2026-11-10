@@ -1,0 +1,55 @@
+from __future__ import annotations
+
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    app_name: str = "JobMatch AI Interview Service"
+    app_env: str = "development"
+    debug: bool = False
+    host: str = "0.0.0.0"
+    port: int = 8202
+
+    # Database URL format:
+    # postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@${POSTGRES_HOST}:${POSTGRES_PORT}/jobmatch_interview
+    # Default local URL points to port 5433 (host mapped port for PostgreSQL container)
+    database_url: str = (
+        "postgresql+asyncpg://jobmatch:jobmatch@localhost:5433/jobmatch_interview"
+    )
+
+    # Internal Authentication Header (X-Internal-Key)
+    ai_internal_key: str = "dev-internal-key-change-in-prod"
+    session_token_ttl_seconds: int = 3600
+
+    # JWT Authentication
+    jwt_secret_key: str = "default-secret-key-at-least-32-characters-jobmatch"
+    jwt_algorithm: str = "HS256"
+
+    # Gemini API Settings
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_embedding_model: str = "gemini-embedding-001"
+    gemini_timeout_seconds: float = 30.0
+
+    # CORS
+    cors_origins: list[str] = [
+        "http://localhost:3000",
+        "http://localhost:8080",
+        "http://localhost:8202",
+    ]
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_ignore_empty=True,
+        extra="ignore",
+    )
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+settings = get_settings()
