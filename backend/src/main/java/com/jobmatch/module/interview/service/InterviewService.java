@@ -206,51 +206,112 @@ public class InterviewService {
     private String buildSnapshotData(CandidateProfile candidate, Job job, CV cv) {
         Map<String, Object> snapshot = new HashMap<>();
 
-        // Candidate Profile snapshot
+        // 1. Candidate Platform Profile (Hồ sơ ứng viên)
         Map<String, Object> candidateMap = new HashMap<>();
         candidateMap.put("id", candidate.getId().toString());
-        candidateMap.put("name", candidate.getUser() != null ? candidate.getUser().getFullName() : "");
-        candidateMap.put("headline", candidate.getHeadline());
-        candidateMap.put("summary", candidate.getSummary());
+        candidateMap.put("name", candidate.getUser() != null && candidate.getUser().getFullName() != null
+                ? candidate.getUser().getFullName() : "");
+        candidateMap.put("headline", candidate.getHeadline() != null ? candidate.getHeadline() : "");
+        candidateMap.put("summary", candidate.getSummary() != null ? candidate.getSummary() : "");
 
-        // Experiences
-        var experiences = experienceRepository.findByCandidateIdOrderByStartedOnDesc(candidate.getId()).stream()
+        var profileExperiences = experienceRepository.findByCandidateIdOrderByStartedOnDesc(candidate.getId()).stream()
                 .map(e -> Map.of(
                         "title", e.getTitle() != null ? e.getTitle() : "",
                         "company", e.getCompanyName() != null ? e.getCompanyName() : "",
                         "description", e.getDescription() != null ? e.getDescription() : ""
                 ))
                 .collect(Collectors.toList());
-        candidateMap.put("experiences", experiences);
+        candidateMap.put("experiences", profileExperiences);
 
-        // Educations
-        var educations = educationRepository.findByCandidateIdOrderByStartedOnDesc(candidate.getId()).stream()
+        var profileEducations = educationRepository.findByCandidateIdOrderByStartedOnDesc(candidate.getId()).stream()
                 .map(ed -> Map.of(
                         "degree", ed.getDegree() != null ? ed.getDegree() : "",
                         "institution", ed.getInstitution() != null ? ed.getInstitution() : "",
                         "field", ed.getFieldOfStudy() != null ? ed.getFieldOfStudy() : ""
                 ))
                 .collect(Collectors.toList());
-        candidateMap.put("educations", educations);
+        candidateMap.put("educations", profileEducations);
 
-        // Skills
-        var skills = skillRepository.findByCandidateIdOrderByNameAsc(candidate.getId()).stream()
+        var profileSkills = skillRepository.findByCandidateIdOrderByNameAsc(candidate.getId()).stream()
                 .map(s -> s.getName())
                 .collect(Collectors.toList());
-        candidateMap.put("skills", skills);
+        candidateMap.put("skills", profileSkills);
 
-        // Certificates
-        var certs = certificateRepository.findByCandidateIdOrderByIssuedOnDesc(candidate.getId()).stream()
+        var profileCerts = certificateRepository.findByCandidateIdOrderByIssuedOnDesc(candidate.getId()).stream()
                 .map(c -> c.getName())
                 .collect(Collectors.toList());
-        candidateMap.put("certificates", certs);
-
-        // Projects (default empty list; can be parsed from CV metadata if available)
+        candidateMap.put("certificates", profileCerts);
         candidateMap.put("projects", Collections.emptyList());
 
         snapshot.put("candidate", candidateMap);
 
-        // Job snapshot
+        // 2. Specific CV Document (Tài liệu CV đính kèm)
+        if (cv != null) {
+            Map<String, Object> cvMap = new HashMap<>();
+            cvMap.put("id", cv.getId().toString());
+            cvMap.put("originalFilename", cv.getOriginalFilename() != null ? cv.getOriginalFilename() : "");
+            cvMap.put("contentType", cv.getContentType() != null ? cv.getContentType() : "application/pdf");
+
+            // Parse CV metadata JSON
+            Map<String, Object> cvMeta = Collections.emptyMap();
+            if (cv.getMetadata() != null && !cv.getMetadata().isBlank()) {
+                try {
+                    cvMeta = objectMapper.readValue(
+                            cv.getMetadata(),
+                            new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {}
+                    );
+                } catch (Exception e) {
+                    log.warn("[Interview Practice] Could not parse CV metadata JSON for CV {}: {}", cv.getId(), e.getMessage());
+                }
+            }
+            cvMap.put("metadata", cvMeta);
+
+            // Extract CV-specific skills (prefer metadata, fallback to profile skills)
+            List<String> cvSkills = Collections.emptyList();
+            if (cvMeta.get("skills") instanceof List<?> list) {
+                cvSkills = list.stream().map(Object::toString).toList();
+            } else {
+                cvSkills = profileSkills;
+            }
+            cvMap.put("skills", cvSkills);
+
+            // Extract CV-specific summary (prefer metadata, fallback to profile summary)
+            String cvSummary = "";
+            if (cvMeta.get("summary") != null) {
+                cvSummary = cvMeta.get("summary").toString();
+            } else if (candidate.getSummary() != null) {
+                cvSummary = candidate.getSummary();
+            }
+            cvMap.put("summary", cvSummary);
+
+            // Extract CV-specific projects
+            List<?> cvProjects = Collections.emptyList();
+            if (cvMeta.get("projects") instanceof List<?> list) {
+                cvProjects = list;
+            }
+            cvMap.put("projects", cvProjects);
+
+            // Extract CV-specific experiences (prefer metadata, fallback to profile experiences)
+            List<?> cvExperiences = Collections.emptyList();
+            if (cvMeta.get("experiences") instanceof List<?> list) {
+                cvExperiences = list;
+            } else if (cvMeta.get("experience") instanceof List<?> list) {
+                cvExperiences = list;
+            } else {
+                cvExperiences = profileExperiences;
+            }
+            cvMap.put("experiences", cvExperiences);
+
+            snapshot.put("cv", cvMap);
+            snapshot.put("hasCv", true);
+            snapshot.put("cvId", cv.getId().toString());
+        } else {
+            snapshot.put("cv", null);
+            snapshot.put("hasCv", false);
+            snapshot.put("cvId", null);
+        }
+
+        // 3. Job snapshot
         Map<String, Object> jobMap = new HashMap<>();
         jobMap.put("id", job.getId().toString());
         jobMap.put("title", job.getTitle());
@@ -269,8 +330,6 @@ public class InterviewService {
         jobMap.put("requirements", requirements);
 
         snapshot.put("job", jobMap);
-        snapshot.put("hasCv", cv != null);
-        snapshot.put("cvId", cv != null ? cv.getId().toString() : null);
 
         try {
             return objectMapper.writeValueAsString(snapshot);

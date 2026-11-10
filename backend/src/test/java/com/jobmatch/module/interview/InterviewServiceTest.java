@@ -199,7 +199,7 @@ class InterviewServiceTest {
 
     @Test
     @DisplayName("createSession: practices based purely on JD when cvId is null and not applied")
-    void createSession_withoutCv_practicesPureJdWithoutCv() {
+    void createSession_withoutCv_practicesPureJdWithoutCv() throws Exception {
         when(candidateProfileRepository.findByUserId(userId)).thenReturn(Optional.of(candidate));
         when(jobRepository.findById(jobId)).thenReturn(Optional.of(job));
         when(applicationRepository.findByCandidateIdAndJobId(candidateId, jobId)).thenReturn(Optional.empty());
@@ -228,11 +228,61 @@ class InterviewServiceTest {
         verify(interviewServiceClient).createSession(captor.capture());
         assertThat(captor.getValue().cvId()).isNull();
         assertThat(captor.getValue().applicationId()).isNull();
+
+        com.fasterxml.jackson.databind.JsonNode json = objectMapper.readTree(captor.getValue().snapshotData());
+        assertThat(json.path("hasCv").asBoolean()).isFalse();
+        assertThat(json.path("cv").isNull()).isTrue();
+        assertThat(json.path("candidate").path("name").asText()).isEqualTo("Nguyen Van A");
+    }
+
+    @Test
+    @DisplayName("createSession: with CV isolates CV metadata and Candidate Profile in snapshotData")
+    void createSession_withCv_isolatesCvAndCandidateProfile() throws Exception {
+        cv.setMetadata("{\"skills\":[\"Kotlin\",\"Kafka\"],\"summary\":\"Experienced backend\",\"projects\":[{\"name\":\"PaymentGateway\"}]}");
+
+        when(candidateProfileRepository.findByUserId(userId)).thenReturn(Optional.of(candidate));
+        when(jobRepository.findById(jobId)).thenReturn(Optional.of(job));
+        when(applicationRepository.findByCandidateIdAndJobId(candidateId, jobId)).thenReturn(Optional.empty());
+        when(cvRepository.findById(cvId)).thenReturn(Optional.of(cv));
+        when(experienceRepository.findByCandidateIdOrderByStartedOnDesc(candidateId)).thenReturn(Collections.emptyList());
+        when(educationRepository.findByCandidateIdOrderByStartedOnDesc(candidateId)).thenReturn(Collections.emptyList());
+        when(skillRepository.findByCandidateIdOrderByNameAsc(candidateId)).thenReturn(Collections.emptyList());
+        when(certificateRepository.findByCandidateIdOrderByIssuedOnDesc(candidateId)).thenReturn(Collections.emptyList());
+        when(jobRequirementRepository.findByJobIdOrderByCategoryAscNameAsc(jobId)).thenReturn(Collections.emptyList());
+
+        InterviewSessionResponse clientResponse = new InterviewSessionResponse(
+                sessionId, candidateId, jobId, cvId,
+                InterviewSessionStatus.PENDING, InterviewMode.TEXT, InterviewLanguage.flexible, 5,
+                "session-token-123", ZonedDateTime.now().plusHours(1),
+                null, null, null, ZonedDateTime.now(), ZonedDateTime.now()
+        );
+        when(interviewServiceClient.createSession(any(CreateInternalSessionRequest.class))).thenReturn(clientResponse);
+
+        CreateInterviewSessionRequest request = new CreateInterviewSessionRequest(
+                jobId, cvId, false, null, InterviewMode.TEXT, InterviewLanguage.flexible, 5
+        );
+
+        InterviewSessionResponse response = interviewService.createSession(userId, request);
+
+        assertThat(response).isNotNull();
+        ArgumentCaptor<CreateInternalSessionRequest> captor = ArgumentCaptor.forClass(CreateInternalSessionRequest.class);
+        verify(interviewServiceClient).createSession(captor.capture());
+
+        com.fasterxml.jackson.databind.JsonNode json = objectMapper.readTree(captor.getValue().snapshotData());
+        assertThat(json.path("hasCv").asBoolean()).isTrue();
+        assertThat(json.path("cvId").asText()).isEqualTo(cvId.toString());
+        assertThat(json.path("cv").isObject()).isTrue();
+        assertThat(json.path("cv").path("originalFilename").asText()).isEqualTo("cv.pdf");
+        assertThat(json.path("cv").path("skills").get(0).asText()).isEqualTo("Kotlin");
+        assertThat(json.path("cv").path("skills").get(1).asText()).isEqualTo("Kafka");
+        assertThat(json.path("cv").path("summary").asText()).isEqualTo("Experienced backend");
+        assertThat(json.path("cv").path("projects").get(0).path("name").asText()).isEqualTo("PaymentGateway");
+        assertThat(json.path("candidate").path("name").asText()).isEqualTo("Nguyen Van A");
     }
 
     @Test
     @DisplayName("createSession: explicitly withoutCv decouples existing applied application")
-    void createSession_explicitlyWithoutCv_decouplesExistingApplication() {
+    void createSession_explicitlyWithoutCv_decouplesExistingApplication() throws Exception {
         Application appMock = mock(Application.class);
         when(appMock.getId()).thenReturn(UUID.randomUUID());
 
@@ -264,6 +314,11 @@ class InterviewServiceTest {
         verify(interviewServiceClient).createSession(captor.capture());
         assertThat(captor.getValue().cvId()).isNull();
         assertThat(captor.getValue().applicationId()).isNull();
+
+        com.fasterxml.jackson.databind.JsonNode json = objectMapper.readTree(captor.getValue().snapshotData());
+        assertThat(json.path("hasCv").asBoolean()).isFalse();
+        assertThat(json.path("cv").isNull()).isTrue();
+        assertThat(json.path("candidate").path("name").asText()).isEqualTo("Nguyen Van A");
     }
 
     @Test

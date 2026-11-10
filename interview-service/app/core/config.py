@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     gemini_embedding_model: str = "gemini-embedding-001"
     gemini_timeout_seconds: float = 30.0
 
+    # Java Core Backend Callback
+    core_backend_url: str = "http://localhost:8180"
+
     # CORS
     cors_origins: list[str] = [
         "http://localhost:3000",

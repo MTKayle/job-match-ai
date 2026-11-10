@@ -1,4 +1,4 @@
-"""WebSocket endpoint for real-time AI mock interview sessions (Phase 3)."""
+"""WebSocket endpoint for real-time AI mock interview sessions (Phase 3 & Phase 4)."""
 
 from __future__ import annotations
 
@@ -12,10 +12,13 @@ from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai.evaluator import InterviewEvaluator
 from app.ai.live_client import GeminiLiveSession
+from app.ai.turn_manager import SessionTurnTracker, TurnManager
+from app.api.adapter import adapt_snapshot_data
 from app.api.ws.connection_manager import manager
 from app.db.models import InterviewSession
-from app.db.session import get_db_session
+from app.db.session import SessionLocal, get_db_session
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -46,9 +49,9 @@ async def interview_ws_endpoint(
 
     Protocol (binary frames = PCM audio, text frames = JSON control messages):
       Client → Server binary:  raw PCM 16kHz audio chunks
-      Client → Server text:    {"type": "AUDIO_STREAM_END"} | {"type": "DISCONNECT"}
+      Client → Server text:    {"type": "AUDIO_STREAM_END"} | {"type": "DISCONNECT"} | {"type": "TEXT", "text": ...}
       Server → Client binary:  raw PCM 24kHz audio (Gemini response)
-      Server → Client text:    {"type": "AI_TRANSCRIPT"|"CANDIDATE_TRANSCRIPT"|"INTERRUPT"|"PING"|"ERROR", ...}
+      Server → Client text:    {"type": "AI_TRANSCRIPT"|"CANDIDATE_TRANSCRIPT"|"INTERRUPT"|"PING"|"SESSION_COMPLETED"|"ERROR", ...}
     """
     # --- 1. Parse session_id as UUID ---
     try:
@@ -113,6 +116,7 @@ async def interview_ws_endpoint(
         snapshot_data = session.snapshot_data
         has_cv = bool(session.cv_id)
         language = session.language or "flexible"
+        max_questions = session.max_questions or 5
 
     except Exception as exc:
         logger.error("DB error during WS handshake for session %s: %s", session_id, exc)
@@ -126,7 +130,18 @@ async def interview_ws_endpoint(
     await manager.connect(session_id, websocket)
     logger.info("WS accepted: session=%s", session_id)
 
-    # --- 7. Run bidirectional audio loop with Gemini Live ---
+    # --- 7. Initialize Turn Tracker for turn management & evidence collection ---
+    adapted_data = adapt_snapshot_data(snapshot_data)
+    req_skills = adapted_data["jd_context"].get("required_skills", [])
+    tracker = SessionTurnTracker(
+        session_id=sid,
+        has_cv=has_cv,
+        max_questions=max_questions,
+        language=language,
+        required_skills=req_skills,
+    )
+
+    # --- 8. Run bidirectional audio loop with Gemini Live ---
     try:
         async with GeminiLiveSession(session_id, snapshot_data, has_cv, language) as gemini:
             # Kick off opening interviewer greeting and question
@@ -145,8 +160,8 @@ async def interview_ws_endpoint(
             )
             try:
                 await asyncio.gather(
-                    _candidate_to_gemini(session_id, websocket, gemini),
-                    _gemini_to_candidate(session_id, websocket, gemini),
+                    _candidate_to_gemini(session_id, websocket, gemini, tracker),
+                    _gemini_to_candidate(session_id, websocket, gemini, tracker),
                 )
             finally:
                 heartbeat_task.cancel()
@@ -167,10 +182,30 @@ async def interview_ws_endpoint(
         logger.info("WS cleanup complete: session=%s", session_id)
 
 
+async def _advance_turn_after_candidate_text(tracker: SessionTurnTracker, text: str) -> None:
+    try:
+        await tracker.on_candidate_transcript(text)
+        await tracker.finalize_current_turn()
+        await tracker.init_turn()
+    except Exception as exc:
+        logger.warning("Error advancing turn after candidate text: %s", exc)
+
+
+async def _advance_turn_after_audio_end(tracker: SessionTurnTracker) -> None:
+    try:
+        await tracker.finalize_current_turn()
+        await tracker.init_turn()
+    except Exception as exc:
+        logger.warning("Error advancing turn after audio end: %s", exc)
+
+
 async def _candidate_to_gemini(
-    session_id: str, websocket: WebSocket, gemini: GeminiLiveSession
+    session_id: str,
+    websocket: WebSocket,
+    gemini: GeminiLiveSession,
+    tracker: SessionTurnTracker,
 ) -> None:
-    """Forward candidate audio/control messages → Gemini Live."""
+    """Forward candidate audio/control messages → Gemini Live and track answers."""
     try:
         while True:
             msg = await websocket.receive()
@@ -193,6 +228,22 @@ async def _candidate_to_gemini(
                             ctrl_type = data.get("type", "")
                             if ctrl_type == "AUDIO_STREAM_END":
                                 await gemini.send_audio_stream_end()
+                                asyncio.create_task(_advance_turn_after_audio_end(tracker))
+                            elif ctrl_type == "COMPLETE":
+                                logger.info("Client requested COMPLETE: session=%s", session_id)
+                                await tracker.finalize_current_turn()
+                                evaluator = InterviewEvaluator()
+                                report = await evaluator.evaluate_session(uuid.UUID(session_id))
+                                try:
+                                    await websocket.send_json({
+                                        "type": "SESSION_COMPLETED",
+                                        "overallScore": report["overall_score"],
+                                        "verdict": report["verdict"],
+                                        "report": report,
+                                    })
+                                except Exception:
+                                    pass
+                                break
                             elif ctrl_type == "DISCONNECT":
                                 logger.info("Client requested DISCONNECT: session=%s", session_id)
                                 break
@@ -200,6 +251,7 @@ async def _candidate_to_gemini(
                                 text_content = data.get("text", "")
                                 if text_content:
                                     await gemini.send_text(text_content, end_of_turn=True)
+                                    asyncio.create_task(_advance_turn_after_candidate_text(tracker, text_content))
                             else:
                                 logger.debug("Unknown control type '%s' from session %s", ctrl_type, session_id)
                         else:
@@ -210,6 +262,7 @@ async def _candidate_to_gemini(
                         if cleaned_text:
                             logger.info("Forwarding plain text from client %s to Gemini: %s", session_id, cleaned_text[:60])
                             await gemini.send_text(cleaned_text, end_of_turn=True)
+                            asyncio.create_task(_advance_turn_after_candidate_text(tracker, cleaned_text))
     except WebSocketDisconnect:
         raise
     except asyncio.CancelledError:
@@ -220,9 +273,12 @@ async def _candidate_to_gemini(
 
 
 async def _gemini_to_candidate(
-    session_id: str, websocket: WebSocket, gemini: GeminiLiveSession
+    session_id: str,
+    websocket: WebSocket,
+    gemini: GeminiLiveSession,
+    tracker: SessionTurnTracker,
 ) -> None:
-    """Forward Gemini Live events → candidate WebSocket."""
+    """Forward Gemini Live events → candidate WebSocket and log AI transcripts."""
     try:
         async for response in gemini.receive():
             content = response.server_content
@@ -237,21 +293,37 @@ async def _gemini_to_candidate(
 
             # Output transcription (AI speech → text)
             if content.output_transcription and content.output_transcription.text:
+                ai_text = content.output_transcription.text
+                await tracker.on_ai_transcript(ai_text)
                 await websocket.send_json({
                     "type": "AI_TRANSCRIPT",
-                    "text": content.output_transcription.text,
+                    "text": ai_text,
                 })
 
             # Input transcription (candidate speech → text)
             if content.input_transcription and content.input_transcription.text:
+                cand_text = content.input_transcription.text
+                await tracker.on_candidate_transcript(cand_text)
                 await websocket.send_json({
                     "type": "CANDIDATE_TRANSCRIPT",
-                    "text": content.input_transcription.text,
+                    "text": cand_text,
                 })
 
             # VAD interruption signal
             if content.interrupted:
                 await websocket.send_json({"type": "INTERRUPT"})
+
+            # Turn complete signal
+            if content.turn_complete and tracker.is_finished:
+                logger.info("Session %s completed planned turn budget (%d questions)", session_id, tracker.max_questions)
+                evaluator = InterviewEvaluator()
+                report = await evaluator.evaluate_session(uuid.UUID(session_id))
+                await websocket.send_json({
+                    "type": "SESSION_COMPLETED",
+                    "overallScore": report["overall_score"],
+                    "verdict": report["verdict"],
+                    "report": report,
+                })
 
     except WebSocketDisconnect:
         raise

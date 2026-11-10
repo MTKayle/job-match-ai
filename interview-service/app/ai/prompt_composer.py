@@ -243,6 +243,7 @@ def build_live_system_instruction(
     snap = snapshot_data or {}
     job = snap.get("job") or {}
     cand = snap.get("candidate") or {}
+    cv = snap.get("cv") if isinstance(snap.get("cv"), dict) else {}
 
     job_title = job.get("title") or job.get("job_title") or "Software Engineer"
     level = ScenarioResolver.normalize_level(job.get("level") or job.get("job_level"))
@@ -250,15 +251,21 @@ def build_live_system_instruction(
 
     cv_instructions = ""
     if has_cv:
+        cv_fname = cv.get("originalFilename") or cv.get("filename") or "Submitted CV"
+        cv_skills = ", ".join(cv.get("skills", [])[:10]) if cv.get("skills") else ""
+        skills_phrase = f" (Claimed skills in CV: {cv_skills})" if cv_skills else ""
         cv_instructions = (
-            f"You have candidate {cand_name}'s CV. "
-            "Stage 1 starts with authenticating a prominent project or technical experience in their CV. "
-            "If they claimed advanced technologies (e.g. Kafka, Microservices), verify their personal contribution."
+            f"You have candidate {cand_name}'s attached CV document '{cv_fname}'{skills_phrase}.\n"
+            "STAGE 1 INSTRUCTION: Start by verifying a prominent project or technical experience in their CV. "
+            "If they claimed advanced technologies (e.g. Kafka, Microservices, System Architecture), verify their personal contribution."
         )
     else:
         cv_instructions = (
-            "The candidate is practicing directly on the Job Description without an attached CV. "
-            "Do NOT ask about an unsubmitted resume. Open directly with a realistic production engineering scenario."
+            f"NOTE: The candidate {cand_name} is practicing DIRECTLY on the Job Description without an attached CV (Pure JD Practice).\n"
+            "CRITICAL INSTRUCTIONS:\n"
+            "- Do NOT assume or ask about any CV, resume, or past employment not described by the candidate.\n"
+            "- Focus your assessment directly on the JD requirements for this '{job_title}' role.\n"
+            "- Open directly with a realistic production engineering scenario or fundamental conceptual probe."
         )
 
     lang_rule = (

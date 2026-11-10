@@ -463,3 +463,75 @@ class TestSnapshotDataAdapter:
         assert adapted["cv_context"]["candidate_name"] == ""
         assert adapted["jd_context"]["job_title"] == ""
         assert adapted["jd_context"]["required_skills"] == []
+
+    def test_adapt_snapshot_data_without_cv(self):
+        """Verify Pure JD Practice without CV clears cv_context skills and keeps candidate profile separate."""
+        from app.ai.prompt_composer import build_live_system_instruction
+
+        snapshot = {
+            "hasCv": False,
+            "withoutCv": True,
+            "cv": None,
+            "candidate": {
+                "name": "Lương Minh Tân",
+                "skills": ["Java", "Spring Boot", "Docker", "PostgreSQL"],
+                "headline": "Backend Developer",
+            },
+            "job": {
+                "title": "Intern Business Analyst",
+                "level": "FRESHER",
+                "requirements": [{"name": "Agile", "isRequired": True}],
+            },
+        }
+
+        adapted = adapt_snapshot_data(snapshot)
+        assert adapted["has_cv"] is False
+        assert adapted["cv_context"]["candidate_name"] == "Lương Minh Tân"
+        assert adapted["cv_context"]["skills"] == []
+        assert adapted["cv_context"]["experiences"] == []
+        assert adapted["cv_context"]["summary"] == ""
+
+        # Candidate platform profile is preserved separately
+        assert adapted["candidate_context"]["skills"] == ["Java", "Spring Boot", "Docker", "PostgreSQL"]
+
+        # Verify live prompt instruction contains Pure JD practice rules and no CV verification
+        instruction = build_live_system_instruction(snapshot, has_cv=False, language="vi")
+        assert "Pure JD Practice" in instruction
+        assert "Do NOT assume or ask about any CV" in instruction
+        assert "Intern Business Analyst" in instruction
+
+    def test_adapt_snapshot_data_with_cv_isolates_cv_metadata(self):
+        """Verify With-CV practice extracts CV metadata skills/filename while preserving candidate profile."""
+        from app.ai.prompt_composer import build_live_system_instruction
+
+        snapshot = {
+            "hasCv": True,
+            "cvId": str(uuid4()),
+            "cv": {
+                "originalFilename": "CV_Luong_Minh_Tan_BA.pdf",
+                "skills": ["BRD", "SRS", "Agile", "Scrum"],
+                "summary": "Aspiring Business Analyst",
+                "projects": [{"name": "E-Commerce BA", "role": "BA Lead"}],
+            },
+            "candidate": {
+                "name": "Lương Minh Tân",
+                "skills": ["Java", "Spring Boot"],  # Profile general skills
+            },
+            "job": {
+                "title": "Intern Business Analyst",
+                "level": "FRESHER",
+            },
+        }
+
+        adapted = adapt_snapshot_data(snapshot)
+        assert adapted["has_cv"] is True
+        assert adapted["cv_context"]["candidate_name"] == "Lương Minh Tân"
+        assert adapted["cv_context"]["filename"] == "CV_Luong_Minh_Tan_BA.pdf"
+        assert adapted["cv_context"]["skills"] == ["BRD", "SRS", "Agile", "Scrum"]
+        assert adapted["cv_context"]["summary"] == "Aspiring Business Analyst"
+        assert adapted["candidate_context"]["skills"] == ["Java", "Spring Boot"]
+
+        instruction = build_live_system_instruction(snapshot, has_cv=True, language="vi")
+        assert "CV_Luong_Minh_Tan_BA.pdf" in instruction
+        assert "BRD" in instruction
+        assert "STAGE 1 INSTRUCTION" in instruction

@@ -91,28 +91,34 @@ def extract_required_skills(snapshot_data: dict[str, Any] | None) -> list[str]:
 
 
 def adapt_snapshot_data(snapshot_data: dict[str, Any] | None) -> dict[str, Any]:
-    """Adapt Java Core snapshotData into CV and JD context dictionaries for prompt builders and engine."""
+    """Adapt Java Core snapshotData into CV, Candidate Profile, and JD context dictionaries for prompt builders and engine."""
+    empty_cv_context = {
+        "candidate_name": "",
+        "summary": "",
+        "skills": [],
+        "experiences": [],
+        "projects": [],
+        "educations": [],
+        "certifications": [],
+        "filename": "",
+    }
+    empty_jd_context = {
+        "job_title": "",
+        "company_name": "",
+        "description": "",
+        "required_skills": [],
+        "preferred_skills": [],
+        "job_level": "",
+        "job_type": "",
+        "min_experience_years": 0,
+    }
+
     if not snapshot_data or not isinstance(snapshot_data, dict):
         return {
-            "cv_context": {
-                "candidate_name": "",
-                "summary": "",
-                "skills": [],
-                "experiences": [],
-                "projects": [],
-                "educations": [],
-                "certifications": [],
-            },
-            "jd_context": {
-                "job_title": "",
-                "company_name": "",
-                "description": "",
-                "required_skills": [],
-                "preferred_skills": [],
-                "job_level": "",
-                "job_type": "",
-                "min_experience_years": 0,
-            },
+            "cv_context": empty_cv_context,
+            "candidate_context": empty_cv_context,
+            "jd_context": empty_jd_context,
+            "has_cv": False,
         }
 
     cand = snapshot_data.get("candidate")
@@ -125,7 +131,23 @@ def adapt_snapshot_data(snapshot_data: dict[str, Any] | None) -> dict[str, Any]:
     job_title = extract_job_title(snapshot_data)
     required_skills = extract_required_skills(snapshot_data)
 
-    # Extract candidate skills
+    # Determine CV presence: explicitly check hasCv/has_cv/withoutCv
+    has_cv_flag = snapshot_data.get("hasCv")
+    if has_cv_flag is None:
+        has_cv_flag = snapshot_data.get("has_cv")
+
+    if has_cv_flag is False or snapshot_data.get("withoutCv") is True:
+        has_cv = False
+    elif has_cv_flag is True:
+        has_cv = True
+    else:
+        # Fallback heuristic for legacy mocks: True only if cv dict exists or candidate skills are provided
+        has_cv = bool(
+            snapshot_data.get("cv")
+            or (isinstance(cand, dict) and (cand.get("skills") or cand.get("experiences")))
+        )
+
+    # Extract candidate platform profile skills
     raw_cand_skills = c_dict.get("skills") or []
     cand_skills: list[str] = []
     if isinstance(raw_cand_skills, list):
@@ -138,6 +160,76 @@ def adapt_snapshot_data(snapshot_data: dict[str, Any] | None) -> dict[str, Any]:
                 cand_skills.append(s)
     elif isinstance(raw_cand_skills, str):
         cand_skills.append(raw_cand_skills)
+
+    certs = c_dict.get("certificates") or c_dict.get("certifications") or []
+    cert_list = certs if isinstance(certs, list) else []
+
+    candidate_context = {
+        "candidate_name": candidate_name,
+        "summary": str(c_dict.get("summary") or c_dict.get("headline") or ""),
+        "skills": cand_skills,
+        "experiences": c_dict.get("experiences") if isinstance(c_dict.get("experiences"), list) else [],
+        "projects": c_dict.get("projects") if isinstance(c_dict.get("projects"), list) else [],
+        "educations": c_dict.get("educations") if isinstance(c_dict.get("educations"), list) else [],
+        "certifications": cert_list,
+    }
+
+    # Extract CV context (isolated from Candidate Profile)
+    if not has_cv:
+        cv_context = {
+            "candidate_name": candidate_name,
+            "summary": "",
+            "skills": [],
+            "experiences": [],
+            "projects": [],
+            "educations": [],
+            "certifications": [],
+            "filename": "",
+        }
+    else:
+        cv_dict = snapshot_data.get("cv")
+        if isinstance(cv_dict, dict):
+            # Parse CV specific skills
+            raw_cv_skills = cv_dict.get("skills") or []
+            cv_skills: list[str] = []
+            if isinstance(raw_cv_skills, list):
+                for s in raw_cv_skills:
+                    if isinstance(s, dict):
+                        name = s.get("name") or s.get("skill_name")
+                        if name:
+                            cv_skills.append(str(name))
+                    elif isinstance(s, str):
+                        cv_skills.append(str(s))
+                if not cv_skills and cand_skills:
+                    cv_skills = list(cand_skills)
+            elif isinstance(raw_cv_skills, str):
+                cv_skills = [raw_cv_skills]
+            else:
+                cv_skills = list(cand_skills)
+
+            cv_summary = str(cv_dict.get("summary") or candidate_context["summary"])
+            cv_exps = cv_dict.get("experiences")
+            cv_experiences = cv_exps if isinstance(cv_exps, list) else candidate_context["experiences"]
+            cv_projs = cv_dict.get("projects")
+            cv_projects = cv_projs if isinstance(cv_projs, list) else candidate_context["projects"]
+            cv_edus = cv_dict.get("educations")
+            cv_educations = cv_edus if isinstance(cv_edus, list) else candidate_context["educations"]
+            cv_fname = str(cv_dict.get("originalFilename") or cv_dict.get("filename") or "")
+
+            cv_context = {
+                "candidate_name": candidate_name,
+                "summary": cv_summary,
+                "skills": cv_skills,
+                "experiences": cv_experiences,
+                "projects": cv_projects,
+                "educations": cv_educations,
+                "certifications": cert_list,
+                "filename": cv_fname,
+            }
+        else:
+            # Fallback to candidate profile data when no explicit CV object is in snapshot
+            cv_context = dict(candidate_context)
+            cv_context["filename"] = ""
 
     # Extract preferred skills
     raw_req = j_dict.get("requirements")
@@ -158,17 +250,6 @@ def adapt_snapshot_data(snapshot_data: dict[str, Any] | None) -> dict[str, Any]:
                 name = item.get("name") or item.get("skill_name")
                 if name:
                     pref_skills.append(str(name).strip())
-
-    certs = c_dict.get("certificates") or c_dict.get("certifications") or []
-    cv_context = {
-        "candidate_name": candidate_name,
-        "summary": str(c_dict.get("summary") or c_dict.get("headline") or ""),
-        "skills": cand_skills,
-        "experiences": c_dict.get("experiences") if isinstance(c_dict.get("experiences"), list) else [],
-        "projects": c_dict.get("projects") if isinstance(c_dict.get("projects"), list) else [],
-        "educations": c_dict.get("educations") if isinstance(c_dict.get("educations"), list) else [],
-        "certifications": certs if isinstance(certs, list) else [],
-    }
 
     jd_context = {
         "job_title": job_title,
@@ -197,5 +278,7 @@ def adapt_snapshot_data(snapshot_data: dict[str, Any] | None) -> dict[str, Any]:
 
     return {
         "cv_context": cv_context,
+        "candidate_context": candidate_context,
         "jd_context": jd_context,
+        "has_cv": has_cv,
     }
