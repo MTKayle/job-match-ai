@@ -161,6 +161,12 @@ export function Navbar() {
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const currentAvatarRaw = currentRole === "candidate" ? candidate.avatar : recruiter.avatar;
+  const currentUserName = (currentRole === "candidate" ? candidate.name : recruiter.name) || "User";
+  const activeAvatar =
+    currentAvatarRaw && currentAvatarRaw.trim()
+      ? currentAvatarRaw
+      : `https://ui-avatars.com/api/?name=${encodeURIComponent(currentUserName)}&background=0D8ABC&color=fff`;
 
   useEffect(() => {
     syncNotifications().catch(() => {});
@@ -756,7 +762,7 @@ export function Navbar() {
                   >
                     <div className="relative shrink-0">
                       <img
-                        src={currentRole === "candidate" ? candidate.avatar : recruiter.avatar}
+                        src={activeAvatar}
                         alt="Avatar"
                         className="w-8 h-8 rounded-full object-cover border border-zinc-200 shrink-0"
                       />
@@ -957,7 +963,7 @@ export function Navbar() {
               <div className="flex items-center justify-between p-3 bg-white rounded-2xl border border-slate-200/80 shadow-2xs">
                 <div className="flex items-center gap-2.5">
                   <img
-                    src={currentRole === "candidate" ? candidate.avatar : recruiter.avatar}
+                    src={activeAvatar}
                     alt="Avatar"
                     className="w-9 h-9 rounded-full object-cover border border-emerald-300"
                   />

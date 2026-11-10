@@ -58,4 +58,50 @@ public class CandidateDeepMatchResult {
     private List<String> interviewTalkingPoints;
 
     private Boolean cached;
+
+    // Dual camelCase getters for seamless frontend consumption
+    @JsonProperty("skillGaps")
+    public List<String> getSkillGapsCamelCase() {
+        return skillGaps;
+    }
+
+    @JsonProperty("matchScore")
+    public BigDecimal getMatchScoreCamelCase() {
+        return matchScore;
+    }
+
+    @JsonProperty("candidateId")
+    public UUID getCandidateIdCamelCase() {
+        return candidateId;
+    }
+
+    @JsonProperty("cvId")
+    public UUID getCvIdCamelCase() {
+        return cvId;
+    }
+
+    @JsonProperty("jobId")
+    public UUID getJobIdCamelCase() {
+        return jobId;
+    }
+
+    @JsonProperty("jdVersion")
+    public Integer getJdVersionCamelCase() {
+        return jdVersion;
+    }
+
+    @JsonProperty("cvCustomizationTips")
+    public List<String> getCvCustomizationTipsCamelCase() {
+        return cvCustomizationTips;
+    }
+
+    @JsonProperty("interviewTalkingPoints")
+    public List<String> getInterviewTalkingPointsCamelCase() {
+        return interviewTalkingPoints;
+    }
+
+    @JsonProperty("interviewTips")
+    public List<String> getInterviewTipsCamelCase() {
+        return interviewTalkingPoints;
+    }
 }

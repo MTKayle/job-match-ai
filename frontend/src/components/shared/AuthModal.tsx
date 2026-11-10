@@ -151,6 +151,11 @@ export function AuthModal() {
       setSuccessMsg(isVi ? "Đăng nhập thành công qua Backend!" : "Login successful via Backend!");
       setTimeout(() => {
         closeAuthModal();
+        if (result.role === "recruiter") {
+          router.push("/recruiter/jobs");
+        } else if (result.role === "candidate" && typeof window !== "undefined" && window.location.pathname.startsWith("/recruiter")) {
+          router.push("/jobs");
+        }
       }, 600);
     } else {
       if (result.error && result.error.includes("Không thể kết nối đến máy chủ")) {

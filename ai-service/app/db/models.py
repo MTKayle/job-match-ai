@@ -171,6 +171,8 @@ class CandidateJobInsight(Base):
     )
     jd_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     match_score: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False)
+    locale: Mapped[str] = mapped_column(String(10), default="vi", nullable=False)
+    translations: Mapped[dict[str, Any]] = mapped_column(JSON_TYPE, default=dict, nullable=False)
     strengths: Mapped[list[Any]] = mapped_column(JSON_TYPE, default=list, nullable=False)
     skill_gaps: Mapped[list[Any]] = mapped_column(JSON_TYPE, default=list, nullable=False)
     cv_customization_tips: Mapped[list[Any]] = mapped_column(JSON_TYPE, default=list, nullable=False)
@@ -226,6 +228,8 @@ class RecruiterApplicationScreening(Base):
     )
     jd_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     hiring_recommendation: Mapped[str] = mapped_column(String(50), nullable=False)
+    locale: Mapped[str] = mapped_column(String(10), default="vi", nullable=False)
+    translations: Mapped[dict[str, Any]] = mapped_column(JSON_TYPE, default=dict, nullable=False)
     risk_analysis: Mapped[dict[str, Any]] = mapped_column(JSON_TYPE, default=dict, nullable=False)
     technical_fit_summary: Mapped[str] = mapped_column(Text, nullable=False)
     suggested_interview_questions: Mapped[list[Any]] = mapped_column(

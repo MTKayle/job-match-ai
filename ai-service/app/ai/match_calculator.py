@@ -452,8 +452,10 @@ def _build_deep_match_prompt(
     cv_data: "CVExtractedData",
     jd_data: "JDExtractedData",
     fast_score: float | None = None,
+    locale: str = "vi",
 ) -> str:
     """Construct the LLM prompt for deep match analysis."""
+    locale_instruction = _LOCALE_INSTRUCTION_EN if locale == "en" else _LOCALE_INSTRUCTION_VI
     fast_hint = (
         f"\nFAST MATCH (vector cosine) preliminary score: {fast_score:.3f}\n"
         if fast_score is not None
@@ -506,7 +508,8 @@ def _build_deep_match_prompt(
     )
 
     return (
-        f"{_DEEP_MATCH_SYSTEM_PROMPT}"
+        f"{_DEEP_MATCH_SYSTEM_PROMPT}\n\n"
+        f"{locale_instruction}\n"
         f"{fast_hint}"
         f"\n{cv_block}"
         f"\n{jd_block}"
@@ -517,6 +520,25 @@ def _build_deep_match_prompt(
 # ---------------------------------------------------------------------------
 # Dual-Perspective Prompt Builders & Token Pruning Helpers (Fast Hint Driven)
 # ---------------------------------------------------------------------------
+
+_LOCALE_INSTRUCTION_VI = (
+    "LANGUAGE & LOCALIZATION REQUIREMENTS (TIẾNG VIỆT):\n"
+    "- You MUST generate all narrative explanations, strengths, skill gaps, tips, interview questions, "
+    "and summaries strictly in professional Vietnamese (Tiếng Việt).\n"
+    "- STRICT TECHNICAL TERM PRESERVATION: All technical proper nouns, frameworks, libraries, programming "
+    "languages, protocols, tools, and platforms (e.g. Spring Boot, React, Next.js, Docker, Kubernetes, "
+    "Kafka, PostgreSQL, Redis, Elasticsearch, AWS, CI/CD, Microservices, Python, Java) MUST remain strictly "
+    "in their original English form. NEVER translate or transliterate technical proper nouns into Vietnamese.\n"
+)
+
+_LOCALE_INSTRUCTION_EN = (
+    "LANGUAGE & LOCALIZATION REQUIREMENTS (ENGLISH):\n"
+    "- You MUST generate all narrative explanations, strengths, skill gaps, tips, interview questions, "
+    "and summaries strictly in professional English.\n"
+    "- STRICT TECHNICAL TERM PRESERVATION: Preserve standard professional casing for all technical proper "
+    "nouns and frameworks (e.g. Spring Boot, React, Next.js, Docker, Kubernetes, Kafka, PostgreSQL).\n"
+)
+
 
 _CANDIDATE_COACH_SYSTEM_PROMPT = (
     "You are a World-Class Senior Career Coach & Interview Strategist.\n"
@@ -649,14 +671,17 @@ def _build_candidate_insight_prompt(
     cv_data: "CVExtractedData",
     jd_data: "JDExtractedData",
     fast_hint: FastMatchResult | None = None,
+    locale: str = "vi",
 ) -> str:
     """Construct token-pruned career coach prompt for B2C."""
+    locale_instruction = _LOCALE_INSTRUCTION_EN if locale == "en" else _LOCALE_INSTRUCTION_VI
     hint_block = _format_fast_hint_summary(fast_hint)
     cv_block = _prune_candidate_profile(cv_data)
     jd_block = _prune_job_description(jd_data)
 
     return (
         f"{_CANDIDATE_COACH_SYSTEM_PROMPT}\n\n"
+        f"{locale_instruction}\n"
         f"{hint_block}\n"
         f"{cv_block}\n"
         f"{jd_block}\n\n"
@@ -668,14 +693,17 @@ def _build_recruiter_screening_prompt(
     cv_data: "CVExtractedData",
     jd_data: "JDExtractedData",
     fast_hint: FastMatchResult | None = None,
+    locale: str = "vi",
 ) -> str:
     """Construct token-pruned bar-raiser vetting prompt for B2B."""
+    locale_instruction = _LOCALE_INSTRUCTION_EN if locale == "en" else _LOCALE_INSTRUCTION_VI
     hint_block = _format_fast_hint_summary(fast_hint)
     cv_block = _prune_candidate_profile(cv_data)
     jd_block = _prune_job_description(jd_data)
 
     return (
         f"{_RECRUITER_VETTING_SYSTEM_PROMPT}\n\n"
+        f"{locale_instruction}\n"
         f"{hint_block}\n"
         f"{cv_block}\n"
         f"{jd_block}\n\n"
@@ -1385,6 +1413,7 @@ class MatchCalculator:
         job_id: UUID,
         *,
         include_fast_hint: bool = True,
+        locale: str = "en",
     ) -> DeepMatchResult:
         """LLM-powered comprehensive match with skill gap analysis.
 
@@ -1394,6 +1423,7 @@ class MatchCalculator:
             candidate_id: UUID for fast match hint.
             job_id: UUID of the job.
             include_fast_hint: If True, runs a fast match first for calibration.
+            locale: Target language ('vi' or 'en', defaults to 'vi').
 
         Returns:
             DeepMatchResult. On LLM failure, returns a minimal fallback.
@@ -1406,7 +1436,7 @@ class MatchCalculator:
             except Exception as exc:
                 logger.warning("deep_match: fast hint failed (%s) - continuing without.", exc)
 
-        prompt = _build_deep_match_prompt(cv_data, jd_data, fast_score=fast_score)
+        prompt = _build_deep_match_prompt(cv_data, jd_data, fast_score=fast_score, locale=locale)
 
         try:
             result: DeepMatchResult = await self._provider.generate_structured(  # type: ignore[assignment]
@@ -1414,9 +1444,10 @@ class MatchCalculator:
                 schema=DeepMatchResult,
             )
             logger.info(
-                "deep_match(candidate=%s, job=%s): score=%.3f, gaps=%d, rec=%s",
+                "deep_match(candidate=%s, job=%s, locale=%s): score=%.3f, gaps=%d, rec=%s",
                 candidate_id,
                 job_id,
+                locale,
                 result.overall_score,
                 len(result.skill_gaps),
                 result.recommendation,
@@ -1424,23 +1455,36 @@ class MatchCalculator:
             return result
         except Exception as exc:
             logger.error(
-                "deep_match(candidate=%s, job=%s): LLM failed (%s) - fallback to fast score.",
+                "deep_match(candidate=%s, job=%s, locale=%s): LLM failed (%s) - fallback to fast score.",
                 candidate_id,
                 job_id,
+                locale,
                 exc,
             )
             fallback_score = fast_score if fast_score is not None else 0.0
+            if locale == "en":
+                candidate_exp = (
+                    "Detailed analysis is temporarily unavailable. "
+                    f"Preliminary match score: {fallback_score:.0%}."
+                )
+                recruiter_sum = (
+                    "LLM analysis failed. Vector-based similarity score: "
+                    f"{fallback_score:.0%}."
+                )
+            else:
+                candidate_exp = (
+                    "Phân tích chi tiết tạm thời chưa khả dụng. "
+                    f"Điểm tương đồng sơ bộ: {fallback_score:.0%}."
+                )
+                recruiter_sum = (
+                    "Phân tích LLM không thành công. Điểm tương đồng dựa trên vector: "
+                    f"{fallback_score:.0%}."
+                )
             return DeepMatchResult(
                 overall_score=round(fallback_score, 4),
                 recommendation=_score_to_recommendation(fallback_score),
-                candidate_explanation=(
-                    "Detailed analysis is temporarily unavailable. "
-                    f"Preliminary match score: {fallback_score:.0%}."
-                ),
-                recruiter_summary=(
-                    "LLM analysis failed. Vector-based similarity score: "
-                    f"{fallback_score:.0%}."
-                ),
+                candidate_explanation=candidate_exp,
+                recruiter_summary=recruiter_sum,
             )
 
     async def deep_match_candidate(
@@ -1452,11 +1496,12 @@ class MatchCalculator:
         job_id: UUID,
         *,
         fast_hint: FastMatchResult | None = None,
+        locale: str = "vi",
     ) -> CandidateInsightResult:
         """B2C Deep Match: Senior Career Coach & Interview Advisory.
 
         Uses pre-computed Fast Match vector distances to prune tokens by ~70%
-        and generate empowering, structured career coaching.
+        and generate empowering, structured career coaching in target locale.
 
         Args:
             cv_data: Structured CV data.
@@ -1465,6 +1510,7 @@ class MatchCalculator:
             cv_id: UUID of the uploaded CV.
             job_id: UUID of the job.
             fast_hint: Optional pre-computed FastMatchResult for token pruning.
+            locale: Output locale ('vi' or 'en', defaults to 'vi').
 
         Returns:
             CandidateInsightResult containing match_score, strengths,
@@ -1476,7 +1522,7 @@ class MatchCalculator:
             except Exception as exc:
                 logger.warning("deep_match_candidate: fast_match_cv failed (%s) - continuing", exc)
 
-        prompt = _build_candidate_insight_prompt(cv_data, jd_data, fast_hint=fast_hint)
+        prompt = _build_candidate_insight_prompt(cv_data, jd_data, fast_hint=fast_hint, locale=locale)
 
         try:
             result: CandidateInsightResult = await self._provider.generate_structured(  # type: ignore[assignment]
@@ -1484,10 +1530,11 @@ class MatchCalculator:
                 schema=CandidateInsightResult,
             )
             logger.info(
-                "deep_match_candidate(candidate=%s, cv=%s, job=%s): score=%.3f, strengths=%d, gaps=%d",
+                "deep_match_candidate(candidate=%s, cv=%s, job=%s, locale=%s): score=%.3f, strengths=%d, gaps=%d",
                 candidate_id,
                 cv_id,
                 job_id,
+                locale,
                 result.match_score,
                 len(result.strengths),
                 len(result.skill_gaps),
@@ -1495,20 +1542,30 @@ class MatchCalculator:
             return result
         except Exception as exc:
             logger.error(
-                "deep_match_candidate(candidate=%s, cv=%s, job=%s) failed (%s) - using fallback",
+                "deep_match_candidate(candidate=%s, cv=%s, job=%s, locale=%s) failed (%s) - using fallback",
                 candidate_id,
                 cv_id,
                 job_id,
+                locale,
                 exc,
             )
             fast_score = fast_hint.overall_score if fast_hint is not None else 0.50
-            return CandidateInsightResult(
-                match_score=round(fast_score, 4),
-                strengths=["Profile shows foundational alignment with core requirements."],
-                skill_gaps=[],
-                cv_customization_tips=["Highlight project achievements and key technologies prominently in your CV."],
-                interview_talking_points=["Be prepared to discuss practical hands-on examples of your primary technologies."],
-            )
+            if locale == "en":
+                return CandidateInsightResult(
+                    match_score=round(fast_score, 4),
+                    strengths=["Profile shows foundational alignment with core requirements."],
+                    skill_gaps=[],
+                    cv_customization_tips=["Highlight project achievements and key technologies prominently in your CV."],
+                    interview_talking_points=["Be prepared to discuss practical hands-on examples of your primary technologies."],
+                )
+            else:
+                return CandidateInsightResult(
+                    match_score=round(fast_score, 4),
+                    strengths=["Hồ sơ có nền tảng chuyên môn phù hợp với các yêu cầu cốt lõi của vị trí."],
+                    skill_gaps=[],
+                    cv_customization_tips=["Làm nổi bật các dự án thực tế và công nghệ then chốt rõ ràng hơn trong CV."],
+                    interview_talking_points=["Chuẩn bị sẵn sàng trình bày các ví dụ thực tế liên quan đến công nghệ chuyên môn."],
+                )
 
     async def deep_match_recruiter(
         self,
@@ -1520,11 +1577,12 @@ class MatchCalculator:
         recruiter_id: UUID | None = None,
         cv_id: UUID | None = None,
         fast_hint: FastMatchResult | None = None,
+        locale: str = "vi",
     ) -> RecruiterScreeningResult:
         """B2B Deep Match: Senior Tech Recruiter / Bar Raiser Vetting.
 
         Uses pre-computed Fast Match vector distances to prune tokens by ~70%
-        and generate rigorous vetting, risk analysis, and interview probes.
+        and generate rigorous vetting, risk analysis, and interview probes in target locale.
 
         Args:
             cv_data: Structured CV data.
@@ -1534,6 +1592,7 @@ class MatchCalculator:
             recruiter_id: Optional UUID of the recruiter.
             cv_id: Optional UUID of the CV used for the application.
             fast_hint: Optional pre-computed FastMatchResult for token pruning.
+            locale: Output locale ('vi' or 'en', defaults to 'vi').
 
         Returns:
             RecruiterScreeningResult containing hiring_recommendation,
@@ -1545,7 +1604,7 @@ class MatchCalculator:
             except Exception as exc:
                 logger.warning("deep_match_recruiter: fast_match_cv failed (%s) - continuing", exc)
 
-        prompt = _build_recruiter_screening_prompt(cv_data, jd_data, fast_hint=fast_hint)
+        prompt = _build_recruiter_screening_prompt(cv_data, jd_data, fast_hint=fast_hint, locale=locale)
 
         try:
             result: RecruiterScreeningResult = await self._provider.generate_structured(  # type: ignore[assignment]
@@ -1553,39 +1612,60 @@ class MatchCalculator:
                 schema=RecruiterScreeningResult,
             )
             logger.info(
-                "deep_match_recruiter(app=%s, job=%s): rec=%s, questions=%d",
+                "deep_match_recruiter(app=%s, job=%s, locale=%s): rec=%s, questions=%d",
                 application_id,
                 job_id,
+                locale,
                 result.hiring_recommendation,
                 len(result.suggested_interview_questions),
             )
             return result
         except Exception as exc:
             logger.error(
-                "deep_match_recruiter(app=%s, job=%s) failed (%s) - using fallback",
+                "deep_match_recruiter(app=%s, job=%s, locale=%s) failed (%s) - using fallback",
                 application_id,
                 job_id,
+                locale,
                 exc,
             )
             fast_score = fast_hint.overall_score if fast_hint is not None else 0.50
             rec = "HIRE" if fast_score >= 0.70 else ("NEUTRAL" if fast_score >= 0.50 else "NO_HIRE")
-            return RecruiterScreeningResult(
-                hiring_recommendation=rec,
-                risk_analysis=RiskAnalysis(
-                    risk_level="MEDIUM" if fast_score < 0.60 else "LOW",
-                    red_flags=[],
-                    technical_depth_gaps=[],
-                    job_hopping_risk="LOW",
-                ),
-                technical_fit_summary=f"Automated evaluation based on vector match score: {fast_score:.0%}.",
-                suggested_interview_questions=[
-                    SuggestedInterviewQuestion(
-                        question="Can you walk through an end-to-end technical problem you solved using your primary tech stack?",
-                        purpose="Validate technical depth and problem-solving capability",
-                        expected_answer_criteria="Demonstrates concrete technical rationale and clear ownership.",
-                    )
-                ],
-            )
+            if locale == "en":
+                return RecruiterScreeningResult(
+                    hiring_recommendation=rec,
+                    risk_analysis=RiskAnalysis(
+                        risk_level="MEDIUM" if fast_score < 0.60 else "LOW",
+                        red_flags=[],
+                        technical_depth_gaps=[],
+                        job_hopping_risk="LOW",
+                    ),
+                    technical_fit_summary=f"Automated evaluation based on vector match score: {fast_score:.0%}.",
+                    suggested_interview_questions=[
+                        SuggestedInterviewQuestion(
+                            question="Can you walk through an end-to-end technical problem you solved using your primary tech stack?",
+                            purpose="Validate technical depth and problem-solving capability",
+                            expected_answer_criteria="Demonstrates concrete technical rationale and clear ownership.",
+                        )
+                    ],
+                )
+            else:
+                return RecruiterScreeningResult(
+                    hiring_recommendation=rec,
+                    risk_analysis=RiskAnalysis(
+                        risk_level="MEDIUM" if fast_score < 0.60 else "LOW",
+                        red_flags=[],
+                        technical_depth_gaps=[],
+                        job_hopping_risk="LOW",
+                    ),
+                    technical_fit_summary=f"Đánh giá tự động dựa trên độ tương đồng vector: {fast_score:.0%}.",
+                    suggested_interview_questions=[
+                        SuggestedInterviewQuestion(
+                            question="Bạn có thể chia sẻ chi tiết về một bài toán kỹ thuật phức tạp đã trực tiếp giải quyết bằng công nghệ chính của mình?",
+                            purpose="Kiểm chứng năng lực chuyên sâu và khả năng giải quyết vấn đề",
+                            expected_answer_criteria="Thể hiện rõ tư duy kiến trúc và mức độ làm chủ công nghệ thực tế.",
+                        )
+                    ],
+                )
 
 
     # ------------------------------------------------------------------
@@ -1598,6 +1678,8 @@ class MatchCalculator:
         jd_data: "JDExtractedData",
         candidate_id: UUID,
         job_id: UUID,
+        *,
+        locale: str = "en",
     ) -> tuple[FastMatchResult, DeepMatchResult]:
         """Run both Fast Match and Deep Match, sharing the fast score as LLM hint.
 
@@ -1605,7 +1687,7 @@ class MatchCalculator:
             (FastMatchResult, DeepMatchResult)
         """
         fast = await self.fast_match(candidate_id, job_id)
-        prompt = _build_deep_match_prompt(cv_data, jd_data, fast_score=fast.overall_score)
+        prompt = _build_deep_match_prompt(cv_data, jd_data, fast_score=fast.overall_score, locale=locale)
 
         try:
             deep: DeepMatchResult = await self._provider.generate_structured(  # type: ignore[assignment]
@@ -1614,17 +1696,29 @@ class MatchCalculator:
             )
         except Exception as exc:
             logger.error("full_match: LLM deep match failed (%s) - using fast fallback.", exc)
+            if locale == "en":
+                candidate_exp = (
+                    "Detailed analysis is temporarily unavailable. "
+                    f"Preliminary match score: {fast.overall_score:.0%}."
+                )
+                recruiter_sum = (
+                    f"Vector similarity score: {fast.overall_score:.0%}. "
+                    "LLM analysis failed."
+                )
+            else:
+                candidate_exp = (
+                    "Phân tích chi tiết tạm thời chưa khả dụng. "
+                    f"Điểm tương đồng sơ bộ: {fast.overall_score:.0%}."
+                )
+                recruiter_sum = (
+                    f"Điểm tương đồng dựa trên vector: {fast.overall_score:.0%}. "
+                    "Phân tích LLM không thành công."
+                )
             deep = DeepMatchResult(
                 overall_score=round(fast.overall_score, 4),
                 recommendation=_score_to_recommendation(fast.overall_score),
-                candidate_explanation=(
-                    "Detailed analysis is temporarily unavailable. "
-                    f"Preliminary match score: {fast.overall_score:.0%}."
-                ),
-                recruiter_summary=(
-                    f"Vector similarity score: {fast.overall_score:.0%}. "
-                    "LLM analysis failed."
-                ),
+                candidate_explanation=candidate_exp,
+                recruiter_summary=recruiter_sum,
             )
 
         logger.info(
@@ -1679,6 +1773,49 @@ def _score_to_recommendation(score: float) -> str:
 
 
 # ---------------------------------------------------------------------------
+def calibrate_skill_compliance(
+    raw_overall: float,
+    raw_skill: float,
+    skill_compliance_score: float | None,
+    total_req: int,
+) -> tuple[float, float]:
+    """Calibrate raw vector cosine scores with deterministic skill compliance.
+
+    Mitigates 'Cosine Floor' embedding inflation when candidate lacks required skills.
+    Applies deficiency penalty proportional to missing skill gap when compliance < 50%.
+
+    Returns:
+        (calibrated_overall_score, calibrated_skill_score)
+    """
+    if skill_compliance_score is None or total_req <= 0:
+        return round(raw_overall, 4), round(raw_skill, 4)
+
+    # 1. Calibrate skill_score
+    if raw_skill > 0.0:
+        calibrated_skill = round(raw_skill * 0.40 + skill_compliance_score * 0.60, 4)
+    else:
+        calibrated_skill = round(skill_compliance_score, 4)
+
+    # 2. Calibrate overall_score
+    c = skill_compliance_score
+    s_vec = max(0.0, min(1.0, raw_overall))
+
+    if s_vec <= 0.0:
+        calibrated_overall = round(c * 0.60 + 0.10, 4)
+    elif c >= 0.50:
+        # Sufficient skill compliance: convex combination
+        calibrated_overall = round(0.60 * s_vec + 0.40 * c, 4)
+    else:
+        # Severe skill deficiency (< 50% matched): apply deficiency penalty
+        s_base = 0.55 * s_vec + 0.45 * c
+        penalty = 0.80 + 0.40 * c  # Range: [0.80, 1.00] as c ranges from [0.0, 0.5]
+        calibrated_overall = round(s_base * penalty, 4)
+
+    calibrated_overall = max(0.0, min(1.0, calibrated_overall))
+    calibrated_skill = max(0.0, min(1.0, calibrated_skill))
+
+    return calibrated_overall, calibrated_skill
+
 # Factory / DI helper
 # ---------------------------------------------------------------------------
 

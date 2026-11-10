@@ -13,9 +13,11 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import com.jobmatch.core.util.LocaleResolver;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -120,9 +122,12 @@ public class ApplicationController {
     public ResponseEntity<RecruiterDeepMatchResult> getApplicationScreening(
             @AuthenticationPrincipal UserPrincipal principal,
             @PathVariable UUID id,
-            @RequestParam(required = false, defaultValue = "false") boolean forceRefresh
+            @RequestParam(required = false, defaultValue = "false") boolean forceRefresh,
+            @RequestParam(value = "locale", required = false) String localeParam,
+            @RequestHeader(value = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage
     ) {
-        RecruiterDeepMatchResult result = applicationService.getApplicationScreening(principal.getId(), id, forceRefresh);
+        String locale = LocaleResolver.resolveLocale(localeParam, acceptLanguage);
+        RecruiterDeepMatchResult result = applicationService.getApplicationScreening(principal.getId(), id, forceRefresh, locale);
         if (result == null) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
         }

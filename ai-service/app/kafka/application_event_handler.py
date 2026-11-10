@@ -22,6 +22,7 @@ Responsibilities
 
 from __future__ import annotations
 
+import json
 import logging
 from datetime import datetime, timezone
 from uuid import UUID
@@ -123,7 +124,8 @@ async def handle_application_created(payload: dict) -> None:  # type: ignore[typ
             explanation: str = ""
             try:
                 from app.api.internal.matching_router import _compute_fast_match_breakdown
-                matched_skills, missing_skills, explanation, _ = await _compute_fast_match_breakdown(
+                from app.ai.match_calculator import calibrate_skill_compliance
+                matched_skills, missing_skills, explanation, skill_compliance_score = await _compute_fast_match_breakdown(
                     db=db,
                     candidate_id=candidate_id or cv_id,
                     job_id=job_id,
@@ -133,6 +135,13 @@ async def handle_application_created(payload: dict) -> None:  # type: ignore[typ
                     experience_status=fast_result.experience_status,
                     candidate_years=fast_result.candidate_experience_years,
                     candidate_rel_years=fast_result.candidate_relevant_years,
+                )
+                total_req = len(matched_skills) + len(missing_skills)
+                overall_score, skill_score = calibrate_skill_compliance(
+                    raw_overall=overall_score,
+                    raw_skill=skill_score,
+                    skill_compliance_score=skill_compliance_score,
+                    total_req=total_req,
                 )
             except Exception as b_exc:
                 logger.warning("[APPLICATION_CREATED] Could not compute breakdown: %s", b_exc)
@@ -273,7 +282,8 @@ async def handle_application_cv_updated(payload: dict) -> None:  # type: ignore[
             explanation: str = ""
             try:
                 from app.api.internal.matching_router import _compute_fast_match_breakdown
-                matched_skills, missing_skills, explanation, _ = await _compute_fast_match_breakdown(
+                from app.ai.match_calculator import calibrate_skill_compliance
+                matched_skills, missing_skills, explanation, skill_compliance_score = await _compute_fast_match_breakdown(
                     db=db,
                     candidate_id=candidate_id or cv_id,
                     job_id=job_id,
@@ -283,6 +293,13 @@ async def handle_application_cv_updated(payload: dict) -> None:  # type: ignore[
                     experience_status=fast_result.experience_status,
                     candidate_years=fast_result.candidate_experience_years,
                     candidate_rel_years=fast_result.candidate_relevant_years,
+                )
+                total_req = len(matched_skills) + len(missing_skills)
+                overall_score, skill_score = calibrate_skill_compliance(
+                    raw_overall=overall_score,
+                    raw_skill=skill_score,
+                    skill_compliance_score=skill_compliance_score,
+                    total_req=total_req,
                 )
             except Exception as b_exc:
                 logger.warning("[APPLICATION_CV_UPDATED] Could not compute breakdown: %s", b_exc)

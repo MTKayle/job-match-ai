@@ -9,6 +9,7 @@ import { adaptBackendJob } from "@/lib/adapters/jobAdapter";
 import { adaptBackendApplication, mapFrontendApplicationStatusToBackend } from "@/lib/adapters/applicationAdapter";
 import { Application, Job, ApplicationStatus, RecruiterDeepMatchResult } from "@/types";
 import { formatDate } from "@/lib/utils";
+import { useAppStore } from "@/store/useAppStore";
 
 interface CandidateMatchInfo {
   overallScore: number;
@@ -55,6 +56,8 @@ import {
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function ApplicantsRankingContent() {
+  const { language } = useAppStore();
+  const isEn = language === "en";
   const searchParams = useSearchParams();
   const filterJobId = searchParams.get("jobId");
 
@@ -112,7 +115,7 @@ function ApplicantsRankingContent() {
     setApplications([]);
     setJobs([]);
     setLoading(false);
-  }, []);
+  }, [language]);
 
   useEffect(() => {
     fetchData();
@@ -144,7 +147,7 @@ function ApplicantsRankingContent() {
     try {
       const [screening, freshApp] = await Promise.all([
         UUID_REGEX.test(app.id)
-          ? getApplicationScreeningApi(app.id, false).catch((err: any) => ({ error: err?.message || "Service unavailable" }))
+          ? getApplicationScreeningApi(app.id, false, language).catch((err: any) => ({ error: err?.message || "Service unavailable" }))
           : null,
         UUID_REGEX.test(app.id)
           ? getApplicationApi(app.id).catch(() => null)
@@ -233,7 +236,7 @@ function ApplicantsRankingContent() {
     if (!inspectApp || !UUID_REGEX.test(inspectApp.id)) return;
     setRefreshingScreening(true);
     try {
-      const refreshed = await getApplicationScreeningApi(inspectApp.id, true);
+      const refreshed = await getApplicationScreeningApi(inspectApp.id, true, language);
       if (refreshed) {
         setInspectScreening(refreshed);
       }
@@ -243,6 +246,18 @@ function ApplicantsRankingContent() {
       setRefreshingScreening(false);
     }
   };
+
+  useEffect(() => {
+    if (inspectApp && UUID_REGEX.test(inspectApp.id)) {
+      getApplicationScreeningApi(inspectApp.id, false, language)
+        .then((res) => {
+          if (res && !("error" in (res as any))) {
+            setInspectScreening(res as RecruiterDeepMatchResult);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [language, inspectApp?.id]);
 
   const handleDownloadCv = () => {
     if (!inspectApp) return;
@@ -1033,7 +1048,7 @@ ${inspectApp.candidateSummary || "Kỹ sư phần mềm giàu kinh nghiệm vớ
                           className="inline-flex items-center gap-1.5 px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-bold text-[11px] shadow-2xs transition self-start sm:self-auto cursor-pointer disabled:opacity-50"
                         >
                           <RefreshCw className={`w-3 h-3 ${refreshingScreening ? "animate-spin" : ""}`} />
-                          <span>Chạy lại AI Screening ngay</span>
+                          <span>{isEn ? "Re-run AI Screening" : "Chạy lại AI Screening ngay"}</span>
                         </button>
                       </div>
                     )}
@@ -1042,6 +1057,14 @@ ${inspectApp.candidateSummary || "Kỹ sư phần mềm giàu kinh nghiệm vớ
                     {(() => {
                       const recRaw = inspectScreening?.hiringRecommendation || (inspectScreening as any)?.hiring_recommendation;
                       const recText = (() => {
+                        if (isEn) {
+                          if (recRaw === "STRONG_HIRE") return "STRONG HIRE";
+                          if (recRaw === "HIRE") return "HIRE";
+                          if (recRaw === "NEUTRAL" || recRaw === "HOLD") return "NEUTRAL / HOLD";
+                          if (recRaw === "NO_HIRE" || recRaw === "STRONG_NO_HIRE" || recRaw === "REJECT") return "NO HIRE";
+                          if (inspectApp.matchScore >= 80) return "RECOMMENDED";
+                          return "SCREENING IN PROGRESS";
+                        }
                         if (recRaw === "STRONG_HIRE") return "TUYỂN DỤNG XUẤT SẮC (STRONG HIRE)";
                         if (recRaw === "HIRE") return "ĐẠT CHUẨN TUYỂN DỤNG (HIRE)";
                         if (recRaw === "NEUTRAL" || recRaw === "HOLD") return "CẦN CÂN NHẮC THÊM (NEUTRAL / HOLD)";
@@ -1063,7 +1086,7 @@ ${inspectApp.candidateSummary || "Kỹ sư phần mềm giàu kinh nghiệm vớ
                               <div className="flex items-center gap-2">
                                 <Bot className="w-4 h-4 text-amber-400" />
                                 <span className="text-[10px] uppercase font-bold text-zinc-400 tracking-wider">
-                                  Khuyến nghị tuyển dụng Bar-Raiser
+                                  {isEn ? "Bar-Raiser Hiring Recommendation" : "Khuyến nghị tuyển dụng Bar-Raiser"}
                                 </span>
                               </div>
                               <div className="text-xl font-black mt-1 flex items-center gap-2">
@@ -1077,10 +1100,10 @@ ${inspectApp.candidateSummary || "Kỹ sư phần mềm giàu kinh nghiệm vớ
                                 onClick={handleRefreshScreening}
                                 disabled={refreshingScreening}
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-semibold border border-white/15 transition cursor-pointer disabled:opacity-50"
-                                title="Làm mới phân tích AI"
+                                title={isEn ? "Refresh AI analysis" : "Làm mới phân tích AI"}
                               >
                                 <RefreshCw className={`w-3.5 h-3.5 ${refreshingScreening ? "animate-spin" : ""}`} />
-                                <span>{refreshingScreening ? "Đang phân tích..." : "Làm mới AI"}</span>
+                                <span>{refreshingScreening ? (isEn ? "Analyzing..." : "Đang phân tích...") : (isEn ? "Refresh AI" : "Làm mới AI")}</span>
                               </button>
                             </div>
                           </div>
@@ -1089,13 +1112,15 @@ ${inspectApp.candidateSummary || "Kỹ sư phần mềm giàu kinh nghiệm vớ
                           <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200 space-y-1.5">
                             <span className="font-bold text-slate-900 flex items-center gap-1.5">
                               <Sparkles className="w-4 h-4 text-emerald-600" />
-                              Đánh giá độ phù hợp chuyên môn kỹ thuật:
+                              {isEn ? "Technical Fit Assessment:" : "Đánh giá độ phù hợp chuyên môn kỹ thuật:"}
                             </span>
                             <p className="text-slate-600 leading-relaxed font-normal">
                               {inspectScreening?.technicalFitSummary ||
                                 (inspectScreening as any)?.technical_fit_summary ||
                                 inspectMatch?.explanation ||
-                                `Hồ sơ của ${inspectApp.candidateName} đã được hệ thống AI so khớp với vị trí ${inspectApp.jobTitle}.`}
+                                (isEn
+                                  ? `Candidate's profile for ${inspectApp.candidateName} has been matched with ${inspectApp.jobTitle} by AI.`
+                                  : `Hồ sơ của ${inspectApp.candidateName} đã được hệ thống AI so khớp với vị trí ${inspectApp.jobTitle}.`)}
                             </p>
                           </div>
 
@@ -1103,7 +1128,9 @@ ${inspectApp.candidateSummary || "Kỹ sư phần mềm giàu kinh nghiệm vớ
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div className="p-4 bg-emerald-50/60 border border-emerald-200 rounded-2xl">
                               <span className="font-bold text-emerald-800 block mb-2">
-                                Kỹ năng ứng viên đáp ứng ({inspectMatch?.matchedSkills?.length || 0}):
+                                {isEn
+                                  ? `Candidate Matched Skills (${inspectMatch?.matchedSkills?.length || 0}):`
+                                  : `Kỹ năng ứng viên đáp ứng (${inspectMatch?.matchedSkills?.length || 0}):`}
                               </span>
                               <div className="flex flex-wrap gap-1.5">
                                 {inspectMatch?.matchedSkills && inspectMatch.matchedSkills.length > 0 ? (
@@ -1116,14 +1143,18 @@ ${inspectApp.candidateSummary || "Kỹ sư phần mềm giàu kinh nghiệm vớ
                                     </span>
                                   ))
                                 ) : (
-                                  <span className="text-xs text-zinc-400 italic">Chưa ghi nhận kỹ năng phù hợp</span>
+                                  <span className="text-xs text-zinc-400 italic">
+                                    {isEn ? "No matching skills recorded yet" : "Chưa ghi nhận kỹ năng phù hợp"}
+                                  </span>
                                 )}
                               </div>
                             </div>
 
                             <div className="p-4 bg-amber-50/60 border border-amber-200 rounded-2xl">
                               <span className="font-bold text-amber-800 block mb-2">
-                                Kỹ năng còn thiếu (Skill Gap - {inspectMatch?.missingSkills?.length || 0}):
+                                {isEn
+                                  ? `Skill Gaps (${inspectMatch?.missingSkills?.length || 0}):`
+                                  : `Kỹ năng còn thiếu (Skill Gap - ${inspectMatch?.missingSkills?.length || 0}):`}
                               </span>
                               <div className="flex flex-wrap gap-1.5">
                                 {inspectMatch?.missingSkills && inspectMatch.missingSkills.length > 0 ? (
@@ -1136,7 +1167,9 @@ ${inspectApp.candidateSummary || "Kỹ sư phần mềm giàu kinh nghiệm vớ
                                     </span>
                                   ))
                                 ) : (
-                                  <span className="text-xs text-emerald-700 font-medium">Hồ sơ đã bao phủ đầy đủ các kỹ năng yêu cầu!</span>
+                                  <span className="text-xs text-emerald-700 font-medium">
+                                    {isEn ? "Candidate covers all required skills!" : "Hồ sơ đã bao phủ đầy đủ các kỹ năng yêu cầu!"}
+                                  </span>
                                 )}
                               </div>
                             </div>
@@ -1147,7 +1180,7 @@ ${inspectApp.candidateSummary || "Kỹ sư phần mềm giàu kinh nghiệm vớ
                             <div className="flex items-center justify-between">
                               <span className="font-bold text-red-900 flex items-center gap-1.5">
                                 <ShieldAlert className="w-4 h-4 text-red-600" />
-                                Phân tích rủi ro tuyển dụng (Risk Analysis)
+                                {isEn ? "Hiring Risk Analysis" : "Phân tích rủi ro tuyển dụng (Risk Analysis)"}
                               </span>
                               <span
                                 className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
@@ -1158,13 +1191,13 @@ ${inspectApp.candidateSummary || "Kỹ sư phần mềm giàu kinh nghiệm vớ
                                     : "bg-emerald-100 text-emerald-800 border border-emerald-200"
                                 }`}
                               >
-                                Rủi ro: {riskLevel}
+                                {isEn ? `Risk: ${riskLevel}` : `Rủi ro: ${riskLevel}`}
                               </span>
                             </div>
 
                             <div>
                               <span className="text-[11px] font-bold text-red-800 block mb-1">
-                                Điểm cần lưu ý hoặc thẩm tra (Red Flags):
+                                {isEn ? "Points of Concern or Investigation (Red Flags):" : "Điểm cần lưu ý hoặc thẩm tra (Red Flags):"}
                               </span>
                               {redFlags.length > 0 ? (
                                 <ul className="space-y-1 text-slate-700">
@@ -1176,14 +1209,16 @@ ${inspectApp.candidateSummary || "Kỹ sư phần mềm giàu kinh nghiệm vớ
                                   ))}
                                 </ul>
                               ) : (
-                                <p className="text-[11px] text-slate-500 italic">Không phát hiện rủi ro bất thường hoặc mâu thuẫn trong hồ sơ.</p>
+                                <p className="text-[11px] text-slate-500 italic">
+                                  {isEn ? "No abnormal risks or contradictions detected in profile." : "Không phát hiện rủi ro bất thường hoặc mâu thuẫn trong hồ sơ."}
+                                </p>
                               )}
                             </div>
 
                             {depthGaps.length > 0 && (
                               <div className="pt-2 border-t border-red-200/60">
                                 <span className="text-[11px] font-bold text-amber-800 block mb-1">
-                                  Khoảng trống chuyên môn cần kiểm tra (Technical Depth Gaps):
+                                  {isEn ? "Technical Depth Gaps to Verify:" : "Khoảng trống chuyên môn cần kiểm tra (Technical Depth Gaps):"}
                                 </span>
                                 <ul className="space-y-1 text-slate-700">
                                   {depthGaps.map((m, i) => (
@@ -1201,7 +1236,9 @@ ${inspectApp.candidateSummary || "Kỹ sư phần mềm giàu kinh nghiệm vớ
                           <div className="p-4 bg-zinc-50 border border-zinc-200 rounded-2xl space-y-3">
                             <span className="font-bold text-zinc-900 flex items-center gap-1.5">
                               <HelpCircle className="w-4 h-4 text-zinc-900" />
-                              Bộ câu hỏi phỏng vấn đề xuất theo hồ sơ ứng viên ({questions.length}):
+                              {isEn
+                                ? `Suggested Interview Questions (${questions.length}):`
+                                : `Bộ câu hỏi phỏng vấn đề xuất theo hồ sơ ứng viên (${questions.length}):`}
                             </span>
 
                             <div className="space-y-3">
@@ -1225,14 +1262,14 @@ ${inspectApp.candidateSummary || "Kỹ sư phần mềm giàu kinh nghiệm vớ
 
                                       {qPurpose && (
                                         <p className="text-[11px] text-slate-500 italic pl-7">
-                                          Mục đích: {qPurpose}
+                                          {isEn ? "Purpose: " : "Mục đích: "}{qPurpose}
                                         </p>
                                       )}
 
                                       {qCriteria && (
                                         <div className="pl-7 pt-1 border-t border-slate-100">
                                           <span className="text-[10px] font-bold text-zinc-600 uppercase tracking-wider block mb-1">
-                                            Điểm cốt lõi kỳ vọng ở câu trả lời:
+                                            {isEn ? "Key evaluation criteria for candidate's answer:" : "Điểm cốt lõi kỳ vọng ở câu trả lời:"}
                                           </span>
                                           <p className="text-[11px] text-slate-700 font-normal leading-relaxed">
                                             {qCriteria}
@@ -1244,7 +1281,9 @@ ${inspectApp.candidateSummary || "Kỹ sư phần mềm giàu kinh nghiệm vớ
                                 })
                               ) : (
                                 <p className="text-[11px] text-slate-500 italic p-2">
-                                  Hệ thống đang sẵn sàng tạo câu hỏi phỏng vấn khi có dữ liệu đánh giá chi tiết.
+                                  {isEn
+                                    ? "AI is ready to generate interview questions when detailed screening data is available."
+                                    : "Hệ thống đang sẵn sàng tạo câu hỏi phỏng vấn khi có dữ liệu đánh giá chi tiết."}
                                 </p>
                               )}
                             </div>

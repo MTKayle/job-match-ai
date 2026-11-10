@@ -19,6 +19,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
+import com.jobmatch.core.util.LocaleResolver;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -29,6 +31,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -170,9 +173,12 @@ public class JobController {
             @AuthenticationPrincipal UserPrincipal principal,
             @PathVariable("id") UUID jobId,
             @RequestParam(name = "cvId", required = false) UUID cvId,
-            @RequestParam(name = "refresh", defaultValue = "false") boolean refresh
+            @RequestParam(name = "refresh", defaultValue = "false") boolean refresh,
+            @RequestParam(value = "locale", required = false) String localeParam,
+            @RequestHeader(value = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage
     ) {
-        MatchResultResponse response = matchService.getMatchResult(principal.getId(), jobId, cvId, refresh);
+        String locale = LocaleResolver.resolveLocale(localeParam, acceptLanguage);
+        MatchResultResponse response = matchService.getMatchResult(principal.getId(), jobId, cvId, refresh, locale);
         if (response == null) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
         }
@@ -187,9 +193,12 @@ public class JobController {
             @AuthenticationPrincipal UserPrincipal principal,
             @PathVariable("id") UUID jobId,
             @RequestParam(required = false) UUID cvId,
-            @RequestParam(required = false, defaultValue = "false") boolean forceRefresh
+            @RequestParam(required = false, defaultValue = "false") boolean forceRefresh,
+            @RequestParam(value = "locale", required = false) String localeParam,
+            @RequestHeader(value = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage
     ) {
-        CandidateDeepMatchResult response = matchService.getCandidateCoaching(principal.getId(), jobId, cvId, forceRefresh);
+        String locale = LocaleResolver.resolveLocale(localeParam, acceptLanguage);
+        CandidateDeepMatchResult response = matchService.getCandidateCoaching(principal.getId(), jobId, cvId, forceRefresh, locale);
         if (response == null) {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
         }

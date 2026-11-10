@@ -7,6 +7,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -88,6 +89,33 @@ class AiServiceClientTest {
 
             mockServer.verify();
             assertThat(result).isNull();
+        }
+
+        @Test
+        @DisplayName("getFastMatch with locale sends Accept-Language header")
+        void getFastMatch_withLocale_sendsAcceptLanguageHeader() throws Exception {
+            UUID candidateId = UUID.randomUUID();
+            UUID jobId = UUID.randomUUID();
+            UUID cvId = UUID.randomUUID();
+
+            FastMatchResult responseDto = FastMatchResult.builder()
+                    .candidateId(candidateId)
+                    .jobId(jobId)
+                    .overallScore(new BigDecimal("0.8500"))
+                    .explanation("Fast match evaluated in English")
+                    .build();
+
+            mockServer.expect(requestTo(BASE_URL + "/internal/matching/fast-match?candidate_id=" + candidateId + "&job_id=" + jobId + "&cv_id=" + cvId))
+                    .andExpect(method(HttpMethod.GET))
+                    .andExpect(header("X-Internal-Key", INTERNAL_KEY))
+                    .andExpect(header(HttpHeaders.ACCEPT_LANGUAGE, "en"))
+                    .andRespond(withSuccess(objectMapper.writeValueAsString(responseDto), MediaType.APPLICATION_JSON));
+
+            FastMatchResult result = client.getFastMatch(candidateId, jobId, cvId, "en");
+
+            mockServer.verify();
+            assertThat(result).isNotNull();
+            assertThat(result.getExplanation()).isEqualTo("Fast match evaluated in English");
         }
     }
 
@@ -186,6 +214,70 @@ class AiServiceClientTest {
             assertThat(result).isNotNull();
             assertThat(result.getRecruiterId()).isEqualTo(recruiterId);
             assertThat(result.getHiringRecommendation()).isEqualTo("STRONG_HIRE");
+        }
+
+        @Test
+        @DisplayName("computeCandidateDeepMatch with locale propagates Accept-Language header and body locale")
+        void computeCandidateDeepMatch_withLocale_propagatesLocaleAndHeader() throws Exception {
+            UUID candidateId = UUID.randomUUID();
+            UUID cvId = UUID.randomUUID();
+            UUID jobId = UUID.randomUUID();
+
+            CandidateDeepMatchResult responseDto = CandidateDeepMatchResult.builder()
+                    .candidateId(candidateId)
+                    .cvId(cvId)
+                    .jobId(jobId)
+                    .jdVersion(1)
+                    .matchScore(new BigDecimal("0.9000"))
+                    .strengths(List.of("Strong Java background"))
+                    .skillGaps(List.of("Kubernetes"))
+                    .build();
+
+            mockServer.expect(requestTo(BASE_URL + "/internal/matching/deep-match/candidate"))
+                    .andExpect(method(HttpMethod.POST))
+                    .andExpect(header("X-Internal-Key", INTERNAL_KEY))
+                    .andExpect(header("Accept-Language", "en"))
+                    .andExpect(jsonPath("$.candidate_id").value(candidateId.toString()))
+                    .andExpect(jsonPath("$.locale").value("en"))
+                    .andRespond(withSuccess(objectMapper.writeValueAsString(responseDto), MediaType.APPLICATION_JSON));
+
+            CandidateDeepMatchResult result = client.computeCandidateDeepMatch(candidateId, cvId, jobId, false, "en");
+
+            mockServer.verify();
+            assertThat(result).isNotNull();
+            assertThat(result.getStrengths()).containsExactly("Strong Java background");
+        }
+
+        @Test
+        @DisplayName("computeRecruiterDeepMatch with locale propagates Accept-Language header and body locale")
+        void computeRecruiterDeepMatch_withLocale_propagatesLocaleAndHeader() throws Exception {
+            UUID recruiterId = UUID.randomUUID();
+            UUID applicationId = UUID.randomUUID();
+            UUID jobId = UUID.randomUUID();
+            UUID cvId = UUID.randomUUID();
+
+            RecruiterDeepMatchResult responseDto = RecruiterDeepMatchResult.builder()
+                    .recruiterId(recruiterId)
+                    .applicationId(applicationId)
+                    .jobId(jobId)
+                    .cvId(cvId)
+                    .jdVersion(1)
+                    .hiringRecommendation("YES")
+                    .build();
+
+            mockServer.expect(requestTo(BASE_URL + "/internal/matching/deep-match/recruiter"))
+                    .andExpect(method(HttpMethod.POST))
+                    .andExpect(header("X-Internal-Key", INTERNAL_KEY))
+                    .andExpect(header("Accept-Language", "en"))
+                    .andExpect(jsonPath("$.recruiter_id").value(recruiterId.toString()))
+                    .andExpect(jsonPath("$.locale").value("en"))
+                    .andRespond(withSuccess(objectMapper.writeValueAsString(responseDto), MediaType.APPLICATION_JSON));
+
+            RecruiterDeepMatchResult result = client.computeRecruiterDeepMatch(recruiterId, applicationId, jobId, cvId, false, "en");
+
+            mockServer.verify();
+            assertThat(result).isNotNull();
+            assertThat(result.getHiringRecommendation()).isEqualTo("YES");
         }
     }
 

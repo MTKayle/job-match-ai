@@ -138,15 +138,29 @@ export interface Application {
 }
 
 export interface CandidateDeepMatchResult {
-  candidateId: string;
-  jobId: string;
+  id?: string;
+  candidateId?: string;
+  candidate_id?: string;
+  jobId?: string;
+  job_id?: string;
+  cvId?: string;
+  cv_id?: string;
+  jdVersion?: number;
+  jd_version?: number;
   matchScore: number;
+  match_score?: number;
   strengths: string[];
+  core_strengths?: string[];
   skillGaps: string[];
-  preparationAdvice: string;
-  interviewTips: string[];
+  skill_gaps?: string[];
+  cvCustomizationTips?: string[];
+  cv_customization_tips?: string[];
+  interviewTips?: string[];
+  interviewTalkingPoints?: string[];
+  interview_talking_points?: string[];
+  preparationAdvice?: string;
+  cached?: boolean;
 }
-
 export interface RecruiterRiskAnalysis {
   overallRiskLevel?: "LOW" | "MEDIUM" | "HIGH" | string;
   risk_level?: string;

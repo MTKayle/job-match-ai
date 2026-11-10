@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.scheduling.annotation.Async;
@@ -86,12 +87,21 @@ public class AiServiceClient {
      * @return FastMatchResult or null on failure (graceful degradation)
      */
     public FastMatchResult getFastMatch(UUID candidateId, UUID jobId) {
-        return getFastMatch(candidateId, jobId, null);
+        return getFastMatch(candidateId, jobId, (UUID) null, "vi");
+    }
+
+    public FastMatchResult getFastMatch(UUID candidateId, UUID jobId, String locale) {
+        return getFastMatch(candidateId, jobId, (UUID) null, locale);
     }
 
     public FastMatchResult getFastMatch(UUID candidateId, UUID jobId, UUID cvId) {
+        return getFastMatch(candidateId, jobId, cvId, "vi");
+    }
+
+    public FastMatchResult getFastMatch(UUID candidateId, UUID jobId, UUID cvId, String locale) {
         try {
-            log.info("[AI] Requesting fast match: candidateId={}, jobId={}, cvId={}", candidateId, jobId, cvId);
+            String effectiveLocale = (locale != null && !locale.isBlank()) ? locale : "vi";
+            log.info("[AI] Requesting fast match: candidateId={}, jobId={}, cvId={}, locale={}", candidateId, jobId, cvId, effectiveLocale);
             String uri = cvId != null
                     ? "/internal/matching/fast-match?candidate_id={candidateId}&job_id={jobId}&cv_id={cvId}"
                     : "/internal/matching/fast-match?candidate_id={candidateId}&job_id={jobId}";
@@ -103,6 +113,7 @@ public class AiServiceClient {
             }
             return request
                     .header("X-Internal-Key", internalKey)
+                    .header(HttpHeaders.ACCEPT_LANGUAGE, effectiveLocale)
                     .retrieve()
                     .body(FastMatchResult.class);
         } catch (RestClientException ex) {
@@ -123,17 +134,24 @@ public class AiServiceClient {
      * @return CandidateDeepMatchResult or null on failure (graceful degradation)
      */
     public CandidateDeepMatchResult computeCandidateDeepMatch(UUID candidateId, UUID cvId, UUID jobId, boolean forceRefresh) {
+        return computeCandidateDeepMatch(candidateId, cvId, jobId, forceRefresh, "vi");
+    }
+
+    public CandidateDeepMatchResult computeCandidateDeepMatch(UUID candidateId, UUID cvId, UUID jobId, boolean forceRefresh, String locale) {
         try {
-            log.info("[AI] Requesting candidate deep match: candidateId={}, cvId={}, jobId={}", candidateId, cvId, jobId);
+            String effectiveLocale = (locale != null && !locale.isBlank()) ? locale : "vi";
+            log.info("[AI] Requesting candidate deep match: candidateId={}, cvId={}, jobId={}, locale={}", candidateId, cvId, jobId, effectiveLocale);
             return restClient.post()
                     .uri("/internal/matching/deep-match/candidate")
                     .contentType(MediaType.APPLICATION_JSON)
                     .header("X-Internal-Key", internalKey)
+                    .header(HttpHeaders.ACCEPT_LANGUAGE, effectiveLocale)
                     .body(new CandidateDeepMatchRequest(
                             candidateId != null ? candidateId.toString() : null,
                             cvId != null ? cvId.toString() : null,
                             jobId != null ? jobId.toString() : null,
-                            forceRefresh
+                            forceRefresh,
+                            effectiveLocale
                     ))
                     .retrieve()
                     .body(CandidateDeepMatchResult.class);
@@ -156,18 +174,25 @@ public class AiServiceClient {
      * @return RecruiterDeepMatchResult or null on failure (graceful degradation)
      */
     public RecruiterDeepMatchResult computeRecruiterDeepMatch(UUID recruiterId, UUID applicationId, UUID jobId, UUID cvId, boolean forceRefresh) {
+        return computeRecruiterDeepMatch(recruiterId, applicationId, jobId, cvId, forceRefresh, "vi");
+    }
+
+    public RecruiterDeepMatchResult computeRecruiterDeepMatch(UUID recruiterId, UUID applicationId, UUID jobId, UUID cvId, boolean forceRefresh, String locale) {
         try {
-            log.info("[AI] Requesting recruiter deep match: recruiterId={}, appId={}, jobId={}", recruiterId, applicationId, jobId);
+            String effectiveLocale = (locale != null && !locale.isBlank()) ? locale : "vi";
+            log.info("[AI] Requesting recruiter deep match: recruiterId={}, appId={}, jobId={}, locale={}", recruiterId, applicationId, jobId, effectiveLocale);
             return restClient.post()
                     .uri("/internal/matching/deep-match/recruiter")
                     .contentType(MediaType.APPLICATION_JSON)
                     .header("X-Internal-Key", internalKey)
+                    .header(HttpHeaders.ACCEPT_LANGUAGE, effectiveLocale)
                     .body(new RecruiterDeepMatchRequest(
                             recruiterId != null ? recruiterId.toString() : null,
                             applicationId != null ? applicationId.toString() : null,
                             jobId != null ? jobId.toString() : null,
                             cvId != null ? cvId.toString() : null,
-                            forceRefresh
+                            forceRefresh,
+                            effectiveLocale
                     ))
                     .retrieve()
                     .body(RecruiterDeepMatchResult.class);
@@ -474,7 +499,8 @@ public class AiServiceClient {
             @JsonProperty("candidate_id") String candidateId,
             @JsonProperty("cv_id") String cvId,
             @JsonProperty("job_id") String jobId,
-            @JsonProperty("force_refresh") boolean forceRefresh
+            @JsonProperty("force_refresh") boolean forceRefresh,
+            @JsonProperty("locale") String locale
     ) {}
 
     private record RecruiterDeepMatchRequest(
@@ -482,7 +508,8 @@ public class AiServiceClient {
             @JsonProperty("application_id") String applicationId,
             @JsonProperty("job_id") String jobId,
             @JsonProperty("cv_id") String cvId,
-            @JsonProperty("force_refresh") boolean forceRefresh
+            @JsonProperty("force_refresh") boolean forceRefresh,
+            @JsonProperty("locale") String locale
     ) {}
 
     private record SessionSummaryRequest(

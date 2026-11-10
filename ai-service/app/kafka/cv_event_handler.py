@@ -123,7 +123,16 @@ async def handle_cv_uploaded(payload: dict) -> None:  # type: ignore[type-arg]
                 else getattr(dup_row, "text_hash", None) or (dup_row.get("text_hash") if hasattr(dup_row, "get") else None)
             )
 
-            if existing_cv_id:
+            meta_has_content = False
+            if existing_meta:
+                try:
+                    m_obj = json.loads(existing_meta) if isinstance(existing_meta, str) else existing_meta
+                    if isinstance(m_obj, dict) and (len(m_obj.get("skills", [])) > 0 or len(m_obj.get("experiences", [])) > 0):
+                        meta_has_content = True
+                except Exception:
+                    pass
+
+            if existing_cv_id and meta_has_content:
                 logger.info(
                     "[CV_UPLOADED] Binary duplicate detected for cv_id=%s (matches existing cv_id=%s, hash=%s). "
                     "Reusing metadata and embeddings without calling LLM.",

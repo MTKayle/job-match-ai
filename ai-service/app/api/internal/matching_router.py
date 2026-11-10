@@ -22,7 +22,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Header, Query, status
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -87,6 +87,65 @@ class FastMatchResponse(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# Locale Sanitization & Normalization
+# ---------------------------------------------------------------------------
+
+SUPPORTED_LOCALES = {"vi", "en"}
+DEFAULT_LOCALE = "vi"
+
+
+def _parse_candidate_locale_token(raw: str | None) -> str | None:
+    if not raw or not isinstance(raw, str):
+        return None
+    cleaned = raw.strip()
+    if not cleaned or len(cleaned) > 200:
+        return None
+    lower = cleaned.lower()
+    if lower in SUPPORTED_LOCALES:
+        return lower
+    parts = [p.strip() for p in lower.split(",") if p.strip()]
+    for part in parts:
+        tag = part.split(";")[0].strip()
+        primary = tag.split("-")[0].split("_")[0].strip()
+        if primary in SUPPORTED_LOCALES:
+            return primary
+    return None
+
+
+def normalize_locale(locale: str | None = None, accept_language: str | None = None) -> str:
+    """Normalize, sanitize, and validate locale string, safely defaulting to 'vi'.
+
+    Precedence:
+      1. Explicit `locale` param (e.g. from body or query)
+      2. `Accept-Language` header
+      3. Fallback to DEFAULT_LOCALE ('vi')
+    """
+    token = _parse_candidate_locale_token(locale)
+    if token:
+        return token
+    token = _parse_candidate_locale_token(accept_language)
+    if token:
+        return token
+    return DEFAULT_LOCALE
+
+
+def resolve_request_locale(
+    payload_locale: str | None = None,
+    query_locale: str | None = None,
+    header_locale: str | None = None,
+) -> str:
+    """Resolve locale following precedence: body -> query -> header -> default 'vi'."""
+    for candidate in (payload_locale, query_locale, header_locale):
+        if candidate and candidate.strip():
+            token = _parse_candidate_locale_token(candidate)
+            if token:
+                return token
+            # An explicit candidate was supplied but invalid/unsupported (e.g. 'fr' or malicious)
+            return DEFAULT_LOCALE
+    return DEFAULT_LOCALE
+
+
+# ---------------------------------------------------------------------------
 # Dual-Perspective Deep Match Schemas (B2C & B2B)
 # ---------------------------------------------------------------------------
 
@@ -100,6 +159,7 @@ class CandidateDeepMatchRequest(BaseModel):
     cv_id: UUID = Field(validation_alias=AliasChoices("cv_id", "cvId"))
     job_id: UUID = Field(validation_alias=AliasChoices("job_id", "jobId"))
     force_refresh: bool = Field(default=False, validation_alias=AliasChoices("force_refresh", "forceRefresh"))
+    locale: str | None = Field(default="vi", validation_alias=AliasChoices("locale"))
 
 
 class CandidateDeepMatchResponse(BaseModel):
@@ -113,6 +173,7 @@ class CandidateDeepMatchResponse(BaseModel):
     job_id: UUID
     jd_version: int = 1
     match_score: float = 0.0
+    locale: str = DEFAULT_LOCALE
     strengths: list[str] = Field(default_factory=list)
     skill_gaps: list[str] = Field(default_factory=list)
     cv_customization_tips: list[str] = Field(default_factory=list)
@@ -130,6 +191,7 @@ class RecruiterDeepMatchRequest(BaseModel):
     job_id: UUID = Field(validation_alias=AliasChoices("job_id", "jobId"))
     cv_id: UUID | None = Field(default=None, validation_alias=AliasChoices("cv_id", "cvId"))
     force_refresh: bool = Field(default=False, validation_alias=AliasChoices("force_refresh", "forceRefresh"))
+    locale: str | None = Field(default="vi", validation_alias=AliasChoices("locale"))
 
 
 class RecruiterDeepMatchResponse(BaseModel):
@@ -144,6 +206,7 @@ class RecruiterDeepMatchResponse(BaseModel):
     cv_id: UUID | None = None
     jd_version: int = 1
     hiring_recommendation: str = "NEUTRAL"
+    locale: str = DEFAULT_LOCALE
     risk_analysis: dict[str, Any] = Field(default_factory=dict)
     technical_fit_summary: str = ""
     suggested_interview_questions: list[dict[str, Any]] = Field(default_factory=list)
@@ -255,6 +318,7 @@ async def _compute_fast_match_breakdown(
     candidate_years: float = 0.0,
     candidate_rel_years: float = 0.0,
     required_years: float = 0.0,
+    locale: str = "vi",
 ) -> tuple[list[str], list[str], str, float | None]:
     """Deterministic skill overlap, skill years evaluation & role relevance explanation (<15ms)."""
     cand_skills: dict[str, dict[str, Any]] = {}
@@ -564,56 +628,109 @@ async def _compute_fast_match_breakdown(
 
     # 7. Assemble 3-part structured explanation
     explanation_sections: list[str] = []
-    source_label = f"Bản CV ({cv_filename})" if (cv_id and cv_filename) else ("Bản CV ứng tuyển" if cv_id else "Hồ sơ")
 
-    # Section 1: Skills (matched vs missing)
-    total_req = len(job_reqs) if job_reqs else (len(matched_skills) + len(missing_skills))
-    if matched_skills and missing_skills:
-        s1 = f"1. Kỹ năng chuyên môn: {source_label} trùng khớp {len(matched_skills)}/{total_req} kỹ năng ({', '.join(matched_skills[:6])}). Còn thiếu: {', '.join(missing_skills[:4])}."
-    elif matched_skills and not missing_skills:
-        s1 = f"1. Kỹ năng chuyên môn: {source_label} đáp ứng toàn diện {len(matched_skills)}/{total_req} kỹ năng ({', '.join(matched_skills[:6])}). Nền tảng chuyên môn rất phù hợp với vị trí."
-    elif not matched_skills and missing_skills:
-        s1 = f"1. Kỹ năng chuyên môn: {source_label} chưa ghi nhận các kỹ năng thiết yếu mà vị trí yêu cầu ({', '.join(missing_skills[:5])})."
-    else:
-        s1 = f"1. Kỹ năng chuyên môn: {source_label} không có yêu cầu kỹ năng cụ thể được ghi nhận."
-    explanation_sections.append(s1)
+    if locale == "en":
+        source_label = f"CV ({cv_filename})" if (cv_id and cv_filename) else ("Application CV" if cv_id else "Profile")
 
-    # Section 2: Role Experience
-    target_role_str = job_title if job_title else "Vị trí tuyển dụng"
-    req_y_str = f"{required_years:.0f}" if required_years == int(required_years) else f"{required_years:.1f}"
-    cand_y_str = f"{candidate_years:.0f}" if candidate_years == int(candidate_years) else f"{candidate_years:.1f}"
-    rel_y_str = f"{candidate_rel_years:.0f}" if candidate_rel_years == int(candidate_rel_years) else f"{candidate_rel_years:.1f}"
-
-    if required_years > 0:
-        s2 = f"2. Kinh nghiệm theo vị trí: Vị trí mục tiêu là {target_role_str} (yêu cầu tối thiểu {req_y_str} năm kinh nghiệm chuyên môn)."
-        if exp_items:
-            role_strs = [
-                f"{ei['title']} tại {ei['company']} (~{ei['duration_years']} năm, liên quan: {int(round(ei['relevance'] * 100))}%)"
-                for ei in exp_items[:3]
-            ]
-            s2 += f" Lịch sử công việc: {'; '.join(role_strs)}."
-            if candidate_rel_years >= required_years:
-                s2 += f" Tổng thời gian chuyên môn liên quan quy đổi đạt ~{rel_y_str} năm (đáp ứng trọn vẹn yêu cầu {req_y_str} năm)."
-            else:
-                s2 += f" Tổng thời gian chuyên môn liên quan quy đổi đạt ~{rel_y_str} năm (thấp hơn yêu cầu {req_y_str} năm của vị trí)."
-        elif experience_status == "MISSING_MANDATORY":
-            s2 += " Hồ sơ chưa ghi nhận kinh nghiệm làm việc phù hợp với vị trí."
+        # Section 1: Skills (matched vs missing)
+        total_req = len(job_reqs) if job_reqs else (len(matched_skills) + len(missing_skills))
+        if matched_skills and missing_skills:
+            s1 = f"1. Technical Skills: {source_label} matches {len(matched_skills)}/{total_req} skills ({', '.join(matched_skills[:6])}). Missing: {', '.join(missing_skills[:4])}."
+        elif matched_skills and not missing_skills:
+            s1 = f"1. Technical Skills: {source_label} comprehensively satisfies {len(matched_skills)}/{total_req} skills ({', '.join(matched_skills[:6])}). Strong technical alignment with the role."
+        elif not matched_skills and missing_skills:
+            s1 = f"1. Technical Skills: {source_label} lacks key required skills ({', '.join(missing_skills[:5])})."
         else:
-            s2 += f" Ứng viên có khoảng ~{cand_y_str} năm kinh nghiệm làm việc."
-    else:
-        s2 = f"2. Kinh nghiệm theo vị trí: Vị trí không đặt nặng yêu cầu số năm kinh nghiệm (phù hợp với Fresher / Thực tập sinh)."
-    explanation_sections.append(s2)
+            s1 = f"1. Technical Skills: {source_label} has no specific skill requirements recorded."
+        explanation_sections.append(s1)
 
-    # Section 3: Education
-    if education_status == "MISSING_MANDATORY":
-        s3 = "3. Học vấn / Bằng cấp: Vị trí có yêu cầu bắt buộc về học vấn/bằng cấp chưa được ghi nhận trong hồ sơ."
-    elif edu_summary:
-        s3 = f"3. Học vấn / Bằng cấp: Trình độ học vấn {edu_summary} đáp ứng tốt tiêu chuẩn tuyển dụng."
-    elif education_status == "SCORED":
-        s3 = "3. Học vấn / Bằng cấp: Trình độ học vấn trong hồ sơ đáp ứng yêu cầu tuyển dụng."
+        # Section 2: Role Experience
+        target_role_str = job_title if job_title else "Target Role"
+        req_y_str = f"{required_years:.0f}" if required_years == int(required_years) else f"{required_years:.1f}"
+        cand_y_str = f"{candidate_years:.0f}" if candidate_years == int(candidate_years) else f"{candidate_years:.1f}"
+        rel_y_str = f"{candidate_rel_years:.0f}" if candidate_rel_years == int(candidate_rel_years) else f"{candidate_rel_years:.1f}"
+
+        if required_years > 0:
+            s2 = f"2. Role Experience: Target position is {target_role_str} (minimum {req_y_str} years required)."
+            if exp_items:
+                role_strs = [
+                    f"{ei['title']} at {ei['company']} (~{ei['duration_years']}y, relevance: {int(round(ei['relevance'] * 100))}%)"
+                    for ei in exp_items[:3]
+                ]
+                s2 += f" Work history: {'; '.join(role_strs)}."
+                if candidate_rel_years >= required_years:
+                    s2 += f" Total relevant experience reaches ~{rel_y_str} years (meets {req_y_str} years requirement)."
+                else:
+                    s2 += f" Total relevant experience reaches ~{rel_y_str} years (below {req_y_str} years requirement)."
+            elif experience_status == "MISSING_MANDATORY":
+                s2 += " Profile does not have relevant experience recorded for this role."
+            else:
+                s2 += f" Candidate has approximately ~{cand_y_str} years of total work experience."
+        else:
+            s2 = f"2. Role Experience: Position does not mandate strict minimum years (suitable for Fresher / Intern)."
+        explanation_sections.append(s2)
+
+        # Section 3: Education
+        if education_status == "MISSING_MANDATORY":
+            s3 = "3. Education / Degree: Mandatory education/degree requirement is not satisfied in the profile."
+        elif edu_summary:
+            s3 = f"3. Education / Degree: Educational background ({edu_summary}) satisfies recruitment criteria."
+        elif education_status == "SCORED":
+            s3 = "3. Education / Degree: Educational background in profile satisfies requirements."
+        else:
+            s3 = "3. Education / Degree: Position does not strictly mandate specific degree qualifications."
+        explanation_sections.append(s3)
     else:
-        s3 = "3. Học vấn / Bằng cấp: Vị trí không đặt nặng yêu cầu bằng cấp bắt buộc."
-    explanation_sections.append(s3)
+        source_label = f"Bản CV ({cv_filename})" if (cv_id and cv_filename) else ("Bản CV ứng tuyển" if cv_id else "Hồ sơ")
+
+        # Section 1: Skills (matched vs missing)
+        total_req = len(job_reqs) if job_reqs else (len(matched_skills) + len(missing_skills))
+        if matched_skills and missing_skills:
+            s1 = f"1. Kỹ năng chuyên môn: {source_label} trùng khớp {len(matched_skills)}/{total_req} kỹ năng ({', '.join(matched_skills[:6])}). Còn thiếu: {', '.join(missing_skills[:4])}."
+        elif matched_skills and not missing_skills:
+            s1 = f"1. Kỹ năng chuyên môn: {source_label} đáp ứng toàn diện {len(matched_skills)}/{total_req} kỹ năng ({', '.join(matched_skills[:6])}). Nền tảng chuyên môn rất phù hợp với vị trí."
+        elif not matched_skills and missing_skills:
+            s1 = f"1. Kỹ năng chuyên môn: {source_label} chưa ghi nhận các kỹ năng thiết yếu mà vị trí yêu cầu ({', '.join(missing_skills[:5])})."
+        else:
+            s1 = f"1. Kỹ năng chuyên môn: {source_label} không có yêu cầu kỹ năng cụ thể được ghi nhận."
+        explanation_sections.append(s1)
+
+        # Section 2: Role Experience
+        target_role_str = job_title if job_title else "Vị trí tuyển dụng"
+        req_y_str = f"{required_years:.0f}" if required_years == int(required_years) else f"{required_years:.1f}"
+        cand_y_str = f"{candidate_years:.0f}" if candidate_years == int(candidate_years) else f"{candidate_years:.1f}"
+        rel_y_str = f"{candidate_rel_years:.0f}" if candidate_rel_years == int(candidate_rel_years) else f"{candidate_rel_years:.1f}"
+
+        if required_years > 0:
+            s2 = f"2. Kinh nghiệm theo vị trí: Vị trí mục tiêu là {target_role_str} (yêu cầu tối thiểu {req_y_str} năm kinh nghiệm chuyên môn)."
+            if exp_items:
+                role_strs = [
+                    f"{ei['title']} tại {ei['company']} (~{ei['duration_years']} năm, liên quan: {int(round(ei['relevance'] * 100))}%)"
+                    for ei in exp_items[:3]
+                ]
+                s2 += f" Lịch sử công việc: {'; '.join(role_strs)}."
+                if candidate_rel_years >= required_years:
+                    s2 += f" Tổng thời gian chuyên môn liên quan quy đổi đạt ~{rel_y_str} năm (đáp ứng trọn vẹn yêu cầu {req_y_str} năm)."
+                else:
+                    s2 += f" Tổng thời gian chuyên môn liên quan quy đổi đạt ~{rel_y_str} năm (thấp hơn yêu cầu {req_y_str} năm của vị trí)."
+            elif experience_status == "MISSING_MANDATORY":
+                s2 += " Hồ sơ chưa ghi nhận kinh nghiệm làm việc phù hợp với vị trí."
+            else:
+                s2 += f" Ứng viên có khoảng ~{cand_y_str} năm kinh nghiệm làm việc."
+        else:
+            s2 = f"2. Kinh nghiệm theo vị trí: Vị trí không đặt nặng yêu cầu số năm kinh nghiệm (phù hợp với Fresher / Thực tập sinh)."
+        explanation_sections.append(s2)
+
+        # Section 3: Education
+        if education_status == "MISSING_MANDATORY":
+            s3 = "3. Học vấn / Bằng cấp: Vị trí có yêu cầu bắt buộc về học vấn/bằng cấp chưa được ghi nhận trong hồ sơ."
+        elif edu_summary:
+            s3 = f"3. Học vấn / Bằng cấp: Trình độ học vấn {edu_summary} đáp ứng tốt tiêu chuẩn tuyển dụng."
+        elif education_status == "SCORED":
+            s3 = "3. Học vấn / Bằng cấp: Trình độ học vấn trong hồ sơ đáp ứng yêu cầu tuyển dụng."
+        else:
+            s3 = "3. Học vấn / Bằng cấp: Vị trí không đặt nặng yêu cầu bằng cấp bắt buộc."
+        explanation_sections.append(s3)
 
     explanation = "\n".join(explanation_sections)
     skill_compliance_score = (
@@ -640,11 +757,14 @@ async def get_fast_match(
     candidate_id: UUID = Query(..., alias="candidate_id", description="Candidate UUID"),
     job_id: UUID = Query(..., alias="job_id", description="Job UUID"),
     cv_id: UUID | None = Query(default=None, alias="cv_id", description="Optional CV UUID"),
+    locale: str | None = Query(default=None, description="Optional target locale ('vi' or 'en')"),
+    accept_language: str | None = Header(default=None, alias="Accept-Language"),
     db: AsyncSession = Depends(get_db_session),
     provider: AIProvider = Depends(get_ai_provider),
 ) -> FastMatchResponse:
     """Rapid deterministic match using pgvector section embeddings and cosine similarity."""
-    logger.info("Computing fast-match: candidate_id=%s, job_id=%s, cv_id=%s", candidate_id, job_id, cv_id)
+    target_locale = normalize_locale(locale, accept_language)
+    logger.info("Computing fast-match: candidate_id=%s, job_id=%s, cv_id=%s, locale=%s", candidate_id, job_id, cv_id, target_locale)
 
     embedding_svc = make_embedding_service(provider=provider, db=db)
     calculator = make_match_calculator(provider=provider, embedding_svc=embedding_svc)
@@ -689,22 +809,22 @@ async def get_fast_match(
         candidate_years=fast_result.candidate_experience_years,
         candidate_rel_years=fast_result.candidate_relevant_years,
         required_years=fast_result.required_experience_years,
+        locale=target_locale,
     )
 
-    # Calibrate skill_score with explicit requirement compliance & tenure
-    if skill_scores and skill_compliance_score is not None:
-        skill_score = round(skill_score * 0.5 + skill_compliance_score * 0.5, 4)
-    elif skill_compliance_score is not None and not skill_scores:
-        skill_score = skill_compliance_score
-
-    final_overall = round(fast_result.overall_score, 4)
-    if final_overall <= 0.0 and (matched_skills or missing_skills):
-        total_req = len(matched_skills) + len(missing_skills)
-        if total_req > 0:
-            skill_score = skill_compliance_score if skill_compliance_score is not None else round(len(matched_skills) / total_req, 4)
-            exp_score = round(max(0.65, skill_score - 0.05), 4)
-            edu_score = round(max(0.75, skill_score), 4)
-            final_overall = round(skill_score * 0.6 + exp_score * 0.25 + edu_score * 0.15, 4)
+    # Calibrate skill_score & overall_score with deterministic skill compliance & deficiency penalty
+    total_req = len(matched_skills) + len(missing_skills)
+    from app.ai.match_calculator import calibrate_skill_compliance
+    final_overall, skill_score = calibrate_skill_compliance(
+        raw_overall=fast_result.overall_score,
+        raw_skill=skill_score,
+        skill_compliance_score=skill_compliance_score,
+        total_req=total_req,
+    )
+    if final_overall <= 0.0 and total_req > 0:
+        exp_score = round(max(0.65, skill_score - 0.05), 4)
+        edu_score = round(max(0.75, skill_score), 4)
+        final_overall = round(skill_score * 0.6 + exp_score * 0.25 + edu_score * 0.15, 4)
 
     return FastMatchResponse(
         candidate_id=candidate_id,
@@ -733,20 +853,27 @@ async def get_fast_match(
 )
 async def deep_match_candidate_endpoint(
     payload: CandidateDeepMatchRequest,
+    locale: str | None = Query(default=None),
+    accept_language: str | None = Header(default=None, alias="Accept-Language"),
     db: AsyncSession = Depends(get_db_session),
     provider: AIProvider = Depends(get_ai_provider),
 ) -> CandidateDeepMatchResponse:
     """Compute or retrieve cached B2C Career Coach Deep Match insights.
 
     Checks ``candidate_job_insights`` cache for (candidate_id, cv_id, job_id, jd_version).
-    Returns in <5ms if cached. Otherwise, prunes tokens using Fast Hint vector calibration,
-    computes deep coaching with Gemini, saves to database, and returns.
+    Returns in <5ms if cached for target_locale. If cached for a different locale, dynamically
+    generates target language insights while strictly preserving the deterministic match_score,
+    caches under translations[locale], and returns.
     """
+    explicit_body_locale = payload.locale if "locale" in payload.model_fields_set else None
+    target_locale = resolve_request_locale(explicit_body_locale, locale, accept_language)
+
     logger.info(
-        "Candidate deep-match requested: candidate_id=%s, cv_id=%s, job_id=%s",
+        "Candidate deep-match requested: candidate_id=%s, cv_id=%s, job_id=%s, locale=%s",
         payload.candidate_id,
         payload.cv_id,
         payload.job_id,
+        target_locale,
     )
 
     # 1. Resolve JD version
@@ -771,25 +898,123 @@ async def deep_match_candidate_endpoint(
             )
             cached_row = (await db.execute(cache_stmt)).scalars().first()
             if cached_row:
+                translations = dict(getattr(cached_row, "translations", {}) or {})
+                row_locale = getattr(cached_row, "locale", DEFAULT_LOCALE) or DEFAULT_LOCALE
+
+                # Case A: target_locale cached in translations map
+                if target_locale in translations:
+                    logger.info(
+                        "Candidate deep-match CACHE HIT in translations[%s]: candidate=%s, cv=%s, job=%s, ver=%d",
+                        target_locale,
+                        payload.candidate_id,
+                        payload.cv_id,
+                        payload.job_id,
+                        jd_version,
+                    )
+                    loc = translations[target_locale]
+                    return CandidateDeepMatchResponse(
+                        id=cached_row.id,
+                        candidate_id=cached_row.candidate_id,
+                        cv_id=cached_row.cv_id,
+                        job_id=cached_row.job_id,
+                        jd_version=cached_row.jd_version,
+                        match_score=float(cached_row.match_score),
+                        locale=target_locale,
+                        strengths=loc.get("strengths", []),
+                        skill_gaps=loc.get("skill_gaps", []),
+                        cv_customization_tips=loc.get("cv_customization_tips", []),
+                        interview_talking_points=loc.get("interview_talking_points", []),
+                        cached=True,
+                    )
+
+                # Case B: target_locale matches top-level row locale
+                if row_locale == target_locale and cached_row.strengths:
+                    logger.info(
+                        "Candidate deep-match CACHE HIT on row_locale [%s]: candidate=%s, cv=%s, job=%s, ver=%d",
+                        target_locale,
+                        payload.candidate_id,
+                        payload.cv_id,
+                        payload.job_id,
+                        jd_version,
+                    )
+                    return CandidateDeepMatchResponse(
+                        id=cached_row.id,
+                        candidate_id=cached_row.candidate_id,
+                        cv_id=cached_row.cv_id,
+                        job_id=cached_row.job_id,
+                        jd_version=cached_row.jd_version,
+                        match_score=float(cached_row.match_score),
+                        locale=target_locale,
+                        strengths=cached_row.strengths,
+                        skill_gaps=cached_row.skill_gaps,
+                        cv_customization_tips=cached_row.cv_customization_tips,
+                        interview_talking_points=cached_row.interview_talking_points,
+                        cached=True,
+                    )
+
+                # Case C: Language Switch on existing match (e.g. row is 'vi', requested is 'en')
+                # PRESERVE exact numeric score!
                 logger.info(
-                    "Candidate deep-match CACHE HIT: candidate=%s, cv=%s, job=%s, ver=%d",
-                    payload.candidate_id,
-                    payload.cv_id,
-                    payload.job_id,
-                    jd_version,
+                    "Candidate deep-match LANGUAGE SWITCH: existing=%s, requested=%s, preserving score %s",
+                    row_locale,
+                    target_locale,
+                    cached_row.match_score,
                 )
+                preserved_score = float(cached_row.match_score)
+                embedding_svc = make_embedding_service(provider=provider, db=db)
+                calculator = make_match_calculator(provider=provider, embedding_svc=embedding_svc)
+
+                fast_hint = await calculator.fast_match_cv(
+                    cv_id=payload.cv_id,
+                    job_id=payload.job_id,
+                    candidate_id=payload.candidate_id,
+                )
+                cv_data, jd_data = await _reconstruct_cv_and_jd(
+                    db,
+                    candidate_id=payload.candidate_id,
+                    job_id=payload.job_id,
+                    cv_id=payload.cv_id,
+                )
+                deep_result = await calculator.deep_match_candidate(
+                    cv_data=cv_data,
+                    jd_data=jd_data,
+                    candidate_id=payload.candidate_id,
+                    cv_id=payload.cv_id,
+                    job_id=payload.job_id,
+                    fast_hint=fast_hint,
+                    locale=target_locale,
+                )
+
+                if row_locale not in translations and cached_row.strengths:
+                    translations[row_locale] = {
+                        "strengths": cached_row.strengths,
+                        "skill_gaps": cached_row.skill_gaps,
+                        "cv_customization_tips": cached_row.cv_customization_tips,
+                        "interview_talking_points": cached_row.interview_talking_points,
+                    }
+                translations[target_locale] = {
+                    "strengths": deep_result.strengths,
+                    "skill_gaps": deep_result.skill_gaps,
+                    "cv_customization_tips": deep_result.cv_customization_tips,
+                    "interview_talking_points": deep_result.interview_talking_points,
+                }
+                cached_row.translations = translations
+                await db.commit()
+                await db.refresh(cached_row)
+
                 return CandidateDeepMatchResponse(
                     id=cached_row.id,
-                    candidate_id=cached_row.candidate_id,
-                    cv_id=cached_row.cv_id,
-                    job_id=cached_row.job_id,
-                    jd_version=cached_row.jd_version,
-                    match_score=float(cached_row.match_score),
-                    strengths=cached_row.strengths,
-                    skill_gaps=cached_row.skill_gaps,
-                    cv_customization_tips=cached_row.cv_customization_tips,
-                    interview_talking_points=cached_row.interview_talking_points,
-                    cached=True,
+                    candidate_id=payload.candidate_id,
+                    cv_id=payload.cv_id,
+                    job_id=payload.job_id,
+                    jd_version=jd_version,
+                    match_score=preserved_score,  # Deterministic score strictly preserved!
+                    locale=target_locale,
+                    strengths=deep_result.strengths,
+                    skill_gaps=deep_result.skill_gaps,
+                    cv_customization_tips=deep_result.cv_customization_tips,
+                    interview_talking_points=deep_result.interview_talking_points,
+                    cached=False,
                 )
         except Exception as exc:
             logger.warning("Error checking candidate_job_insights cache: %s", exc)
@@ -818,10 +1043,17 @@ async def deep_match_candidate_endpoint(
         cv_id=payload.cv_id,
         job_id=payload.job_id,
         fast_hint=fast_hint,
+        locale=target_locale,
     )
 
     # 4. Upsert to candidate_job_insights
     insight_id = None
+    target_trans = {
+        "strengths": deep_result.strengths,
+        "skill_gaps": deep_result.skill_gaps,
+        "cv_customization_tips": deep_result.cv_customization_tips,
+        "interview_talking_points": deep_result.interview_talking_points,
+    }
     try:
         insight_stmt = select(CandidateJobInsight).where(
             CandidateJobInsight.candidate_id == payload.candidate_id,
@@ -837,6 +1069,8 @@ async def deep_match_candidate_endpoint(
                 job_id=payload.job_id,
                 jd_version=jd_version,
                 match_score=Decimal(str(round(deep_result.match_score, 4))),
+                locale=target_locale,
+                translations={target_locale: target_trans},
                 strengths=deep_result.strengths,
                 skill_gaps=deep_result.skill_gaps,
                 cv_customization_tips=deep_result.cv_customization_tips,
@@ -845,6 +1079,10 @@ async def deep_match_candidate_endpoint(
             db.add(insight)
         else:
             insight.match_score = Decimal(str(round(deep_result.match_score, 4)))
+            insight.locale = target_locale
+            curr_trans = dict(getattr(insight, "translations", {}) or {})
+            curr_trans[target_locale] = target_trans
+            insight.translations = curr_trans
             insight.strengths = deep_result.strengths
             insight.skill_gaps = deep_result.skill_gaps
             insight.cv_customization_tips = deep_result.cv_customization_tips
@@ -864,6 +1102,7 @@ async def deep_match_candidate_endpoint(
         job_id=payload.job_id,
         jd_version=jd_version,
         match_score=round(deep_result.match_score, 4),
+        locale=target_locale,
         strengths=deep_result.strengths,
         skill_gaps=deep_result.skill_gaps,
         cv_customization_tips=deep_result.cv_customization_tips,
@@ -880,20 +1119,27 @@ async def deep_match_candidate_endpoint(
 )
 async def deep_match_recruiter_endpoint(
     payload: RecruiterDeepMatchRequest,
+    locale: str | None = Query(default=None),
+    accept_language: str | None = Header(default=None, alias="Accept-Language"),
     db: AsyncSession = Depends(get_db_session),
     provider: AIProvider = Depends(get_ai_provider),
 ) -> RecruiterDeepMatchResponse:
     """Compute or retrieve cached B2B Recruiter Vetting & Risk Assessment.
 
     Checks ``recruiter_application_screenings`` cache for (application_id, jd_version) with is_stale=False.
-    Returns in <5ms if cached. Otherwise, retrieves application and CV context, runs Fast Hint
-    token pruning, computes bar-raiser screening, upserts to DB with is_stale=False, and returns.
+    Returns in <5ms if cached for target_locale. If cached for a different locale, generates
+    target language screening narrative while preserving the evaluation recommendation,
+    caches under translations[locale], and returns.
     """
+    explicit_body_locale = payload.locale if "locale" in payload.model_fields_set else None
+    target_locale = resolve_request_locale(explicit_body_locale, locale, accept_language)
+
     logger.info(
-        "Recruiter deep-match requested: recruiter_id=%s, app_id=%s, job_id=%s",
+        "Recruiter deep-match requested: recruiter_id=%s, app_id=%s, job_id=%s, locale=%s",
         payload.recruiter_id,
         payload.application_id,
         payload.job_id,
+        target_locale,
     )
 
     # 1. Resolve JD version
@@ -917,11 +1163,147 @@ async def deep_match_recruiter_endpoint(
             )
             cached_row = (await db.execute(cache_stmt)).scalars().first()
             if cached_row:
+                translations = dict(getattr(cached_row, "translations", {}) or {})
+                row_locale = getattr(cached_row, "locale", DEFAULT_LOCALE) or DEFAULT_LOCALE
+
+                # Case A: target_locale cached in translations map
+                if target_locale in translations:
+                    logger.info(
+                        "Recruiter deep-match CACHE HIT in translations[%s]: app=%s, ver=%d",
+                        target_locale,
+                        payload.application_id,
+                        jd_version,
+                    )
+                    loc = translations[target_locale]
+                    return RecruiterDeepMatchResponse(
+                        id=cached_row.id,
+                        recruiter_id=cached_row.recruiter_id,
+                        application_id=cached_row.application_id,
+                        job_id=cached_row.job_id,
+                        cv_id=cached_row.cv_id,
+                        jd_version=cached_row.jd_version,
+                        hiring_recommendation=cached_row.hiring_recommendation,
+                        locale=target_locale,
+                        risk_analysis=loc.get("risk_analysis", cached_row.risk_analysis),
+                        technical_fit_summary=loc.get("technical_fit_summary", cached_row.technical_fit_summary),
+                        suggested_interview_questions=loc.get("suggested_interview_questions", cached_row.suggested_interview_questions),
+                        is_stale=cached_row.is_stale,
+                        cached=True,
+                    )
+
+                # Case B: target_locale matches top-level row locale
+                if row_locale == target_locale and cached_row.technical_fit_summary:
+                    logger.info(
+                        "Recruiter deep-match CACHE HIT on row_locale [%s]: app=%s, ver=%d",
+                        target_locale,
+                        payload.application_id,
+                        jd_version,
+                    )
+                    return RecruiterDeepMatchResponse(
+                        id=cached_row.id,
+                        recruiter_id=cached_row.recruiter_id,
+                        application_id=cached_row.application_id,
+                        job_id=cached_row.job_id,
+                        cv_id=cached_row.cv_id,
+                        jd_version=cached_row.jd_version,
+                        hiring_recommendation=cached_row.hiring_recommendation,
+                        locale=target_locale,
+                        risk_analysis=cached_row.risk_analysis,
+                        technical_fit_summary=cached_row.technical_fit_summary,
+                        suggested_interview_questions=cached_row.suggested_interview_questions,
+                        is_stale=cached_row.is_stale,
+                        cached=True,
+                    )
+
+                # Case C: Language Switch on existing screening
                 logger.info(
-                    "Recruiter deep-match CACHE HIT: app=%s, ver=%d",
-                    payload.application_id,
-                    jd_version,
+                    "Recruiter deep-match LANGUAGE SWITCH: existing=%s, requested=%s",
+                    row_locale,
+                    target_locale,
                 )
+                preserved_rec = cached_row.hiring_recommendation
+
+                cv_id = payload.cv_id or cached_row.cv_id
+                candidate_id = None
+                try:
+                    app_res = (
+                        await db.execute(
+                            text("SELECT candidate_id, cv_id FROM applications WHERE id = :app_id"),
+                            {"app_id": payload.application_id},
+                        )
+                    ).mappings().first()
+                    if app_res:
+                        candidate_id = app_res.get("candidate_id")
+                        if not cv_id:
+                            cv_id = app_res.get("cv_id")
+                except Exception as exc:
+                    logger.debug("Application lookup skipped: %s", exc)
+
+                if not candidate_id and cv_id:
+                    try:
+                        cv_res = (
+                            await db.execute(
+                                text("SELECT candidate_id FROM cv_embeddings WHERE cv_id = :cv_id LIMIT 1"),
+                                {"cv_id": cv_id},
+                            )
+                        ).mappings().first()
+                        if cv_res:
+                            candidate_id = cv_res.get("candidate_id")
+                    except Exception as exc:
+                        logger.debug("Candidate lookup from cv_embeddings skipped: %s", exc)
+
+                embedding_svc = make_embedding_service(provider=provider, db=db)
+                calculator = make_match_calculator(provider=provider, embedding_svc=embedding_svc)
+
+                fast_hint = None
+                if cv_id:
+                    fast_hint = await calculator.fast_match_cv(
+                        cv_id=cv_id,
+                        job_id=payload.job_id,
+                        candidate_id=candidate_id,
+                    )
+                elif candidate_id:
+                    fast_hint = await calculator.fast_match(
+                        candidate_id=candidate_id,
+                        job_id=payload.job_id,
+                    )
+
+                cv_data, jd_data = await _reconstruct_cv_and_jd(
+                    db,
+                    candidate_id=candidate_id,
+                    job_id=payload.job_id,
+                    cv_id=cv_id,
+                )
+
+                screening_result = await calculator.deep_match_recruiter(
+                    cv_data=cv_data,
+                    jd_data=jd_data,
+                    application_id=payload.application_id,
+                    job_id=payload.job_id,
+                    recruiter_id=payload.recruiter_id,
+                    cv_id=cv_id,
+                    fast_hint=fast_hint,
+                    locale=target_locale,
+                )
+
+                questions_dump = [q.model_dump() for q in screening_result.suggested_interview_questions]
+                risk_dump = screening_result.risk_analysis.model_dump()
+
+                if row_locale not in translations and cached_row.technical_fit_summary:
+                    translations[row_locale] = {
+                        "risk_analysis": cached_row.risk_analysis,
+                        "technical_fit_summary": cached_row.technical_fit_summary,
+                        "suggested_interview_questions": cached_row.suggested_interview_questions,
+                    }
+                translations[target_locale] = {
+                    "risk_analysis": risk_dump,
+                    "technical_fit_summary": screening_result.technical_fit_summary,
+                    "suggested_interview_questions": questions_dump,
+                }
+                cached_row.translations = translations
+                await db.commit()
+                await db.refresh(cached_row)
+
                 return RecruiterDeepMatchResponse(
                     id=cached_row.id,
                     recruiter_id=cached_row.recruiter_id,
@@ -929,12 +1311,13 @@ async def deep_match_recruiter_endpoint(
                     job_id=cached_row.job_id,
                     cv_id=cached_row.cv_id,
                     jd_version=cached_row.jd_version,
-                    hiring_recommendation=cached_row.hiring_recommendation,
-                    risk_analysis=cached_row.risk_analysis,
-                    technical_fit_summary=cached_row.technical_fit_summary,
-                    suggested_interview_questions=cached_row.suggested_interview_questions,
-                    is_stale=cached_row.is_stale,
-                    cached=True,
+                    hiring_recommendation=preserved_rec,  # Preserved evaluation recommendation!
+                    locale=target_locale,
+                    risk_analysis=risk_dump,
+                    technical_fit_summary=screening_result.technical_fit_summary,
+                    suggested_interview_questions=questions_dump,
+                    is_stale=False,
+                    cached=False,
                 )
         except Exception as exc:
             logger.warning("Error checking recruiter_application_screenings cache: %s", exc)
@@ -1001,12 +1384,18 @@ async def deep_match_recruiter_endpoint(
         recruiter_id=payload.recruiter_id,
         cv_id=cv_id,
         fast_hint=fast_hint,
+        locale=target_locale,
     )
 
     # 5. Upsert to recruiter_application_screenings (clearing is_stale)
     screening_id = None
     questions_dump = [q.model_dump() for q in screening_result.suggested_interview_questions]
     risk_dump = screening_result.risk_analysis.model_dump()
+    target_trans = {
+        "risk_analysis": risk_dump,
+        "technical_fit_summary": screening_result.technical_fit_summary,
+        "suggested_interview_questions": questions_dump,
+    }
 
     # Ensure recruiter_id is a valid users.id (fallback if caller passed recruiter_profile.id)
     recruiter_user_id = payload.recruiter_id
@@ -1034,6 +1423,8 @@ async def deep_match_recruiter_endpoint(
                 cv_id=cv_id,
                 jd_version=jd_version,
                 hiring_recommendation=screening_result.hiring_recommendation,
+                locale=target_locale,
+                translations={target_locale: target_trans},
                 risk_analysis=risk_dump,
                 technical_fit_summary=screening_result.technical_fit_summary,
                 suggested_interview_questions=questions_dump,
@@ -1044,6 +1435,10 @@ async def deep_match_recruiter_endpoint(
             screening.recruiter_id = recruiter_user_id
             screening.cv_id = cv_id
             screening.hiring_recommendation = screening_result.hiring_recommendation
+            screening.locale = target_locale
+            curr_trans = dict(getattr(screening, "translations", {}) or {})
+            curr_trans[target_locale] = target_trans
+            screening.translations = curr_trans
             screening.risk_analysis = risk_dump
             screening.technical_fit_summary = screening_result.technical_fit_summary
             screening.suggested_interview_questions = questions_dump
@@ -1064,6 +1459,7 @@ async def deep_match_recruiter_endpoint(
         cv_id=cv_id,
         jd_version=jd_version,
         hiring_recommendation=screening_result.hiring_recommendation,
+        locale=target_locale,
         risk_analysis=risk_dump,
         technical_fit_summary=screening_result.technical_fit_summary,
         suggested_interview_questions=questions_dump,
