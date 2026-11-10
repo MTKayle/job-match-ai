@@ -3,7 +3,7 @@
 import React, { useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { listMyCompanyJobsApi } from "@/lib/api/job";
-import { listJobApplicationsApi, updateApplicationStatusApi, getApplicationScreeningApi, getApplicationApi } from "@/lib/api/application";
+import { listJobApplicationsApi, listCompanyApplicationsApi, updateApplicationStatusApi, getApplicationScreeningApi, getApplicationApi } from "@/lib/api/application";
 import { getJobCandidatesRankingApi } from "@/lib/api/match";
 import { adaptBackendJob } from "@/lib/adapters/jobAdapter";
 import { adaptBackendApplication, mapFrontendApplicationStatusToBackend } from "@/lib/adapters/applicationAdapter";
@@ -85,28 +85,42 @@ function ApplicantsRankingContent() {
         const adaptedJobs = myJobs.map((b) => adaptBackendJob(b));
         setJobs(adaptedJobs);
 
-        const rankingsMap = new Map<string, any>();
+        const companyNameMap = new Map(adaptedJobs.map((j) => [j.id, j.companyName]));
 
-        // Fetch applications for all my company's jobs
-        const allAppsPromises = myJobs.map(async (j) => {
-          try {
-            const appsPage = await listJobApplicationsApi(j.id, { size: 50 });
-            return appsPage.content.map((bApp) =>
+        // Priority 1: Fetch all company applications in a single efficient call
+        try {
+          const companyAppsPage = await listCompanyApplicationsApi({ size: 100, sort: "createdAt,desc" });
+          if (companyAppsPage && Array.isArray(companyAppsPage.content)) {
+            const adaptedApps = companyAppsPage.content.map((bApp) =>
               adaptBackendApplication(bApp, {
-                companyName: j.companyName,
+                companyName: companyNameMap.get(bApp.jobId) || "Công ty",
               })
             );
-          } catch {
-            return [];
+            setApplications(adaptedApps);
+            setLoading(false);
+            return;
           }
-        });
+        } catch {
+          // Priority 2: Fallback to querying per-job applications if single-endpoint fails
+          const allAppsPromises = myJobs.map(async (j) => {
+            try {
+              const appsPage = await listJobApplicationsApi(j.id, { size: 50 });
+              return appsPage.content.map((bApp) =>
+                adaptBackendApplication(bApp, {
+                  companyName: j.companyName,
+                })
+              );
+            } catch {
+              return [];
+            }
+          });
 
-        const appsNested = await Promise.all(allAppsPromises);
-        const flatApps = appsNested.flat();
-        setCandidateRankings(rankingsMap);
-        setApplications(flatApps);
-        setLoading(false);
-        return;
+          const appsNested = await Promise.all(allAppsPromises);
+          const flatApps = appsNested.flat();
+          setApplications(flatApps);
+          setLoading(false);
+          return;
+        }
       }
     } catch {
       // Backend unavailable

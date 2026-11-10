@@ -70,6 +70,7 @@ function JobsPageContent() {
   const [appliedSuccess, setAppliedSuccess] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [previewCvId, setPreviewCvId] = useState<string | null>(null);
+  const [refreshingScore, setRefreshingScore] = useState(false);
 
   const { language, savedJobIds, toggleSaveJob, appliedJobIds, syncAppliedJobs, cvs } = useAppStore();
   const isEn = language === "en";
@@ -227,8 +228,25 @@ function JobsPageContent() {
               ? matchResult.missingSkills
               : (Array.isArray((matchResult as any).missing_skills) ? (matchResult as any).missing_skills : []);
 
+            const subSkill = matchResult.skillScore !== undefined && matchResult.skillScore !== null
+              ? Math.round(Number(matchResult.skillScore) <= 1 ? Number(matchResult.skillScore) * 100 : Number(matchResult.skillScore))
+              : normalizedScore;
+            const subExp = matchResult.experienceScore !== undefined && matchResult.experienceScore !== null
+              ? Math.round(Number(matchResult.experienceScore) <= 1 ? Number(matchResult.experienceScore) * 100 : Number(matchResult.experienceScore))
+              : normalizedScore;
+            const subEdu = matchResult.educationScore !== undefined && matchResult.educationScore !== null
+              ? Math.round(Number(matchResult.educationScore) <= 1 ? Number(matchResult.educationScore) * 100 : Number(matchResult.educationScore))
+              : undefined;
+
             const breakdown: MatchBreakdown = {
               overallScore: normalizedScore,
+              categoryScores: {
+                skills: subSkill,
+                experience: subExp,
+                education: subEdu ?? 100,
+                certifications: 100,
+                language: 100,
+              },
               matchedSkills: realMatched,
               missingSkills: realMissing,
               relevantExperienceSummary: isEn
@@ -288,6 +306,76 @@ function JobsPageContent() {
       navigator.clipboard?.writeText(window.location.href);
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 2000);
+    }
+  };
+
+  const handleRefreshMatchScore = async () => {
+    if (!selectedJob) return;
+    setRefreshingScore(true);
+    try {
+      const isAlreadyApplied = appliedJobIds.includes(selectedJob.id);
+      const effectiveCvId = isAlreadyApplied ? undefined : (previewCvId || undefined);
+      const matchResult = await getJobMatchApi(selectedJob.id, effectiveCvId, true, language);
+      if (matchResult && matchResult.overallScore !== undefined) {
+        const overall = Number(matchResult.overallScore);
+        const normalizedScore = overall <= 1 ? Math.round(overall * 100) : Math.round(overall);
+        const realMatched: string[] = Array.isArray(matchResult.matchedSkills)
+          ? matchResult.matchedSkills
+          : (Array.isArray((matchResult as any).matched_skills) ? (matchResult as any).matched_skills : []);
+        const realMissing: string[] = Array.isArray(matchResult.missingSkills)
+          ? matchResult.missingSkills
+          : (Array.isArray((matchResult as any).missing_skills) ? (matchResult as any).missing_skills : []);
+
+        const subSkill = matchResult.skillScore !== undefined && matchResult.skillScore !== null
+          ? Math.round(Number(matchResult.skillScore) <= 1 ? Number(matchResult.skillScore) * 100 : Number(matchResult.skillScore))
+          : normalizedScore;
+        const subExp = matchResult.experienceScore !== undefined && matchResult.experienceScore !== null
+          ? Math.round(Number(matchResult.experienceScore) <= 1 ? Number(matchResult.experienceScore) * 100 : Number(matchResult.experienceScore))
+          : normalizedScore;
+        const subEdu = matchResult.educationScore !== undefined && matchResult.educationScore !== null
+          ? Math.round(Number(matchResult.educationScore) <= 1 ? Number(matchResult.educationScore) * 100 : Number(matchResult.educationScore))
+          : undefined;
+
+        const breakdown: MatchBreakdown = {
+          overallScore: normalizedScore,
+          categoryScores: {
+            skills: subSkill,
+            experience: subExp,
+            education: subEdu ?? 100,
+            certifications: 100,
+            language: 100,
+          },
+          matchedSkills: realMatched,
+          missingSkills: realMissing,
+          relevantExperienceSummary: isEn
+            ? "Your experience and skills have been matched via AI Vector Matching & Explainable Fast Match."
+            : "Kinh nghiệm và kỹ năng của bạn đã được đối sánh qua AI Vector Matching & Explainable Fast Match.",
+          explanation: matchResult.explanation || (isEn ? `Match score reaches ${normalizedScore}%.` : `Độ tương thích đạt ${normalizedScore}%.`),
+          skillGapAnalysis: realMissing.map((s) => ({
+            missingSkill: s,
+            importance: "Medium",
+            recommendation: isEn
+              ? `Acquire hands-on knowledge of ${s} to optimize your match score.`
+              : `Bổ sung kiến thức thực tế về ${s} để đạt điểm tương thích tối đa.`,
+          })),
+          interviewPreparationTips: isEn
+            ? [
+                "Review architecture and hands-on experience with core required skills.",
+                "Focus on situational questions related to performance optimization and system design.",
+              ]
+            : [
+                "Chuẩn bị kỹ phần kiến trúc và kinh nghiệm thực chiến với các kỹ năng cốt lõi.",
+                "Tập trung trả lời các câu hỏi tình huống liên quan đến tối ưu hóa hiệu năng.",
+              ],
+        };
+        setMatchAnalysis(breakdown);
+        setSelectedJob((prev) => (prev ? { ...prev, matchScore: normalizedScore } : null));
+        setJobs((prevJobs) =>
+          prevJobs.map((j) => (j.id === selectedJob.id ? { ...j, matchScore: normalizedScore } : j))
+        );
+      }
+    } finally {
+      setRefreshingScore(false);
     }
   };
 
@@ -1150,6 +1238,8 @@ function JobsPageContent() {
                           jobId={selectedJob.id}
                           jobTitle={selectedJob.title}
                           match={matchAnalysis}
+                          onRefresh={handleRefreshMatchScore}
+                          refreshing={refreshingScore}
                         />
                         <CareerCoachingCard
                           jobId={selectedJob.id}
