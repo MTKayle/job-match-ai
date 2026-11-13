@@ -49,7 +49,10 @@ class GeminiLiveSession:
                 "Please ensure GEMINI_API_KEY is set and restart the interview-service."
             )
 
-        self._client = genai.Client(api_key=api_key)
+        self._client = genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(api_version="v1alpha"),
+        )
         self._system_instruction = build_live_system_instruction(snapshot_data, has_cv, language)
         self._model = getattr(settings, "gemini_live_model", "gemini-3.8-live")
         self._cm = None  # context manager from client.aio.live.connect
