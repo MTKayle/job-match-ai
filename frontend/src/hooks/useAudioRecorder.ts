@@ -19,6 +19,8 @@ export interface AudioRecorderState {
 
 /**
  * Hook for capturing microphone audio and streaming 16kHz 16-bit Mono PCM chunks.
+ * Built with strict hardware resource management to prevent microphone track leakage
+ * upon navigation, re-renders, or early exit.
  */
 export function useAudioRecorder(options: AudioRecorderOptions = {}): AudioRecorderState {
   const { onAudioChunk, targetSampleRate = 16000 } = options;
@@ -30,14 +32,19 @@ export function useAudioRecorder(options: AudioRecorderOptions = {}): AudioRecor
 
   const audioContextRef = useRef<AudioContext | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
+  const activeStreamsRef = useRef<Set<MediaStream>>(new Set());
   const processorNodeRef = useRef<ScriptProcessorNode | null>(null);
   const analyserNodeRef = useRef<AnalyserNode | null>(null);
   const animFrameRef = useRef<number | null>(null);
   const isMutedRef = useRef(false);
+  const isStartingRef = useRef(false);
+  const isMountedRef = useRef(true);
 
+  // Keep onAudioChunk ref fresh without forcing startRecording recreation
+  const onAudioChunkRef = useRef(onAudioChunk);
   useEffect(() => {
-    isMutedRef.current = isMuted;
-  }, [isMuted]);
+    onAudioChunkRef.current = onAudioChunk;
+  }, [onAudioChunk]);
 
   // Downsample Float32Array from native rate to targetSampleRate (16kHz)
   const downsampleTo16k = useCallback(
@@ -79,25 +86,46 @@ export function useAudioRecorder(options: AudioRecorderOptions = {}): AudioRecor
   );
 
   const stopRecording = useCallback(() => {
+    isStartingRef.current = false;
+
     if (animFrameRef.current) {
       cancelAnimationFrame(animFrameRef.current);
       animFrameRef.current = null;
     }
 
     if (processorNodeRef.current) {
-      processorNodeRef.current.disconnect();
+      try {
+        processorNodeRef.current.disconnect();
+      } catch {}
       processorNodeRef.current = null;
     }
 
     if (analyserNodeRef.current) {
-      analyserNodeRef.current.disconnect();
+      try {
+        analyserNodeRef.current.disconnect();
+      } catch {}
       analyserNodeRef.current = null;
     }
 
+    // Explicitly stop all tracks on the current stream
     if (mediaStreamRef.current) {
-      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current.getTracks().forEach((track) => {
+        try {
+          track.stop();
+        } catch {}
+      });
       mediaStreamRef.current = null;
     }
+
+    // Force stop all historical/tracked streams to prevent any browser indicator leaks
+    activeStreamsRef.current.forEach((stream) => {
+      stream.getTracks().forEach((track) => {
+        try {
+          track.stop();
+        } catch {}
+      });
+    });
+    activeStreamsRef.current.clear();
 
     if (audioContextRef.current && audioContextRef.current.state !== "closed") {
       audioContextRef.current.close().catch(() => {});
@@ -109,6 +137,9 @@ export function useAudioRecorder(options: AudioRecorderOptions = {}): AudioRecor
   }, []);
 
   const startRecording = useCallback(async () => {
+    if (isStartingRef.current) return;
+    isStartingRef.current = true;
+
     stopRecording();
     setError(null);
 
@@ -122,7 +153,18 @@ export function useAudioRecorder(options: AudioRecorderOptions = {}): AudioRecor
         },
       });
 
+      // If component unmounted or stopRecording was triggered during getUserMedia
+      if (!isMountedRef.current || !isStartingRef.current) {
+        stream.getTracks().forEach((track) => {
+          try {
+            track.stop();
+          } catch {}
+        });
+        return;
+      }
+
       mediaStreamRef.current = stream;
+      activeStreamsRef.current.add(stream);
 
       // AudioContext creation with cross-browser fallback
       const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -133,13 +175,23 @@ export function useAudioRecorder(options: AudioRecorderOptions = {}): AudioRecor
         await audioCtx.resume();
       }
 
+      if (!isMountedRef.current || !isStartingRef.current) {
+        stream.getTracks().forEach((track) => {
+          try {
+            track.stop();
+          } catch {}
+        });
+        activeStreamsRef.current.delete(stream);
+        audioCtx.close().catch(() => {});
+        return;
+      }
+
       const sourceNode = audioCtx.createMediaStreamSource(stream);
       const analyser = audioCtx.createAnalyser();
       analyser.fftSize = 256;
       analyserNodeRef.current = analyser;
 
-      // ScriptProcessorNode for wide browser support of raw PCM chunks
-      // BufferSize 2048 gives ~128ms latency chunks at 16kHz
+      // ScriptProcessorNode for raw PCM chunks
       const processor = audioCtx.createScriptProcessor(2048, 1, 1);
       processorNodeRef.current = processor;
 
@@ -147,8 +199,8 @@ export function useAudioRecorder(options: AudioRecorderOptions = {}): AudioRecor
         if (isMutedRef.current) return;
         const inputData = event.inputBuffer.getChannelData(0);
         const pcm16 = downsampleTo16k(inputData, audioCtx.sampleRate);
-        if (onAudioChunk && pcm16.buffer.byteLength > 0) {
-          onAudioChunk(pcm16.buffer);
+        if (onAudioChunkRef.current && pcm16.buffer.byteLength > 0) {
+          onAudioChunkRef.current(pcm16.buffer);
         }
       };
 
@@ -159,7 +211,7 @@ export function useAudioRecorder(options: AudioRecorderOptions = {}): AudioRecor
       // Volume level analysis loop for UI waveform visualizer
       const dataArray = new Uint8Array(analyser.frequencyBinCount);
       const updateLevel = () => {
-        if (!analyserNodeRef.current) return;
+        if (!analyserNodeRef.current || !isMountedRef.current) return;
         analyserNodeRef.current.getByteFrequencyData(dataArray);
 
         let sum = 0;
@@ -180,24 +232,42 @@ export function useAudioRecorder(options: AudioRecorderOptions = {}): AudioRecor
       setError(msg);
       console.error("Audio recording error:", err);
       stopRecording();
+    } finally {
+      isStartingRef.current = false;
     }
-  }, [downsampleTo16k, onAudioChunk, stopRecording, targetSampleRate]);
+  }, [downsampleTo16k, stopRecording, targetSampleRate]);
 
   const toggleMute = useCallback(() => {
     setIsMuted((prev) => {
       const next = !prev;
+      isMutedRef.current = next;
       if (mediaStreamRef.current) {
         mediaStreamRef.current.getAudioTracks().forEach((track) => {
           track.enabled = !next;
         });
       }
+      if (next) {
+        setAudioLevel(0);
+      }
       return next;
     });
   }, []);
 
-  // Cleanup on unmount
+  // Cleanup on unmount & browser lifecycle events
   useEffect(() => {
+    isMountedRef.current = true;
+
+    const handleWindowUnload = () => {
+      stopRecording();
+    };
+
+    window.addEventListener("beforeunload", handleWindowUnload);
+    window.addEventListener("pagehide", handleWindowUnload);
+
     return () => {
+      isMountedRef.current = false;
+      window.removeEventListener("beforeunload", handleWindowUnload);
+      window.removeEventListener("pagehide", handleWindowUnload);
       stopRecording();
     };
   }, [stopRecording]);

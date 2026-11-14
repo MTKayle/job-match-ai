@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef, use } from "react";
+import React, { useState, useEffect, useRef, use, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { getInterviewSessionApi } from "@/lib/api/interview";
@@ -26,6 +26,7 @@ import {
   User,
   Radio,
   Award,
+  Pause,
 } from "lucide-react";
 
 export default function LiveInterviewSessionPage({
@@ -44,21 +45,42 @@ export default function LiveInterviewSessionPage({
 
   const [textInput, setTextInput] = useState("");
   const [timerSeconds, setTimerSeconds] = useState(0);
-  const [showExitConfirm, setShowExitConfirm] = useState(false);
+
+  // Modal & Action states
+  const [showLeaveConfirm, setShowLeaveConfirm] = useState(false); // Tạm dừng / Rời phòng
+  const [showExitConfirm, setShowExitConfirm] = useState(false); // Kết thúc & Chấm điểm
+  const [isEvaluating, setIsEvaluating] = useState(false); // Đang chờ AI chấm điểm Rubric
+  const [evaluationTimeoutWarning, setEvaluationTimeoutWarning] = useState(false);
+  const [isDoneSpeakingSent, setIsDoneSpeakingSent] = useState(false);
   const [completedReport, setCompletedReport] = useState<RubricEvaluationReport | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const doneSpeakingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const hasAutoStartedRef = useRef(false);
 
   // 1. Audio Player for 24kHz PCM from Gemini Live
   const audioPlayer = useAudioPlayer(24000);
 
   // 2. Audio Recorder for 16kHz PCM to send to Gemini Live
+  // Stable ref for sending audio chunks over WebSocket
+  const sendAudioChunkRef = useRef<(chunk: ArrayBuffer) => void>(() => {});
+  const handleAudioChunk = useCallback((chunk: ArrayBuffer) => {
+    sendAudioChunkRef.current(chunk);
+  }, []);
+
   const audioRecorder = useAudioRecorder({
-    onAudioChunk: (chunk) => {
-      socket.sendAudioChunk(chunk);
-    },
+    onAudioChunk: handleAudioChunk,
     targetSampleRate: 16000,
   });
+
+  const {
+    startRecording,
+    stopRecording,
+    toggleMute,
+    isRecording,
+    isMuted,
+    audioLevel,
+  } = audioRecorder;
 
   // 3. WebSocket Connection
   const socket = useInterviewSocket({
@@ -72,7 +94,9 @@ export default function LiveInterviewSessionPage({
       audioPlayer.stopImmediately();
     },
     onSessionCompleted: (report) => {
-      audioRecorder.stopRecording();
+      setIsEvaluating(false);
+      setEvaluationTimeoutWarning(false);
+      stopRecording();
       audioPlayer.stopImmediately();
       if (report) {
         setCompletedReport(report);
@@ -80,8 +104,15 @@ export default function LiveInterviewSessionPage({
     },
     onError: (err) => {
       console.warn("WebSocket error:", err);
+      setIsEvaluating(false);
+      setEvaluationTimeoutWarning(false);
     },
   });
+
+  // Keep sendAudioChunk ref updated
+  useEffect(() => {
+    sendAudioChunkRef.current = socket.sendAudioChunk;
+  }, [socket.sendAudioChunk]);
 
   // Load Session and Token
   useEffect(() => {
@@ -104,16 +135,17 @@ export default function LiveInterviewSessionPage({
       });
   }, [sessionId]);
 
-  // Auto-start microphone once connected in VOICE mode
+  // Auto-start microphone ONCE when connected in VOICE mode
   useEffect(() => {
     if (
       socket.status === "CONNECTED" &&
       session?.mode === "VOICE" &&
-      !audioRecorder.isRecording
+      !hasAutoStartedRef.current
     ) {
-      audioRecorder.startRecording();
+      hasAutoStartedRef.current = true;
+      startRecording();
     }
-  }, [socket.status, session?.mode, audioRecorder]);
+  }, [socket.status, session?.mode, startRecording]);
 
   // Session duration timer
   useEffect(() => {
@@ -129,6 +161,28 @@ export default function LiveInterviewSessionPage({
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [socket.messages, socket.currentAiStream, socket.currentCandidateStream]);
 
+  // Strict unmount cleanup to release microphone, player, and socket
+  useEffect(() => {
+    return () => {
+      stopRecording();
+      audioPlayer.stopImmediately();
+      socket.disconnect();
+    };
+  }, [stopRecording, audioPlayer, socket]);
+
+  // Timeout warning if AI evaluation takes longer than 20 seconds
+  useEffect(() => {
+    if (!isEvaluating) return;
+    const timer = setTimeout(() => {
+      setEvaluationTimeoutWarning(true);
+    }, 20000);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [isEvaluating]);
+
+  const isDoneSpeakingActive = isDoneSpeakingSent && !audioPlayer.isPlaying;
+
   const formatTimer = (sec: number) => {
     const m = Math.floor(sec / 60);
     const s = sec % 60;
@@ -142,9 +196,33 @@ export default function LiveInterviewSessionPage({
     setTextInput("");
   };
 
+  // 1. Action: "Tôi đã nói xong"
+  const handleDoneSpeaking = () => {
+    if (socket.status !== "CONNECTED") return;
+    socket.sendAudioStreamEnd();
+    setIsDoneSpeakingSent(true);
+    if (doneSpeakingTimeoutRef.current) {
+      clearTimeout(doneSpeakingTimeoutRef.current);
+    }
+    doneSpeakingTimeoutRef.current = setTimeout(() => {
+      setIsDoneSpeakingSent(false);
+    }, 3000);
+  };
+
+  // 2. Action: "Tạm dừng & Rời phòng" (Early leave without completing)
+  const handleLeaveEarly = () => {
+    setShowLeaveConfirm(false);
+    stopRecording();
+    audioPlayer.stopImmediately();
+    socket.disconnect();
+    router.push("/interview");
+  };
+
+  // 3. Action: "Nộp bài & Chấm điểm" (End Interview & Rubric Evaluation)
   const handleCompleteSession = () => {
     setShowExitConfirm(false);
-    audioRecorder.stopRecording();
+    setIsEvaluating(true);
+    stopRecording();
     audioPlayer.stopImmediately();
     socket.sendComplete();
   };
@@ -182,13 +260,14 @@ export default function LiveInterviewSessionPage({
       {/* Top Header Bar */}
       <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs mb-5 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <Link
-            href="/interview"
-            className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 transition"
-            title="Về danh sách"
+          <button
+            type="button"
+            onClick={() => setShowLeaveConfirm(true)}
+            className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 transition cursor-pointer"
+            title="Tạm dừng & Rời phòng"
           >
             <ArrowLeft className="w-4 h-4" />
-          </Link>
+          </button>
           <div>
             <div className="flex items-center gap-2">
               <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-900">
@@ -221,8 +300,10 @@ export default function LiveInterviewSessionPage({
           </div>
 
           <button
+            type="button"
             onClick={() => setShowExitConfirm(true)}
             className="flex items-center gap-1.5 px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-xl text-xs font-bold transition cursor-pointer"
+            title="Nộp bài và nhận đánh giá Rubric"
           >
             <PhoneOff className="w-3.5 h-3.5" />
             <span>Kết thúc</span>
@@ -239,7 +320,7 @@ export default function LiveInterviewSessionPage({
             <div
               className="absolute inset-0 bg-radial from-zinc-700/20 via-transparent to-transparent pointer-events-none transition-transform duration-300"
               style={{
-                transform: `scale(${1 + audioPlayer.audioLevel * 0.4 + audioRecorder.audioLevel * 0.4})`,
+                transform: `scale(${1 + audioPlayer.audioLevel * 0.4 + audioLevel * 0.4})`,
               }}
             />
 
@@ -265,7 +346,7 @@ export default function LiveInterviewSessionPage({
                 className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${
                   audioPlayer.isPlaying
                     ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 animate-pulse"
-                    : audioRecorder.isRecording && audioRecorder.audioLevel > 0.05
+                    : isRecording && audioLevel > 0.05
                     ? "bg-blue-500/20 text-blue-300 border border-blue-500/30"
                     : "bg-white/10 text-slate-300 border border-white/10"
                 }`}
@@ -275,7 +356,7 @@ export default function LiveInterviewSessionPage({
                     <Volume2 className="w-3.5 h-3.5 animate-bounce" />
                     <span>AI đang nói...</span>
                   </>
-                ) : audioRecorder.isRecording && audioRecorder.audioLevel > 0.05 ? (
+                ) : isRecording && audioLevel > 0.05 ? (
                   <>
                     <Radio className="w-3.5 h-3.5 animate-pulse text-blue-400" />
                     <span>Đang lắng nghe câu trả lời...</span>
@@ -292,28 +373,54 @@ export default function LiveInterviewSessionPage({
             {/* Candidate Voice Controls */}
             <div className="mt-6 pt-4 border-t border-slate-800/80 space-y-3">
               <div className="flex items-center justify-center gap-3">
+                {/* 1. Mute / Unmute Button */}
                 <button
-                  onClick={audioRecorder.toggleMute}
-                  disabled={!audioRecorder.isRecording}
-                  className={`p-3 rounded-2xl border transition flex items-center justify-center gap-2 text-xs font-bold ${
-                    audioRecorder.isMuted
-                      ? "bg-red-500/20 text-red-300 border-red-500/40 hover:bg-red-500/30"
+                  type="button"
+                  onClick={toggleMute}
+                  disabled={!isRecording}
+                  className={`px-4 py-3 rounded-2xl border transition flex items-center justify-center gap-2 text-xs font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                    isMuted
+                      ? "bg-red-500/20 text-red-300 border-red-500/50 hover:bg-red-500/30 ring-2 ring-red-500/30"
                       : "bg-white/10 text-white border-white/20 hover:bg-white/20"
                   }`}
-                  title={audioRecorder.isMuted ? "Bật micro" : "Tắt micro tạm thời"}
+                  title={isMuted ? "Bấm để mở lại micro" : "Bấm để tắt micro tạm thời"}
                 >
-                  {audioRecorder.isMuted ? <MicOff className="w-4 h-4 text-red-400" /> : <Mic className="w-4 h-4 text-emerald-400" />}
-                  <span>{audioRecorder.isMuted ? "Đã tắt mic" : "Micro đang bật"}</span>
+                  {isMuted ? (
+                    <>
+                      <MicOff className="w-4 h-4 text-red-400" />
+                      <span>Đã tắt mic</span>
+                    </>
+                  ) : (
+                    <>
+                      <Mic className="w-4 h-4 text-emerald-400" />
+                      <span>Micro đang bật</span>
+                    </>
+                  )}
                 </button>
 
+                {/* 2. Done Speaking Button */}
                 <button
-                  onClick={() => socket.sendAudioStreamEnd()}
-                  disabled={socket.status !== "CONNECTED"}
-                  className="px-4 py-3 bg-zinc-800 hover:bg-zinc-700 text-white rounded-2xl border border-zinc-700 text-xs font-bold transition flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                  type="button"
+                  onClick={handleDoneSpeaking}
+                  disabled={socket.status !== "CONNECTED" || isDoneSpeakingActive || audioPlayer.isPlaying}
+                  className={`px-4 py-3 rounded-2xl border text-xs font-bold transition flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                    isDoneSpeakingActive
+                      ? "bg-emerald-500/25 text-emerald-300 border-emerald-500/50 ring-2 ring-emerald-500/30"
+                      : "bg-zinc-800 hover:bg-zinc-700 text-white border-zinc-700"
+                  }`}
                   title="Báo cho AI biết bạn đã kết thúc câu trả lời"
                 >
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                  <span>Tôi đã nói xong</span>
+                  {isDoneSpeakingActive ? (
+                    <>
+                      <Sparkles className="w-4 h-4 text-emerald-400 animate-spin" />
+                      <span>Đã báo AI • Đang đợi...</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                      <span>Tôi đã nói xong</span>
+                    </>
+                  )}
                 </button>
               </div>
 
@@ -321,7 +428,7 @@ export default function LiveInterviewSessionPage({
               <div className="w-full bg-white/5 rounded-full h-1.5 overflow-hidden">
                 <div
                   className="bg-emerald-400 h-full transition-all duration-100 rounded-full"
-                  style={{ width: `${Math.round(audioRecorder.audioLevel * 100)}%` }}
+                  style={{ width: `${Math.round(audioLevel * 100)}%` }}
                 />
               </div>
             </div>
@@ -435,36 +542,127 @@ export default function LiveInterviewSessionPage({
         </div>
       </div>
 
-      {/* Confirmation Modal: End Interview Early */}
-      {showExitConfirm && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 text-center space-y-4">
+      {/* 1. Modal: Tạm dừng & Rời phòng (Early leave without finishing) */}
+      {showLeaveConfirm && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 text-center space-y-4 animate-in fade-in zoom-in-95 duration-150">
             <div className="w-12 h-12 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center mx-auto">
-              <AlertTriangle className="w-6 h-6" />
+              <Pause className="w-6 h-6" />
             </div>
-            <h3 className="font-bold text-base text-slate-900">Kết thúc buổi phỏng vấn?</h3>
-            <p className="text-xs text-slate-500 leading-relaxed">
-              AI sẽ tổng hợp các câu trả lời bạn đã hoàn thành để chấm điểm theo 5 tiêu chí Rubric và xuất báo cáo đánh giá.
-            </p>
+            <div>
+              <h3 className="font-bold text-base text-slate-900">Tạm dừng buổi phỏng vấn?</h3>
+              <p className="text-xs text-slate-500 leading-relaxed mt-1">
+                Phiên phỏng vấn của bạn sẽ được giữ ở trạng thái <b>đang diễn ra (chưa nộp bài)</b>. Bạn có thể quay lại tiếp tục bất cứ lúc nào.
+              </p>
+            </div>
             <div className="flex items-center gap-3 pt-2">
               <button
-                onClick={() => setShowExitConfirm(false)}
-                className="flex-1 py-2 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition"
+                type="button"
+                onClick={() => setShowLeaveConfirm(false)}
+                className="flex-1 py-2.5 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition cursor-pointer"
               >
                 Tiếp tục phỏng vấn
               </button>
               <button
-                onClick={handleCompleteSession}
-                className="flex-1 py-2 px-3 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold transition"
+                type="button"
+                onClick={handleLeaveEarly}
+                className="flex-1 py-2.5 px-3 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition cursor-pointer"
               >
-                Xác nhận kết thúc
+                Rời khỏi phòng
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Session Completed Celebration / Report Modal */}
+      {/* 2. Modal: Xác nhận Kết thúc & Nộp bài Chấm điểm */}
+      {showExitConfirm && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 text-center space-y-4 animate-in fade-in zoom-in-95 duration-150">
+            <div className="w-12 h-12 rounded-full bg-red-100 text-red-700 flex items-center justify-center mx-auto">
+              <PhoneOff className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="font-bold text-base text-slate-900">Nộp bài & Chấm điểm?</h3>
+              <p className="text-xs text-slate-500 leading-relaxed mt-1">
+                AI sẽ tổng hợp các câu trả lời bạn đã thực hiện để <b>chấm điểm theo 5 tiêu chí Rubric</b> và xuất báo cáo đánh giá năng lực toàn diện.
+              </p>
+            </div>
+            <div className="flex items-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowExitConfirm(false)}
+                className="flex-1 py-2.5 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition cursor-pointer"
+              >
+                Tiếp tục phỏng vấn
+              </button>
+              <button
+                type="button"
+                onClick={handleCompleteSession}
+                className="flex-1 py-2.5 px-3 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold transition cursor-pointer"
+              >
+                Xác nhận nộp bài
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 3. Full-screen Loading Overlay: AI Evaluator at work */}
+      {isEvaluating && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-7 shadow-2xl border border-slate-100 text-center space-y-6 animate-in fade-in zoom-in-95 duration-200">
+            <div className="relative w-16 h-16 mx-auto">
+              <div className="absolute inset-0 rounded-full bg-zinc-900/10 animate-ping" />
+              <div className="relative w-full h-full rounded-2xl bg-zinc-900 text-white flex items-center justify-center shadow-lg">
+                <Loader2 className="w-8 h-8 animate-spin text-white" />
+              </div>
+            </div>
+
+            <div>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-900 bg-slate-100 px-3 py-1 rounded-full border border-slate-200">
+                AI Evaluator Active
+              </span>
+              <h3 className="text-lg font-extrabold text-slate-900 mt-2.5">
+                AI Đang Phân Tích & Chấm Điểm
+              </h3>
+              <p className="text-xs text-slate-500 mt-1 max-w-xs mx-auto">
+                Hệ thống đang tổng hợp toàn bộ câu trả lời và đánh giá theo 5 tiêu chí Rubric chuẩn quốc tế. Quá trình này mất khoảng 5 - 10 giây.
+              </p>
+            </div>
+
+            <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200/80 text-left space-y-2.5 text-xs text-slate-600">
+              <div className="flex items-center gap-2 text-emerald-700 font-semibold">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>Đã lưu đoạn hội thoại & phiên âm</span>
+              </div>
+              <div className="flex items-center gap-2 text-zinc-900 font-bold">
+                <Loader2 className="w-4 h-4 animate-spin text-zinc-900 shrink-0" />
+                <span>Đang chấm điểm Rubric (Technical, STAR, Cultural...)</span>
+              </div>
+              <div className="flex items-center gap-2 text-slate-400">
+                <Sparkles className="w-4 h-4 text-slate-300 shrink-0" />
+                <span>Đang tạo khuyến nghị cải thiện & lộ trình phát triển</span>
+              </div>
+            </div>
+
+            {evaluationTimeoutWarning && (
+              <div className="pt-2 text-center space-y-2">
+                <p className="text-[11px] text-amber-600">Quá trình đánh giá đang mất nhiều thời gian hơn dự kiến.</p>
+                <Link
+                  href={`/interview/${sessionId}/report`}
+                  className="inline-flex items-center gap-1.5 text-xs text-zinc-900 font-bold underline hover:text-black"
+                >
+                  <span>Chuyển thẳng đến trang báo cáo</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 4. Session Completed Celebration / Report Modal */}
       {completedReport && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl border border-slate-100 text-center space-y-5 animate-in fade-in zoom-in-95 duration-200">
@@ -500,6 +698,7 @@ export default function LiveInterviewSessionPage({
             </div>
 
             <button
+              type="button"
               onClick={() => router.push(`/interview/${sessionId}/report`)}
               className="w-full py-3.5 px-4 bg-zinc-900 hover:bg-black text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 shadow-lg cursor-pointer"
             >
