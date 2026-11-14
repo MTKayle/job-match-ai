@@ -171,9 +171,12 @@ async def create_internal_session(
 )
 async def get_internal_session(
     sessionId: UUID,
+    include_token: bool = Query(default=False, alias="includeToken"),
     db: AsyncSession = Depends(get_db_session),
 ) -> InterviewSessionResponse:
-    """Fetch session details. The sessionToken is masked to null for read queries."""
+    """Fetch session details. The sessionToken is masked to null for standard read queries (M3 contract).
+    When includeToken=True is requested for an active/pending session, sessionToken is preserved.
+    """
     result = await db.execute(
         select(InterviewSession).where(InterviewSession.id == sessionId)
     )
@@ -185,7 +188,12 @@ async def get_internal_session(
         )
 
     resp = InterviewSessionResponse.model_validate(session)
-    resp.session_token = None
+    now_utc = datetime.now(UTC)
+    is_active = session.status in ("PENDING", "ACTIVE") and (
+        session.token_expires_at is None or session.token_expires_at.replace(tzinfo=UTC) > now_utc
+    )
+    if not (include_token and is_active):
+        resp.session_token = None
     return resp
 
 

@@ -96,7 +96,7 @@ public class InterviewServiceClient {
         log.info("[InterviewClient] Fetching session: sessionId={}", sessionId);
         try {
             return restClient.get()
-                    .uri("/internal/sessions/{sessionId}", sessionId)
+                    .uri("/internal/sessions/{sessionId}?includeToken=true", sessionId)
                     .header("X-Internal-Key", internalKey)
                     .retrieve()
                     .onStatus(status -> status.value() == 404, (req, resp) -> {

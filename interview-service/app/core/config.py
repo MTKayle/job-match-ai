@@ -40,8 +40,10 @@ class Settings(BaseSettings):
     # CORS
     cors_origins: list[str] = [
         "http://localhost:3000",
+        "http://127.0.0.1:3000",
         "http://localhost:8080",
         "http://localhost:8202",
+        "http://127.0.0.1:8202",
     ]
 
     model_config = SettingsConfigDict(
