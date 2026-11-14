@@ -178,26 +178,34 @@ export function useInterviewSocket({
 
             case "CANDIDATE_TRANSCRIPT":
               if (data.text) {
-                setCurrentCandidateStream((prev) => prev + " " + data.text);
-                setMessages((prev) => {
-                  const last = prev[prev.length - 1];
-                  if (last && last.speaker === "CANDIDATE" && last.isStreaming) {
+                if (data.isInterim) {
+                  setCurrentCandidateStream(data.text);
+                } else {
+                  setCurrentCandidateStream("");
+                  setMessages((prev) => {
+                    const last = prev[prev.length - 1];
+                    if (last && last.speaker === "CANDIDATE" && last.isStreaming) {
+                      return [
+                        ...prev.slice(0, -1),
+                        {
+                          ...last,
+                          text: last.text ? `${last.text} ${data.text}`.trim() : data.text,
+                          isStreaming: false,
+                        },
+                      ];
+                    }
                     return [
-                      ...prev.slice(0, -1),
-                      { ...last, text: last.text + " " + data.text },
+                      ...prev,
+                      {
+                        id: `msg-cand-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                        speaker: "CANDIDATE",
+                        text: data.text || "",
+                        timestamp: new Date(),
+                        isStreaming: false,
+                      },
                     ];
-                  }
-                  return [
-                    ...prev,
-                    {
-                      id: `msg-cand-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                      speaker: "CANDIDATE",
-                      text: data.text || "",
-                      timestamp: new Date(),
-                      isStreaming: true,
-                    },
-                  ];
-                });
+                  });
+                }
               }
               break;
 

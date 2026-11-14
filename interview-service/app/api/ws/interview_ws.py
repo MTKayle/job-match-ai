@@ -329,13 +329,26 @@ async def _gemini_to_candidate(
                     "text": ai_text,
                 })
 
-            # Input transcription (candidate speech → text)
-            if content.input_transcription and content.input_transcription.text:
-                cand_text = content.input_transcription.text
+            # Interim transcription (real-time candidate speech hypothesis)
+            interim_obj = getattr(content, "interim_input_transcription", None)
+            if interim_obj and getattr(interim_obj, "text", None):
+                cand_interim = str(interim_obj.text)
+                if cand_interim and not cand_interim.startswith("<MagicMock"):
+                    await websocket.send_json({
+                        "type": "CANDIDATE_TRANSCRIPT",
+                        "text": cand_interim,
+                        "isInterim": True,
+                    })
+
+            # Final input transcription (candidate speech → text)
+            input_obj = getattr(content, "input_transcription", None)
+            if input_obj and getattr(input_obj, "text", None):
+                cand_text = str(input_obj.text)
                 await tracker.on_candidate_transcript(cand_text)
                 await websocket.send_json({
                     "type": "CANDIDATE_TRANSCRIPT",
                     "text": cand_text,
+                    "isInterim": False,
                 })
 
             # VAD interruption signal

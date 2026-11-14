@@ -97,6 +97,7 @@ export type WsServerMessageType =
 export interface WsServerMessage {
   type: WsServerMessageType;
   text?: string;
+  isInterim?: boolean;
   code?: number;
   detail?: string;
   overallScore?: number;

@@ -226,6 +226,11 @@ export default function LiveInterviewSessionPage({
   // 2. Action: "Tôi đã nói xong"
   const handleDoneSpeaking = () => {
     if (socket.status !== "CONNECTED") return;
+    userHasSpokenRef.current = false;
+    if (silenceTimerRef.current) {
+      clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
+    }
     socket.sendAudioStreamEnd();
     setIsDoneSpeakingSent(true);
     if (doneSpeakingTimeoutRef.current) {
@@ -235,6 +240,46 @@ export default function LiveInterviewSessionPage({
       setIsDoneSpeakingSent(false);
     }, 3000);
   };
+
+  // 3. Auto-VAD: Automatic silence detection after candidate speaks (hands-free interaction)
+  const userHasSpokenRef = useRef(false);
+  const silenceTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  useEffect(() => {
+    // Only detect VAD if connected, recording, not muted, and AI is not currently speaking
+    if (socket.status !== "CONNECTED" || !isRecording || isMuted || audioPlayer.isPlaying) {
+      if (silenceTimerRef.current) {
+        clearTimeout(silenceTimerRef.current);
+        silenceTimerRef.current = null;
+      }
+      return;
+    }
+
+    if (audioLevel > 0.06) {
+      // Candidate is actively speaking
+      userHasSpokenRef.current = true;
+      if (silenceTimerRef.current) {
+        clearTimeout(silenceTimerRef.current);
+        silenceTimerRef.current = null;
+      }
+    } else if (audioLevel <= 0.025 && userHasSpokenRef.current) {
+      // Candidate was speaking and has now paused for 1.6s
+      if (!silenceTimerRef.current) {
+        silenceTimerRef.current = setTimeout(() => {
+          if (userHasSpokenRef.current && !audioPlayer.isPlaying && socket.status === "CONNECTED") {
+            console.log("[Auto-VAD] Silence detected after speech. Auto-submitting turn.");
+            userHasSpokenRef.current = false;
+            socket.sendAudioStreamEnd();
+            setIsDoneSpeakingSent(true);
+            setTimeout(() => {
+              setIsDoneSpeakingSent(false);
+            }, 2500);
+          }
+          silenceTimerRef.current = null;
+        }, 1600);
+      }
+    }
+  }, [audioLevel, socket.status, isRecording, isMuted, audioPlayer.isPlaying, socket.sendAudioStreamEnd]);
 
   // 2. Action: "Tạm dừng & Rời phòng" (Early leave without completing)
   const handleLeaveEarly = () => {

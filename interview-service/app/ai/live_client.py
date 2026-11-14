@@ -59,12 +59,15 @@ class GeminiLiveSession:
         self._session = None  # the live session object
 
     async def __aenter__(self) -> "GeminiLiveSession":
+        lang_hints = ["vi-VN", "en-US"] if self.language in ("flexible", "vi") else ["en-US"]
         config = types.LiveConnectConfig(
             response_modalities=[types.Modality.AUDIO],
             system_instruction=types.Content(
                 parts=[types.Part(text=self._system_instruction)]
             ),
-            input_audio_transcription=types.AudioTranscriptionConfig(),
+            input_audio_transcription=types.AudioTranscriptionConfig(
+                language_codes=lang_hints,
+            ),
             output_audio_transcription=types.AudioTranscriptionConfig(),
         )
         self._cm = self._client.aio.live.connect(model=self._model, config=config)
