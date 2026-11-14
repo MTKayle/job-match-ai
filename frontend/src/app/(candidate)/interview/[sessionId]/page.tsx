@@ -465,14 +465,14 @@ export default function LiveInterviewSessionPage({
 
           {/* Messages Scroll Area */}
           <div className="flex-1 overflow-y-auto p-5 space-y-4 custom-scrollbar bg-slate-50/30">
-            {socket.status === "ERROR" ? (
+            {socket.status === "ERROR" || socket.status === "DISCONNECTED" ? (
               <div className="h-full flex flex-col items-center justify-center text-center p-8 text-slate-500 space-y-3">
                 <div className="w-10 h-10 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto">
                   <AlertTriangle className="w-5 h-5" />
                 </div>
                 <div>
                   <p className="text-xs font-bold text-slate-800">Không thể kết nối với chuyên viên AI</p>
-                  <p className="text-[11px] text-red-500 mt-0.5">{socket.lastError || "Lỗi kết nối máy chủ phỏng vấn."}</p>
+                  <p className="text-[11px] text-red-500 mt-0.5">{socket.lastError || "Mất kết nối với máy chủ phỏng vấn."}</p>
                 </div>
                 <button
                   type="button"

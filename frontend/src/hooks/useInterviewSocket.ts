@@ -104,11 +104,13 @@ export function useInterviewSocket({
     try {
       const baseUrl = getWsBaseUrl();
       const wsUrl = `${baseUrl}/ws/interview/${sessionId}?token=${encodeURIComponent(token)}`;
+      console.log(`[useInterviewSocket] Connecting to: ${wsUrl}`);
       const ws = new WebSocket(wsUrl);
       ws.binaryType = "arraybuffer";
       socketRef.current = ws;
 
       ws.onopen = () => {
+        console.log(`[useInterviewSocket] Connected successfully to: ${wsUrl}`);
         setStatus("CONNECTED");
         reconnectAttemptsRef.current = 0;
       };
@@ -222,15 +224,23 @@ export function useInterviewSocket({
       };
 
       ws.onerror = (err) => {
-        console.warn("WebSocket connection warning:", err);
+        console.warn("[useInterviewSocket] WebSocket error event:", err);
         setLastError("Lỗi kết nối máy chủ phỏng vấn.");
         setStatus("ERROR");
         if (onErrorRef.current) onErrorRef.current("Lỗi kết nối máy chủ.");
       };
 
       ws.onclose = (event) => {
+        console.warn(`[useInterviewSocket] WebSocket closed: code=${event.code}, reason='${event.reason}', clean=${event.wasClean}`);
         if (isManuallyClosedRef.current) {
           setStatus("DISCONNECTED");
+          return;
+        }
+
+        // Fatal auth or forbidden error -> do not loop reconnect
+        if (event.code === 4401 || event.code === 4403) {
+          setStatus("ERROR");
+          setLastError(event.code === 4401 ? "Token không hợp lệ hoặc đã hết hạn." : "Phiên phỏng vấn đã đóng hoặc bị từ chối.");
           return;
         }
 

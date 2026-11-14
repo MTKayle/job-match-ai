@@ -165,7 +165,16 @@ async def interview_ws_endpoint(
                 except Exception as kick_err:
                     logger.warning("Kickoff prompt warning for session %s: %s", session_id, kick_err)
             else:
-                logger.info("Session %s reconnected. Skipping opening prompt to avoid duplicate greeting.", session_id)
+                logger.info("Session %s reconnected. Prompting Gemini to welcome candidate back and continue.", session_id)
+                resume_prompt = (
+                    "Ứng viên vừa kết nối lại phòng phỏng vấn. Hãy chào mừng ứng viên quay lại phòng và mời ứng viên tiếp tục trả lời câu hỏi."
+                    if language in ("flexible", "vi")
+                    else "The candidate has reconnected to the interview room. Please welcome them back briefly and ask them to continue."
+                )
+                try:
+                    await gemini.send_text(resume_prompt, end_of_turn=True)
+                except Exception as resume_err:
+                    logger.warning("Resume prompt warning for session %s: %s", session_id, resume_err)
 
             heartbeat_task = asyncio.create_task(
                 manager.run_heartbeat(session_id, websocket, interval=30)
