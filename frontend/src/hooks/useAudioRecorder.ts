@@ -138,9 +138,8 @@ export function useAudioRecorder(options: AudioRecorderOptions = {}): AudioRecor
 
   const startRecording = useCallback(async () => {
     if (isStartingRef.current) return;
-    isStartingRef.current = true;
-
     stopRecording();
+    isStartingRef.current = true;
     setError(null);
 
     try {

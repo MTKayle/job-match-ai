@@ -39,7 +39,12 @@ export default function LiveInterviewSessionPage({
   const sessionId = resolvedParams.sessionId;
 
   const [session, setSession] = useState<InterviewSessionResponse | null>(null);
-  const [token, setToken] = useState<string>("");
+  const [token, setToken] = useState<string>(() => {
+    if (typeof window !== "undefined") {
+      return sessionStorage.getItem(`session_token_${sessionId}`) || "";
+    }
+    return "";
+  });
   const [loadingSession, setLoadingSession] = useState(true);
   const [sessionError, setSessionError] = useState<string | null>(null);
 
@@ -125,7 +130,9 @@ export default function LiveInterviewSessionPage({
       .then((data) => {
         setSession(data);
         const resolvedToken = storedToken || data.sessionToken || "";
-        setToken(resolvedToken);
+        if (resolvedToken) {
+          setToken((prev) => (prev !== resolvedToken ? resolvedToken : prev));
+        }
         setLoadingSession(false);
       })
       .catch((err) => {
@@ -161,14 +168,25 @@ export default function LiveInterviewSessionPage({
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [socket.messages, socket.currentAiStream, socket.currentCandidateStream]);
 
-  // Strict unmount cleanup to release microphone, player, and socket
+  const disconnectRef = useRef(socket.disconnect);
+  const stopRecordingRef = useRef(stopRecording);
+  const stopPlayerRef = useRef(audioPlayer.stopImmediately);
+
+  useEffect(() => {
+    disconnectRef.current = socket.disconnect;
+    stopRecordingRef.current = stopRecording;
+    stopPlayerRef.current = audioPlayer.stopImmediately;
+  }, [socket.disconnect, stopRecording, audioPlayer.stopImmediately]);
+
+  // Strict unmount cleanup: runs ONLY once when navigating away from the page
   useEffect(() => {
     return () => {
-      stopRecording();
-      audioPlayer.stopImmediately();
-      socket.disconnect();
+      console.log("[LiveInterview] Page unmounting - releasing microphone, player, and socket.");
+      stopRecordingRef.current();
+      stopPlayerRef.current();
+      disconnectRef.current();
     };
-  }, [stopRecording, audioPlayer, socket]);
+  }, []);
 
   // Timeout warning if AI evaluation takes longer than 20 seconds
   useEffect(() => {
@@ -196,7 +214,16 @@ export default function LiveInterviewSessionPage({
     setTextInput("");
   };
 
-  // 1. Action: "Tôi đã nói xong"
+  // 1. Action: "Bật / Tắt / Mute micro"
+  const handleMicToggle = () => {
+    if (!isRecording) {
+      startRecording();
+    } else {
+      toggleMute();
+    }
+  };
+
+  // 2. Action: "Tôi đã nói xong"
   const handleDoneSpeaking = () => {
     if (socket.status !== "CONNECTED") return;
     socket.sendAudioStreamEnd();
@@ -373,19 +400,32 @@ export default function LiveInterviewSessionPage({
             {/* Candidate Voice Controls */}
             <div className="mt-6 pt-4 border-t border-slate-800/80 space-y-3">
               <div className="flex items-center justify-center gap-3">
-                {/* 1. Mute / Unmute Button */}
+                {/* 1. Mute / Unmute / Start Mic Button */}
                 <button
                   type="button"
-                  onClick={toggleMute}
-                  disabled={!isRecording}
+                  onClick={handleMicToggle}
+                  disabled={socket.status !== "CONNECTED"}
                   className={`px-4 py-3 rounded-2xl border transition flex items-center justify-center gap-2 text-xs font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
-                    isMuted
+                    !isRecording
+                      ? "bg-amber-500/20 text-amber-300 border-amber-500/50 hover:bg-amber-500/30 ring-2 ring-amber-500/30"
+                      : isMuted
                       ? "bg-red-500/20 text-red-300 border-red-500/50 hover:bg-red-500/30 ring-2 ring-red-500/30"
                       : "bg-white/10 text-white border-white/20 hover:bg-white/20"
                   }`}
-                  title={isMuted ? "Bấm để mở lại micro" : "Bấm để tắt micro tạm thời"}
+                  title={
+                    !isRecording
+                      ? "Bấm để bật micro và bắt đầu ghi âm"
+                      : isMuted
+                      ? "Bấm để mở lại micro"
+                      : "Bấm để tắt micro tạm thời"
+                  }
                 >
-                  {isMuted ? (
+                  {!isRecording ? (
+                    <>
+                      <MicOff className="w-4 h-4 text-amber-400" />
+                      <span>Bật micro</span>
+                    </>
+                  ) : isMuted ? (
                     <>
                       <MicOff className="w-4 h-4 text-red-400" />
                       <span>Đã tắt mic</span>

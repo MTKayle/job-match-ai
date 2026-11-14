@@ -96,11 +96,30 @@ export function useInterviewSocket({
 
   const connect = useCallback(() => {
     if (!sessionId || !token || !enabled) return;
-    if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) return;
+    if (
+      socketRef.current &&
+      (socketRef.current.readyState === WebSocket.OPEN ||
+        socketRef.current.readyState === WebSocket.CONNECTING)
+    ) {
+      return;
+    }
 
     setStatus("CONNECTING");
     setLastError(null);
     isManuallyClosedRef.current = false;
+
+    // Detach and clean up any existing socket before opening a new one
+    if (socketRef.current) {
+      try {
+        const oldWs = socketRef.current;
+        oldWs.onopen = null;
+        oldWs.onmessage = null;
+        oldWs.onerror = null;
+        oldWs.onclose = null;
+        oldWs.close();
+      } catch {}
+      socketRef.current = null;
+    }
 
     try {
       const baseUrl = getWsBaseUrl();
@@ -111,12 +130,14 @@ export function useInterviewSocket({
       socketRef.current = ws;
 
       ws.onopen = () => {
+        if (socketRef.current !== ws) return;
         console.log(`[useInterviewSocket] Connected successfully to: ${wsUrl}`);
         setStatus("CONNECTED");
         reconnectAttemptsRef.current = 0;
       };
 
       ws.onmessage = (event) => {
+        if (socketRef.current !== ws) return;
         // 1. Binary frames = 24kHz PCM audio from Gemini
         if (event.data instanceof ArrayBuffer) {
           if (onAiAudioChunkRef.current) {
@@ -225,6 +246,7 @@ export function useInterviewSocket({
       };
 
       ws.onerror = (err) => {
+        if (socketRef.current !== ws || isManuallyClosedRef.current) return;
         console.warn("[useInterviewSocket] WebSocket error event:", err);
         setLastError("Lỗi kết nối máy chủ phỏng vấn.");
         setStatus("ERROR");
@@ -232,6 +254,7 @@ export function useInterviewSocket({
       };
 
       ws.onclose = (event) => {
+        if (socketRef.current !== ws) return;
         console.warn(`[useInterviewSocket] WebSocket closed: code=${event.code}, reason='${event.reason}', clean=${event.wasClean}`);
         if (isManuallyClosedRef.current) {
           setStatus("DISCONNECTED");
@@ -282,13 +305,20 @@ export function useInterviewSocket({
       isManuallyClosedRef.current = true;
       if (reconnectTimerRef.current) {
         clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
       }
       if (socketRef.current) {
+        const ws = socketRef.current;
+        socketRef.current = null;
         try {
-          if (socketRef.current.readyState === WebSocket.OPEN) {
-            socketRef.current.send(JSON.stringify({ type: "DISCONNECT" }));
+          ws.onopen = null;
+          ws.onmessage = null;
+          ws.onerror = null;
+          ws.onclose = null;
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "DISCONNECT" }));
           }
-          socketRef.current.close();
+          ws.close();
         } catch {}
       }
     };
@@ -340,13 +370,20 @@ export function useInterviewSocket({
     isManuallyClosedRef.current = true;
     if (reconnectTimerRef.current) {
       clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
     }
     if (socketRef.current) {
+      const ws = socketRef.current;
+      socketRef.current = null;
       try {
-        if (socketRef.current.readyState === WebSocket.OPEN) {
-          socketRef.current.send(JSON.stringify({ type: "DISCONNECT" }));
+        ws.onopen = null;
+        ws.onmessage = null;
+        ws.onerror = null;
+        ws.onclose = null;
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: "DISCONNECT" }));
         }
-        socketRef.current.close();
+        ws.close();
       } catch {}
     }
     setStatus("DISCONNECTED");
