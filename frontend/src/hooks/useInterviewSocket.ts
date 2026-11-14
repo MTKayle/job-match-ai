@@ -42,7 +42,19 @@ export interface InterviewSocketState {
   disconnect: () => void;
 }
 
-const WS_BASE_URL = process.env.NEXT_PUBLIC_INTERVIEW_WS_URL || "ws://localhost:8202";
+export function getWsBaseUrl(): string {
+  if (process.env.NEXT_PUBLIC_INTERVIEW_WS_URL) {
+    return process.env.NEXT_PUBLIC_INTERVIEW_WS_URL;
+  }
+  if (typeof window !== "undefined") {
+    // Crucial for Windows: 'localhost' resolves to IPv6 [::1] in modern browsers,
+    // which Python uvicorn (bound to 0.0.0.0 IPv4) actively refuses with WinError 10061.
+    // Explicitly using 127.0.0.1 bypasses this failure completely.
+    const hostname = window.location.hostname === "localhost" ? "127.0.0.1" : window.location.hostname;
+    return `ws://${hostname}:8202`;
+  }
+  return "ws://127.0.0.1:8202";
+}
 
 export function useInterviewSocket({
   sessionId,
@@ -90,7 +102,8 @@ export function useInterviewSocket({
     isManuallyClosedRef.current = false;
 
     try {
-      const wsUrl = `${WS_BASE_URL}/ws/interview/${sessionId}?token=${encodeURIComponent(token)}`;
+      const baseUrl = getWsBaseUrl();
+      const wsUrl = `${baseUrl}/ws/interview/${sessionId}?token=${encodeURIComponent(token)}`;
       const ws = new WebSocket(wsUrl);
       ws.binaryType = "arraybuffer";
       socketRef.current = ws;
@@ -209,7 +222,7 @@ export function useInterviewSocket({
       };
 
       ws.onerror = (err) => {
-        console.error("WebSocket connection error:", err);
+        console.warn("WebSocket connection warning:", err);
         setLastError("Lỗi kết nối máy chủ phỏng vấn.");
         setStatus("ERROR");
         if (onErrorRef.current) onErrorRef.current("Lỗi kết nối máy chủ.");
