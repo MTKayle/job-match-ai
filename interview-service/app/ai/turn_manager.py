@@ -175,6 +175,34 @@ class TurnManager:
             )
 
     @staticmethod
+    async def update_turn_question(
+        turn_id: UUID,
+        question_text: str,
+        db: AsyncSession | None = None,
+    ) -> None:
+        """Update question_text for an active turn once AI speech completes."""
+        clean_q = question_text.strip()
+        if not clean_q:
+            return
+
+        async def _execute(session: AsyncSession) -> None:
+            stmt = select(InterviewTurn).where(InterviewTurn.id == turn_id)
+            res = await session.execute(stmt)
+            turn = res.scalar_one_or_none()
+            if turn and (not turn.question_text or turn.question_text != clean_q):
+                turn.question_text = clean_q
+                await session.commit()
+
+        try:
+            if db:
+                await _execute(db)
+            else:
+                async with SessionLocal() as local_db:
+                    await _execute(local_db)
+        except Exception as exc:
+            logger.warning("TurnManager.update_turn_question DB warning: %s", exc)
+
+    @staticmethod
     async def complete_turn(
         session_id: UUID,
         turn_index: int,
@@ -345,34 +373,69 @@ class SessionTurnTracker:
         return turn
 
     async def on_ai_transcript(self, text: str, db: AsyncSession | None = None) -> None:
-        """Handle incoming AI speech transcript segment."""
+        """Handle incoming AI speech transcript segment (buffers in-memory)."""
         active_db = db or self.db
         clean = text.strip()
         if clean:
             await self._ensure_turn_initialized(active_db)
+            if self._candidate_buffer:
+                await self.flush_candidate_transcript(active_db)
             self._ai_buffer.append(clean)
-            await TurnManager.record_transcript(
-                session_id=self.session_id,
-                speaker="AI",
-                content=clean,
-                turn_id=self.current_turn_id,
-                db=active_db,
-            )
 
     async def on_candidate_transcript(self, text: str, db: AsyncSession | None = None) -> None:
-        """Handle incoming Candidate speech transcript segment."""
+        """Handle incoming Candidate speech transcript segment (buffers in-memory)."""
         active_db = db or self.db
         clean = text.strip()
         if clean:
             await self._ensure_turn_initialized(active_db)
+            if self._ai_buffer:
+                await self.flush_ai_transcript(active_db)
             self._candidate_buffer.append(clean)
-            await TurnManager.record_transcript(
-                session_id=self.session_id,
-                speaker="CANDIDATE",
-                content=clean,
+
+    async def flush_ai_transcript(self, db: AsyncSession | None = None) -> InterviewTranscript | None:
+        """Commit buffered AI speech as a single complete utterance row in DB."""
+        if not self._ai_buffer:
+            return None
+        active_db = db or self.db
+        full_text = " ".join(self._ai_buffer).strip()
+        self._ai_buffer.clear()
+        if not full_text:
+            return None
+
+        await self._ensure_turn_initialized(active_db)
+        transcript = await TurnManager.record_transcript(
+            session_id=self.session_id,
+            speaker="AI",
+            content=full_text,
+            turn_id=self.current_turn_id,
+            db=active_db,
+        )
+        if self.current_turn_id:
+            await TurnManager.update_turn_question(
                 turn_id=self.current_turn_id,
+                question_text=full_text,
                 db=active_db,
             )
+        return transcript
+
+    async def flush_candidate_transcript(self, db: AsyncSession | None = None) -> InterviewTranscript | None:
+        """Commit buffered Candidate speech as a single complete utterance row in DB."""
+        if not self._candidate_buffer:
+            return None
+        active_db = db or self.db
+        full_text = " ".join(self._candidate_buffer).strip()
+        self._candidate_buffer.clear()
+        if not full_text:
+            return None
+
+        await self._ensure_turn_initialized(active_db)
+        return await TurnManager.record_transcript(
+            session_id=self.session_id,
+            speaker="CANDIDATE",
+            content=full_text,
+            turn_id=self.current_turn_id,
+            db=active_db,
+        )
 
     async def finalize_current_turn(
         self,
@@ -382,11 +445,17 @@ class SessionTurnTracker:
     ) -> InterviewTurn | None:
         """Commit candidate's answer and AI's question for the active turn, then prepare next."""
         active_db = db or self.db
-        if not self._ai_buffer and not self._candidate_buffer and self.current_turn_id is None:
-            return None
         await self._ensure_turn_initialized(active_db)
+
+        # Snapshot full text before flushing
         ai_question = " ".join(self._ai_buffer).strip()
         candidate_answer = " ".join(self._candidate_buffer).strip()
+
+        # Flush any uncommitted utterance rows
+        if self._ai_buffer:
+            await self.flush_ai_transcript(active_db)
+        if self._candidate_buffer:
+            await self.flush_candidate_transcript(active_db)
 
         turn = await TurnManager.complete_turn(
             session_id=self.session_id,
@@ -417,6 +486,7 @@ class SessionTurnTracker:
 
         # Advance to next turn index
         self.current_turn_index += 1
+        self.current_turn_id = None
         self._ai_buffer.clear()
         self._candidate_buffer.clear()
 

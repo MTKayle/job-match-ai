@@ -9,7 +9,7 @@ import uuid
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.evaluator import InterviewEvaluator
@@ -17,7 +17,7 @@ from app.ai.live_client import GeminiLiveSession
 from app.ai.turn_manager import SessionTurnTracker, TurnManager
 from app.api.adapter import adapt_snapshot_data
 from app.api.ws.connection_manager import manager
-from app.db.models import InterviewSession
+from app.db.models import InterviewSession, InterviewTurn
 from app.db.session import SessionLocal, get_db_session
 
 router = APIRouter()
@@ -98,7 +98,9 @@ async def interview_ws_endpoint(
             return
 
         # --- 5. If PENDING → activate ---
+        is_initial_start = False
         if session.status == "PENDING":
+            is_initial_start = True
             await db.execute(
                 update(InterviewSession)
                 .where(InterviewSession.id == sid)
@@ -111,6 +113,13 @@ async def interview_ws_endpoint(
             )
             await db.commit()
             await db.refresh(session)
+        else:
+            # Check if there are any existing turns/transcripts
+            turns_cnt = await db.scalar(
+                select(func.count(InterviewTurn.id)).where(InterviewTurn.session_id == sid)
+            )
+            if not turns_cnt or turns_cnt == 0:
+                is_initial_start = True
 
         # Capture snapshot data before releasing DB session
         snapshot_data = session.snapshot_data
@@ -144,16 +153,19 @@ async def interview_ws_endpoint(
     # --- 8. Run bidirectional audio loop with Gemini Live ---
     try:
         async with GeminiLiveSession(session_id, snapshot_data, has_cv, language) as gemini:
-            # Kick off opening interviewer greeting and question
-            open_prompt = (
-                "Bắt đầu buổi phỏng vấn. Hãy chào ứng viên một cách lịch sự, tự nhiên và đặt câu hỏi mở đầu phù hợp theo hướng dẫn hệ thống."
-                if language in ("flexible", "vi")
-                else "Begin the interview. Please greet the candidate professionally and ask the opening question according to system instructions."
-            )
-            try:
-                await gemini.send_text(open_prompt, end_of_turn=True)
-            except Exception as kick_err:
-                logger.warning("Kickoff prompt warning for session %s: %s", session_id, kick_err)
+            # Kick off opening interviewer greeting and question ONLY on initial start
+            if is_initial_start:
+                open_prompt = (
+                    "Bắt đầu buổi phỏng vấn. Hãy chào ứng viên một cách lịch sự, tự nhiên và đặt câu hỏi mở đầu phù hợp theo hướng dẫn hệ thống."
+                    if language in ("flexible", "vi")
+                    else "Begin the interview. Please greet the candidate professionally and ask the opening question according to system instructions."
+                )
+                try:
+                    await gemini.send_text(open_prompt, end_of_turn=True)
+                except Exception as kick_err:
+                    logger.warning("Kickoff prompt warning for session %s: %s", session_id, kick_err)
+            else:
+                logger.info("Session %s reconnected. Skipping opening prompt to avoid duplicate greeting.", session_id)
 
             heartbeat_task = asyncio.create_task(
                 manager.run_heartbeat(session_id, websocket, interval=30)
@@ -184,7 +196,6 @@ async def interview_ws_endpoint(
 
 async def _advance_turn_after_candidate_text(tracker: SessionTurnTracker, text: str) -> None:
     try:
-        await tracker.on_candidate_transcript(text)
         await tracker.finalize_current_turn()
         await tracker.init_turn()
     except Exception as exc:
@@ -228,9 +239,12 @@ async def _candidate_to_gemini(
                             ctrl_type = data.get("type", "")
                             if ctrl_type == "AUDIO_STREAM_END":
                                 await gemini.send_audio_stream_end()
+                                await tracker.flush_candidate_transcript()
                                 asyncio.create_task(_advance_turn_after_audio_end(tracker))
                             elif ctrl_type == "COMPLETE":
                                 logger.info("Client requested COMPLETE: session=%s", session_id)
+                                await tracker.flush_ai_transcript()
+                                await tracker.flush_candidate_transcript()
                                 await tracker.finalize_current_turn()
                                 evaluator = InterviewEvaluator()
                                 report = await evaluator.evaluate_session(uuid.UUID(session_id))
@@ -246,11 +260,15 @@ async def _candidate_to_gemini(
                                 break
                             elif ctrl_type == "DISCONNECT":
                                 logger.info("Client requested DISCONNECT: session=%s", session_id)
+                                await tracker.flush_ai_transcript()
+                                await tracker.flush_candidate_transcript()
                                 break
                             elif ctrl_type == "TEXT":
                                 text_content = data.get("text", "")
                                 if text_content:
                                     await gemini.send_text(text_content, end_of_turn=True)
+                                    await tracker.on_candidate_transcript(text_content)
+                                    await tracker.flush_candidate_transcript()
                                     asyncio.create_task(_advance_turn_after_candidate_text(tracker, text_content))
                             else:
                                 logger.debug("Unknown control type '%s' from session %s", ctrl_type, session_id)
@@ -262,6 +280,8 @@ async def _candidate_to_gemini(
                         if cleaned_text:
                             logger.info("Forwarding plain text from client %s to Gemini: %s", session_id, cleaned_text[:60])
                             await gemini.send_text(cleaned_text, end_of_turn=True)
+                            await tracker.on_candidate_transcript(cleaned_text)
+                            await tracker.flush_candidate_transcript()
                             asyncio.create_task(_advance_turn_after_candidate_text(tracker, cleaned_text))
     except WebSocketDisconnect:
         raise
@@ -311,19 +331,22 @@ async def _gemini_to_candidate(
 
             # VAD interruption signal
             if content.interrupted:
+                await tracker.flush_ai_transcript()
                 await websocket.send_json({"type": "INTERRUPT"})
 
             # Turn complete signal
-            if content.turn_complete and tracker.is_finished:
-                logger.info("Session %s completed planned turn budget (%d questions)", session_id, tracker.max_questions)
-                evaluator = InterviewEvaluator()
-                report = await evaluator.evaluate_session(uuid.UUID(session_id))
-                await websocket.send_json({
-                    "type": "SESSION_COMPLETED",
-                    "overallScore": report["overall_score"],
-                    "verdict": report["verdict"],
-                    "report": report,
-                })
+            if content.turn_complete:
+                await tracker.flush_ai_transcript()
+                if tracker.is_finished:
+                    logger.info("Session %s completed planned turn budget (%d questions)", session_id, tracker.max_questions)
+                    evaluator = InterviewEvaluator()
+                    report = await evaluator.evaluate_session(uuid.UUID(session_id))
+                    await websocket.send_json({
+                        "type": "SESSION_COMPLETED",
+                        "overallScore": report["overall_score"],
+                        "verdict": report["verdict"],
+                        "report": report,
+                    })
 
     except WebSocketDisconnect:
         raise
