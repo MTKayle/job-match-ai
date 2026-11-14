@@ -11,6 +11,8 @@ export const CANDIDATE_ACCESS_TOKEN_KEY = "jobmatch_candidate_access_token";
 export const CANDIDATE_REFRESH_TOKEN_KEY = "jobmatch_candidate_refresh_token";
 export const RECRUITER_ACCESS_TOKEN_KEY = "jobmatch_recruiter_access_token";
 export const RECRUITER_REFRESH_TOKEN_KEY = "jobmatch_recruiter_refresh_token";
+export const ADMIN_ACCESS_TOKEN_KEY = "jobmatch_admin_access_token";
+export const ADMIN_REFRESH_TOKEN_KEY = "jobmatch_admin_refresh_token";
 export const ACTIVE_ROLE_KEY = "jobmatch_user_role";
 export const LOCALE_KEY = "jobmatch_locale";
 
@@ -60,8 +62,9 @@ export function getStoredRefreshToken(): string | null {
   return localStorage.getItem(CANDIDATE_REFRESH_TOKEN_KEY) || localStorage.getItem(RECRUITER_REFRESH_TOKEN_KEY);
 }
 
-export function getRoleAccessToken(role: "candidate" | "recruiter"): string | null {
+export function getRoleAccessToken(role: "candidate" | "recruiter" | "admin"): string | null {
   if (typeof window === "undefined") return null;
+  if (role === "admin") return localStorage.getItem(ADMIN_ACCESS_TOKEN_KEY);
   return localStorage.getItem(
     role === "recruiter" ? RECRUITER_ACCESS_TOKEN_KEY : CANDIDATE_ACCESS_TOKEN_KEY
   );
@@ -76,13 +79,23 @@ export function saveTokens(accessToken: string, refreshToken?: string) {
 }
 
 export function saveRoleTokens(
-  role: "candidate" | "recruiter",
+  role: "candidate" | "recruiter" | "admin",
   accessToken: string,
   refreshToken?: string
 ) {
   if (typeof window === "undefined") return;
-  const accessKey = role === "recruiter" ? RECRUITER_ACCESS_TOKEN_KEY : CANDIDATE_ACCESS_TOKEN_KEY;
-  const refreshKey = role === "recruiter" ? RECRUITER_REFRESH_TOKEN_KEY : CANDIDATE_REFRESH_TOKEN_KEY;
+  const accessKey =
+    role === "admin"
+      ? ADMIN_ACCESS_TOKEN_KEY
+      : role === "recruiter"
+      ? RECRUITER_ACCESS_TOKEN_KEY
+      : CANDIDATE_ACCESS_TOKEN_KEY;
+  const refreshKey =
+    role === "admin"
+      ? ADMIN_REFRESH_TOKEN_KEY
+      : role === "recruiter"
+      ? RECRUITER_REFRESH_TOKEN_KEY
+      : CANDIDATE_REFRESH_TOKEN_KEY;
   localStorage.setItem(accessKey, accessToken);
   if (refreshToken) {
     localStorage.setItem(refreshKey, refreshToken);
@@ -103,13 +116,22 @@ export function clearStoredTokens() {
   localStorage.removeItem(CANDIDATE_REFRESH_TOKEN_KEY);
   localStorage.removeItem(RECRUITER_ACCESS_TOKEN_KEY);
   localStorage.removeItem(RECRUITER_REFRESH_TOKEN_KEY);
+  localStorage.removeItem(ADMIN_ACCESS_TOKEN_KEY);
+  localStorage.removeItem(ADMIN_REFRESH_TOKEN_KEY);
 }
 
-export function determineRequiredRole(endpoint: string): "candidate" | "recruiter" | null {
+export function determineRequiredRole(endpoint: string): "candidate" | "recruiter" | "admin" | null {
+  // Explicit Admin endpoints
+  if (endpoint.includes("/api/v1/admin/")) {
+    return "admin";
+  }
+
   // Explicit Recruiter endpoints
   if (
     endpoint.includes("/api/v1/recruiters/") ||
     endpoint.includes("/api/v1/jobs/my") ||
+    endpoint.includes("/api/v1/jobs/company") ||
+    endpoint.includes("/api/v1/applications/company") ||
     endpoint.includes("/publish") ||
     endpoint.includes("/close") ||
     endpoint.includes("/candidates/ranking") ||

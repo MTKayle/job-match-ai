@@ -49,7 +49,8 @@ export async function registerApi(params: RegisterParams): Promise<AuthResponse>
   });
 
   if (data?.tokens?.accessToken) {
-    const roleKey = data.user?.role?.toLowerCase() === "recruiter" ? "recruiter" : "candidate";
+    const roleLower = data.user?.role?.toLowerCase();
+    const roleKey = roleLower === "admin" ? "admin" : roleLower === "recruiter" ? "recruiter" : "candidate";
     saveRoleTokens(roleKey, data.tokens.accessToken, data.tokens.refreshToken);
     saveTokens(data.tokens.accessToken, data.tokens.refreshToken);
   }
@@ -67,7 +68,8 @@ export async function loginApi(params: LoginParams): Promise<AuthResponse> {
   });
 
   if (data?.tokens?.accessToken) {
-    const roleKey = data.user?.role?.toLowerCase() === "recruiter" ? "recruiter" : "candidate";
+    const roleLower = data.user?.role?.toLowerCase();
+    const roleKey = roleLower === "admin" ? "admin" : roleLower === "recruiter" ? "recruiter" : "candidate";
     saveRoleTokens(roleKey, data.tokens.accessToken, data.tokens.refreshToken);
     saveTokens(data.tokens.accessToken, data.tokens.refreshToken);
   }

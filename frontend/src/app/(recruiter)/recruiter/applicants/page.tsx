@@ -144,6 +144,7 @@ function ApplicantsRankingContent() {
         setApplications((prev) =>
           prev.map((a) => (a.id === appId ? { ...a, status: newStatus } : a))
         );
+        setInspectApp((prev) => (prev && prev.id === appId ? { ...prev, status: newStatus } : prev));
         return;
       } catch (err: any) {
         console.warn("Backend status update error:", err);

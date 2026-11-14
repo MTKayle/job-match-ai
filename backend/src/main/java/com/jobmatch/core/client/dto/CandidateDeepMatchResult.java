@@ -59,48 +59,48 @@ public class CandidateDeepMatchResult {
 
     private Boolean cached;
 
-    // Dual camelCase getters for seamless frontend consumption
-    @JsonProperty("skillGaps")
+    // Dual camelCase getters for seamless frontend consumption (READ_ONLY to prevent Jackson duplicate collection pollution during deserialization)
+    @JsonProperty(value = "skillGaps", access = JsonProperty.Access.READ_ONLY)
     public List<String> getSkillGapsCamelCase() {
         return skillGaps;
     }
 
-    @JsonProperty("matchScore")
+    @JsonProperty(value = "matchScore", access = JsonProperty.Access.READ_ONLY)
     public BigDecimal getMatchScoreCamelCase() {
         return matchScore;
     }
 
-    @JsonProperty("candidateId")
+    @JsonProperty(value = "candidateId", access = JsonProperty.Access.READ_ONLY)
     public UUID getCandidateIdCamelCase() {
         return candidateId;
     }
 
-    @JsonProperty("cvId")
+    @JsonProperty(value = "cvId", access = JsonProperty.Access.READ_ONLY)
     public UUID getCvIdCamelCase() {
         return cvId;
     }
 
-    @JsonProperty("jobId")
+    @JsonProperty(value = "jobId", access = JsonProperty.Access.READ_ONLY)
     public UUID getJobIdCamelCase() {
         return jobId;
     }
 
-    @JsonProperty("jdVersion")
+    @JsonProperty(value = "jdVersion", access = JsonProperty.Access.READ_ONLY)
     public Integer getJdVersionCamelCase() {
         return jdVersion;
     }
 
-    @JsonProperty("cvCustomizationTips")
+    @JsonProperty(value = "cvCustomizationTips", access = JsonProperty.Access.READ_ONLY)
     public List<String> getCvCustomizationTipsCamelCase() {
         return cvCustomizationTips;
     }
 
-    @JsonProperty("interviewTalkingPoints")
+    @JsonProperty(value = "interviewTalkingPoints", access = JsonProperty.Access.READ_ONLY)
     public List<String> getInterviewTalkingPointsCamelCase() {
         return interviewTalkingPoints;
     }
 
-    @JsonProperty("interviewTips")
+    @JsonProperty(value = "interviewTips", access = JsonProperty.Access.READ_ONLY)
     public List<String> getInterviewTipsCamelCase() {
         return interviewTalkingPoints;
     }

@@ -39,7 +39,8 @@ import {
   FolderOpen,
   FileSignature,
   UserCog,
-  ArrowLeftRight
+  ArrowLeftRight,
+  ShieldCheck
 } from "lucide-react";
 import { JobMatchLogo } from "@/components/shared/Logo";
 import { RealtimeSearch } from "@/components/shared/RealtimeSearch";
@@ -148,6 +149,7 @@ export function Navbar() {
     currentRole,
     candidate,
     recruiter,
+    admin,
     isAuthenticated,
     openAuthModal,
     logout,
@@ -161,8 +163,8 @@ export function Navbar() {
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showAccountModal, setShowAccountModal] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const currentAvatarRaw = currentRole === "candidate" ? candidate.avatar : recruiter.avatar;
-  const currentUserName = (currentRole === "candidate" ? candidate.name : recruiter.name) || "User";
+  const currentAvatarRaw = currentRole === "admin" ? admin?.avatar : currentRole === "candidate" ? candidate.avatar : recruiter.avatar;
+  const currentUserName = (currentRole === "admin" ? admin?.name : currentRole === "candidate" ? candidate.name : recruiter.name) || "User";
   const activeAvatar =
     currentAvatarRaw && currentAvatarRaw.trim()
       ? currentAvatarRaw
@@ -202,7 +204,12 @@ export function Navbar() {
     { href: "/recruiter/jobs/new", label: isVi ? "Đăng tin mới" : "Post Job", icon: Building2 },
   ];
 
-  const navLinks = currentRole === "candidate" ? candidateNav : recruiterNav;
+  const adminNav: NavItem[] = [
+    { href: "/admin", label: isVi ? "Quản trị Hệ thống" : "Admin Dashboard", icon: ShieldCheck, badge: "Admin", badgeColor: "red" },
+    { href: "/jobs", label: isVi ? "Trang Việc làm" : "Public Jobs", icon: Briefcase },
+  ];
+
+  const navLinks = currentRole === "admin" ? adminNav : currentRole === "candidate" ? candidateNav : recruiterNav;
 
   // Dropdown hover & magnetic sliding pill state
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
@@ -784,12 +791,14 @@ export function Navbar() {
                         />
                         <span
                           className={
-                            currentRole === "candidate"
+                            currentRole === "admin"
+                              ? "text-amber-600 font-bold"
+                              : currentRole === "candidate"
                               ? "text-emerald-600 font-semibold"
                               : "text-blue-600 font-semibold"
                           }
                         >
-                          {currentRole === "candidate" ? "Ứng viên" : "Tuyển dụng"}
+                          {currentRole === "admin" ? "Quản trị" : currentRole === "candidate" ? "Ứng viên" : "Tuyển dụng"}
                         </span>
                       </span>
                     </div>
@@ -800,19 +809,25 @@ export function Navbar() {
                     <div className="absolute right-0 mt-2 w-[calc(100vw-32px)] sm:w-64 max-w-xs bg-white rounded-xl shadow-xl border border-zinc-200 py-2 z-50 animate-in fade-in">
                       <div className="px-4 py-2.5 border-b border-zinc-100">
                         <p className="text-sm font-semibold text-zinc-950">
-                          {currentRole === "candidate" ? candidate.name : recruiter.name}
+                          {currentRole === "admin" ? admin?.name : currentRole === "candidate" ? candidate.name : recruiter.name}
                         </p>
                         <p className="text-xs text-zinc-500 truncate">
-                          {currentRole === "candidate" ? candidate.email : recruiter.email}
+                          {currentRole === "admin" ? admin?.email : currentRole === "candidate" ? candidate.email : recruiter.email}
                         </p>
                         <span
                           className={`inline-block mt-1.5 px-2 py-0.5 text-[10px] font-medium rounded border ${
-                            currentRole === "candidate"
+                            currentRole === "admin"
+                              ? "bg-amber-50 text-amber-800 border-amber-300 font-bold"
+                              : currentRole === "candidate"
                               ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                               : "bg-blue-50 text-blue-700 border-blue-200"
                           }`}
                         >
-                          {currentRole === "candidate"
+                          {currentRole === "admin"
+                            ? isVi
+                              ? "Quản trị viên Hệ thống (Admin)"
+                              : "System Administrator"
+                            : currentRole === "candidate"
                             ? isVi
                               ? "Tài khoản Ứng viên"
                               : "Candidate Account"
@@ -869,40 +884,86 @@ export function Navbar() {
                           <span>{isVi ? "Giả lập phỏng vấn AI" : "AI Adaptive Interview"}</span>
                         </Link>
 
-                        <div className="border-t border-zinc-100 my-1.5 pt-1.5">
-                          {/* Role Switch */}
-                          <button
-                            onClick={async () => {
-                              const { switchDemoRole } = useAppStore.getState();
-                              const nextRole = currentRole === "candidate" ? "recruiter" : "candidate";
-                              setShowUserMenu(false);
-                              await switchDemoRole(nextRole);
-                              if (nextRole === "recruiter") {
-                                router.push("/recruiter/jobs");
-                              } else {
-                                router.push("/jobs");
-                              }
-                            }}
-                            className="w-[calc(100%-8px)] text-left px-3.5 py-2 mx-1 rounded-lg text-zinc-900 hover:bg-zinc-100 font-medium flex items-center justify-between cursor-pointer transition group"
-                          >
-                            <span className="flex items-center gap-2.5">
-                              <div className="p-1.5 rounded-md bg-zinc-100 text-zinc-900 group-hover:rotate-180 transition-all duration-300 shrink-0">
-                                <ArrowLeftRight className="w-3.5 h-3.5" />
-                              </div>
-                              <span>
-                                {currentRole === "candidate"
-                                  ? isVi
-                                    ? "Chuyển sang Tuyển dụng"
-                                    : "Switch to Recruiter"
-                                  : isVi
-                                  ? "Chuyển sang Ứng viên"
-                                  : "Switch to Candidate"}
+                        <div className="border-t border-zinc-100 my-1.5 pt-1.5 space-y-1">
+                          {/* Admin Portal Shortcut */}
+                          {currentRole !== "admin" ? (
+                            <Link
+                              href="/admin"
+                              onClick={async () => {
+                                const { switchDemoRole } = useAppStore.getState();
+                                setShowUserMenu(false);
+                                await switchDemoRole("admin");
+                              }}
+                              className="w-[calc(100%-8px)] text-left px-3.5 py-2 mx-1 rounded-lg text-amber-900 bg-amber-50/70 hover:bg-amber-100/70 font-semibold flex items-center justify-between cursor-pointer transition group"
+                            >
+                              <span className="flex items-center gap-2.5">
+                                <div className="p-1.5 rounded-md bg-amber-200 text-amber-900 shrink-0">
+                                  <ShieldCheck className="w-3.5 h-3.5" />
+                                </div>
+                                <span className="text-xs">
+                                  {isVi ? "Vào Trang Quản Trị" : "Admin Dashboard"}
+                                </span>
                               </span>
-                            </span>
-                            <span className="text-[10px] font-mono bg-zinc-100 text-zinc-800 border border-zinc-200 px-1.5 py-0.5 rounded">
-                              {isVi ? "Đổi" : "Switch"}
-                            </span>
-                          </button>
+                              <span className="text-[10px] font-bold bg-amber-200 text-amber-950 px-1.5 py-0.5 rounded">
+                                Admin
+                              </span>
+                            </Link>
+                          ) : (
+                            <button
+                              onClick={async () => {
+                                const { switchDemoRole } = useAppStore.getState();
+                                setShowUserMenu(false);
+                                await switchDemoRole("candidate");
+                                router.push("/jobs");
+                              }}
+                              className="w-[calc(100%-8px)] text-left px-3.5 py-2 mx-1 rounded-lg text-emerald-800 bg-emerald-50/70 hover:bg-emerald-100/70 font-semibold flex items-center justify-between cursor-pointer transition group"
+                            >
+                              <span className="flex items-center gap-2.5">
+                                <div className="p-1.5 rounded-md bg-emerald-200 text-emerald-800 shrink-0">
+                                  <ArrowLeftRight className="w-3.5 h-3.5" />
+                                </div>
+                                <span className="text-xs">
+                                  {isVi ? "Về giao diện Ứng viên" : "Exit to Candidate"}
+                                </span>
+                              </span>
+                            </button>
+                          )}
+
+                          {/* Role Switch */}
+                          {currentRole !== "admin" && (
+                            <button
+                              onClick={async () => {
+                                const { switchDemoRole } = useAppStore.getState();
+                                const nextRole = currentRole === "candidate" ? "recruiter" : "candidate";
+                                setShowUserMenu(false);
+                                await switchDemoRole(nextRole);
+                                if (nextRole === "recruiter") {
+                                  router.push("/recruiter/jobs");
+                                } else {
+                                  router.push("/jobs");
+                                }
+                              }}
+                              className="w-[calc(100%-8px)] text-left px-3.5 py-2 mx-1 rounded-lg text-zinc-900 hover:bg-zinc-100 font-medium flex items-center justify-between cursor-pointer transition group"
+                            >
+                              <span className="flex items-center gap-2.5">
+                                <div className="p-1.5 rounded-md bg-zinc-100 text-zinc-900 group-hover:rotate-180 transition-all duration-300 shrink-0">
+                                  <ArrowLeftRight className="w-3.5 h-3.5" />
+                                </div>
+                                <span>
+                                  {currentRole === "candidate"
+                                    ? isVi
+                                      ? "Chuyển sang Tuyển dụng"
+                                      : "Switch to Recruiter"
+                                    : isVi
+                                    ? "Chuyển sang Ứng viên"
+                                    : "Switch to Candidate"}
+                                </span>
+                              </span>
+                              <span className="text-[10px] font-mono bg-zinc-100 text-zinc-800 border border-zinc-200 px-1.5 py-0.5 rounded">
+                                {isVi ? "Đổi" : "Switch"}
+                              </span>
+                            </button>
+                          )}
 
                           {/* Log Out */}
                           <button

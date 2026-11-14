@@ -40,4 +40,13 @@ public interface JobRepository extends JpaRepository<Job, UUID> {
 
     // Ownership check
     Optional<Job> findByIdAndCompanyId(UUID jobId, UUID companyId);
+
+    // Admin queries
+    long countByJobStatus(JobStatus jobStatus);
+
+    Page<Job> findByJobStatus(JobStatus jobStatus, Pageable pageable);
+
+    Page<Job> findByTitleContainingIgnoreCase(String title, Pageable pageable);
+
+    Page<Job> findByJobStatusAndTitleContainingIgnoreCase(JobStatus jobStatus, String title, Pageable pageable);
 }

@@ -45,8 +45,15 @@ interface AppState {
 
   candidate: CandidateUser;
   recruiter: RecruiterUser;
+  admin: {
+    id: string;
+    name: string;
+    email: string;
+    avatar: string;
+  };
   updateCandidate: (data: Partial<CandidateUser>) => void;
   updateRecruiter: (data: Partial<RecruiterUser>) => void;
+  updateAdmin: (data: Partial<{ id: string; name: string; email: string; avatar: string }>) => void;
 
   savedJobIds: string[];
   toggleSaveJob: (jobId: string) => void;
@@ -468,11 +475,21 @@ export const useAppStore = create<AppState>((set, get) => ({
             }
           : state.recruiter;
 
+      const updatedAdmin =
+        targetRole === "admin" && customUser
+          ? {
+              ...state.admin,
+              name: customUser.name || state.admin.name,
+              email: customUser.email || state.admin.email,
+            }
+          : state.admin;
+
       return {
         isAuthenticated: true,
         currentRole: targetRole,
         candidate: updatedCandidate,
         recruiter: updatedRecruiter,
+        admin: updatedAdmin,
         isAuthModalOpen: false,
       };
     }),
@@ -521,6 +538,12 @@ export const useAppStore = create<AppState>((set, get) => ({
           companyLogo: "",
           companyWebsite: "",
         },
+        admin: {
+          id: "",
+          name: "",
+          email: "",
+          avatar: "",
+        },
       });
     }
   },
@@ -564,7 +587,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     try {
       set({ isLoadingAuth: true });
       const user = await getMeApi();
-      const role: UserRole = user.role.toLowerCase() === "recruiter" ? "recruiter" : "candidate";
+      const roleLower = user.role.toLowerCase();
+      const role: UserRole = roleLower === "admin" ? "admin" : roleLower === "recruiter" ? "recruiter" : "candidate";
 
       // If candidate, attempt fetching backend profile
       let candProfile: any = null;
@@ -638,6 +662,15 @@ export const useAppStore = create<AppState>((set, get) => ({
           role === "recruiter"
             ? { ...state.recruiter, id: user.id, name: user.fullName, email: user.email }
             : state.recruiter,
+        admin:
+          role === "admin"
+            ? {
+                id: user.id,
+                name: user.fullName,
+                email: user.email,
+                avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(user.fullName || "Admin")}&background=4F46E5&color=fff`,
+              }
+            : state.admin,
       }));
 
       // If candidate, attempt fetching backend CVs
@@ -673,7 +706,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     try {
       set({ isLoadingAuth: true, authError: null });
       const res = await loginApi({ email, password });
-      const role: UserRole = res.user.role.toLowerCase() === "recruiter" ? "recruiter" : "candidate";
+      const roleLower = res.user.role.toLowerCase();
+      const role: UserRole = roleLower === "admin" ? "admin" : roleLower === "recruiter" ? "recruiter" : "candidate";
 
       let candProfile: any = null;
       if (role === "candidate") {
@@ -753,6 +787,15 @@ export const useAppStore = create<AppState>((set, get) => ({
                   `https://ui-avatars.com/api/?name=${encodeURIComponent(res.user.fullName || "Recruiter")}&background=0D8ABC&color=fff`,
               }
             : state.recruiter,
+        admin:
+          role === "admin"
+            ? {
+                id: res.user.id,
+                name: res.user.fullName,
+                email: res.user.email,
+                avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(res.user.fullName || "Admin")}&background=4F46E5&color=fff`,
+              }
+            : state.admin,
       }));
 
       if (role === "candidate") {
@@ -792,6 +835,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   switchDemoRole: async (role) => {
     get().setRole(role);
+    set({ isAuthenticated: true });
     return { success: true };
   },
 
@@ -910,6 +954,18 @@ export const useAppStore = create<AppState>((set, get) => ({
   updateRecruiter: (data) =>
     set((state) => ({
       recruiter: { ...state.recruiter, ...data },
+    })),
+
+  admin: {
+    id: "admin-master",
+    name: "Quản trị viên Hệ thống",
+    email: "admin@jobmatch.ai",
+    avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
+  },
+
+  updateAdmin: (data) =>
+    set((state) => ({
+      admin: { ...state.admin, ...data },
     })),
 
   savedJobIds: getInitialSavedJobs(),
