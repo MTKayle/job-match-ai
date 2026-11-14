@@ -43,6 +43,7 @@ export interface InterviewSocketState {
 }
 
 export function getWsBaseUrl(): string {
+  console.warn("[getWsBaseUrl] env var:", process.env.NEXT_PUBLIC_INTERVIEW_WS_URL, "window.location:", typeof window !== "undefined" ? window.location.href : "SSR");
   if (process.env.NEXT_PUBLIC_INTERVIEW_WS_URL) {
     return process.env.NEXT_PUBLIC_INTERVIEW_WS_URL;
   }
@@ -104,7 +105,7 @@ export function useInterviewSocket({
     try {
       const baseUrl = getWsBaseUrl();
       const wsUrl = `${baseUrl}/ws/interview/${sessionId}?token=${encodeURIComponent(token)}`;
-      console.log(`[useInterviewSocket] Connecting to: ${wsUrl}`);
+      console.warn(`[useInterviewSocket] Connecting to: ${wsUrl}`);
       const ws = new WebSocket(wsUrl);
       ws.binaryType = "arraybuffer";
       socketRef.current = ws;
