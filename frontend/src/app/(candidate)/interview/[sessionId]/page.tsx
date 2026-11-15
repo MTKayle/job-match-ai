@@ -136,7 +136,7 @@ export default function LiveInterviewSessionPage({
         setLoadingSession(false);
       })
       .catch((err) => {
-        console.error("Failed to load interview session:", err);
+        console.warn("Failed to load interview session:", err);
         setSessionError("Không tìm thấy phiên phỏng vấn hoặc phiên đã kết thúc.");
         setLoadingSession(false);
       });

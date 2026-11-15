@@ -290,7 +290,7 @@ export function useInterviewSocket({
         }
       };
     } catch (err) {
-      console.error("Failed to establish WebSocket:", err);
+      console.warn("Failed to establish WebSocket:", err);
       setStatus("ERROR");
       setLastError("Không thể khởi tạo WebSocket.");
     }

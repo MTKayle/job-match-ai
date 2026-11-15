@@ -166,7 +166,7 @@ function InterviewSetupContent() {
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Không thể khởi tạo phòng phỏng vấn. Vui lòng thử lại.";
       setErrorMessage(msg);
-      console.error("Failed to create interview session:", err);
+      console.warn("Failed to create interview session:", err);
       setLoading(false);
     }
   };

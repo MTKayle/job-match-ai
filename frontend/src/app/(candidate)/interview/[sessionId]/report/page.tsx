@@ -77,7 +77,7 @@ export default function InterviewReportPage({
 
         setParsedReport(rubric);
       } catch (err: unknown) {
-        console.error("Failed to load interview report:", err);
+        console.warn("Failed to load interview report:", err);
         // Fallback: Try loading session details
         try {
           const session = await getInterviewSessionApi(sessionId);
