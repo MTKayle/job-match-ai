@@ -120,7 +120,9 @@ def _make_mock_gemini():
     mock_live.__aexit__ = AsyncMock(return_value=False)
     mock_live.send_audio = AsyncMock()
     mock_live.send_audio_stream_end = AsyncMock()
-    mock_live.send_text = AsyncMock()
+    mock_live.send_text = AsyncMock()
+    mock_live.send_client_content = AsyncMock()
+    mock_live.send_turn_complete = AsyncMock()
 
     async def _empty_receive():
         return

@@ -1,10 +1,30 @@
-"""Interview Engine – 3-stage realistic AI interview workflow.
+"""Interview Engine – Realistic AI interview workflow harmonized with Phase 4 Architecture.
 
-Stages:
-  1. Verify CV & Projects: Authenticate claimed projects, tech stacks, and real hands-on contributions.
-  2. Technical Deep Dive: Probe core architectural, performance, and problem-solving depth on required skills.
-  3. Skill Gap Probing: Target missing or weak skills identified in the JD/match analysis.
-  4. Final Assessment / Summary: Synthesise Q&A exchanges, calculate overall score, and generate recruiter report.
+Phase 4 State Machine Architecture:
+The interview engine operates under a dynamic 9-canonical-stage state machine
+coordinated with turn budgets and seniority level calibration:
+  1. INTRODUCTION: Welcome candidate, confirm role context and environment readiness.
+  2. CV_VERIFICATION: Authenticate claimed projects, tech stacks, and hands-on contributions.
+     (Skipped in Pure JD practice mode when has_cv=False).
+  3. ROLE_ALIGNMENT: Confirm motivation, role expectations, and domain alignment.
+  4. TECHNICAL_DEEP_DIVE: Probe core architectural depth, concurrency, data structures, and edge cases.
+  5. SKILL_GAP_PROBING: Target weak or unverified skills identified in JD/CV gap analysis.
+  6. PROBLEM_SOLVING: Real-world engineering system challenges and trade-offs (escalated for Senior+).
+  7. BEHAVIORAL: Ownership, incident response, collaboration, and STAR methodology.
+  8. CLOSING: Interview wrap-up, candidate Q&A, and transition to evaluation.
+  9. COMPLETED: Session complete; synthesize turn exchanges into 5-criteria rubric evaluation report.
+
+Turn Budget Model:
+- Total session turn limit is controlled by `max_questions` (default 5).
+- Runtime progression tracks `current_question_number`, `turns_in_state`, and `followups_in_state`.
+- Pure JD Practice Mode (`has_cv=False`): Bypasses CV verification and initiates directly
+  with Stage 2 (Technical Deep Dive).
+
+Backward-Compatible Legacy Aliases:
+- STAGE_1_VERIFY_CV = "VERIFY_CV_PROJECTS"  (maps to CV_VERIFICATION)
+- STAGE_2_DEEP_DIVE = "TECHNICAL_DEEP_DIVE" (maps to TECHNICAL_DEEP_DIVE)
+- STAGE_3_SKILL_GAP = "SKILL_GAP_PROBING"   (maps to SKILL_GAP_PROBING)
+- STAGE_4_SUMMARY   = "SUMMARY"             (maps to COMPLETED)
 
 Design principles:
 - **Full alignment with Java backend**: Matches DTO schemas in `com.jobmatch.core.client.dto`
@@ -63,10 +83,18 @@ class QuestionType:
 
 
 class RecommendationLevel:
+    # Legacy recommendation levels
     STRONGLY_RECOMMEND = "STRONGLY_RECOMMEND"
     RECOMMEND = "RECOMMEND"
     NEUTRAL = "NEUTRAL"
     NOT_RECOMMEND = "NOT_RECOMMEND"
+
+    # Canonical Phase 4 hiring verdict aliases (harmonized with evaluator.py)
+    STRONG_HIRE = "STRONG_HIRE"
+    HIRE = "HIRE"
+    LEAN_HIRE = "LEAN_HIRE"
+    LEAN_NO_HIRE = "LEAN_NO_HIRE"
+    NO_HIRE = "NO_HIRE"
 
 
 # ---------------------------------------------------------------------------
@@ -94,7 +122,12 @@ class InterviewQuestion(BaseModel):
     )
     stage: str = Field(
         default=InterviewStage.STAGE_1_VERIFY_CV,
-        description="Interview stage: 'VERIFY_CV_PROJECTS', 'TECHNICAL_DEEP_DIVE', 'SKILL_GAP_PROBING'.",
+        description=(
+            "Interview stage: Phase 4 canonical stages ('INTRODUCTION', 'CV_VERIFICATION', "
+            "'ROLE_ALIGNMENT', 'TECHNICAL_DEEP_DIVE', 'SKILL_GAP_PROBING', 'PROBLEM_SOLVING', "
+            "'BEHAVIORAL', 'CLOSING', 'COMPLETED') or legacy aliases ('VERIFY_CV_PROJECTS', "
+            "'TECHNICAL_DEEP_DIVE', 'SKILL_GAP_PROBING', 'SUMMARY')."
+        ),
     )
     related_skill: str | None = Field(
         default=None,
@@ -617,12 +650,36 @@ Score: {exchange.score:.2f}
     level_framing_text = f"\n- LEVEL CALIBRATION ({norm_level}): {framing.framing_instruction}"
 
     stage_instructions = ""
-    if stage == InterviewStage.STAGE_3_SKILL_GAP:
+    if stage in (InterviewStage.SKILL_GAP_PROBING, InterviewStage.STAGE_3_SKILL_GAP):
         stage_instructions = f"""STAGE 3: SKILL GAP PROBING
 - The JD requires skills where the candidate showed little or no evidence in their CV: {session_ctx.skill_gap}.
 - Focus on testing candidate's fundamental understanding or ability to adapt to: '{target_skill_hint or "unverified core requirements"}'.
 - Probe whether they have unlisted experience, understand core concepts/trade-offs, or how they would learn/apply it in a real production scenario.{level_framing_text}
 - 'stage' must be 'SKILL_GAP_PROBING'.
+"""
+    elif stage == InterviewStage.PROBLEM_SOLVING:
+        stage_instructions = f"""ACTIVE STAGE: PROBLEM SOLVING & SYSTEM CHALLENGE
+- Pose a concrete real-world engineering / architectural problem with specific constraints (e.g. throughput, latency, partial failures).
+- Require the candidate to reason aloud through their solution, data flow, error handling, and trade-offs.{level_framing_text}
+- 'stage' must be 'PROBLEM_SOLVING'.
+"""
+    elif stage == InterviewStage.BEHAVIORAL:
+        stage_instructions = f"""ACTIVE STAGE: BEHAVIORAL & OWNERSHIP (STAR METHOD)
+- Ask 1 realistic behavioral question evaluating ownership, incident troubleshooting, cross-functional collaboration, or handling technical disagreements.
+- Structure for the STAR method: Situation, Task, Action, Result.{level_framing_text}
+- 'stage' must be 'BEHAVIORAL'.
+"""
+    elif stage == InterviewStage.CLOSING:
+        stage_instructions = f"""ACTIVE STAGE: CLOSING & CANDIDATE QUESTIONS
+- Wrap up the interview gracefully.
+- Acknowledge their effort, invite any final quick question or thought, and explain next steps.{level_framing_text}
+- 'stage' must be 'CLOSING'.
+"""
+    elif is_cv_verification_stage(stage) and session_ctx.has_cv:
+        stage_instructions = f"""STAGE 1: CV & PROJECT VERIFICATION
+- Authenticate the candidate's actual hands-on contribution to a specific project or work history item from their CV.
+- Ask a sharp, conversational, and direct question asking them to explain their personal architectural decisions and implementation details.{level_framing_text}
+- 'stage' must be 'VERIFY_CV_PROJECTS'.
 """
     else:
         stage_instructions = f"""STAGE 2: TECHNICAL DEEP DIVE
@@ -757,11 +814,35 @@ def fallback_opening_question(
     cv_ctx: dict[str, Any],
     jd_ctx: dict[str, Any],
     session_id: UUID | None = None,
+    has_cv: bool = True,
 ) -> InterviewQuestion:
     """Deterministic fallback opening question when LLM is offline."""
     projects = cv_ctx.get("projects") or []
     experiences = cv_ctx.get("experiences") or []
     req_skills = jd_ctx.get("required_skills") or []
+
+    if not has_cv:
+        if req_skills:
+            skill = req_skills[0]
+            content = (
+                f"In the context of our requirements for {skill}, could you describe a production "
+                f"system where you implemented this technology and how you ensured high reliability?"
+            )
+            related_skill = skill
+        else:
+            content = (
+                "Could you walk me through an end-to-end production architecture you designed and "
+                "the key performance trade-offs you evaluated?"
+            )
+            related_skill = "System Architecture"
+        return InterviewQuestion(
+            question_id=uuid.uuid4(),
+            content=content,
+            type=QuestionType.TECHNICAL,
+            stage=InterviewStage.STAGE_2_DEEP_DIVE,
+            related_skill=related_skill,
+            sequence_number=1,
+        )
 
     if projects:
         top_project = projects[0]
@@ -810,12 +891,12 @@ def fallback_next_question(
     cv_ctx: dict[str, Any] | None = None,
     jd_ctx: dict[str, Any] | None = None,
 ) -> InterviewQuestion:
-    """Deterministic fallback next question for Stage 2 or Stage 3."""
+    """Deterministic fallback next question for Phase 4 canonical stages."""
     seq = session_ctx.current_question_number
     req_skills = (jd_ctx or {}).get("required_skills") or []
     gaps = session_ctx.skill_gap
 
-    if stage == InterviewStage.STAGE_3_SKILL_GAP and gaps:
+    if stage in (InterviewStage.SKILL_GAP_PROBING, InterviewStage.STAGE_3_SKILL_GAP) and gaps:
         target_skill = gaps[(seq - 1) % len(gaps)]
         content = (
             f"This role requires practical capability in {target_skill}. Even if you haven't "
@@ -823,6 +904,25 @@ def fallback_next_question(
             f"and what core concepts would you prioritize mastering?"
         )
         related_skill = target_skill
+    elif stage == InterviewStage.PROBLEM_SOLVING:
+        content = (
+            "Suppose your core service experiences an unexpected 10x traffic spike leading to "
+            "database connection exhaustion and elevated p99 latencies. How do you isolate the bottleneck, "
+            "and what architectural safeguards do you introduce?"
+        )
+        related_skill = "System Resilience & Problem Solving"
+    elif stage == InterviewStage.BEHAVIORAL:
+        content = (
+            "Tell me about a time when you and a teammate or tech lead strongly disagreed on an "
+            "architectural decision. How did you resolve the disagreement, and what was the outcome?"
+        )
+        related_skill = "Collaboration & Conflict Resolution"
+    elif stage == InterviewStage.CLOSING:
+        content = (
+            "Thank you for sharing your experiences and technical reasoning today. Do you have any "
+            "questions about the role, our engineering architecture, or the team culture?"
+        )
+        related_skill = "Closing & Candidate Questions"
     elif req_skills:
         target_skill = req_skills[(seq - 1) % len(req_skills)]
         content = (
@@ -840,7 +940,7 @@ def fallback_next_question(
     return InterviewQuestion(
         question_id=uuid.uuid4(),
         content=content,
-        type=QuestionType.TECHNICAL,
+        type=QuestionType.BEHAVIORAL if stage == InterviewStage.BEHAVIORAL else QuestionType.TECHNICAL,
         stage=stage,
         related_skill=related_skill,
         sequence_number=seq,
@@ -947,7 +1047,7 @@ def fallback_summary(
 
 
 class InterviewEngine:
-    """Orchestrates 3-stage realistic AI interview conversations and summaries."""
+    """Orchestrates Phase 4 realistic AI interview conversations and summaries."""
 
     def __init__(self, provider: AIProvider) -> None:
         self.provider = provider
@@ -958,26 +1058,32 @@ class InterviewEngine:
         jd_data: Any,
         skill_gap: list[str] | None = None,
         session_id: UUID | str | None = None,
+        has_cv: bool = True,
     ) -> InterviewQuestion:
-        """Stage 1: Generate opening question verifying candidate's projects and CV claims."""
+        """Stage 1: Generate opening question verifying candidate's projects and CV claims, or Stage 2 for Pure JD."""
         cv_ctx = normalize_cv_context(cv_data)
         jd_ctx = normalize_jd_context(jd_data)
         parsed_sid = UUID(str(session_id)) if session_id else None
 
-        prompt = build_opening_question_prompt(cv_ctx, jd_ctx, skill_gap)
+        prompt = build_opening_question_prompt(cv_ctx, jd_ctx, skill_gap, has_cv=has_cv)
+        target_stage = (
+            InterviewStage.STAGE_1_VERIFY_CV
+            if has_cv
+            else InterviewStage.STAGE_2_DEEP_DIVE
+        )
 
         try:
             result = await self.provider.generate_structured(prompt, InterviewQuestion)
             if not result.content:
                 logger.warning("Gemini returned empty opening question; applying fallback.")
-                return fallback_opening_question(cv_ctx, jd_ctx, parsed_sid)
+                return fallback_opening_question(cv_ctx, jd_ctx, parsed_sid, has_cv=has_cv)
 
             result.sequence_number = 1
-            result.stage = InterviewStage.STAGE_1_VERIFY_CV
+            result.stage = target_stage
             return result
         except Exception as exc:
             logger.warning("generate_opening_question failed, falling back: %s", exc)
-            return fallback_opening_question(cv_ctx, jd_ctx, parsed_sid)
+            return fallback_opening_question(cv_ctx, jd_ctx, parsed_sid, has_cv=has_cv)
 
     async def evaluate_answer(
         self,
@@ -1016,16 +1122,24 @@ class InterviewEngine:
         cv_data: Any = None,
         jd_data: Any = None,
     ) -> InterviewQuestion:
-        """Dynamically generate next question adapting to Stage 2 or Stage 3."""
+        """Dynamically generate next question adapting to Phase 4 canonical stages."""
         session_ctx = normalize_session_context(session_context)
         cv_ctx = normalize_cv_context(cv_data) if cv_data else {}
         jd_ctx = normalize_jd_context(jd_data) if jd_data else {}
 
-        stage = compute_stage_for_question(
-            session_ctx.current_question_number,
-            session_ctx.max_questions,
-            session_ctx.skill_gap,
-        )
+        if session_ctx.current_state in (
+            InterviewStage.PROBLEM_SOLVING,
+            InterviewStage.BEHAVIORAL,
+            InterviewStage.CLOSING,
+        ):
+            stage = session_ctx.current_state
+        else:
+            stage = compute_stage_for_question(
+                session_ctx.current_question_number,
+                session_ctx.max_questions,
+                session_ctx.skill_gap,
+                has_cv=session_ctx.has_cv,
+            )
 
         prompt = build_next_question_prompt(session_ctx, stage, cv_ctx, jd_ctx)
 

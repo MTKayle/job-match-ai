@@ -205,16 +205,18 @@ async def interview_ws_endpoint(
 
 async def _advance_turn_after_candidate_text(tracker: SessionTurnTracker, text: str) -> None:
     try:
-        await tracker.finalize_current_turn()
-        await tracker.init_turn()
+        if tracker.has_candidate_answer:
+            await tracker.finalize_current_turn()
+            await tracker.init_turn()
     except Exception as exc:
         logger.warning("Error advancing turn after candidate text: %s", exc)
 
 
 async def _advance_turn_after_audio_end(tracker: SessionTurnTracker) -> None:
     try:
-        await tracker.finalize_current_turn()
-        await tracker.init_turn()
+        if tracker.has_candidate_answer:
+            await tracker.finalize_current_turn()
+            await tracker.init_turn()
     except Exception as exc:
         logger.warning("Error advancing turn after audio end: %s", exc)
 
@@ -247,9 +249,11 @@ async def _candidate_to_gemini(
                         if isinstance(data, dict):
                             ctrl_type = data.get("type", "")
                             if ctrl_type == "AUDIO_STREAM_END":
+                                logger.info("Candidate ended audio stream for session %s", session_id)
                                 await gemini.send_audio_stream_end()
-                                await tracker.flush_candidate_transcript()
-                                asyncio.create_task(_advance_turn_after_audio_end(tracker))
+                                # Decouple AUDIO_STREAM_END from premature turn finalization:
+                                # Do NOT immediately advance turn or finalize with empty candidate buffer on AUDIO_STREAM_END.
+                                # Turn progression is aligned with candidate transcript capture and AI response delivery.
                             elif ctrl_type == "COMPLETE":
                                 logger.info("Client requested COMPLETE: session=%s", session_id)
                                 await tracker.flush_ai_transcript()
@@ -314,6 +318,14 @@ async def _gemini_to_candidate(
             if not content:
                 continue
 
+            # When AI begins generating next response after candidate answered, advance turn
+            if (content.output_transcription or content.model_turn) and tracker.has_candidate_answer:
+                try:
+                    await tracker.finalize_current_turn()
+                    await tracker.init_turn()
+                except Exception as advance_err:
+                    logger.warning("Error advancing turn on AI response start: %s", advance_err)
+
             # Audio output — forward ALL parts in each event
             if content.model_turn:
                 for part in content.model_turn.parts:
@@ -343,13 +355,15 @@ async def _gemini_to_candidate(
             # Final input transcription (candidate speech → text)
             input_obj = getattr(content, "input_transcription", None)
             if input_obj and getattr(input_obj, "text", None):
-                cand_text = str(input_obj.text)
-                await tracker.on_candidate_transcript(cand_text)
-                await websocket.send_json({
-                    "type": "CANDIDATE_TRANSCRIPT",
-                    "text": cand_text,
-                    "isInterim": False,
-                })
+                cand_text = str(input_obj.text).strip()
+                if cand_text:
+                    await tracker.on_candidate_transcript(cand_text)
+                    await tracker.flush_candidate_transcript()
+                    await websocket.send_json({
+                        "type": "CANDIDATE_TRANSCRIPT",
+                        "text": cand_text,
+                        "isInterim": False,
+                    })
 
             # VAD interruption signal
             if content.interrupted:

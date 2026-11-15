@@ -92,18 +92,29 @@ class GeminiLiveSession:
         )
 
     async def send_text(self, text: str, end_of_turn: bool = True) -> None:
-        """Forward candidate text or system kickoff to Gemini Live."""
+        """Forward candidate text or system kickoff to Gemini Live via client_content."""
         if self._session is None:
             raise RuntimeError("GeminiLiveSession is not active. Use as async context manager.")
-        await self._session.send_realtime_input(text=text)
-        if end_of_turn:
-            await self._session.send_realtime_input(audio_stream_end=True)
+        await self._session.send_client_content(
+            turns=types.Content(
+                role="user",
+                parts=[types.Part(text=text)],
+            ),
+            turn_complete=end_of_turn,
+        )
 
     async def send_audio_stream_end(self) -> None:
-        """Signal end of candidate's audio turn (Hybrid VAD)."""
+        """Signal end of candidate's audio turn (Hybrid VAD) and prompt Gemini response."""
         if self._session is None:
             raise RuntimeError("GeminiLiveSession is not active. Use as async context manager.")
         await self._session.send_realtime_input(audio_stream_end=True)
+        await self._session.send_client_content(turn_complete=True)
+
+    async def send_turn_complete(self) -> None:
+        """Explicitly instruct Gemini Live to generate response on accumulated input."""
+        if self._session is None:
+            raise RuntimeError("GeminiLiveSession is not active. Use as async context manager.")
+        await self._session.send_client_content(turn_complete=True)
 
     async def receive(self) -> AsyncIterator[Any]:
         """Yield raw Gemini Live response events."""

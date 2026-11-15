@@ -240,13 +240,12 @@ class TurnManager:
             async with SessionLocal() as local_db:
                 return await _execute(local_db)
         except Exception as exc:
-            logger.warning("TurnManager.start_or_get_turn DB warning: %s", exc)
+            logger.warning("TurnManager.complete_turn DB warning: %s", exc)
             return InterviewTurn(
                 id=uuid4(),
                 session_id=session_id,
                 turn_index=turn_index,
-                stage=stage,
-                question_text=question_text,
+                candidate_transcript=candidate_transcript.strip(),
                 created_at=datetime.now(UTC),
             )
 
@@ -351,6 +350,8 @@ class SessionTurnTracker:
 
         self._ai_buffer: list[str] = []
         self._candidate_buffer: list[str] = []
+        self._current_turn_ai_text: list[str] = []
+        self._current_turn_candidate_text: list[str] = []
         self.completed_turns: list[dict[str, Any]] = []
 
     async def _ensure_turn_initialized(self, db: AsyncSession | None = None) -> None:
@@ -381,6 +382,7 @@ class SessionTurnTracker:
             if self._candidate_buffer:
                 await self.flush_candidate_transcript(active_db)
             self._ai_buffer.append(clean)
+            self._current_turn_ai_text.append(clean)
 
     async def on_candidate_transcript(self, text: str, db: AsyncSession | None = None) -> None:
         """Handle incoming Candidate speech transcript segment (buffers in-memory)."""
@@ -391,6 +393,7 @@ class SessionTurnTracker:
             if self._ai_buffer:
                 await self.flush_ai_transcript(active_db)
             self._candidate_buffer.append(clean)
+            self._current_turn_candidate_text.append(clean)
 
     async def flush_ai_transcript(self, db: AsyncSession | None = None) -> InterviewTranscript | None:
         """Commit buffered AI speech as a single complete utterance row in DB."""
@@ -447,15 +450,15 @@ class SessionTurnTracker:
         active_db = db or self.db
         await self._ensure_turn_initialized(active_db)
 
-        # Snapshot full text before flushing
-        ai_question = " ".join(self._ai_buffer).strip()
-        candidate_answer = " ".join(self._candidate_buffer).strip()
-
-        # Flush any uncommitted utterance rows
+        # Flush any uncommitted utterance rows to DB
         if self._ai_buffer:
             await self.flush_ai_transcript(active_db)
         if self._candidate_buffer:
             await self.flush_candidate_transcript(active_db)
+
+        # Retrieve full text from turn accumulators (retained across flushes)
+        ai_question = " ".join(self._current_turn_ai_text).strip()
+        candidate_answer = " ".join(self._current_turn_candidate_text).strip()
 
         turn = await TurnManager.complete_turn(
             session_id=self.session_id,
@@ -489,12 +492,19 @@ class SessionTurnTracker:
         self.current_turn_id = None
         self._ai_buffer.clear()
         self._candidate_buffer.clear()
+        self._current_turn_ai_text.clear()
+        self._current_turn_candidate_text.clear()
 
         # Update stage for next question
         self.current_stage = determine_stage_for_turn(
             self.has_cv, self.current_turn_index, self.max_questions
         )
         return turn
+
+    @property
+    def has_candidate_answer(self) -> bool:
+        """Return True if current turn has accumulated candidate answer text."""
+        return bool(self._current_turn_candidate_text or self._candidate_buffer)
 
     @property
     def is_finished(self) -> bool:
