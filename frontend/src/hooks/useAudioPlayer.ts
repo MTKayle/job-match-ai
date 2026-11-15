@@ -38,9 +38,10 @@ export function useAudioPlayer(targetSampleRate = 24000): AudioPlayerState {
       analyser.connect(ctx.destination);
       analyserNodeRef.current = analyser;
 
-      // Amplitude measurement loop
+      // Amplitude measurement loop (throttled to ~15 FPS to prevent React render churn & memory leaks)
+      let lastLevelUpdate = 0;
       const dataArray = new Uint8Array(analyser.frequencyBinCount);
-      const updateLevel = () => {
+      const updateLevel = (timestamp: number) => {
         if (!analyserNodeRef.current || !audioContextRef.current) return;
         analyserNodeRef.current.getByteFrequencyData(dataArray);
 
@@ -50,7 +51,11 @@ export function useAudioPlayer(targetSampleRate = 24000): AudioPlayerState {
         }
         const avg = sum / dataArray.length;
         const normalized = Math.min(1.0, (avg / 128.0) * 1.6);
-        setAudioLevel(normalized);
+
+        if (timestamp - lastLevelUpdate >= 66) {
+          lastLevelUpdate = timestamp;
+          setAudioLevel(normalized);
+        }
 
         // Check if anything is still active
         if (activeSourcesRef.current.size === 0 && normalized < 0.01) {
@@ -59,7 +64,7 @@ export function useAudioPlayer(targetSampleRate = 24000): AudioPlayerState {
 
         animFrameRef.current = requestAnimationFrame(updateLevel);
       };
-      updateLevel();
+      animFrameRef.current = requestAnimationFrame(updateLevel);
     }
 
     if (audioContextRef.current.state === "suspended") {
@@ -137,6 +142,10 @@ export function useAudioPlayer(targetSampleRate = 24000): AudioPlayerState {
         setIsPlaying(true);
 
         source.onended = () => {
+          try {
+            source.stop();
+            source.disconnect();
+          } catch {}
           activeSourcesRef.current.delete(source);
           if (activeSourcesRef.current.size === 0) {
             setIsPlaying(false);

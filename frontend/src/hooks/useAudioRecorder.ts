@@ -207,9 +207,10 @@ export function useAudioRecorder(options: AudioRecorderOptions = {}): AudioRecor
       analyser.connect(processor);
       processor.connect(audioCtx.destination);
 
-      // Volume level analysis loop for UI waveform visualizer
+      // Volume level analysis loop for UI waveform visualizer (throttled to ~15 FPS to prevent React render churn & memory leaks)
+      let lastLevelUpdate = 0;
       const dataArray = new Uint8Array(analyser.frequencyBinCount);
-      const updateLevel = () => {
+      const updateLevel = (timestamp: number) => {
         if (!analyserNodeRef.current || !isMountedRef.current) return;
         analyserNodeRef.current.getByteFrequencyData(dataArray);
 
@@ -219,11 +220,15 @@ export function useAudioRecorder(options: AudioRecorderOptions = {}): AudioRecor
         }
         const avg = sum / dataArray.length;
         const normalized = Math.min(1.0, (avg / 128.0) * 1.5);
-        setAudioLevel(isMutedRef.current ? 0 : normalized);
+
+        if (timestamp - lastLevelUpdate >= 66) {
+          lastLevelUpdate = timestamp;
+          setAudioLevel(isMutedRef.current ? 0 : normalized);
+        }
 
         animFrameRef.current = requestAnimationFrame(updateLevel);
       };
-      updateLevel();
+      animFrameRef.current = requestAnimationFrame(updateLevel);
 
       setIsRecording(true);
     } catch (err: unknown) {
