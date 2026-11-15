@@ -37,4 +37,27 @@ public class InterviewQuestion {
     @JsonProperty("sequence_number")
     @JsonAlias({"sequenceNumber", "sequence_number"})
     private int sequenceNumber;
+
+    /**
+     * Interview stage this question belongs to.
+     * Values: VERIFY_CV_PROJECTS | TECHNICAL_DEEP_DIVE | SKILL_GAP_PROBING
+     * Maps to Python InterviewQuestion.stage field in interview_engine.py.
+     */
+    @JsonProperty("stage")
+    @JsonAlias({"stage"})
+    private String stage;
+
+    /**
+     * Whether this is a follow-up question to a previous answer.
+     */
+    @JsonProperty("is_follow_up")
+    @JsonAlias({"isFollowUp", "is_follow_up"})
+    private boolean followUp;
+
+    /**
+     * The question ID this question follows up on (null if not a follow-up).
+     */
+    @JsonProperty("follow_up_to")
+    @JsonAlias({"followUpTo", "follow_up_to"})
+    private UUID followUpTo;
 }

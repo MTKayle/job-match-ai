@@ -10,12 +10,10 @@ import {
   BrainCircuit,
   Target,
   BarChart3,
-  CheckCircle2,
   Clock,
   Play,
   Layers,
   Flame,
-  Zap,
   Code,
   TrendingUp,
   Megaphone,
@@ -23,7 +21,6 @@ import {
   UserCheck,
   Crown,
   ChevronDown,
-  Globe2,
   Building2,
   Briefcase
 } from "lucide-react";
@@ -342,7 +339,7 @@ export default function InterviewHubPage() {
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setSelectedCategory(tab.id as any)}
+                  onClick={() => setSelectedCategory(tab.id as InterviewTrack["category"])}
                   className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                     isActive
                       ? "bg-zinc-900 text-white shadow-md"

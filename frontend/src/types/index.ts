@@ -319,3 +319,6 @@ export interface AppNotification {
   jobId?: string;
   matchScore?: number;
 }
+
+export * from "./interview";
+

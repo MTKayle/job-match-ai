@@ -122,6 +122,7 @@ export function determineRequiredRole(endpoint: string): "candidate" | "recruite
   // Explicit Candidate endpoints
   if (
     endpoint.includes("/api/v1/candidates/") ||
+    endpoint.includes("/api/v1/interviews/") ||
     endpoint.endsWith("/match") ||
     endpoint.includes("/match?") ||
     endpoint.endsWith("/coaching") ||
