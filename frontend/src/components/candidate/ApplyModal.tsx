@@ -17,7 +17,7 @@ interface ApplyModalProps {
 
 export function ApplyModal({ job, matchScore, isOpen, onClose, onSuccess }: ApplyModalProps) {
   const { candidate, cvs, markJobAsApplied } = useAppStore();
-  const fallbackCvId = candidate.primaryCvId || cvs[0]?.id || "c0000000-0000-0000-0000-000000000001";
+  const fallbackCvId = candidate.primaryCvId || cvs[0]?.id || "";
   const [selectedCvId, setSelectedCvId] = useState(fallbackCvId);
   const [notes, setNotes] = useState("");
   const [loading, setLoading] = useState(false);

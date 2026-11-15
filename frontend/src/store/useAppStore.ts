@@ -1088,37 +1088,12 @@ export const useAppStore = create<AppState>((set, get) => ({
         backendConnected: true,
       }));
       return { success: true, cv: newCv };
-    } catch {
-      // Seamless fallback when backend is offline or mock mode
-      const newCv: CV = {
-        id: `cv-${Date.now()}`,
-        candidateId: get().candidate.id,
-        title: file.name.replace(/\.pdf$/i, "") || "CV Mới Tải Lên",
-        fileName: file.name,
-        fileSize: `${(file.size / (1024 * 1024)).toFixed(1)} MB` || "1.2 MB",
-        uploadedAt: new Date().toISOString(),
-        isPrimary: get().cvs.length === 0,
-        pdfUrl: localPdfUrl,
-        source: "upload",
-        extractedData: {
-          fullName: get().candidate.name || "Ứng viên",
-          email: get().candidate.email || "",
-          phone: get().candidate.phone || "",
-          title: get().candidate.title || "Ứng viên",
-          location: get().candidate.location || "Việt Nam",
-          summary: get().candidate.bio || "Hồ sơ đã được lưu trữ trên hệ thống JobMatch AI.",
-          skills: [],
-          experience: [],
-          education: [],
-          certifications: [],
-          languages: ["Tiếng Việt"],
-        },
+    } catch (err: any) {
+      console.error("CV upload failed:", err);
+      return {
+        success: false,
+        error: err?.message || "Không thể tải file CV lên hệ thống. Vui lòng thử lại sau.",
       };
-
-      set((state) => ({
-        cvs: [newCv, ...state.cvs],
-      }));
-      return { success: true, cv: newCv };
     }
   },
 

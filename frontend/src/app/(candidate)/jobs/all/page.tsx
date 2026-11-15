@@ -9,7 +9,6 @@ import { getJobMatchApi } from "@/lib/api/match";
 import { adaptBackendJob } from "@/lib/adapters/jobAdapter";
 import { formatSalary } from "@/lib/utils";
 import {
-  FEATURED_JOBS_LIST,
   CompanyBrandLogo,
 } from "@/components/home/FeaturedJobsSection";
 import {
@@ -126,39 +125,6 @@ function AllJobsContent() {
       } catch {
         // Fallback gracefully
       }
-
-      // Add the prestige featured jobs shown in the user's reference mockup (Shopee, MoMo, FPT, Viettel, etc.)
-      const featuredConverted: GridJobItem[] = FEATURED_JOBS_LIST.map((fj) => ({
-        id: fj.id,
-        brand: fj.brand,
-        title: fj.title,
-        company: fj.company,
-        salary: fj.salary,
-        location: fj.location,
-        experience:
-          fj.experience === "1to2"
-            ? "1-2 năm kinh nghiệm"
-            : fj.experience === "3to5"
-            ? "3-5 năm kinh nghiệm"
-            : fj.experience === "over5"
-            ? "Trên 5 năm kinh nghiệm"
-            : "Không yêu cầu kinh nghiệm",
-        skills: fj.skills,
-        postedTime: fj.postedTime,
-        matchScore: fj.aiScore || Math.floor(Math.random() * 15) + 84, // Realistic 85-99% match
-        badges: fj.badges || (fj.aiScore && fj.aiScore >= 95 ? ["HOT"] : []),
-        workplaceType: "On-site",
-        isBackend: false,
-      }));
-
-      // Avoid duplicates if IDs overlap
-      const existingIds = new Set(combined.map((j) => j.id));
-      featuredConverted.forEach((fj) => {
-        if (!existingIds.has(fj.id)) {
-          combined.push(fj);
-          existingIds.add(fj.id);
-        }
-      });
 
       setAllJobs(combined);
       setLoading(false);

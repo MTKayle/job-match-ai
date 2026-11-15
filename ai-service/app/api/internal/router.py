@@ -1,3 +1,4 @@
+from app.api.internal.interview_router import router as interview_router
 from app.api.internal.matching_router import (
     deep_match_candidate_endpoint,
     deep_match_recruiter_endpoint,
@@ -13,6 +14,7 @@ internal_router = APIRouter(
 )
 
 internal_router.include_router(matching_router)
+internal_router.include_router(interview_router)
 
 # Aliases for /internal/deep-match/* direct path
 internal_router.add_api_route(

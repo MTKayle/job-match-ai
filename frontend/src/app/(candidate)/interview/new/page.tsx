@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAppStore } from "@/store/useAppStore";
 import { listPublicJobsApi } from "@/lib/api/job";
+import { getJobMatchApi } from "@/lib/api/match";
 import { adaptBackendJob } from "@/lib/adapters/jobAdapter";
 import { startInterviewSession } from "@/lib/api/interview";
 import { resolveCompanyLogo } from "@/components/shared/RealtimeSearch";
@@ -120,8 +121,24 @@ function InterviewSetupContent() {
   const selectedJob = jobs.find((j) => j.id === selectedJobId) || jobs[0];
   const selectedCv = cvs.find((c) => c.id === selectedCvId) || cvs[0];
 
-  // Calculate an intuitive mock match rate based on job and CV skills
+  // Real AI Match Score from PostgreSQL + Python Matcher
+  const [realScore, setRealScore] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!selectedJobId) return;
+    getJobMatchApi(selectedJobId, selectedCvId || undefined)
+      .then((res) => {
+        if (res && res.overallScore !== undefined && res.overallScore !== null) {
+          const s = Number(res.overallScore);
+          setRealScore(s <= 1 ? Math.round(s * 100) : Math.round(s));
+        }
+      })
+      .catch(() => setRealScore(null));
+  }, [selectedJobId, selectedCvId]);
+
+  // Calculate intuitive match score fallback
   const estimatedMatchScore = useMemo(() => {
+    if (realScore !== null) return realScore;
     if (!selectedJob || !selectedCv) return 85;
     const jobSkills = selectedJob.skillsRequired || [];
     const cvSkills = selectedCv.extractedData?.skills || [];
@@ -134,7 +151,7 @@ function InterviewSetupContent() {
     const ratio = matchedCount / Math.max(jobSkills.length, 1);
     const score = Math.round(65 + ratio * 30);
     return Math.min(Math.max(score, 72), 96);
-  }, [selectedJob, selectedCv]);
+  }, [realScore, selectedJob, selectedCv]);
 
   const handleStart = async () => {
     if (!selectedJobId || !selectedCvId) return;
