@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from typing import Any
@@ -57,8 +58,10 @@ class GeminiLiveSession:
         self._model = getattr(settings, "gemini_live_model", "gemini-3.8-live")
         self._cm = None  # context manager from client.aio.live.connect
         self._session = None  # the live session object
+        self._closed = False
 
     async def __aenter__(self) -> "GeminiLiveSession":
+        self._closed = False
         lang_hints = ["vi-VN", "en-US"] if self.language in ("flexible", "vi") else ["en-US"]
         config = types.LiveConnectConfig(
             response_modalities=[types.Modality.AUDIO],
@@ -76,6 +79,7 @@ class GeminiLiveSession:
         return self
 
     async def __aexit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+        self._closed = True
         if self._cm is not None:
             try:
                 await self._cm.__aexit__(exc_type, exc_val, exc_tb)
@@ -117,8 +121,25 @@ class GeminiLiveSession:
         await self._session.send_client_content(turn_complete=True)
 
     async def receive(self) -> AsyncIterator[Any]:
-        """Yield raw Gemini Live response events."""
+        """Yield raw Gemini Live response events continuously across all interview turns.
+
+        Note: In google-genai, AsyncSession.receive() breaks out after each turn
+        (turn_complete=True). To maintain an unbroken bidirectional live stream
+        across the entire interview session, this loop continuously re-enters
+        session.receive() as long as the session remains active.
+        """
         if self._session is None:
             raise RuntimeError("GeminiLiveSession is not active. Use as async context manager.")
-        async for response in self._session.receive():
-            yield response
+        while self._session is not None and not self._closed:
+            try:
+                async for response in self._session.receive():
+                    yield response
+            except (asyncio.CancelledError, GeneratorExit):
+                break
+            except Exception as exc:
+                if self._closed:
+                    break
+                logger.warning(
+                    "Receive iteration error in session %s: %s", self.session_id, exc
+                )
+                raise

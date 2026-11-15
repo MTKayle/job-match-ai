@@ -179,12 +179,22 @@ async def interview_ws_endpoint(
             heartbeat_task = asyncio.create_task(
                 manager.run_heartbeat(session_id, websocket, interval=30)
             )
+            consumer_task = asyncio.create_task(
+                _candidate_to_gemini(session_id, websocket, gemini, tracker)
+            )
+            producer_task = asyncio.create_task(
+                _gemini_to_candidate(session_id, websocket, gemini, tracker)
+            )
             try:
-                await asyncio.gather(
-                    _candidate_to_gemini(session_id, websocket, gemini, tracker),
-                    _gemini_to_candidate(session_id, websocket, gemini, tracker),
-                )
+                # The session lifecycle is anchored by the candidate's connection (consumer_task).
+                # When candidate disconnects or completes, consumer_task returns and producer is cleanly cancelled.
+                await consumer_task
             finally:
+                producer_task.cancel()
+                try:
+                    await producer_task
+                except (asyncio.CancelledError, WebSocketDisconnect):
+                    pass
                 heartbeat_task.cancel()
                 try:
                     await heartbeat_task
