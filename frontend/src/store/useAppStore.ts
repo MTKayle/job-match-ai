@@ -834,6 +834,14 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   switchDemoRole: async (role) => {
+    if (role === "admin") {
+      try {
+        const res = await get().loginWithApi("admin@jobmatch.ai", "AdminPassword123!");
+        if (res.success) return { success: true };
+      } catch (e) {
+        console.warn("Auto-login admin with backend failed:", e);
+      }
+    }
     get().setRole(role);
     set({ isAuthenticated: true });
     return { success: true };
