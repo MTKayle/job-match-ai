@@ -387,3 +387,71 @@ export interface AdminCompany {
   createdAt: string;
   updatedAt: string;
 }
+
+export interface AdminApplication {
+  id: string;
+  candidateId?: string;
+  candidateName: string;
+  candidateEmail: string;
+  jobId?: string;
+  jobTitle: string;
+  companyId?: string;
+  companyName: string;
+  status: "APPLIED" | "SCREENING" | "SHORTLISTED" | "INTERVIEW" | "ACCEPTED" | "REJECTED";
+  isLocked: boolean;
+  matchScore: number;
+  matchedSkills: string[];
+  missingSkills: string[];
+  cvOriginalName?: string;
+  cvId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminUserProfile {
+  userId: string;
+  email: string;
+  fullName: string;
+  role: UserRole;
+  isActive: boolean;
+  createdAt: string;
+  candidateProfileId?: string;
+  headline?: string;
+  location?: string;
+  summary?: string;
+  phone?: string;
+  skills?: string[];
+  experiences?: {
+    title: string;
+    companyName: string;
+    startedOn?: string;
+    endedOn?: string;
+    description?: string;
+  }[];
+  educations?: {
+    institution: string;
+    degree?: string;
+    fieldOfStudy?: string;
+    startedOn?: string;
+    endedOn?: string;
+  }[];
+  cvs?: {
+    id: string;
+    originalFilename: string;
+    createdAt?: string;
+  }[];
+  recruiterProfileId?: string;
+  companyId?: string;
+  companyName?: string;
+  companyWebsite?: string;
+  companyDescription?: string;
+  totalJobsPosted?: number;
+}
+
+export interface AdminSkillMarket {
+  skillName: string;
+  category: string;
+  demandJobCount: number;
+  supplyCandidateCount: number;
+}
+

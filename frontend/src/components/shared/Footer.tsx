@@ -2,9 +2,15 @@
 
 import React from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { JobMatchLogo } from "@/components/shared/Logo";
 
 export function Footer() {
+  const pathname = usePathname();
+  if (pathname?.startsWith("/admin")) {
+    return null;
+  }
+
   return (
     <footer className="bg-white border-t border-slate-100 mt-auto pt-12 pb-10 text-slate-700">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">

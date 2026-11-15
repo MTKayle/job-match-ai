@@ -405,7 +405,7 @@ export const useAppStore = create<AppState>((set, get) => ({
           set({ notifications: [], unreadNotificationCount: 0 });
           return;
         }
-      } else {
+      } else if (role === "candidate") {
         const res = await listCandidateApplicationsApi({ size: 30 });
         if (res && res.content && Array.isArray(res.content)) {
           const candNotifs: AppNotification[] = res.content.map((app) => {
@@ -1013,6 +1013,11 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   syncAppliedJobs: async () => {
     try {
+      const role = get().currentRole;
+      if (role !== "candidate") {
+        set({ appliedJobIds: [] });
+        return;
+      }
       const token = typeof window !== "undefined" ? localStorage.getItem("jobmatch_access_token") : null;
       if (!token) {
         set({ appliedJobIds: [] });

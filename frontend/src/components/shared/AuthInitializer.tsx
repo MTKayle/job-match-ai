@@ -35,6 +35,15 @@ export function AuthInitializer() {
 
       const savedRole = localStorage.getItem("jobmatch_user_role") as UserRole | null;
 
+      // Priority 0: If current page is admin route
+      if (pathname.startsWith("/admin")) {
+        if (currentRole !== "admin") {
+          setRole("admin");
+        }
+        localStorage.setItem("jobmatch_user_role", "admin");
+        return;
+      }
+
       // Priority 1: If current page is strictly a recruiter route
       if (pathname.startsWith("/recruiter")) {
         if (currentRole !== "recruiter") {

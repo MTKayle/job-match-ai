@@ -1,5 +1,14 @@
 import { apiClient } from "@/lib/api-client";
-import { AdminCompany, AdminJob, AdminStats, AdminUser, UserRole } from "@/types";
+import {
+  AdminApplication,
+  AdminCompany,
+  AdminJob,
+  AdminSkillMarket,
+  AdminStats,
+  AdminUser,
+  AdminUserProfile,
+  UserRole,
+} from "@/types";
 
 export interface SpringPage<T> {
   content: T[];
@@ -64,6 +73,36 @@ export async function getAdminUsersApi(params?: {
     updatedAt: u.updatedAt,
     detail: u.detail || "",
   }));
+}
+
+/**
+ * Lấy hồ sơ chi tiết của người dùng (kèm Skills, CVs, Học vấn, Kinh nghiệm cho Candidate hoặc Công ty cho Recruiter)
+ */
+export async function getAdminUserDetailApi(userId: string): Promise<AdminUserProfile> {
+  const data = await apiClient<any>(`/api/v1/admin/users/${userId}/details`);
+  return {
+    userId: String(data.userId),
+    email: data.email,
+    fullName: data.fullName,
+    role: (data.role?.toLowerCase() as UserRole) || "candidate",
+    isActive: data.isActive ?? data.active ?? true,
+    createdAt: data.createdAt,
+    candidateProfileId: data.candidateProfileId,
+    headline: data.headline,
+    location: data.location,
+    summary: data.summary,
+    phone: data.phone,
+    skills: data.skills || [],
+    experiences: data.experiences || [],
+    educations: data.educations || [],
+    cvs: data.cvs || [],
+    recruiterProfileId: data.recruiterProfileId,
+    companyId: data.companyId,
+    companyName: data.companyName,
+    companyWebsite: data.companyWebsite,
+    companyDescription: data.companyDescription,
+    totalJobsPosted: data.totalJobsPosted || 0,
+  };
 }
 
 /**
@@ -184,6 +223,98 @@ export async function updateAdminJobStatusApi(
 }
 
 /**
+ * Xóa tin tuyển dụng (Spam/Lừa đảo)
+ */
+export async function deleteAdminJobApi(jobId: string): Promise<void> {
+  await apiClient<void>(`/api/v1/admin/jobs/${jobId}`, {
+    method: "DELETE",
+  });
+}
+
+/**
+ * Danh sách toàn bộ đơn ứng tuyển trên hệ thống (Kiểm duyệt ATS)
+ */
+export async function getAdminApplicationsApi(params?: {
+  status?: string;
+  search?: string;
+  page?: number;
+  size?: number;
+}): Promise<AdminApplication[]> {
+  const query = new URLSearchParams();
+  if (params?.status && params.status !== "ALL") query.set("status", params.status);
+  if (params?.search) query.set("search", params.search);
+  if (params?.page !== undefined) query.set("page", String(params.page));
+  if (params?.size !== undefined) query.set("size", String(params.size));
+
+  const data = await apiClient<SpringPage<any> | any[]>(
+    `/api/v1/admin/applications${query.toString() ? `?${query.toString()}` : ""}`
+  );
+
+  const rawList: any[] = data && "content" in data ? data.content : Array.isArray(data) ? data : [];
+  return rawList.map((a: any): AdminApplication => ({
+    id: String(a.id),
+    candidateId: a.candidateId ? String(a.candidateId) : undefined,
+    candidateName: a.candidateName || "Ứng viên",
+    candidateEmail: a.candidateEmail || "",
+    jobId: a.jobId ? String(a.jobId) : undefined,
+    jobTitle: a.jobTitle || "Vị trí việc làm",
+    companyId: a.companyId ? String(a.companyId) : undefined,
+    companyName: a.companyName || "Chưa cập nhật",
+    status: a.status || "APPLIED",
+    isLocked: Boolean(a.isLocked),
+    matchScore: typeof a.matchScore === "number" ? a.matchScore : 0,
+    matchedSkills: a.matchedSkills || [],
+    missingSkills: a.missingSkills || [],
+    cvOriginalName: a.cvOriginalName || "",
+    cvId: a.cvId ? String(a.cvId) : undefined,
+    createdAt: a.createdAt,
+    updatedAt: a.updatedAt,
+  }));
+}
+
+/**
+ * Cập nhật trạng thái đơn ứng tuyển (APPLIED, SCREENING, SHORTLISTED, INTERVIEW, ACCEPTED, REJECTED)
+ */
+export async function updateAdminApplicationStatusApi(
+  applicationId: string,
+  status: "APPLIED" | "SCREENING" | "SHORTLISTED" | "INTERVIEW" | "ACCEPTED" | "REJECTED"
+): Promise<AdminApplication> {
+  const a = await apiClient<any>(`/api/v1/admin/applications/${applicationId}/status`, {
+    method: "PUT",
+    body: JSON.stringify({ status }),
+  });
+
+  return {
+    id: String(a.id),
+    candidateId: a.candidateId,
+    candidateName: a.candidateName || "",
+    candidateEmail: a.candidateEmail || "",
+    jobId: a.jobId,
+    jobTitle: a.jobTitle || "",
+    companyId: a.companyId,
+    companyName: a.companyName || "",
+    status: a.status || status,
+    isLocked: Boolean(a.isLocked),
+    matchScore: typeof a.matchScore === "number" ? a.matchScore : 0,
+    matchedSkills: a.matchedSkills || [],
+    missingSkills: a.missingSkills || [],
+    cvOriginalName: a.cvOriginalName || "",
+    cvId: a.cvId,
+    createdAt: a.createdAt,
+    updatedAt: a.updatedAt,
+  };
+}
+
+/**
+ * Xóa đơn ứng tuyển
+ */
+export async function deleteAdminApplicationApi(applicationId: string): Promise<void> {
+  await apiClient<void>(`/api/v1/admin/applications/${applicationId}`, {
+    method: "DELETE",
+  });
+}
+
+/**
  * Danh sách công ty từ Database
  */
 export async function getAdminCompaniesApi(page?: number, size?: number): Promise<AdminCompany[]> {
@@ -208,4 +339,76 @@ export async function getAdminCompaniesApi(page?: number, size?: number): Promis
     createdAt: c.createdAt,
     updatedAt: c.updatedAt,
   }));
+}
+
+/**
+ * Tạo mới doanh nghiệp đối tác
+ */
+export async function createAdminCompanyApi(data: {
+  name: string;
+  website?: string;
+  description?: string;
+}): Promise<AdminCompany> {
+  const c = await apiClient<any>("/api/v1/admin/companies", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+
+  return {
+    id: String(c.id),
+    name: c.name,
+    website: c.website,
+    description: c.description || "",
+    totalJobs: 0,
+    activeJobs: 0,
+    isVerified: true,
+    createdAt: c.createdAt,
+    updatedAt: c.updatedAt,
+  };
+}
+
+/**
+ * Chỉnh sửa thông tin doanh nghiệp
+ */
+export async function updateAdminCompanyApi(
+  companyId: string,
+  data: {
+    name: string;
+    website?: string;
+    description?: string;
+  }
+): Promise<AdminCompany> {
+  const c = await apiClient<any>(`/api/v1/admin/companies/${companyId}`, {
+    method: "PUT",
+    body: JSON.stringify(data),
+  });
+
+  return {
+    id: String(c.id),
+    name: c.name,
+    website: c.website,
+    description: c.description || "",
+    totalJobs: c.totalJobs || 0,
+    activeJobs: c.activeJobs || 0,
+    isVerified: true,
+    createdAt: c.createdAt,
+    updatedAt: c.updatedAt,
+  };
+}
+
+/**
+ * Xóa doanh nghiệp đối tác
+ */
+export async function deleteAdminCompanyApi(companyId: string): Promise<void> {
+  await apiClient<void>(`/api/v1/admin/companies/${companyId}`, {
+    method: "DELETE",
+  });
+}
+
+/**
+ * Thống kê thị trường kỹ năng (Demand vs Supply) từ Database
+ */
+export async function getAdminSkillMarketApi(): Promise<AdminSkillMarket[]> {
+  const data = await apiClient<AdminSkillMarket[]>("/api/v1/admin/analytics/skills");
+  return Array.isArray(data) ? data : [];
 }
