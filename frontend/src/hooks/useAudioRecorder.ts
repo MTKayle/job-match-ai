@@ -4,6 +4,7 @@ import { useState, useRef, useCallback, useEffect } from "react";
 
 export interface AudioRecorderOptions {
   onAudioChunk?: (chunk: ArrayBuffer) => void;
+  onPcmChunk?: (pcmData: Int16Array) => void;
   targetSampleRate?: number;
 }
 
@@ -23,7 +24,7 @@ export interface AudioRecorderState {
  * upon navigation, re-renders, or early exit.
  */
 export function useAudioRecorder(options: AudioRecorderOptions = {}): AudioRecorderState {
-  const { onAudioChunk, targetSampleRate = 16000 } = options;
+  const { onAudioChunk, onPcmChunk, targetSampleRate = 16000 } = options;
 
   const [isRecording, setIsRecording] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
@@ -40,11 +41,13 @@ export function useAudioRecorder(options: AudioRecorderOptions = {}): AudioRecor
   const isStartingRef = useRef(false);
   const isMountedRef = useRef(true);
 
-  // Keep onAudioChunk ref fresh without forcing startRecording recreation
+  // Keep onAudioChunk and onPcmChunk refs fresh without forcing startRecording recreation
   const onAudioChunkRef = useRef(onAudioChunk);
+  const onPcmChunkRef = useRef(onPcmChunk);
   useEffect(() => {
     onAudioChunkRef.current = onAudioChunk;
-  }, [onAudioChunk]);
+    onPcmChunkRef.current = onPcmChunk;
+  }, [onAudioChunk, onPcmChunk]);
 
   // Downsample Float32Array from native rate to targetSampleRate (16kHz)
   const downsampleTo16k = useCallback(
@@ -198,8 +201,11 @@ export function useAudioRecorder(options: AudioRecorderOptions = {}): AudioRecor
         if (isMutedRef.current) return;
         const inputData = event.inputBuffer.getChannelData(0);
         const pcm16 = downsampleTo16k(inputData, audioCtx.sampleRate);
+        if (onPcmChunkRef.current && pcm16.length > 0) {
+          onPcmChunkRef.current(pcm16);
+        }
         if (onAudioChunkRef.current && pcm16.buffer.byteLength > 0) {
-          onAudioChunkRef.current(pcm16.buffer);
+          onAudioChunkRef.current(pcm16.buffer as ArrayBuffer);
         }
       };
 

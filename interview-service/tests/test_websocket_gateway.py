@@ -406,4 +406,63 @@ class TestWebSocketReconnect:
             # Second connection (reconnect)
             with client.websocket_connect(f"/ws/interview/{sess.id}?token=valid-token-abc123") as ws:
                 ws.send_json({"type": "DISCONNECT"})
-        # No assertion — just ensure no crash on reconnect
+        # No assertion — just ensure no crash on reconnect
+
+
+class TestWebSocketCascadedProvider:
+    def test_ws_cascaded_session_connection_and_audio_streaming(self, ws_client_and_db):
+        """Verifies WebSocket gateway routes CASCADED provider sessions correctly."""
+        client, factory = ws_client_and_db
+
+        async def _create_cascaded():
+            async with factory() as db:
+                sess = InterviewSession(
+                    id=uuid.uuid4(),
+                    candidate_id=uuid.uuid4(),
+                    job_id=uuid.uuid4(),
+                    interview_type="PRACTICE",
+                    status="ACTIVE",
+                    current_state="INTRODUCTION",
+                    turns_in_state=0,
+                    followups_in_state=0,
+                    session_token="cascaded-token-123",
+                    token_expires_at=datetime.now(UTC) + timedelta(hours=1),
+                    snapshot_data={"job": {"title": "Fullstack Dev"}},
+                    voice_provider="CASCADED",
+                    provider_config={"stt_model": "gemini-3.5-transcribe-live"},
+                )
+                db.add(sess)
+                await db.commit()
+                await db.refresh(sess)
+                return sess
+
+        sess = asyncio.run(_create_cascaded())
+        mock_stt = AsyncMock()
+        mock_stt.start_stream = AsyncMock()
+        mock_stt.send_audio = AsyncMock()
+        mock_stt.close = AsyncMock()
+        mock_stt.signal_speech_started = AsyncMock()
+        mock_stt.signal_speech_ended = AsyncMock()
+
+        async def _empty_receive():
+            if False:
+                yield
+
+        mock_stt.receive_transcripts = MagicMock(side_effect=_empty_receive)
+
+        with patch("app.voice.providers.cascaded.create_stt", return_value=mock_stt), \
+             patch("app.voice.providers.cascaded.InterviewOrchestrator.start_interview", new_callable=AsyncMock):
+            with client.websocket_connect(f"/ws/interview/{sess.id}?token=cascaded-token-123") as ws:
+                import time
+                ws.send_bytes(b"\x01\x02\x03\x04")
+                ws.send_json({"type": "VAD_SPEECH_STARTED"})
+                ws.send_json({"type": "VAD_SPEECH_ENDED"})
+                time.sleep(0.05)
+                ws.send_json({"type": "DISCONNECT"})
+
+        mock_stt.start_stream.assert_called_once()
+        mock_stt.send_audio.assert_called_once_with(b"\x01\x02\x03\x04")
+        mock_stt.signal_speech_started.assert_called_once()
+        mock_stt.signal_speech_ended.assert_called_once()
+        mock_stt.close.assert_called_once()
+

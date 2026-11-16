@@ -34,6 +34,14 @@ class Settings(BaseSettings):
     gemini_embedding_model: str = "gemini-embedding-001"
     gemini_timeout_seconds: float = 30.0
 
+    # Cascaded Voice Provider STT Settings
+    gemini_stt_model: str = "gemini-3.5-transcribe-live"
+    gemini_stt_mode: str = "smart"
+    gemini_stt_language: str = "vi"
+
+    # Voice Provider Settings
+    default_voice_provider: str = "LIVE_S2S"
+
     # Java Core Backend Callback
     core_backend_url: str = "http://localhost:8180"
 

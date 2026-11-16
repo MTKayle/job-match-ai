@@ -25,6 +25,8 @@ class CreateInternalSessionRequest(BaseModel):
     language: str = Field(default="flexible")
     max_questions: int = Field(default=5, alias="maxQuestions", ge=1, le=20)
     snapshot_data: dict[str, Any] | None = Field(default=None, alias="snapshotData")
+    voice_provider: str | None = Field(default="LIVE_S2S", alias="voiceProvider")
+    provider_config: dict[str, Any] | None = Field(default=None, alias="providerConfig")
 
 
 class InterviewSessionResponse(BaseModel):
@@ -49,6 +51,8 @@ class InterviewSessionResponse(BaseModel):
     mode: str
     language: str
     max_questions: int = Field(alias="maxQuestions")
+    voice_provider: str = Field(default="LIVE_S2S", alias="voiceProvider")
+    provider_config: dict[str, Any] | None = Field(default=None, alias="providerConfig")
     session_token: str | None = Field(default=None, alias="sessionToken")
     token_expires_at: datetime | None = Field(default=None, alias="tokenExpiresAt")
     overall_score: Decimal | float | None = Field(default=None, alias="overallScore")

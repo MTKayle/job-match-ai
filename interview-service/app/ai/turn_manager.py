@@ -336,6 +336,7 @@ class SessionTurnTracker:
         language: str = "flexible",
         required_skills: list[str] | None = None,
         db: AsyncSession | None = None,
+        initial_turn_index: int = 1,
     ) -> None:
         self.session_id = session_id
         self.has_cv = has_cv
@@ -344,9 +345,9 @@ class SessionTurnTracker:
         self.required_skills = required_skills or []
         self.db = db
 
-        self.current_turn_index: int = 1
+        self.current_turn_index: int = initial_turn_index
         self.current_turn_id: UUID | None = None
-        self.current_stage: str = determine_stage_for_turn(has_cv, 1, max_questions)
+        self.current_stage: str = determine_stage_for_turn(has_cv, initial_turn_index, max_questions)
 
         self._ai_buffer: list[str] = []
         self._candidate_buffer: list[str] = []

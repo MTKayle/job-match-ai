@@ -285,3 +285,94 @@ SPOKEN CONVERSATION RULES:
 - {lang_rule}
 - Maintain an encouraging yet intellectually rigorous tone.
 """
+
+
+def compose_voice_turn_prompt(
+    snapshot_data: dict[str, Any] | None,
+    current_state: str,
+    target_skill: str | None = None,
+    history: list[Any] | None = None,
+    current_question_number: int = 1,
+    turns_in_state: int = 0,
+    followups_in_state: int = 0,
+    has_cv: bool = True,
+    language: str = "flexible",
+    framing: QuestionFraming | None = None,
+) -> str:
+    """Compose the full 5-layer prompt specialized for Cascaded Voice turn generation.
+
+    Unlike text generation which outputs JSON objects, voice turn prompts direct the LLM
+    to generate spoken-ready, natural, conversational responses without Markdown formatting,
+    bullet points, or JSON envelopes, ready for direct streaming to TTS.
+    """
+    from app.api.adapter import adapt_snapshot_data
+
+    adapted = adapt_snapshot_data(snapshot_data)
+    jd_ctx = adapted.get("jd_context", {})
+    cv_ctx = adapted.get("cv_context", {})
+    actual_has_cv = adapted.get("has_cv", has_cv)
+    job_level = jd_ctx.get("job_level") or "MID_LEVEL"
+
+    # Layer 1: Spoken Persona & Core Principles
+    lang_rule = (
+        "Respond naturally in Vietnamese if the candidate spoke Vietnamese, or in English if they spoke English."
+        if language in ("flexible", "vi")
+        else "Conduct the interview in fluent, professional English."
+    )
+    layer1 = f"""You are an elite, realistic technical interviewer conducting an interactive spoken voice interview.
+CORE PRINCIPLES:
+- Keep your response conversational, concise, and direct (1-3 sentences maximum).
+- Speak directly to the candidate as a human interviewer.
+- Do NOT output markdown formatting (no bold **, no bullet points *, no headers #).
+- Do NOT output JSON, quotes, or meta prefixes like 'Interviewer:'.
+- {lang_rule}
+- Listen actively to the candidate's last answer. Acknowledge it briefly and ask your next question or sharp probe.
+- Maintain an encouraging yet intellectually rigorous posture.
+"""
+
+    # Layer 2: Session Context (Target Role & Candidate)
+    layer2 = build_layer2_session_context(
+        jd_ctx=jd_ctx,
+        cv_ctx=cv_ctx,
+        level=job_level,
+        has_cv=actual_has_cv,
+    )
+
+    # Layer 3: Evaluation Strategy
+    layer3 = build_layer3_strategy_prompt(
+        level=job_level,
+        skill_gaps=None,
+        max_questions=5,
+        has_cv=actual_has_cv,
+    )
+
+    # Layer 4: State-specific prompt
+    layer4 = build_layer4_state_prompt(
+        state=current_state,
+        target_skill=target_skill,
+        framing=framing,
+        has_cv=actual_has_cv,
+    )
+
+    # Layer 5: Runtime Context (Exchange history & current metrics)
+    layer5 = build_layer5_runtime_context(
+        history=history,
+        current_question_number=current_question_number,
+        turns_in_state=turns_in_state,
+        followups_in_state=followups_in_state,
+    )
+
+    return f"""{layer1}
+--------------------------------------------------------------------------------
+{layer2}
+--------------------------------------------------------------------------------
+{layer3}
+--------------------------------------------------------------------------------
+{layer4}
+--------------------------------------------------------------------------------
+{layer5}
+--------------------------------------------------------------------------------
+SPOKEN VOICE DIRECTIVE:
+Generate ONLY your immediate spoken response to the candidate.
+Keep it strictly under 3 sentences so it can be synthesized to speech and delivered smoothly.
+"""

@@ -1,0 +1,278 @@
+"""Gemini Live Speech-to-Text streaming adapter using Google GenAI SDK."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import time
+from collections.abc import AsyncIterator
+from typing import Any
+
+from google import genai
+from google.genai import types
+
+from app.core.config import settings
+from app.voice.adapters.stt.base import STTAdapter, TranscriptChunk
+
+logger = logging.getLogger(__name__)
+
+
+class GeminiTranscribeLiveAdapter(STTAdapter):
+    """Real-time streaming Speech-to-Text adapter using Google GenAI Live API (gemini-3.5-transcribe-live)."""
+
+    def __init__(
+        self,
+        model_name: str | None = None,
+        api_key: str | None = None,
+        stt_mode: str | None = None,
+        client_factory: Any | None = None,
+        live_session_factory: Any | None = None,
+        max_retries: int = 3,
+        initial_backoff: float = 0.5,
+        backoff_multiplier: float = 2.0,
+        max_backoff: float = 5.0,
+    ) -> None:
+        self.model_name = model_name or getattr(settings, "gemini_stt_model", "gemini-3.5-transcribe-live")
+        self._stt_mode = (stt_mode or getattr(settings, "gemini_stt_mode", "smart")).lower()
+        self._api_key = (
+            api_key
+            or (settings.gemini_api_key or "").strip()
+            or (os.getenv("GEMINI_API_KEY") or "").strip()
+        )
+        self._client_factory = client_factory
+        self._live_session_factory = live_session_factory
+        self.max_retries = max_retries
+        self.initial_backoff = initial_backoff
+        self.backoff_multiplier = backoff_multiplier
+        self.max_backoff = max_backoff
+
+        self._client: genai.Client | None = None
+        self._cm: Any = None
+        self._session: Any = None
+        self._closed: bool = False
+        self._is_speaking: bool = False
+        self._queue: asyncio.Queue[TranscriptChunk | None] = asyncio.Queue()
+        self._receive_task: asyncio.Task | None = None
+        self._language: str = "vi"
+        self._language_codes: list[str] = ["vi-VN", "en-US"]
+        self._ready_event: asyncio.Event = asyncio.Event()
+
+    def _resolve_client(self) -> genai.Client:
+        """Resolve Google GenAI client instance."""
+        if self._client_factory is not None:
+            return self._client_factory()
+        if not self._api_key:
+            raise ValueError(
+                "GEMINI_API_KEY is not configured in interview-service/.env or environment. "
+                "Please configure GEMINI_API_KEY to use GeminiTranscribeLiveAdapter."
+            )
+        return genai.Client(
+            api_key=self._api_key,
+            http_options=types.HttpOptions(api_version="v1alpha"),
+        )
+
+    async def _connect_session(self) -> None:
+        """Establish bidirectional WebSocket connection to Gemini Live Transcribe."""
+        config = types.LiveConnectConfig(
+            response_modalities=["TEXT"],
+            input_audio_transcription=types.AudioTranscriptionConfig(
+                language_codes=self._language_codes,
+                mode=self._stt_mode,
+            ),
+        )
+
+        if self._live_session_factory is not None:
+            self._cm = self._live_session_factory(model=self.model_name, config=config)
+            self._session = await self._cm.__aenter__()
+            self._ready_event.set()
+            return
+
+        if self._client is None:
+            self._client = self._resolve_client()
+
+        self._cm = self._client.aio.live.connect(model=self.model_name, config=config)
+        self._session = await self._cm.__aenter__()
+        self._ready_event.set()
+        logger.info(
+            "Gemini Live Transcribe session opened: model=%s mode=%s languages=%s",
+            self.model_name,
+            self._stt_mode,
+            self._language_codes,
+        )
+
+    async def start_stream(
+        self,
+        language: str = "vi",
+        language_hints: list[str] | None = None,
+    ) -> AsyncIterator[TranscriptChunk]:
+        """Open a streaming connection to Gemini Live and return transcript stream."""
+        self._closed = False
+        self._language = language
+        self._ready_event.clear()
+
+        if language_hints is not None:
+            self._language_codes = language_hints
+        elif language in ("flexible", "vi"):
+            self._language_codes = ["vi-VN", "en-US"]
+        else:
+            self._language_codes = ["en-US"]
+
+        await self._connect_session()
+        self._receive_task = asyncio.create_task(self._session_receive_loop())
+        return self.receive_transcripts()
+
+    async def send_audio(self, chunk: bytes) -> None:
+        """Forward raw PCM 16kHz audio chunk to Gemini Live."""
+        if self._closed:
+            return
+
+        if self._session is None and not self._ready_event.is_set():
+            try:
+                await asyncio.wait_for(self._ready_event.wait(), timeout=3.0)
+            except asyncio.TimeoutError:
+                logger.warning("STT send_audio timed out waiting for connection ready")
+                return
+
+        if self._session is not None:
+            await self._session.send_realtime_input(
+                audio=types.Blob(data=chunk, mime_type="audio/pcm;rate=16000")
+            )
+
+    async def signal_speech_started(self) -> None:
+        """Signal candidate speech start detected by VAD."""
+        self._is_speaking = True
+
+    async def signal_speech_ended(self) -> None:
+        """Signal candidate speech end for zero-latency Hybrid VAD finalization."""
+        self._is_speaking = False
+        if self._session is not None and not self._closed:
+            await self._session.send_realtime_input(audio_stream_end=True)
+            if hasattr(self._session, "send_client_content"):
+                try:
+                    await self._session.send_client_content(turn_complete=True)
+                except Exception as exc:
+                    logger.debug("Failed sending turn_complete on send_client_content: %s", exc)
+
+    async def receive_transcripts(self) -> AsyncIterator[TranscriptChunk]:
+        """Yield transcript chunks from the internal queue."""
+        while not self._closed:
+            chunk = await self._queue.get()
+            if chunk is None:
+                break
+            yield chunk
+
+    async def close(self) -> None:
+        """Release session connection and background loops."""
+        if self._closed:
+            return
+        self._closed = True
+
+        if self._receive_task is not None:
+            self._receive_task.cancel()
+            try:
+                await self._receive_task
+            except (asyncio.CancelledError, Exception):
+                pass
+            self._receive_task = None
+
+        await self._queue.put(None)
+
+        if self._cm is not None:
+            try:
+                await self._cm.__aexit__(None, None, None)
+            except Exception as exc:
+                logger.warning("Error closing Gemini Transcribe session: %s", exc)
+            self._cm = None
+            self._session = None
+
+    async def _session_receive_loop(self) -> None:
+        """Background worker consuming transcripts from Gemini Live receive stream with retry backoff."""
+        attempt = 0
+        while not self._closed:
+            try:
+                if self._session is None:
+                    await self._connect_session()
+
+                async for response in self._session.receive():
+                    if self._closed:
+                        break
+                    content = getattr(response, "server_content", None)
+                    if not content:
+                        continue
+
+                    now_ms = int(time.time() * 1000)
+
+                    # 1. Speculative / Interim transcript hypothesis (partial)
+                    interim = getattr(content, "interim_input_transcription", None)
+                    interim_text = None
+                    if interim:
+                        if hasattr(interim, "text"):
+                            interim_text = str(interim.text).strip()
+                        elif isinstance(interim, str):
+                            interim_text = interim.strip()
+                    if interim_text:
+                        await self._queue.put(
+                            TranscriptChunk(
+                                text=interim_text,
+                                is_final=False,
+                                confidence=0.0,
+                                language=self._language,
+                                timestamp_ms=now_ms,
+                            )
+                        )
+
+                    # 2. Finalized transcript (final)
+                    final = getattr(content, "input_transcription", None)
+                    final_text = None
+                    if final:
+                        if hasattr(final, "text"):
+                            final_text = str(final.text).strip()
+                        elif isinstance(final, str):
+                            final_text = final.strip()
+                    if final_text:
+                        await self._queue.put(
+                            TranscriptChunk(
+                                text=final_text,
+                                is_final=True,
+                                confidence=1.0,
+                                language=self._language,
+                                timestamp_ms=now_ms,
+                            )
+                        )
+
+                # Reset retry attempt on clean turn completion
+                attempt = 0
+                await asyncio.sleep(0)
+
+            except (asyncio.CancelledError, GeneratorExit):
+                break
+            except Exception as exc:
+                if self._closed:
+                    break
+                attempt += 1
+                if attempt > self.max_retries:
+                    logger.error("STT connection exhausted retries: %s", exc)
+                    await self._queue.put(None)
+                    break
+
+                backoff = min(
+                    self.initial_backoff * (self.backoff_multiplier ** (attempt - 1)),
+                    self.max_backoff,
+                )
+                logger.warning(
+                    "STT stream dropped (%s). Retrying (%d/%d) in %.2fs...",
+                    exc,
+                    attempt,
+                    self.max_retries,
+                    backoff,
+                )
+                if self._cm is not None:
+                    try:
+                        await self._cm.__aexit__(None, None, None)
+                    except Exception:
+                        pass
+                    self._cm = None
+                self._session = None
+                self._ready_event.clear()
+                await asyncio.sleep(backoff)

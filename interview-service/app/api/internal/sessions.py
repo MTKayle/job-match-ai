@@ -137,6 +137,8 @@ async def create_internal_session(
             session_token=session_token,
             token_expires_at=token_expires_at,
             snapshot_data=payload.snapshot_data,
+            voice_provider=payload.voice_provider or settings.default_voice_provider,
+            provider_config=payload.provider_config or {},
             created_at=now,
             updated_at=now,
         )

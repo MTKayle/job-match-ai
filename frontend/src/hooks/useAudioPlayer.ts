@@ -5,8 +5,9 @@ import { useState, useRef, useCallback, useEffect } from "react";
 export interface AudioPlayerState {
   isPlaying: boolean;
   audioLevel: number; // 0.0 to 1.0 (for AI avatar speech visualizer)
-  queueAudioChunk: (chunk: ArrayBuffer | Uint8Array) => void;
+  queueAudioChunk: (chunk: ArrayBuffer | Uint8Array, responseId?: string) => void;
   stopImmediately: () => void;
+  cancelResponse: (responseId?: string) => void;
   reset: () => void;
 }
 
@@ -22,6 +23,7 @@ export function useAudioPlayer(targetSampleRate = 24000): AudioPlayerState {
   const analyserNodeRef = useRef<AnalyserNode | null>(null);
   const nextPlayTimeRef = useRef<number>(0);
   const activeSourcesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
+  const cancelledResponseIdsRef = useRef<Set<string>>(new Set());
   const animFrameRef = useRef<number | null>(null);
 
   // Initialize or get the running AudioContext
@@ -100,57 +102,105 @@ export function useAudioPlayer(targetSampleRate = 24000): AudioPlayerState {
   }, []);
 
   /**
-   * Queue and seamlessly schedule an incoming 16-bit 24kHz PCM chunk.
+   * Cancel a specific response (or all active responses) upon barge-in interrupt.
+   * Discards stale late-arriving chunks belonging to this responseId.
+   */
+  const cancelResponse = useCallback(
+    (responseId?: string) => {
+      if (responseId) {
+        cancelledResponseIdsRef.current.add(responseId);
+      }
+      stopImmediately();
+    },
+    [stopImmediately]
+  );
+
+  /**
+   * Queue and seamlessly schedule an incoming audio chunk (PCM or containerized MP3/AAC).
    */
   const queueAudioChunk = useCallback(
-    (chunk: ArrayBuffer | Uint8Array) => {
+    (chunk: ArrayBuffer | Uint8Array, responseId?: string) => {
+      // Stale audio protection (Milestone 5.8)
+      if (responseId && cancelledResponseIdsRef.current.has(responseId)) {
+        return;
+      }
+
       try {
         const ctx = getAudioContext();
         const buffer = chunk instanceof ArrayBuffer ? chunk : chunk.buffer;
-        const int16Array = new Int16Array(
-          buffer,
-          chunk instanceof Uint8Array ? chunk.byteOffset : 0,
-          Math.floor((chunk instanceof Uint8Array ? chunk.byteLength : buffer.byteLength) / 2)
-        );
+        const uint8 = chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk);
 
-        if (int16Array.length === 0) return;
+        if (uint8.byteLength === 0) return;
 
-        // Convert Int16 [-32768, 32767] -> Float32 [-1.0, 1.0]
-        const audioBuffer = ctx.createBuffer(1, int16Array.length, targetSampleRate);
-        const channelData = audioBuffer.getChannelData(0);
+        // Detect container audio (e.g. MP3 from EdgeTTS starts with ID3 or 0xFF 0xFB)
+        const isContainerAudio =
+          (uint8.byteLength >= 3 && uint8[0] === 0x49 && uint8[1] === 0x44 && uint8[2] === 0x33) ||
+          (uint8.byteLength >= 2 && uint8[0] === 0xff && (uint8[1] & 0xe0) === 0xe0);
 
-        for (let i = 0; i < int16Array.length; i++) {
-          channelData[i] = int16Array[i] / 32768.0;
-        }
-
-        const source = ctx.createBufferSource();
-        source.buffer = audioBuffer;
-
-        if (analyserNodeRef.current) {
-          source.connect(analyserNodeRef.current);
-        } else {
-          source.connect(ctx.destination);
-        }
-
-        // Schedule playback sequentially without gaps or overlaps
-        const now = ctx.currentTime;
-        const scheduledTime = Math.max(now + 0.02, nextPlayTimeRef.current);
-        source.start(scheduledTime);
-
-        nextPlayTimeRef.current = scheduledTime + audioBuffer.duration;
-        activeSourcesRef.current.add(source);
-        setIsPlaying(true);
-
-        source.onended = () => {
-          try {
-            source.stop();
-            source.disconnect();
-          } catch {}
-          activeSourcesRef.current.delete(source);
-          if (activeSourcesRef.current.size === 0) {
-            setIsPlaying(false);
+        const scheduleSource = (audioBuffer: AudioBuffer) => {
+          if (responseId && cancelledResponseIdsRef.current.has(responseId)) {
+            return;
           }
+
+          const source = ctx.createBufferSource();
+          source.buffer = audioBuffer;
+
+          if (analyserNodeRef.current) {
+            source.connect(analyserNodeRef.current);
+          } else {
+            source.connect(ctx.destination);
+          }
+
+          const now = ctx.currentTime;
+          const scheduledTime = Math.max(now + 0.02, nextPlayTimeRef.current);
+          source.start(scheduledTime);
+
+          nextPlayTimeRef.current = scheduledTime + audioBuffer.duration;
+          activeSourcesRef.current.add(source);
+          setIsPlaying(true);
+
+          source.onended = () => {
+            try {
+              source.stop();
+              source.disconnect();
+            } catch {}
+            activeSourcesRef.current.delete(source);
+            if (activeSourcesRef.current.size === 0) {
+              setIsPlaying(false);
+            }
+          };
         };
+
+        if (isContainerAudio) {
+          // Decode async container audio (MP3)
+          const arrayBuf: ArrayBuffer =
+            buffer instanceof ArrayBuffer
+              ? buffer.slice(0)
+              : new Uint8Array(uint8).buffer.slice(0);
+          ctx.decodeAudioData(
+            arrayBuf,
+            (decoded) => scheduleSource(decoded),
+            (err) => console.warn("Failed to decode container audio chunk:", err)
+          );
+        } else {
+          // Decode raw 16-bit PCM (e.g. 24kHz Gemini Live)
+          const int16Array = new Int16Array(
+            buffer,
+            chunk instanceof Uint8Array ? chunk.byteOffset : 0,
+            Math.floor((chunk instanceof Uint8Array ? chunk.byteLength : buffer.byteLength) / 2)
+          );
+
+          if (int16Array.length === 0) return;
+
+          const audioBuffer = ctx.createBuffer(1, int16Array.length, targetSampleRate);
+          const channelData = audioBuffer.getChannelData(0);
+
+          for (let i = 0; i < int16Array.length; i++) {
+            channelData[i] = int16Array[i] / 32768.0;
+          }
+
+          scheduleSource(audioBuffer);
+        }
       } catch (err) {
         console.error("Error playing audio chunk:", err);
       }
@@ -160,6 +210,7 @@ export function useAudioPlayer(targetSampleRate = 24000): AudioPlayerState {
 
   const reset = useCallback(() => {
     stopImmediately();
+    cancelledResponseIdsRef.current.clear();
     if (animFrameRef.current) {
       cancelAnimationFrame(animFrameRef.current);
       animFrameRef.current = null;
@@ -181,6 +232,7 @@ export function useAudioPlayer(targetSampleRate = 24000): AudioPlayerState {
     audioLevel,
     queueAudioChunk,
     stopImmediately,
+    cancelResponse,
     reset,
   };
 }

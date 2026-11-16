@@ -41,6 +41,8 @@ export interface InterviewSessionResponse {
   overallScore?: number | null;
   createdAt: string;
   updatedAt: string;
+  voice_provider?: string;
+  provider_config?: Record<string, unknown>;
 }
 
 export type InterviewVerdict =
@@ -83,7 +85,10 @@ export type WsClientMessageType =
   | "COMPLETE"
   | "DISCONNECT"
   | "PING"
-  | "PONG";
+  | "PONG"
+  | "SPEECH_STARTED"
+  | "SPEECH_ENDED"
+  | "INTERRUPT";
 
 export type WsServerMessageType =
   | "AI_TRANSCRIPT"
@@ -92,7 +97,26 @@ export type WsServerMessageType =
   | "SESSION_COMPLETED"
   | "PING"
   | "PONG"
-  | "ERROR";
+  | "ERROR"
+  | "SESSION_READY"
+  | "CANDIDATE_TRANSCRIPT_PARTIAL"
+  | "CANDIDATE_TRANSCRIPT_FINAL"
+  | "AI_THINKING"
+  | "AI_TRANSCRIPT_SEGMENT"
+  | "AI_RESPONSE_COMPLETED"
+  | "AI_RESPONSE_INTERRUPTED"
+  | "STATE_UPDATED";
+
+export type WsClientMessage =
+  | { type: "SPEECH_STARTED" }
+  | { type: "SPEECH_ENDED" }
+  | { type: "INTERRUPT"; reason?: string }
+  | { type: "TEXT"; text: string }
+  | { type: "AUDIO_STREAM_END" }
+  | { type: "COMPLETE" }
+  | { type: "DISCONNECT" }
+  | { type: "PING" }
+  | { type: "PONG" };
 
 export interface WsServerMessage {
   type: WsServerMessageType;
@@ -103,6 +127,17 @@ export interface WsServerMessage {
   overallScore?: number;
   verdict?: InterviewVerdict;
   report?: RubricEvaluationReport;
+  // Protocol v2 extensions
+  provider?: string;
+  turn?: number;
+  state?: string;
+  turnId?: string;
+  segmentId?: string;
+  responseId?: string;
+  spokenText?: string;
+  objective?: string;
+  retryable?: boolean;
+  is_final?: boolean;
 }
 
 export interface ChatTranscriptMessage {
