@@ -1,5 +1,6 @@
 package com.jobmatch.module.interview.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.math.BigDecimal;
@@ -10,6 +11,7 @@ import java.util.UUID;
  * Response DTO for an InterviewSession.
  * Returned by POST /api/v1/interviews/session and GET /api/v1/interviews/{sessionId}.
  */
+@JsonIgnoreProperties(ignoreUnknown = true)
 public record InterviewSessionResponse(
         UUID id,
         UUID candidateId,

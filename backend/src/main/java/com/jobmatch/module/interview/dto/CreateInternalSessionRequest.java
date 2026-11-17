@@ -16,8 +16,24 @@ public record CreateInternalSessionRequest(
         String mode,
         String language,
         Integer maxQuestions,
-        @JsonRawValue String snapshotData
+        @JsonRawValue String snapshotData,
+        String voiceProvider
 ) {
+    public CreateInternalSessionRequest(
+            UUID candidateId,
+            UUID jobId,
+            UUID cvId,
+            UUID applicationId,
+            String interviewType,
+            String idempotencyKey,
+            String mode,
+            String language,
+            Integer maxQuestions,
+            String snapshotData
+    ) {
+        this(candidateId, jobId, cvId, applicationId, interviewType, idempotencyKey, mode, language, maxQuestions, snapshotData, "PIPELINE");
+    }
+
     public CreateInternalSessionRequest(
             UUID candidateId,
             UUID jobId,
@@ -27,6 +43,6 @@ public record CreateInternalSessionRequest(
             Integer maxQuestions,
             String snapshotData
     ) {
-        this(candidateId, jobId, cvId, null, "PRACTICE", null, mode, language, maxQuestions, snapshotData);
+        this(candidateId, jobId, cvId, null, "PRACTICE", null, mode, language, maxQuestions, snapshotData, "PIPELINE");
     }
 }

@@ -373,7 +373,7 @@ export default function LiveInterviewSessionPage({
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                 <span>
                   {socket.status === "CONNECTED"
-                    ? (session.voice_provider || "LIVE S2S")
+                    ? (session.voice_provider || "PIPELINE")
                     : socket.status === "CONNECTING"
                     ? "CONNECTING"
                     : socket.status}
@@ -452,7 +452,9 @@ export default function LiveInterviewSessionPage({
 
             <h2 className="font-bold text-base text-white">Chuyên viên Phỏng vấn AI</h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              {session.voice_provider === "CASCADED" ? "Cascaded Voice (Edge TTS + Gemini)" : "Gemini 3.8 Live Speech-to-Speech"}
+              {session.voice_provider === "CASCADED" || session.voice_provider === "PIPELINE"
+                ? "Cascaded Voice (Pipeline STT + Gemini + Edge TTS)"
+                : "Gemini 3.8 Live Speech-to-Speech"}
             </p>
 
             <div className="mt-4 pt-3 border-t border-slate-800 flex items-center justify-center">

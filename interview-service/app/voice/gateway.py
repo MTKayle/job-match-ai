@@ -139,7 +139,7 @@ class VoiceGateway:
             has_cv = bool(session.cv_id)
             language = session.language or "flexible"
             max_questions = session.max_questions or 5
-            voice_provider_name = getattr(session, "voice_provider", "LIVE_S2S") or "LIVE_S2S"
+            voice_provider_name = getattr(session, "voice_provider", "PIPELINE") or "PIPELINE"
             provider_config = getattr(session, "provider_config", None) or {}
             turns_in_state = getattr(session, "turns_in_state", 0) or 0
             followups_in_state = getattr(session, "followups_in_state", 0) or 0
@@ -197,6 +197,13 @@ class VoiceGateway:
 
         try:
             await provider.start_session(context, on_event)
+            # Emit SESSION_READY handshake so UI immediately updates provider badge & state
+            await websocket.send_json({
+                "type": "SESSION_READY",
+                "provider": voice_provider_name,
+                "state": context.current_state,
+                "turn": context.current_question_number,
+            })
             await self._client_message_loop(websocket, session_id, sid, provider)
         except WebSocketDisconnect:
             logger.info("WS disconnected by client: session=%s", session_id)

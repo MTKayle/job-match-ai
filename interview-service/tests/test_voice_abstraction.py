@@ -278,7 +278,7 @@ class TestDatabaseModelDefaults:
             candidate_id=uuid.uuid4(),
             job_id=uuid.uuid4(),
         )
-        assert session.voice_provider == "LIVE_S2S"
+        assert session.voice_provider == "PIPELINE"
         assert session.provider_config == {} or session.provider_config is not None
 
     def test_interview_transcript_defaults(self) -> None:

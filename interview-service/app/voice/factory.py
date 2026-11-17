@@ -80,9 +80,10 @@ class ProviderFactory:
             except ImportError:
                 pass
 
-        if "CASCADED" not in cls._registry:
+        if "CASCADED" not in cls._registry or "PIPELINE" not in cls._registry:
             try:
                 from app.voice.providers.cascaded import CascadedVoiceProvider
                 cls._registry["CASCADED"] = CascadedVoiceProvider
+                cls._registry["PIPELINE"] = CascadedVoiceProvider
             except ImportError:
                 pass

@@ -1,6 +1,6 @@
 """Add voice_provider, provider_config, transcript_status, response_status, and response_id.
 
-Revision ID: 0004_add_voice_provider_and_turn_tracking
+Revision ID: 0004
 Revises: 0003_interview_state_tracking
 Create Date: 2026-11-16
 """
@@ -12,7 +12,7 @@ from sqlalchemy.dialects import postgresql
 
 from alembic import op
 
-revision: str = "0004_add_voice_provider_and_turn_tracking"
+revision: str = "0004"
 down_revision: str | None = "0003_interview_state_tracking"
 branch_labels: Sequence[str] | None = None
 depends_on: Sequence[str] | None = None
@@ -26,7 +26,7 @@ def upgrade() -> None:
                 "voice_provider",
                 sa.String(length=20),
                 nullable=False,
-                server_default="LIVE_S2S",
+                server_default="PIPELINE",
             )
         )
         batch_op.add_column(

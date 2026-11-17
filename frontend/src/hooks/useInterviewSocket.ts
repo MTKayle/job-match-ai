@@ -216,7 +216,7 @@ export function useInterviewSocket({
               }
               if (onSessionReadyRef.current) {
                 onSessionReadyRef.current(
-                  data.provider || "LIVE_S2S",
+                  data.provider || "PIPELINE",
                   data.state || "INTRODUCTION",
                   data.turn || 1
                 );

@@ -56,7 +56,7 @@ class InterviewSession(Base):
     language: Mapped[str] = mapped_column(String(20), default="flexible", nullable=False)
     max_questions: Mapped[int] = mapped_column(Integer, default=5, nullable=False)
     voice_provider: Mapped[str] = mapped_column(
-        String(20), default="LIVE_S2S", server_default="LIVE_S2S", nullable=False
+        String(20), default="PIPELINE", server_default="PIPELINE", nullable=False
     )
     provider_config: Mapped[dict[str, Any] | None] = mapped_column(
         JSON_TYPE, default=dict, nullable=True
@@ -89,7 +89,7 @@ class InterviewSession(Base):
 
     # Relationships to child entities
     def __init__(self, **kwargs: Any) -> None:
-        kwargs.setdefault("voice_provider", "LIVE_S2S")
+        kwargs.setdefault("voice_provider", "PIPELINE")
         kwargs.setdefault("provider_config", {})
         super().__init__(**kwargs)
 

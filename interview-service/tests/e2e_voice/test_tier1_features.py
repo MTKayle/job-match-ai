@@ -625,7 +625,7 @@ class TestTier1Feature4DatabaseSchema:
         await e2e_db_session.commit()
         await e2e_db_session.refresh(session)
 
-        assert session.voice_provider == "LIVE_S2S"
+        assert session.voice_provider == "PIPELINE"
         assert session.provider_config == {}
 
     @pytest.mark.asyncio

@@ -20,6 +20,7 @@ export interface CreateInterviewSessionRequest {
   mode?: InterviewMode;
   language?: InterviewLanguage;
   maxQuestions?: number;
+  voiceProvider?: string;
 }
 
 export interface InterviewSessionResponse {
