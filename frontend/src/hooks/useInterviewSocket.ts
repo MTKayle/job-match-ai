@@ -216,7 +216,7 @@ export function useInterviewSocket({
               }
               if (onSessionReadyRef.current) {
                 onSessionReadyRef.current(
-                  data.provider || "PIPELINE",
+                  data.provider || "LIVE_S2S",
                   data.state || "INTRODUCTION",
                   data.turn || 1
                 );
@@ -325,6 +325,16 @@ export function useInterviewSocket({
               }
               break;
 
+            // Audit & Verification: Gemini Live Context Updated by Backend
+            case "GEMINI_CONTEXT_UPDATED":
+              console.log(
+                `%c[GEMINI_CONTEXT_UPDATED]%c Stage: ${data.stage} | Turn: ${data.turn} | Prompt Length: ${data.promptLength} chars`,
+                "background: #7c3aed; color: #ffffff; padding: 2px 6px; border-radius: 4px; font-weight: bold;",
+                "color: #7c3aed; font-weight: bold; margin-left: 6px;",
+                data
+              );
+              break;
+
             // Protocol v2: Candidate streaming partial transcript (STT hypothesis)
             case "CANDIDATE_TRANSCRIPT_PARTIAL":
               if (data.text) {
@@ -342,12 +352,12 @@ export function useInterviewSocket({
                 const finalText = data.text.trim();
                 setMessages((prev) => {
                   const last = prev[prev.length - 1];
-                  if (last && last.speaker === "CANDIDATE" && last.isStreaming) {
+                  if (last && last.speaker === "CANDIDATE") {
                     return [
                       ...prev.slice(0, -1),
                       {
                         ...last,
-                        text: last.text ? `${last.text} ${finalText}`.trim() : finalText,
+                        text: finalText,
                         isStreaming: false,
                       },
                     ];
@@ -399,7 +409,7 @@ export function useInterviewSocket({
 
             // Compatibility: Live S2S candidate transcript (TS2345 FIXED)
             case "CANDIDATE_TRANSCRIPT": {
-              const candText = data.text || "";
+              const candText = (data.text || "").trim();
               if (candText) {
                 if (data.isInterim) {
                   setCurrentCandidateStream(candText);
@@ -407,12 +417,15 @@ export function useInterviewSocket({
                   setCurrentCandidateStream("");
                   setMessages((prev) => {
                     const last = prev[prev.length - 1];
-                    if (last && last.speaker === "CANDIDATE" && last.isStreaming) {
+                    if (last && last.speaker === "CANDIDATE") {
+                      if (last.text === candText) {
+                        return prev;
+                      }
                       return [
                         ...prev.slice(0, -1),
                         {
                           ...last,
-                          text: last.text ? `${last.text} ${candText}`.trim() : candText,
+                          text: candText,
                           isStreaming: false,
                         },
                       ];

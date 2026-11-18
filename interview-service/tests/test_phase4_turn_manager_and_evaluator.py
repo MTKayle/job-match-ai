@@ -37,19 +37,21 @@ from app.db.session import SessionLocal
 
 
 def test_determine_stage_with_cv():
-    """Verify stage progression with CV starts at CV_VERIFICATION."""
+    """Verify stage progression with CV: starts at CV_VERIFICATION, flows through TECHNICAL → SKILL_GAP → BEHAVIORAL → CLOSING."""
     assert determine_stage_for_turn(has_cv=True, turn_index=1, max_questions=5) == InterviewStage.CV_VERIFICATION
     assert determine_stage_for_turn(has_cv=True, turn_index=2, max_questions=5) == InterviewStage.TECHNICAL_DEEP_DIVE
     assert determine_stage_for_turn(has_cv=True, turn_index=3, max_questions=5) == InterviewStage.SKILL_GAP_PROBING
-    assert determine_stage_for_turn(has_cv=True, turn_index=4, max_questions=5) == InterviewStage.PROBLEM_SOLVING
+    assert determine_stage_for_turn(has_cv=True, turn_index=4, max_questions=5) == InterviewStage.BEHAVIORAL
     assert determine_stage_for_turn(has_cv=True, turn_index=5, max_questions=5) == InterviewStage.CLOSING
+    # Beyond budget also returns CLOSING
+    assert determine_stage_for_turn(has_cv=True, turn_index=6, max_questions=5) == InterviewStage.CLOSING
 
 
 def test_determine_stage_without_cv_pure_jd():
-    """Verify Pure JD practice skips CV verification and begins with technical deep dive."""
+    """Verify Pure JD practice skips CV verification. Flows: TECHNICAL → TECHNICAL → PROBLEM_SOLVING → BEHAVIORAL → CLOSING."""
     assert determine_stage_for_turn(has_cv=False, turn_index=1, max_questions=5) == InterviewStage.TECHNICAL_DEEP_DIVE
-    assert determine_stage_for_turn(has_cv=False, turn_index=2, max_questions=5) == InterviewStage.PROBLEM_SOLVING
-    assert determine_stage_for_turn(has_cv=False, turn_index=3, max_questions=5) == InterviewStage.TECHNICAL_DEEP_DIVE
+    assert determine_stage_for_turn(has_cv=False, turn_index=2, max_questions=5) == InterviewStage.TECHNICAL_DEEP_DIVE
+    assert determine_stage_for_turn(has_cv=False, turn_index=3, max_questions=5) == InterviewStage.PROBLEM_SOLVING
     assert determine_stage_for_turn(has_cv=False, turn_index=4, max_questions=5) == InterviewStage.BEHAVIORAL
     assert determine_stage_for_turn(has_cv=False, turn_index=5, max_questions=5) == InterviewStage.CLOSING
 

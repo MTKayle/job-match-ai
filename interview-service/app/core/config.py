@@ -40,7 +40,7 @@ class Settings(BaseSettings):
     gemini_stt_language: str = "vi"
 
     # Voice Provider Settings
-    default_voice_provider: str = "PIPELINE"
+    default_voice_provider: str = "LIVE_S2S"
 
     # Java Core Backend Callback
     core_backend_url: str = "http://localhost:8180"

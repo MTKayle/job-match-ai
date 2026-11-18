@@ -27,6 +27,7 @@ class VoiceEventType(str, Enum):
     # Session & State lifecycle events (Protocol v2)
     SESSION_READY = "SESSION_READY"
     STATE_UPDATED = "STATE_UPDATED"
+    GEMINI_CONTEXT_UPDATED = "GEMINI_CONTEXT_UPDATED"
     SESSION_COMPLETED = "SESSION_COMPLETED"
 
     # Legacy & Compatibility events (LiveS2S)

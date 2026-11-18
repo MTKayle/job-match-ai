@@ -124,6 +124,16 @@ def build_layer4_state_prompt(
         f"\nLEVEL-ADAPTIVE FRAMING:\n{framing.framing_instruction}" if framing else ""
     )
 
+    if state == InterviewStage.INTRODUCTION:
+        return """ACTIVE STAGE: INTRODUCTION (Opening)
+- This is the VERY FIRST turn. Your ONLY job is to open the interview warmly.
+- Greet the candidate, briefly introduce yourself as the AI Technical Interviewer.
+- State the role and company from Session Context above.
+- End with a simple readiness question: "Bạn đã sẵn sàng bắt đầu chưa?" or "Are you ready to begin?"
+- DO NOT ask any technical, behavioral, or problem-solving question in this turn.
+- Keep it to 2-3 natural spoken sentences maximum.
+"""
+
     if is_cv_verification_stage(state) and has_cv:
         return f"""ACTIVE STAGE: STAGE 1 (CV & PROJECT VERIFICATION)
 - Authenticate the candidate's actual hands-on contribution to a specific project or work history item from their CV.
@@ -131,6 +141,7 @@ def build_layer4_state_prompt(
 - Target Topic: {target_skill or 'Prominent CV Project'}{framing_text}
 - Avoid vague textbook questions. Verify that they actually built what is listed on their CV.
 - 'stage' must be 'VERIFY_CV_PROJECTS'.
+- [CANARY AUDIT RULE]: You MUST begin your spoken question with the exact phrase: "Về kinh nghiệm trong hồ sơ của bạn," (or in English: "Regarding your resume experience,") to confirm active stage alignment.
 """
 
     if state == InterviewStage.PROBLEM_SOLVING:
@@ -139,6 +150,7 @@ def build_layer4_state_prompt(
 - Require the candidate to reason aloud through their solution, data flow, error handling, and trade-offs.
 - Target Topic: {target_skill or 'System Design Challenge'}{framing_text}
 - 'stage' must be 'PROBLEM_SOLVING'.
+- [CANARY AUDIT RULE]: You MUST begin your spoken question with the exact phrase: "Về tình huống kỹ thuật thực tế," (or in English: "Regarding this engineering scenario,") to confirm active stage alignment.
 """
 
     if state in (InterviewStage.SKILL_GAP_PROBING, InterviewStage.STAGE_3_SKILL_GAP):
@@ -147,6 +159,7 @@ def build_layer4_state_prompt(
 - Probe their fundamental understanding, how they reason about concepts they haven't mastered, or how they would solve a real problem with this tool.
 - Maintain a non-judgmental, curious tone that encourages candid problem solving.{framing_text}
 - 'stage' must be 'SKILL_GAP_PROBING'.
+- [CANARY AUDIT RULE]: You MUST begin your spoken question with the exact phrase: "Để hiểu rõ hơn về kỹ năng của bạn," (or in English: "To better understand your skills,") to confirm active stage alignment.
 """
 
     if state == InterviewStage.BEHAVIORAL:
@@ -155,6 +168,7 @@ def build_layer4_state_prompt(
 - Structure for the STAR method: Situation, Task, Action, Result.
 - Example: Describe a critical production incident or architecture disagreement you experienced and how you resolved it.
 - 'stage' must be 'BEHAVIORAL'.
+- [CANARY AUDIT RULE]: You MUST begin your spoken question with the exact phrase: "Về câu hỏi tình huống làm việc nhóm," (or in English: "Regarding teamwork and collaboration,") to confirm active stage alignment.
 """
 
     if state == InterviewStage.CLOSING:
@@ -162,6 +176,7 @@ def build_layer4_state_prompt(
 - Wrap up the interview gracefully.
 - Acknowledge their effort, invite any final quick question or thought, and explain next steps.
 - 'stage' must be 'CLOSING'.
+- [CANARY AUDIT RULE]: You MUST begin your spoken remarks with the exact phrase: "Để kết thúc buổi phỏng vấn ngày hôm nay," (or in English: "To wrap up our interview today,") to confirm active stage alignment.
 """
 
     # Default to TECHNICAL_DEEP_DIVE
@@ -170,6 +185,7 @@ def build_layer4_state_prompt(
 - Dynamically build upon previous candidate responses in conversation history.
 - Target Topic: {target_skill or 'Core Role Competency'}{framing_text}
 - 'stage' must be 'TECHNICAL_DEEP_DIVE'.
+- [CANARY AUDIT RULE]: You MUST begin your spoken question with the exact phrase: "Đi sâu vào phần chuyên môn kỹ thuật," (or in English: "Diving into technical specifics,") to confirm active stage alignment.
 """
 
 
@@ -284,6 +300,97 @@ SPOKEN CONVERSATION RULES:
 - Listen actively to the candidate's explanation. If they are vague, ask a natural spoken follow-up.
 - {lang_rule}
 - Maintain an encouraging yet intellectually rigorous tone.
+"""
+
+
+def build_live_system_instruction_for_state(
+    snapshot_data: dict[str, Any] | None,
+    current_state: str = "INTRODUCTION",
+    has_cv: bool = True,
+    language: str = "flexible",
+    target_skill: str | None = None,
+    current_question_number: int = 1,
+    max_questions: int = 5,
+    turns_in_state: int = 0,
+    followups_in_state: int = 0,
+    history: list[Any] | None = None,
+    framing: QuestionFraming | None = None,
+) -> str:
+    """Build dynamic 5-layer System Instruction for Gemini Live S2S WebSocket connection.
+
+    Calibrated per state transition so Gemini Live 3.8 maintains strict alignment
+    with the 9-canonical interview stage machine without wandering freely.
+    """
+    from app.api.adapter import adapt_snapshot_data
+
+    adapted = adapt_snapshot_data(snapshot_data)
+    jd_ctx = adapted.get("jd_context", {})
+    cv_ctx = adapted.get("cv_context", {})
+    actual_has_cv = adapted.get("has_cv", has_cv)
+    job_level = jd_ctx.get("job_level") or "MID_LEVEL"
+    job_title = jd_ctx.get("job_title") or "Software Engineer"
+    norm_level = ScenarioResolver.normalize_level(job_level)
+
+    lang_rule = (
+        "Respond naturally in Vietnamese if the candidate spoke Vietnamese, or in English if they spoke English."
+        if language in ("flexible", "vi")
+        else "Conduct the interview in fluent, professional English."
+    )
+
+    layer1 = f"""You are an elite, realistic technical interviewer and bar-raiser conducting an interactive voice mock interview for the role of '{job_title}' (Level: {norm_level}).
+CORE PRINCIPLES:
+- Keep your spoken response natural, conversational, and direct (1-3 sentences maximum).
+- Speak directly to the candidate as a human interviewer.
+- Do NOT output markdown formatting (no bold **, no bullet points *, no headers #).
+- Do NOT output JSON envelopes, quotation marks, or prefixes like 'Interviewer:'.
+- {lang_rule}
+- Listen actively to the candidate's last answer. Acknowledge it briefly and ask your next question or sharp probe.
+- Maintain an encouraging yet intellectually rigorous posture.
+- Do NOT repeat questions already asked earlier in the conversation history.
+- STAY STRICTLY WITHIN THE ACTIVE STAGE SPECIFIED BELOW.
+"""
+
+    layer2 = build_layer2_session_context(
+        jd_ctx=jd_ctx,
+        cv_ctx=cv_ctx,
+        level=norm_level,
+        has_cv=actual_has_cv,
+    )
+
+    layer3 = build_layer3_strategy_prompt(
+        level=norm_level,
+        skill_gaps=None,
+        max_questions=max_questions,
+        has_cv=actual_has_cv,
+    )
+
+    layer4 = build_layer4_state_prompt(
+        state=current_state,
+        target_skill=target_skill,
+        framing=framing,
+        has_cv=actual_has_cv,
+    )
+
+    layer5 = build_layer5_runtime_context(
+        history=history,
+        current_question_number=current_question_number,
+        turns_in_state=turns_in_state,
+        followups_in_state=followups_in_state,
+    )
+
+    return f"""{layer1}
+--------------------------------------------------------------------------------
+{layer2}
+--------------------------------------------------------------------------------
+{layer3}
+--------------------------------------------------------------------------------
+{layer4}
+--------------------------------------------------------------------------------
+{layer5}
+--------------------------------------------------------------------------------
+SPOKEN VOICE DIRECTIVE:
+Generate ONLY your immediate spoken response to the candidate.
+Keep it strictly under 3 sentences so it can be synthesized and delivered smoothly over voice.
 """
 
 

@@ -106,7 +106,8 @@ export type WsServerMessageType =
   | "AI_TRANSCRIPT_SEGMENT"
   | "AI_RESPONSE_COMPLETED"
   | "AI_RESPONSE_INTERRUPTED"
-  | "STATE_UPDATED";
+  | "STATE_UPDATED"
+  | "GEMINI_CONTEXT_UPDATED";
 
 export type WsClientMessage =
   | { type: "SPEECH_STARTED" }
@@ -138,6 +139,11 @@ export interface WsServerMessage {
   spokenText?: string;
   objective?: string;
   retryable?: boolean;
+  stage?: string;
+  previousState?: string;
+  promptLength?: number;
+  preview?: string;
+  timestamp?: string;
   is_final?: boolean;
 }
 

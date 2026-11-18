@@ -31,7 +31,7 @@ public record CreateInternalSessionRequest(
             Integer maxQuestions,
             String snapshotData
     ) {
-        this(candidateId, jobId, cvId, applicationId, interviewType, idempotencyKey, mode, language, maxQuestions, snapshotData, "PIPELINE");
+        this(candidateId, jobId, cvId, applicationId, interviewType, idempotencyKey, mode, language, maxQuestions, snapshotData, "LIVE_S2S");
     }
 
     public CreateInternalSessionRequest(
@@ -43,6 +43,6 @@ public record CreateInternalSessionRequest(
             Integer maxQuestions,
             String snapshotData
     ) {
-        this(candidateId, jobId, cvId, null, "PRACTICE", null, mode, language, maxQuestions, snapshotData, "PIPELINE");
+        this(candidateId, jobId, cvId, null, "PRACTICE", null, mode, language, maxQuestions, snapshotData, "LIVE_S2S");
     }
 }

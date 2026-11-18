@@ -26,6 +26,9 @@ class GeminiTranscribeLiveAdapter(STTAdapter):
         model_name: str | None = None,
         api_key: str | None = None,
         stt_mode: str | None = None,
+        custom_vocabulary: list[str] | None = None,
+        adaptation_phrases: list[str] | None = None,
+        system_instruction: str | None = None,
         client_factory: Any | None = None,
         live_session_factory: Any | None = None,
         max_retries: int = 3,
@@ -35,6 +38,9 @@ class GeminiTranscribeLiveAdapter(STTAdapter):
     ) -> None:
         self.model_name = model_name or getattr(settings, "gemini_stt_model", "gemini-3.5-transcribe-live")
         self._stt_mode = (stt_mode or getattr(settings, "gemini_stt_mode", "smart")).lower()
+        self._custom_vocabulary = custom_vocabulary
+        self._adaptation_phrases = adaptation_phrases
+        self._system_instruction = system_instruction
         self._api_key = (
             api_key
             or (settings.gemini_api_key or "").strip()
@@ -73,14 +79,26 @@ class GeminiTranscribeLiveAdapter(STTAdapter):
         )
 
     async def _connect_session(self) -> None:
-        """Establish bidirectional WebSocket connection to Gemini Live Transcribe."""
-        config = types.LiveConnectConfig(
-            response_modalities=["TEXT"],
-            input_audio_transcription=types.AudioTranscriptionConfig(
-                language_codes=self._language_codes,
-                mode=self._stt_mode,
-            ),
-        )
+        """Establish bidirectional WebSocket connection to Gemini Live Transcribe with technical vocabulary."""
+        transcription_config_kwargs: dict[str, Any] = {
+            "language_codes": self._language_codes,
+            "mode": self._stt_mode,
+        }
+        if self._custom_vocabulary:
+            transcription_config_kwargs["custom_vocabulary"] = self._custom_vocabulary
+        if self._adaptation_phrases:
+            transcription_config_kwargs["adaptation_phrases"] = self._adaptation_phrases
+
+        live_config_kwargs: dict[str, Any] = {
+            "response_modalities": ["TEXT"],
+            "input_audio_transcription": types.AudioTranscriptionConfig(**transcription_config_kwargs),
+        }
+        if self._system_instruction:
+            live_config_kwargs["system_instruction"] = types.Content(
+                parts=[types.Part(text=self._system_instruction)]
+            )
+
+        config = types.LiveConnectConfig(**live_config_kwargs)
 
         if self._live_session_factory is not None:
             self._cm = self._live_session_factory(model=self.model_name, config=config)
@@ -161,6 +179,29 @@ class GeminiTranscribeLiveAdapter(STTAdapter):
             if chunk is None:
                 break
             yield chunk
+
+    async def reset_stream(self) -> None:
+        """Reset the streaming session between candidate turns to clear cumulative STT state."""
+        if self._closed:
+            return
+        logger.info("Resetting STT session for next candidate turn...")
+        self._ready_event.clear()
+
+        # Drain pending queue
+        while not self._queue.empty():
+            try:
+                self._queue.get_nowait()
+            except asyncio.QueueEmpty:
+                break
+
+        # Close current context manager to force _session_receive_loop to re-open a fresh connection
+        if self._cm is not None:
+            try:
+                await self._cm.__aexit__(None, None, None)
+            except Exception as exc:
+                logger.debug("Error resetting STT context manager: %s", exc)
+            self._cm = None
+            self._session = None
 
     async def close(self) -> None:
         """Release session connection and background loops."""

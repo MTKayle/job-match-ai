@@ -52,7 +52,7 @@ public record CreateInterviewSessionRequest(
         Integer maxQuestions,
 
         /**
-         * Voice provider: PIPELINE (default, Cascaded STT -> LLM -> TTS) or LIVE_S2S (Gemini Live S2S).
+         * Voice provider: LIVE_S2S (default, Gemini Live S2S) or PIPELINE (Cascaded STT -> LLM -> TTS).
          */
         String voiceProvider
 ) {
@@ -61,7 +61,7 @@ public record CreateInterviewSessionRequest(
         if (mode == null) mode = InterviewMode.TEXT;
         if (language == null) language = InterviewLanguage.flexible;
         if (maxQuestions == null) maxQuestions = 5;
-        if (voiceProvider == null || voiceProvider.isBlank()) voiceProvider = "PIPELINE";
+        if (voiceProvider == null || voiceProvider.isBlank()) voiceProvider = "LIVE_S2S";
     }
 
     public CreateInterviewSessionRequest(
@@ -73,10 +73,10 @@ public record CreateInterviewSessionRequest(
             InterviewLanguage language,
             Integer maxQuestions
     ) {
-        this(jobId, cvId, withoutCv, idempotencyKey, mode, language, maxQuestions, "PIPELINE");
+        this(jobId, cvId, withoutCv, idempotencyKey, mode, language, maxQuestions, "LIVE_S2S");
     }
 
     public CreateInterviewSessionRequest(UUID jobId, UUID cvId, InterviewMode mode, InterviewLanguage language, Integer maxQuestions) {
-        this(jobId, cvId, false, null, mode, language, maxQuestions, "PIPELINE");
+        this(jobId, cvId, false, null, mode, language, maxQuestions, "LIVE_S2S");
     }
 }

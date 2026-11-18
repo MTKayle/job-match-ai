@@ -417,7 +417,7 @@ export default function LiveInterviewSessionPage({
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                 <span>
                   {socket.status === "CONNECTED"
-                    ? (session.voice_provider || "PIPELINE")
+                    ? (session.voice_provider || "LIVE_S2S")
                     : socket.status === "CONNECTING"
                     ? "CONNECTING"
                     : socket.status}

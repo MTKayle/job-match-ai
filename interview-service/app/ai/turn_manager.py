@@ -35,35 +35,39 @@ logger = logging.getLogger(__name__)
 def determine_stage_for_turn(has_cv: bool, turn_index: int, max_questions: int = 5) -> str:
     """Determine the interview stage according to turn index and CV presence.
 
-    - With CV: starts with CV_VERIFICATION, progresses through TECHNICAL_DEEP_DIVE,
-      SKILL_GAP_PROBING, PROBLEM_SOLVING, BEHAVIORAL, and CLOSING.
-    - Without CV (Pure JD): skips CV verification entirely and starts directly with
-      TECHNICAL_DEEP_DIVE, progressing through PROBLEM_SOLVING, BEHAVIORAL, and CLOSING.
+    Turn index mapping (1-based, after INTRODUCTION greeting is done):
+    - turn_index=1 is the FIRST real question asked by the AI (after candidate replies to greeting).
+    - With CV:    CV_VERIFICATION → TECHNICAL_DEEP_DIVE → SKILL_GAP_PROBING → BEHAVIORAL → CLOSING
+    - Without CV: TECHNICAL_DEEP_DIVE → TECHNICAL_DEEP_DIVE → PROBLEM_SOLVING → BEHAVIORAL → CLOSING
+
+    INTRODUCTION is handled exclusively at session start (before turn_index=1) and
+    is never returned here — it's injected as the initial state in start_session().
     """
-    if turn_index >= max_questions:
+    if turn_index > max_questions:
         return InterviewStage.CLOSING
 
     if has_cv:
         stages = [
-            InterviewStage.CV_VERIFICATION,
-            InterviewStage.TECHNICAL_DEEP_DIVE,
-            InterviewStage.SKILL_GAP_PROBING,
-            InterviewStage.PROBLEM_SOLVING,
-            InterviewStage.BEHAVIORAL,
+            InterviewStage.CV_VERIFICATION,       # turn 1: verify CV claims
+            InterviewStage.TECHNICAL_DEEP_DIVE,   # turn 2: core technical depth
+            InterviewStage.SKILL_GAP_PROBING,     # turn 3: probe JD skill gaps
+            InterviewStage.BEHAVIORAL,            # turn 4: behavioral/STAR
+            InterviewStage.CLOSING,               # turn 5: wrap up
         ]
     else:
+        # Pure JD practice — no CV to verify, focus on JD competencies
         stages = [
-            InterviewStage.TECHNICAL_DEEP_DIVE,
-            InterviewStage.PROBLEM_SOLVING,
-            InterviewStage.TECHNICAL_DEEP_DIVE,
-            InterviewStage.BEHAVIORAL,
-            InterviewStage.PROBLEM_SOLVING,
+            InterviewStage.TECHNICAL_DEEP_DIVE,   # turn 1: core technical fundamentals
+            InterviewStage.TECHNICAL_DEEP_DIVE,   # turn 2: deeper architecture/problem solving
+            InterviewStage.PROBLEM_SOLVING,       # turn 3: concrete engineering scenario
+            InterviewStage.BEHAVIORAL,            # turn 4: behavioral/teamwork
+            InterviewStage.CLOSING,               # turn 5: wrap up
         ]
 
     idx = max(0, turn_index - 1)
     if idx < len(stages):
         return stages[idx]
-    return InterviewStage.TECHNICAL_DEEP_DIVE
+    return InterviewStage.CLOSING
 
 
 class TurnManager:

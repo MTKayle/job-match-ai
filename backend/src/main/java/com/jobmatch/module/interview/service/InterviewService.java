@@ -122,7 +122,7 @@ public class InterviewService {
                 request.language() != null ? request.language().name() : "flexible",
                 request.maxQuestions(),
                 snapshotJson,
-                request.voiceProvider() != null ? request.voiceProvider() : "PIPELINE"
+                request.voiceProvider() != null ? request.voiceProvider() : "LIVE_S2S"
         );
 
         InterviewSessionResponse response = interviewServiceClient.createSession(internalRequest);

@@ -2,8 +2,20 @@
 
 from __future__ import annotations
 
+import logging
+import sys
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
+# Configure application-wide logging to output INFO logs directly to stdout
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    handlers=[logging.StreamHandler(sys.stdout)],
+    force=True,
+)
+logging.getLogger("app").setLevel(logging.INFO)
 
 from app.api.internal.sessions import router as internal_router
 from app.api.ws.interview_ws import router as ws_router
