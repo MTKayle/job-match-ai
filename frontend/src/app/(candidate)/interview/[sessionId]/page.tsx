@@ -111,7 +111,15 @@ export default function LiveInterviewSessionPage({
 
   // Stable references for VAD callbacks to prevent stale closures
   const isAudioPlayingRef = useRef(audioPlayer.isPlaying);
+  const aiSpeechStartTimeRef = useRef<number>(0);
+  const hasCandidateSpeechActiveRef = useRef<boolean>(false);
+
   useEffect(() => {
+    if (audioPlayer.isPlaying && !isAudioPlayingRef.current) {
+      aiSpeechStartTimeRef.current = Date.now();
+    } else if (!audioPlayer.isPlaying) {
+      aiSpeechStartTimeRef.current = 0;
+    }
     isAudioPlayingRef.current = audioPlayer.isPlaying;
   }, [audioPlayer.isPlaying]);
 
@@ -135,20 +143,52 @@ export default function LiveInterviewSessionPage({
     audioPlayer.stopImmediately,
   ]);
 
-  // 3. Client-Side VAD for Speech Boundary Detection & Level 1 Barge-In
+  // 3. Client-Side VAD for Speech Boundary Detection & Level 1 Barge-In with Acoustic Echo Suppression
   const vad = useVAD(
     {
-      onSpeechStarted: useCallback(() => {
-        // Level 1 Barge-In: if AI is currently playing, halt playback immediately and notify backend
+      onSpeechStarted: useCallback((rms?: number) => {
+        // Acoustic Echo Suppression: when AI audio is currently playing through speakers
         if (isAudioPlayingRef.current) {
-          console.log("[VAD] Candidate speech started while AI is speaking -> Barging in!");
+          const now = Date.now();
+          const aiDuration = now - aiSpeechStartTimeRef.current;
+          const currentRms = rms ?? 0;
+
+          // 1. Initial grace period to suppress speaker onset acoustic shock
+          if (aiDuration < 800 && currentRms < 0.08) {
+            console.log(
+              `[VAD] Suppressed echo during AI playback grace window (${aiDuration}ms, RMS: ${currentRms.toFixed(3)}).`
+            );
+            hasCandidateSpeechActiveRef.current = false;
+            return;
+          }
+
+          // 2. Speaker bleed vs intentional barge-in threshold (speaker bleed is typically < 0.055)
+          if (currentRms < 0.06) {
+            console.log(
+              `[VAD] Suppressed echo: mic RMS (${currentRms.toFixed(3)}) below barge-in threshold (0.06).`
+            );
+            hasCandidateSpeechActiveRef.current = false;
+            return;
+          }
+
+          // Confirmed intentional candidate barge-in: halt AI playback immediately and notify backend
+          console.log(
+            `[VAD] Confirmed candidate intentional barge-in (RMS: ${currentRms.toFixed(3)}) -> stopping AI playback.`
+          );
           stopPlayerRef.current();
           sendInterruptRef.current("CANDIDATE_SPEECH_STARTED");
         }
+
+        hasCandidateSpeechActiveRef.current = true;
         sendSpeechStartedRef.current();
       }, []),
 
       onSpeechEnded: useCallback((reason?: "SILENCE" | "MAX_DURATION" | "MANUAL") => {
+        if (!hasCandidateSpeechActiveRef.current) {
+          // Suppressed echo event; ignore to avoid spurious CANDIDATE_SPEECH_ENDED signals
+          return;
+        }
+        hasCandidateSpeechActiveRef.current = false;
         console.log(`[VAD] Candidate speech ended (reason: ${reason || "SILENCE"}).`);
         sendSpeechEndedRef.current();
         setIsDoneSpeakingSent(true);
@@ -159,6 +199,10 @@ export default function LiveInterviewSessionPage({
       }, []),
 
       onSpeechChunk: useCallback((chunk: ArrayBuffer) => {
+        // Drop acoustic echo frames while AI is speaking unless intentional barge-in has been confirmed
+        if (isAudioPlayingRef.current && !hasCandidateSpeechActiveRef.current) {
+          return;
+        }
         // Stream pre-speech flushed buffer and active speech frames to WebSocket
         sendAudioChunkRef.current(chunk);
       }, []),

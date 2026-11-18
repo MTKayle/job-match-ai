@@ -22,8 +22,8 @@ export interface VADConfig {
 }
 
 export interface VADCallbacks {
-  /** Triggered once when speech onset is confirmed (>minSpeechDurationMs) */
-  onSpeechStarted?: () => void;
+  /** Triggered once when speech onset is confirmed (>minSpeechDurationMs), providing onset RMS energy */
+  onSpeechStarted?: (rms?: number) => void;
   /** Triggered when silence duration exceeds silenceDurationMs, turn reaches maxTurnDurationMs, or manually ended */
   onSpeechEnded?: (reason?: "SILENCE" | "MAX_DURATION" | "MANUAL") => void;
   /** Audio chunks emitted during speech (includes flushed pre-speech buffer) */
@@ -193,7 +193,7 @@ export class VADEngine {
         // Check if speech energy has been sustained through the transient filter threshold (150ms)
         if (this.onsetSpeechMs >= this.config.minSpeechDurationMs) {
           this._isSpeaking = true;
-          this.callbacks.onSpeechStarted?.();
+          this.callbacks.onSpeechStarted?.(this.lastRms);
 
           // Flush ring buffer (contains pre-speech silence + onset frames)
           for (const item of this.ringBuffer) {
@@ -286,9 +286,9 @@ export function useVAD(
   if (!engineRef.current) {
     engineRef.current = new VADEngine(
       {
-        onSpeechStarted: () => {
+        onSpeechStarted: (rms) => {
           setIsSpeaking(true);
-          callbacksRef.current.onSpeechStarted?.();
+          callbacksRef.current.onSpeechStarted?.(rms);
         },
         onSpeechEnded: (reason) => {
           setIsSpeaking(false);

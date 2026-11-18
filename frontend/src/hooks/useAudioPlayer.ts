@@ -25,6 +25,7 @@ export function useAudioPlayer(targetSampleRate = 24000): AudioPlayerState {
   const activeSourcesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
   const cancelledResponseIdsRef = useRef<Set<string>>(new Set());
   const animFrameRef = useRef<number | null>(null);
+  const decodeQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   // Initialize or get the running AudioContext
   const getAudioContext = useCallback((): AudioContext => {
@@ -97,6 +98,9 @@ export function useAudioPlayer(targetSampleRate = 24000): AudioPlayerState {
       nextPlayTimeRef.current = 0;
     }
 
+    // Reset decode queue so pending async decodes don't schedule playback after interrupt
+    decodeQueueRef.current = Promise.resolve();
+
     setIsPlaying(false);
     setAudioLevel(0);
   }, []);
@@ -117,6 +121,7 @@ export function useAudioPlayer(targetSampleRate = 24000): AudioPlayerState {
 
   /**
    * Queue and seamlessly schedule an incoming audio chunk (PCM or containerized MP3/AAC).
+   * Uses a serialized promise chain to ensure multi-sentence MP3 streams decode in strict FIFO order.
    */
   const queueAudioChunk = useCallback(
     (chunk: ArrayBuffer | Uint8Array, responseId?: string) => {
@@ -135,7 +140,8 @@ export function useAudioPlayer(targetSampleRate = 24000): AudioPlayerState {
         // Detect container audio (e.g. MP3 from EdgeTTS starts with ID3 or 0xFF 0xFB)
         const isContainerAudio =
           (uint8.byteLength >= 3 && uint8[0] === 0x49 && uint8[1] === 0x44 && uint8[2] === 0x33) ||
-          (uint8.byteLength >= 2 && uint8[0] === 0xff && (uint8[1] & 0xe0) === 0xe0);
+          (uint8.byteLength >= 2 && uint8[0] === 0xff && (uint8[1] & 0xe0) === 0xe0) ||
+          (uint8.byteLength >= 4 && uint8[0] === 0x52 && uint8[1] === 0x49 && uint8[2] === 0x46 && uint8[3] === 0x46);
 
         const scheduleSource = (audioBuffer: AudioBuffer) => {
           if (responseId && cancelledResponseIdsRef.current.has(responseId)) {
@@ -161,7 +167,6 @@ export function useAudioPlayer(targetSampleRate = 24000): AudioPlayerState {
 
           source.onended = () => {
             try {
-              source.stop();
               source.disconnect();
             } catch {}
             activeSourcesRef.current.delete(source);
@@ -172,16 +177,34 @@ export function useAudioPlayer(targetSampleRate = 24000): AudioPlayerState {
         };
 
         if (isContainerAudio) {
-          // Decode async container audio (MP3)
-          const arrayBuf: ArrayBuffer =
-            buffer instanceof ArrayBuffer
-              ? buffer.slice(0)
-              : new Uint8Array(uint8).buffer.slice(0);
-          ctx.decodeAudioData(
-            arrayBuf,
-            (decoded) => scheduleSource(decoded),
-            (err) => console.warn("Failed to decode container audio chunk:", err)
-          );
+          // Decode async container audio (MP3) in a serialized FIFO queue
+          const arrayBuf = uint8.buffer.slice(
+            uint8.byteOffset,
+            uint8.byteOffset + uint8.byteLength
+          ) as ArrayBuffer;
+
+          decodeQueueRef.current = decodeQueueRef.current.then(async () => {
+            if (responseId && cancelledResponseIdsRef.current.has(responseId)) {
+              return;
+            }
+            if (ctx.state === "suspended") {
+              await ctx.resume().catch(() => {});
+            }
+
+            return new Promise<void>((resolve) => {
+              ctx.decodeAudioData(
+                arrayBuf,
+                (decoded) => {
+                  scheduleSource(decoded);
+                  resolve();
+                },
+                (err) => {
+                  console.warn("Failed to decode container audio chunk:", err);
+                  resolve();
+                }
+              );
+            });
+          });
         } else {
           // Decode raw 16-bit PCM (e.g. 24kHz Gemini Live)
           const int16Array = new Int16Array(

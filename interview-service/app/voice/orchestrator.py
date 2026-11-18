@@ -74,6 +74,7 @@ class InterviewOrchestrator:
 
         self._current_response_id: str | None = None
         self._current_generation_task: asyncio.Task | None = None
+        self._active_tts_tasks: list[asyncio.Task] = []
         self._history: list[dict[str, Any]] = list(context.history)
         self.turn_metrics: list[dict[str, Any]] = []
 
@@ -226,7 +227,41 @@ class InterviewOrchestrator:
         prompt: str,
         is_initial: bool = False,
     ) -> None:
-        """Stream LLM tokens -> Sentence Segmenter -> TTS Audio chunks -> WebSocket."""
+        """Stream LLM tokens -> Sentence Segmenter -> TTS Audio chunks -> WebSocket.
+
+        Architecture: 3-stage parallel pipeline (LLM | TTS prefetch | Audio emit)
+        --------------------------------------------------------------------------
+        Stage 1 — LLM Producer:
+            Streams tokens, segments into sentences, pushes to ``sentence_queue``.
+            First sentence ready in ~1 s.
+
+        Stage 2 — TTS Prefetcher:
+            Pulls sentences from ``sentence_queue`` and immediately launches an
+            asyncio.Task for each TTS call — WITHOUT waiting for the previous
+            Task to finish.  Tasks are pushed (in order) into ``tts_future_queue``
+            as (sentence, segment_id, task) tuples.
+
+            Effect: sentence-2 TTS starts ~0.1 s after sentence-1 TTS, so by
+            the time sentence-1 audio has finished playing on the browser
+            (~2-3 s), sentence-2 audio is already synthesised and waiting.
+
+        Stage 3 — Audio Emitter:
+            Pulls (sentence, segment_id, task) from ``tts_future_queue`` in
+            FIFO order, awaits each task, then emits the transcript event and
+            binary audio frame.  Order is preserved automatically because tasks
+            are enqueued in sentence order.
+
+        Result: inter-sentence gap drops from ~3-4 s (full TTS synthesis time)
+        to near-zero (only WebSocket round-trip + browser decode queue), which
+        eliminates the audible 1-2 s pause between consecutive sentences.
+        """
+        _SENTINEL = object()  # typed sentinel shared across queues
+
+        # sentence_queue: str sentences or _SENTINEL
+        sentence_queue: asyncio.Queue = asyncio.Queue(maxsize=32)
+        # tts_future_queue: (sentence: str, segment_id: str, task: asyncio.Task) or _SENTINEL
+        tts_future_queue: asyncio.Queue = asyncio.Queue(maxsize=32)
+
         t_start = time.monotonic()
         t_first_token: float | None = None
         prompt_hash = hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:12]
@@ -243,44 +278,158 @@ class InterviewOrchestrator:
 
         full_response_text: list[str] = []
         spoken_segments: list[str] = []
+        llm_error: list[Exception] = []
 
-        try:
-            # Stream tokens from LLM adapter
-            async for token in self.llm.generate_streaming(prompt):
-                if t_first_token is None:
-                    t_first_token = time.monotonic()
+        # ------------------------------------------------------------------
+        # Stage 1 — LLM Producer
+        # ------------------------------------------------------------------
+        async def _llm_producer() -> None:
+            nonlocal t_first_token
+            try:
+                async for token in self.llm.generate_streaming(prompt):
+                    if t_first_token is None:
+                        t_first_token = time.monotonic()
+
+                    if self.is_interrupted or self._current_response_id != response_id:
+                        logger.info("LLM generation halted by barge-in for response %s", response_id)
+                        break
+
+                    full_response_text.append(token)
+                    for sentence in self.segmenter.add_token(token):
+                        if self.is_interrupted or self._current_response_id != response_id:
+                            break
+                        await sentence_queue.put(sentence)
+
+                # Flush remaining buffer
+                if not self.is_interrupted and self._current_response_id == response_id:
+                    for sentence in self.segmenter.flush():
+                        await sentence_queue.put(sentence)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                llm_error.append(exc)
+                logger.error("LLM producer error: %s", exc, exc_info=True)
+            finally:
+                await sentence_queue.put(_SENTINEL)
+
+        # ------------------------------------------------------------------
+        # Stage 2 — TTS Prefetcher (launches TTS tasks without waiting)
+        # ------------------------------------------------------------------
+        async def _tts_prefetcher() -> None:
+            try:
+                while True:
+                    item = await sentence_queue.get()
+                    if item is _SENTINEL:
+                        break
+                    sentence: str = item
+                    if self.is_interrupted or self._current_response_id != response_id:
+                        # Drain remaining sentences without synthesizing
+                        while True:
+                            try:
+                                nxt = sentence_queue.get_nowait()
+                                if nxt is _SENTINEL:
+                                    break
+                            except asyncio.QueueEmpty:
+                                await asyncio.sleep(0.05)
+                        break
+
+                    segment_id = f"seg_{uuid.uuid4().hex[:8]}"
+                    clean = sentence.strip()
+
+                    # Launch TTS immediately — do NOT await; push future to emitter.
+                    async def _do_tts(text: str) -> bytes:
+                        result = b""
+                        async for seg in self.tts.synthesize_streaming(text, language=self.language):
+                            if seg.audio_data and seg.audio_data != b"\x00" * 320:
+                                result = seg.audio_data
+                            break
+                        return result
+
+                    tts_task = asyncio.create_task(_do_tts(clean))
+                    self._active_tts_tasks.append(tts_task)
+                    await tts_future_queue.put((clean, segment_id, tts_task))
+            finally:
+                await tts_future_queue.put(_SENTINEL)
+
+        # ------------------------------------------------------------------
+        # Stage 3 — Audio Emitter (awaits tasks in order, emits audio)
+        # ------------------------------------------------------------------
+        async def _audio_emitter() -> None:
+            while True:
+                item = await tts_future_queue.get()
+                if item is _SENTINEL:
+                    break
+                clean_sentence, segment_id, tts_task = item
 
                 if self.is_interrupted or self._current_response_id != response_id:
-                    logger.info("LLM generation halted by barge-in for response %s", response_id)
+                    tts_task.cancel()
+                    # Drain remaining futures
+                    while True:
+                        try:
+                            nxt = tts_future_queue.get_nowait()
+                            if nxt is _SENTINEL:
+                                break
+                            _, _, t = nxt
+                            t.cancel()
+                        except asyncio.QueueEmpty:
+                            await asyncio.sleep(0.05)
                     break
 
-                full_response_text.append(token)
-                completed_sentences = self.segmenter.add_token(token)
+                spoken_segments.append(clean_sentence)
 
-                for sentence in completed_sentences:
-                    if self.is_interrupted or self._current_response_id != response_id:
-                        break
-                    await self._synthesize_and_emit_sentence(
+                # Now await the pre-launched TTS task
+                try:
+                    mp3_bytes = await tts_task
+                except asyncio.CancelledError:
+                    break
+                except Exception as exc:
+                    logger.warning("TTS task failed for segment %s: %s", segment_id, exc)
+                    mp3_bytes = b""
+
+                if self.is_interrupted or self._current_response_id != response_id:
+                    break
+
+                # Emit transcript segment synchronized with audio readiness
+                # (prevents awkward 5s silence where text is shown before audio arrives)
+                await self.emit(
+                    VoiceEvent(
+                        type=VoiceEventType.AI_TRANSCRIPT_SEGMENT,
+                        data={"text": clean_sentence, "segment_id": segment_id},
                         response_id=response_id,
-                        sentence=sentence,
-                        spoken_segments=spoken_segments,
+                        segment_id=segment_id,
+                    )
+                )
+
+                if mp3_bytes and not self.is_interrupted and self._current_response_id == response_id:
+                    await self.emit(
+                        VoiceEvent(
+                            type=VoiceEventType.AI_AUDIO_CHUNK,
+                            data={
+                                "segment_id": segment_id,
+                                "response_id": response_id,
+                                "is_last": True,
+                            },
+                            audio=mp3_bytes,
+                            response_id=response_id,
+                            segment_id=segment_id,
+                        )
                     )
 
-            # Flush any remaining sentence in buffer
-            if not self.is_interrupted and self._current_response_id == response_id:
-                trailing = self.segmenter.flush()
-                for sentence in trailing:
-                    if self.is_interrupted or self._current_response_id != response_id:
-                        break
-                    await self._synthesize_and_emit_sentence(
-                        response_id=response_id,
-                        sentence=sentence,
-                        spoken_segments=spoken_segments,
-                    )
+        try:
+            # All 3 stages run concurrently.
+            producer_task = asyncio.create_task(_llm_producer())
+            prefetch_task = asyncio.create_task(_tts_prefetcher())
+            emitter_task = asyncio.create_task(_audio_emitter())
+
+            await asyncio.gather(producer_task, prefetch_task, emitter_task)
 
             t_end = time.monotonic()
             ttft_ms = (t_first_token - t_start) * 1000 if t_first_token else 0.0
             total_latency_ms = (t_end - t_start) * 1000
+
+            # Propagate LLM errors if any
+            if llm_error:
+                raise llm_error[0]
 
             # Check if turn completed normally
             complete_text = "".join(full_response_text).strip()
@@ -396,54 +545,8 @@ class InterviewOrchestrator:
                 )
             )
 
-    async def _synthesize_and_emit_sentence(
-        self,
-        response_id: str,
-        sentence: str,
-        spoken_segments: list[str],
-    ) -> None:
-        """Synthesize a complete sentence and stream audio chunks to client."""
-        clean_sentence = sentence.strip()
-        if not clean_sentence:
-            return
-
-        spoken_segments.append(clean_sentence)
-        segment_id = f"seg_{uuid.uuid4().hex[:8]}"
-
-        # Emit transcript segment first for UI synchronization
-        await self.emit(
-            VoiceEvent(
-                type=VoiceEventType.AI_TRANSCRIPT_SEGMENT,
-                data={"text": clean_sentence, "segment_id": segment_id},
-                response_id=response_id,
-                segment_id=segment_id,
-            )
-        )
-
-        # Synthesize audio with TTS adapter
-        async for audio_segment in self.tts.synthesize_streaming(
-            clean_sentence,
-            language=self.language,
-        ):
-            if self.is_interrupted or self._current_response_id != response_id:
-                break
-            if audio_segment.audio_data:
-                await self.emit(
-                    VoiceEvent(
-                        type=VoiceEventType.AI_AUDIO_CHUNK,
-                        data={
-                            "segment_id": segment_id,
-                            "response_id": response_id,
-                            "is_last": audio_segment.is_last,
-                        },
-                        audio=audio_segment.audio_data,
-                        response_id=response_id,
-                        segment_id=segment_id,
-                    )
-                )
-
     async def handle_interrupt(self, reason: str = "CANDIDATE_SPEECH_STARTED") -> None:
-        """3-Level Barge-In cancellation: Stops TTS, cancels LLM task, flushes buffers."""
+        """3-Level Barge-In cancellation: Stops TTS tasks, cancels LLM task, flushes buffers."""
         if self.is_interrupted or not self._current_response_id:
             return
 
@@ -455,7 +558,7 @@ class InterviewOrchestrator:
         self.is_interrupted = True
         resp_id = self._current_response_id
 
-        # Level 2 & 3: Cancel TTS adapter and active generation task
+        # Cancel all in-flight parallel TTS tasks immediately
         try:
             await self.tts.cancel()
         except Exception as tts_err:
