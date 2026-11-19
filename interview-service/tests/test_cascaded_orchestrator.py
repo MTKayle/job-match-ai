@@ -12,7 +12,6 @@ from app.ai.state_machine import InterviewStage
 from app.voice.adapters.llm.base import LLMAdapter
 from app.voice.adapters.llm.gemini_flash import GeminiFlashLLMAdapter
 from app.voice.adapters.tts.base import AudioSegment, SentenceSegmenter, TTSAdapter
-from app.voice.adapters.tts.edge_tts import EdgeTTSAdapter
 from app.voice.base import SessionContext, VoiceEvent, VoiceEventType
 from app.voice.orchestrator import InterviewOrchestrator
 from app.voice.providers.cascaded import CascadedVoiceProvider
@@ -105,27 +104,6 @@ class TestSentenceSegmenter:
         assert flushed == ["Câu này không có chấm cuối"]
 
 
-class TestEdgeTTSAdapter:
-    """Verifies EdgeTTSAdapter synthesis and streaming."""
-
-    @pytest.mark.asyncio
-    async def test_edge_tts_synthesize_bytes(self) -> None:
-        adapter = EdgeTTSAdapter()
-        audio_bytes = await adapter.synthesize("Chào bạn", language="vi-VN")
-        assert len(audio_bytes) > 0
-        assert isinstance(audio_bytes, bytes)
-
-    @pytest.mark.asyncio
-    async def test_edge_tts_synthesize_streaming(self) -> None:
-        adapter = EdgeTTSAdapter()
-        segments = []
-        async for seg in adapter.synthesize_streaming("Chào bạn", language="vi-VN"):
-            segments.append(seg)
-        assert len(segments) > 0
-        assert segments[-1].is_last is True
-
-
-
 class TestGeminiFlashLLMAdapter:
     """Verifies GeminiFlashLLMAdapter fallback and streaming interface."""
 
@@ -188,7 +166,7 @@ class TestInterviewOrchestrator:
         sid = uuid.uuid4()
         ctx = SessionContext(
             session_id=sid,
-            has_cv=True,
+            has_cv=False,
             language="vi",
             max_questions=3,
             snapshot_data={"job": {"title": "Backend Dev", "level": "MID_LEVEL"}},
@@ -254,6 +232,8 @@ class TestInterviewOrchestrator:
              patch("app.ai.turn_manager.TurnManager.complete_turn", new_callable=AsyncMock):
             mock_turn.return_value = MagicMock(id=uuid.uuid4())
             await orchestrator.start_interview()
+            # Barge-in is valid only after an AI audio frame has been emitted.
+            orchestrator._response_audio_started = True
             # Interrupt immediately
             await orchestrator.handle_interrupt("CANDIDATE_SPEECH_STARTED")
 
@@ -261,6 +241,7 @@ class TestInterviewOrchestrator:
         assert mock_tts.cancelled is True
         event_types = [e.type for e in events]
         assert VoiceEventType.AI_RESPONSE_INTERRUPTED in event_types
+
 
 
 class TestCascadedVoiceProviderIntegration:

@@ -84,6 +84,8 @@ ai-service/.venv/
 htmlcov/
 *.egg-info/
 ai-service/alembic/versions/*_schema_v*.pyc
+# Local VieNeu runtime clone (models and virtual environment are machine-specific)
+VieNeu-TTS/
 
 # ==========================================
 # Logs & OS System Files

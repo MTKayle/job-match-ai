@@ -57,6 +57,10 @@ class EdgeTTSAdapter(TTSAdapter):
         self.voice_en = voice_en
         self._cancelled: bool = False
         self._current_task: asyncio.Task | None = None
+        # Concurrent Edge websocket requests for adjacent sentences frequently
+        # return no audio. Prefetch may still queue sentences, but actual provider
+        # calls must be serialized for a reliable spoken turn.
+        self._synthesis_lock = asyncio.Lock()
 
     # ------------------------------------------------------------------
     # Internal helpers
@@ -86,18 +90,19 @@ class EdgeTTSAdapter(TTSAdapter):
 
         Raises on failure so callers can decide whether to try a fallback.
         """
-        communicate = edge_tts.Communicate(text, voice)
-        chunks: list[bytes] = []
-        stream_iter = communicate.stream().__aiter__()
-        while True:
-            try:
-                chunk = await asyncio.wait_for(stream_iter.__anext__(), timeout=_FIRST_BYTE_TIMEOUT)
-            except StopAsyncIteration:
-                break
-            except TimeoutError as exc:
-                raise TimeoutError(f"EdgeTTS first-byte timeout for voice={voice}") from exc
-            if chunk["type"] == "audio":
-                chunks.append(chunk["data"])
+        async with self._synthesis_lock:
+            communicate = edge_tts.Communicate(text, voice)
+            chunks: list[bytes] = []
+            stream_iter = communicate.stream().__aiter__()
+            while True:
+                try:
+                    chunk = await asyncio.wait_for(stream_iter.__anext__(), timeout=_FIRST_BYTE_TIMEOUT)
+                except StopAsyncIteration:
+                    break
+                except TimeoutError as exc:
+                    raise TimeoutError(f"EdgeTTS first-byte timeout for voice={voice}") from exc
+                if chunk["type"] == "audio":
+                    chunks.append(chunk["data"])
         if not chunks:
             raise RuntimeError(f"EdgeTTS returned no audio for voice={voice}")
         return b"".join(chunks)

@@ -6,7 +6,9 @@ build-backend = "setuptools.build_meta"
 name = "jobmatch-interview-service"
 version = "0.1.0"
 description = "Standalone AI Mock / Practice Interview Service for JobMatch AI"
-requires-python = ">=3.12"
+# Keep this service on a supported Python release.  The local VieNeu runtime
+# is managed separately in its own virtual environment.
+requires-python = ">=3.12,<3.14"
 dependencies = [
   "alembic>=1.13,<2",
   "asyncpg>=0.29,<1",
@@ -19,7 +21,6 @@ dependencies = [
   "uvicorn[standard]>=0.30,<1",
   "websockets>=12.0,<17",
   "httpx>=0.28.1",
-  "edge-tts>=6.1.0",
 ]
 
 [project.optional-dependencies]

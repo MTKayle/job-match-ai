@@ -40,7 +40,13 @@ class Settings(BaseSettings):
     gemini_stt_language: str = "vi"
 
     # Voice Provider Settings
-    default_voice_provider: str = "LIVE_S2S"
+    default_voice_provider: str = "PIPELINE"
+    vieneu_tts_base_url: str = "http://127.0.0.1:8000"
+    vieneu_tts_voice: str = "Mai Anh"
+    vieneu_tts_timeout_seconds: float = 45.0
+    # One int8 ONNX stream is faster and more stable on the local CPU. Parallel
+    # sentence synthesis starves the first stream and causes audible underruns.
+    vieneu_tts_max_concurrency: int = 1
 
     # Java Core Backend Callback
     core_backend_url: str = "http://localhost:8180"

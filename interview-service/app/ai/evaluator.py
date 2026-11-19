@@ -87,6 +87,7 @@ def build_evaluation_prompt(
     candidate_name: str,
     has_cv: bool,
     qa_history: list[dict[str, Any]],
+    evidence_ledger: list[dict[str, Any]] | None = None,
 ) -> str:
     """Build evaluation prompt for structured LLM grading."""
     history_lines: list[str] = []
@@ -99,6 +100,10 @@ def build_evaluation_prompt(
     history_str = "\n".join(history_lines) if history_lines else "(No Q&A turns recorded)"
     skills_str = ", ".join(required_skills) if required_skills else "General software engineering competencies"
     mode_str = "with attached CV" if has_cv else "pure JD practice without CV"
+    evidence_str = "\n".join(
+        f"- {item.get('skill_name')}: {item.get('evidence_quote')} (turn={item.get('turn_id')}, confidence={item.get('confidence_score')})"
+        for item in (evidence_ledger or [])
+    ) or "(No traceable evidence was persisted.)"
 
     return f"""You are an objective hiring bar-raiser evaluating an AI Mock Practice Interview for:
 Candidate: {candidate_name}
@@ -111,6 +116,9 @@ CONVERSATION TRANSCRIPT:
 {history_str}
 --------------------------------------------------------------------------------
 
+TRACEABLE EVIDENCE LEDGER:
+{evidence_str}
+
 EVALUATION CRITERIA (Score each between 0.00 and 1.00):
 1. technical_competence (30%): Knowledge depth, accuracy of concepts, technical clarity.
 2. problem_solving (25%): Structured thinking, trade-off evaluation, architectural reasoning.
@@ -119,6 +127,9 @@ EVALUATION CRITERIA (Score each between 0.00 and 1.00):
 5. skill_match (10%): Alignment with the {job_title} requirements.
 
 Provide actionable constructive strengths, improvements, and skill gap insights.
+Assess cumulatively. Distinguish demonstrated evidence from CV claims, unresolved
+gaps, and contradictions. Do not infer competency from answer length or from a
+keyword alone. State uncertainty when the evidence is insufficient.
 """
 
 
@@ -150,8 +161,14 @@ class InterviewEvaluator:
             turns_res = await session.execute(turns_stmt)
             turns = list(turns_res.scalars().all())
 
+            evidence_stmt = select(InterviewEvidence).where(
+                InterviewEvidence.session_id == session_id
+            )
+            evidence_rows = list((await session.execute(evidence_stmt)).scalars().all())
+
             # 3. Adapt snapshot data
             snapshot = sess.snapshot_data or {}
+            competency_ledger = snapshot.get("adaptive_assessment", {})
             adapted = adapt_snapshot_data(snapshot)
             jd_ctx = adapted["jd_context"]
             cand_name = extract_candidate_name(snapshot) or "Candidate"
@@ -172,6 +189,15 @@ class InterviewEvaluator:
 
             # Check if candidate provided spoken answers
             answered_turns = [t for t in qa_history if t["answer"].strip()]
+            evidence_ledger = [
+                {
+                    "skill_name": item.skill_name,
+                    "evidence_quote": item.evidence_quote,
+                    "turn_id": str(item.turn_id) if item.turn_id else None,
+                    "confidence_score": float(item.confidence_score or 0),
+                }
+                for item in evidence_rows
+            ]
 
             # 4. Generate evaluation via LLM or deterministic fallback
             if answered_turns:
@@ -182,6 +208,7 @@ class InterviewEvaluator:
                     candidate_name=cand_name,
                     has_cv=has_cv,
                     qa_history=qa_history,
+                    evidence_ledger=evidence_ledger,
                 )
                 try:
                     structured_res = await self.provider.generate_structured(
@@ -240,6 +267,8 @@ class InterviewEvaluator:
                     "missing_skills": structured_res.missing_skills,
                 },
                 "total_turns": len(turns),
+                "evidence_count": len(evidence_ledger),
+                "competency_assessments": competency_ledger.get("objectives", []),
                 "completed_at": datetime.now(UTC).isoformat(),
             }
 
@@ -294,41 +323,41 @@ class InterviewEvaluator:
     def _deterministic_evaluation(
         self, answered_turns: list[dict[str, Any]], req_skills: list[str]
     ) -> EvaluationOutputSchema:
-        """Deterministic grading fallback when LLM structured call times out or fails."""
-        # Simple heuristic based on answer richness
-        avg_len = sum(len(t["answer"]) for t in answered_turns) / max(1, len(answered_turns))
-        base_score = 0.65 if avg_len < 50 else (0.75 if avg_len < 150 else 0.85)
+        """Conservative fallback when semantic assessment is unavailable.
+
+        Answer length is deliberately not used as a proxy for competence. Without
+        a semantic assessment we record limited confidence instead of rewarding a
+        long answer or penalising a concise but accurate one.
+        """
+        base_score = 0.50
 
         return EvaluationOutputSchema(
             technical_competence=RubricItemScore(
-                score=base_score, feedback="Ứng viên nắm được các khái niệm kỹ thuật cơ bản của vị trí."
+                score=base_score, feedback="Không thể xác minh đầy đủ năng lực kỹ thuật khi đánh giá tự động không khả dụng."
             ),
             problem_solving=RubricItemScore(
                 score=round(base_score - 0.05, 2),
-                feedback="Cách tiếp cận vấn đề có tính logic và phân tích các trường hợp khả thi.",
+                feedback="Cần đánh giá lại phần lập luận và đánh đổi kỹ thuật từ bằng chứng hội thoại.",
             ),
             practical_evidence=RubricItemScore(
                 score=round(base_score - 0.05, 2),
-                feedback="Đã minh họa một số tình huống hoặc dự án đã từng làm.",
+                feedback="Không suy ra kinh nghiệm thực tế chỉ từ độ dài câu trả lời.",
             ),
             communication=RubricItemScore(
                 score=round(base_score + 0.05, 2),
-                feedback="Trình bày mạch lạc, tự tin và phản hồi đúng trọng tâm câu hỏi.",
+                feedback="Cần kiểm tra lại tính rõ ràng và mức độ liên quan qua đánh giá ngữ nghĩa.",
             ),
             skill_match=RubricItemScore(
                 score=base_score,
-                feedback="Mức độ phù hợp tốt với các tiêu chuẩn yêu cầu trong Job Description.",
+                feedback="Mức độ phù hợp với JD chưa thể xác nhận đầy đủ khi không có đánh giá ngữ nghĩa.",
             ),
-            summary="Ứng viên hoàn thành tốt buổi phỏng vấn thử với nền tảng kỹ thuật và phản hồi logic.",
-            strengths=[
-                "Khả năng trình bày giải pháp rõ ràng, rành mạch.",
-                "Thái độ tiếp nhận câu hỏi và tương tác tích cực.",
-            ],
+            summary="Đã có câu trả lời, nhưng hệ thống không thể thực hiện đánh giá ngữ nghĩa đầy đủ; kết luận được giữ ở mức thận trọng.",
+            strengths=[],
             improvements=[
-                "Cần đào sâu hơn vào các trade-off kỹ thuật và đo lường định lượng trong các dự án.",
+                "Thực hiện lại đánh giá ngữ nghĩa để xác nhận bằng chứng cho từng năng lực.",
             ],
-            met_skills=req_skills[:3],
-            missing_skills=req_skills[3:],
+            met_skills=[],
+            missing_skills=req_skills,
         )
 
     async def _send_java_callback(

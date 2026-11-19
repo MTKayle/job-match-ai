@@ -75,6 +75,10 @@ export default function LiveInterviewSessionPage({
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const doneSpeakingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const hasAutoStartedRef = useRef(false);
+  // Ignore microphone-onset VAD control events until the interviewer has
+  // actually delivered audio. Raw mic frames still flow to STT, so a candidate
+  // who speaks early is not discarded.
+  const hasReceivedAiAudioRef = useRef(false);
 
   // 1. Audio Player for 24kHz PCM from Gemini Live / EdgeTTS
   const audioPlayer = useAudioPlayer(24000);
@@ -85,6 +89,7 @@ export default function LiveInterviewSessionPage({
     token,
     enabled: Boolean(token),
     onAiAudioChunk: (chunk, responseId) => {
+      hasReceivedAiAudioRef.current = true;
       audioPlayer.queueAudioChunk(chunk, responseId);
     },
     onInterrupt: () => {
@@ -179,8 +184,13 @@ export default function LiveInterviewSessionPage({
           sendInterruptRef.current("CANDIDATE_SPEECH_STARTED");
         }
 
-        hasCandidateSpeechActiveRef.current = true;
-        sendSpeechStartedRef.current();
+        if (hasReceivedAiAudioRef.current || isAudioPlayingRef.current) {
+          hasCandidateSpeechActiveRef.current = true;
+          sendSpeechStartedRef.current();
+        } else {
+          hasCandidateSpeechActiveRef.current = false;
+          console.debug("[VAD] Ignoring microphone-onset SPEECH_STARTED before AI audio.");
+        }
       }, []),
 
       onSpeechEnded: useCallback((reason?: "SILENCE" | "MAX_DURATION" | "MANUAL") => {

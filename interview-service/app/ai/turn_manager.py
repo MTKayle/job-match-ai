@@ -33,41 +33,16 @@ logger = logging.getLogger(__name__)
 
 
 def determine_stage_for_turn(has_cv: bool, turn_index: int, max_questions: int = 5) -> str:
-    """Determine the interview stage according to turn index and CV presence.
+    """Deprecated fallback mapping for old callers without competency state.
 
-    Turn index mapping (1-based, after INTRODUCTION greeting is done):
-    - turn_index=1 is the FIRST real question asked by the AI (after candidate replies to greeting).
-    - With CV:    CV_VERIFICATION → TECHNICAL_DEEP_DIVE → SKILL_GAP_PROBING → BEHAVIORAL → CLOSING
-    - Without CV: TECHNICAL_DEEP_DIVE → TECHNICAL_DEEP_DIVE → PROBLEM_SOLVING → BEHAVIORAL → CLOSING
-
-    INTRODUCTION is handled exclusively at session start (before turn_index=1) and
-    is never returned here — it's injected as the initial state in start_session().
+    The cascaded orchestrator supplies its validated evidence-driven stage directly.
+    This helper therefore only returns one of the permitted canonical stages.
     """
     if turn_index > max_questions:
         return InterviewStage.CLOSING
-
-    if has_cv:
-        stages = [
-            InterviewStage.CV_VERIFICATION,       # turn 1: verify CV claims
-            InterviewStage.TECHNICAL_DEEP_DIVE,   # turn 2: core technical depth
-            InterviewStage.SKILL_GAP_PROBING,     # turn 3: probe JD skill gaps
-            InterviewStage.BEHAVIORAL,            # turn 4: behavioral/STAR
-            InterviewStage.CLOSING,               # turn 5: wrap up
-        ]
-    else:
-        # Pure JD practice — no CV to verify, focus on JD competencies
-        stages = [
-            InterviewStage.TECHNICAL_DEEP_DIVE,   # turn 1: core technical fundamentals
-            InterviewStage.TECHNICAL_DEEP_DIVE,   # turn 2: deeper architecture/problem solving
-            InterviewStage.PROBLEM_SOLVING,       # turn 3: concrete engineering scenario
-            InterviewStage.BEHAVIORAL,            # turn 4: behavioral/teamwork
-            InterviewStage.CLOSING,               # turn 5: wrap up
-        ]
-
-    idx = max(0, turn_index - 1)
-    if idx < len(stages):
-        return stages[idx]
-    return InterviewStage.CLOSING
+    if turn_index == 1 and has_cv:
+        return InterviewStage.CV_VERIFICATION
+    return InterviewStage.TECHNICAL_SKILL_ASSESSMENT
 
 
 class TurnManager:
@@ -328,6 +303,45 @@ class TurnManager:
 
         return recorded
 
+    @staticmethod
+    async def persist_adaptive_assessment(
+        session_id: UUID,
+        assessment_state: dict[str, Any],
+        current_state: str,
+        turns_in_state: int,
+        followups_in_state: int,
+        db: AsyncSession | None = None,
+    ) -> None:
+        """Persist the compact competency ledger alongside the existing session snapshot.
+
+        The JD snapshot is already the durable source of competency objectives. Keeping
+        the derived ledger with it avoids a parallel interview engine or a new session
+        table while making reconnects and backend validation deterministic.
+        """
+        async def _execute(session: AsyncSession) -> None:
+            result = await session.execute(
+                select(InterviewSession).where(InterviewSession.id == session_id)
+            )
+            interview_session = result.scalar_one_or_none()
+            if not interview_session:
+                return
+            snapshot = dict(interview_session.snapshot_data or {})
+            snapshot["adaptive_assessment"] = assessment_state
+            interview_session.snapshot_data = snapshot
+            interview_session.current_state = current_state
+            interview_session.turns_in_state = turns_in_state
+            interview_session.followups_in_state = followups_in_state
+            await session.commit()
+
+        try:
+            if db:
+                await _execute(db)
+            else:
+                async with SessionLocal() as local_db:
+                    await _execute(local_db)
+        except Exception as exc:
+            logger.warning("TurnManager.persist_adaptive_assessment DB warning: %s", exc)
+
 
 class SessionTurnTracker:
     """In-memory stateful coordinator for live WebSocket Q&A streaming."""
@@ -363,15 +377,22 @@ class SessionTurnTracker:
         if self.current_turn_id is None:
             await self.init_turn(db=db)
 
-    async def init_turn(self, question_text: str = "", db: AsyncSession | None = None) -> InterviewTurn:
+    async def init_turn(
+        self,
+        question_text: str = "",
+        stage: str | None = None,
+        db: AsyncSession | None = None,
+    ) -> InterviewTurn:
         """Initialize the active turn in DB and memory."""
         active_db = db or self.db
-        stage = determine_stage_for_turn(self.has_cv, self.current_turn_index, self.max_questions)
-        self.current_stage = stage
+        active_stage = stage or self.current_stage or determine_stage_for_turn(
+            self.has_cv, self.current_turn_index, self.max_questions
+        )
+        self.current_stage = active_stage
         turn = await TurnManager.start_or_get_turn(
             session_id=self.session_id,
             turn_index=self.current_turn_index,
-            stage=stage,
+            stage=active_stage,
             question_text=question_text,
             db=active_db,
         )

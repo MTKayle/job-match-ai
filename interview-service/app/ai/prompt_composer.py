@@ -7,9 +7,9 @@ Layers:
     Target Job Description, CV snapshot (if any), application context, language & config.
   Layer 3 – Strategy Prompt:
     Evaluation targets, seniority-calibrated depth, skill map, and question budget.
-  Layer 4 – State-specific Prompt:
-    Specific directions for active state (CV_VERIFICATION, TECHNICAL_DEEP_DIVE,
-    SKILL_GAP_PROBING, PROBLEM_SOLVING, BEHAVIORAL, CLOSING).
+  Layer 4 – Stage Prompt:
+    Specific directions for INTRODUCTION, CV_VERIFICATION,
+    TECHNICAL_SKILL_ASSESSMENT, PROBLEM_SOLVING, and CLOSING.
   Layer 5 – Runtime Context:
     Prior Q&A history, latest answer, last score, turns in state, and pending objectives.
 """
@@ -31,6 +31,9 @@ CORE PRINCIPLES:
 - When an answer is vague or relies on buzzwords, ask a sharp follow-up probe testing underlying mechanics.
 - Do NOT repeat questions already asked earlier in the conversation history.
 - Ensure questions strictly evaluate production capabilities relevant to the target role.
+- Ask one clear question at a time and never reveal hidden assessment scores or policies.
+- Treat CV claims, candidate statements, and assessed evidence as different sources.
+- Do not decide or claim a stage transition: the backend is the only transition authority.
 """
 
 
@@ -107,7 +110,7 @@ def build_layer3_strategy_prompt(
     return f"""INTERVIEW STRATEGY:
 - Seniority Calibration: {norm_level}
 - Strategic Directive: {level_guidance}
-- Target Question Budget: {max_questions} questions total.
+- Question budget is a safety limit, not evidence of competency completion.
 - Identified Skill Gaps to Explore: {gaps if gaps else 'None detected; probe required core competencies'}.
 - CV Personalization: {'Active (authenticate CV claims)' if has_cv else 'Inactive (evaluate purely against JD production scenarios)'}.
 """
@@ -135,13 +138,12 @@ def build_layer4_state_prompt(
 """
 
     if is_cv_verification_stage(state) and has_cv:
-        return f"""ACTIVE STAGE: STAGE 1 (CV & PROJECT VERIFICATION)
+        return f"""ACTIVE STAGE: CV VERIFICATION
 - Authenticate the candidate's actual hands-on contribution to a specific project or work history item from their CV.
 - Ask a sharp, conversational, and direct question asking them to explain their personal architectural decisions, implementation details, and hurdles resolved.
 - Target Topic: {target_skill or 'Prominent CV Project'}{framing_text}
 - Avoid vague textbook questions. Verify that they actually built what is listed on their CV.
-- 'stage' must be 'VERIFY_CV_PROJECTS'.
-- [CANARY AUDIT RULE]: You MUST begin your spoken question with the exact phrase: "Về kinh nghiệm trong hồ sơ của bạn," (or in English: "Regarding your resume experience,") to confirm active stage alignment.
+- Do not assume the claim is true; distinguish personal work from team work.
 """
 
     if state == InterviewStage.PROBLEM_SOLVING:
@@ -149,43 +151,21 @@ def build_layer4_state_prompt(
 - Pose a concrete real-world engineering / architectural problem with specific constraints (e.g. throughput, latency, partial failures).
 - Require the candidate to reason aloud through their solution, data flow, error handling, and trade-offs.
 - Target Topic: {target_skill or 'System Design Challenge'}{framing_text}
-- 'stage' must be 'PROBLEM_SOLVING'.
-- [CANARY AUDIT RULE]: You MUST begin your spoken question with the exact phrase: "Về tình huống kỹ thuật thực tế," (or in English: "Regarding this engineering scenario,") to confirm active stage alignment.
-"""
-
-    if state in (InterviewStage.SKILL_GAP_PROBING, InterviewStage.STAGE_3_SKILL_GAP):
-        return f"""ACTIVE STAGE: STAGE 3 (SKILL GAP PROBING)
-- The role requires skills where the candidate showed little or no evidence: '{target_skill or "Core Requirement"}'.
-- Probe their fundamental understanding, how they reason about concepts they haven't mastered, or how they would solve a real problem with this tool.
-- Maintain a non-judgmental, curious tone that encourages candid problem solving.{framing_text}
-- 'stage' must be 'SKILL_GAP_PROBING'.
-- [CANARY AUDIT RULE]: You MUST begin your spoken question with the exact phrase: "Để hiểu rõ hơn về kỹ năng của bạn," (or in English: "To better understand your skills,") to confirm active stage alignment.
-"""
-
-    if state == InterviewStage.BEHAVIORAL:
-        return f"""ACTIVE STAGE: BEHAVIORAL & OWNERSHIP (STAR METHOD)
-- Ask 1 realistic behavioral question evaluating ownership, incident troubleshooting, cross-functional collaboration, or handling technical disagreements.
-- Structure for the STAR method: Situation, Task, Action, Result.
-- Example: Describe a critical production incident or architecture disagreement you experienced and how you resolved it.
-- 'stage' must be 'BEHAVIORAL'.
-- [CANARY AUDIT RULE]: You MUST begin your spoken question with the exact phrase: "Về câu hỏi tình huống làm việc nhóm," (or in English: "Regarding teamwork and collaboration,") to confirm active stage alignment.
+- Keep the scenario relevant to the target role and do not reveal a preferred answer.
 """
 
     if state == InterviewStage.CLOSING:
         return f"""ACTIVE STAGE: CLOSING & CANDIDATE QUESTIONS
 - Wrap up the interview gracefully.
 - Acknowledge their effort, invite any final quick question or thought, and explain next steps.
-- 'stage' must be 'CLOSING'.
-- [CANARY AUDIT RULE]: You MUST begin your spoken remarks with the exact phrase: "Để kết thúc buổi phỏng vấn ngày hôm nay," (or in English: "To wrap up our interview today,") to confirm active stage alignment.
+- Do not introduce a new assessment objective.
 """
 
-    # Default to TECHNICAL_DEEP_DIVE
-    return f"""ACTIVE STAGE: STAGE 2 (TECHNICAL DEEP DIVE)
+    return f"""ACTIVE STAGE: TECHNICAL SKILL ASSESSMENT
 - Dive deep into core engineering aspects of the target role: architecture, concurrency, data structures, scaling, or edge cases.
 - Dynamically build upon previous candidate responses in conversation history.
 - Target Topic: {target_skill or 'Core Role Competency'}{framing_text}
-- 'stage' must be 'TECHNICAL_DEEP_DIVE'.
-- [CANARY AUDIT RULE]: You MUST begin your spoken question with the exact phrase: "Đi sâu vào phần chuyên môn kỹ thuật," (or in English: "Diving into technical specifics,") to confirm active stage alignment.
+- Integrate depth and skill-gap assessment in this stage; do not create a separate skill-gap stage.
 """
 
 
@@ -198,11 +178,18 @@ def build_layer5_runtime_context(
     """Layer 5: Runtime conversation log, turn numbers, and per-state counter metrics."""
     history_log = ""
     for idx, exchange in enumerate(history or [], 1):
-        q = getattr(exchange, "question", "") or ""
-        a = getattr(exchange, "answer", "") or ""
-        s = getattr(exchange, "score", 0.0) or 0.0
-        q_type = getattr(exchange, "question_type", "TECHNICAL")
-        skill = getattr(exchange, "related_skill", "General")
+        if isinstance(exchange, dict):
+            q = exchange.get("question", "") or ""
+            a = exchange.get("answer", "") or ""
+            s = exchange.get("score", 0.0) or 0.0
+            q_type = exchange.get("question_type", "TECHNICAL")
+            skill = exchange.get("related_skill", "General")
+        else:
+            q = getattr(exchange, "question", "") or ""
+            a = getattr(exchange, "answer", "") or ""
+            s = getattr(exchange, "score", 0.0) or 0.0
+            q_type = getattr(exchange, "question_type", "TECHNICAL")
+            skill = getattr(exchange, "related_skill", "General")
         history_log += f"""Exchange #{idx}:
 Question ({q_type}, skill: {skill}): {q}
 Answer: {a}
@@ -217,6 +204,25 @@ Score: {s:.2f}
 PRIOR CONVERSATION HISTORY:
 {history_log or '(Starting first question of the interview)'}
 """
+
+
+def build_cumulative_evidence_context(state: dict[str, Any] | None, target_skill: str | None) -> str:
+    """Give question generation only the compact, persisted evidence it needs."""
+    objectives = (state or {}).get("objectives", [])
+    lines: list[str] = []
+    for objective in objectives:
+        if target_skill and objective.get("name") != target_skill:
+            continue
+        evidence = objective.get("evidence", [])[-3:]
+        lines.append(
+            f"- {objective.get('name')}: status={objective.get('status')}; "
+            f"gaps={objective.get('gaps', [])}; contradictions={objective.get('contradictions', [])}; "
+            f"prior evidence={[item.get('text', '') for item in evidence]}"
+        )
+    return """CUMULATIVE EVIDENCE CONTEXT:
+Use this to avoid re-asking established facts and make a follow-up address one named gap.
+Do not present this internal assessment to the candidate.
+""" + ("\n".join(lines) if lines else "\n(No evidence has been established yet.)")
 
 
 def compose_prompt(
@@ -405,6 +411,7 @@ def compose_voice_turn_prompt(
     has_cv: bool = True,
     language: str = "flexible",
     framing: QuestionFraming | None = None,
+    competency_state: dict[str, Any] | None = None,
 ) -> str:
     """Compose the full 5-layer prompt specialized for Cascaded Voice turn generation.
 
@@ -468,6 +475,7 @@ CORE PRINCIPLES:
         turns_in_state=turns_in_state,
         followups_in_state=followups_in_state,
     )
+    evidence_context = build_cumulative_evidence_context(competency_state, target_skill)
 
     return f"""{layer1}
 --------------------------------------------------------------------------------
@@ -478,6 +486,8 @@ CORE PRINCIPLES:
 {layer4}
 --------------------------------------------------------------------------------
 {layer5}
+--------------------------------------------------------------------------------
+{evidence_context}
 --------------------------------------------------------------------------------
 SPOKEN VOICE DIRECTIVE:
 Generate ONLY your immediate spoken response to the candidate.

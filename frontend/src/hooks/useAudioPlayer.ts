@@ -24,6 +24,11 @@ export function useAudioPlayer(targetSampleRate = 24000): AudioPlayerState {
   const nextPlayTimeRef = useRef<number>(0);
   const activeSourcesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
   const cancelledResponseIdsRef = useRef<Set<string>>(new Set());
+  // A PCM stream must accumulate a small lead before its first source starts.
+  // Otherwise jitter between the first model chunks produces audible gaps.
+  const startupPcmRef = useRef<Map<string, Uint8Array[]>>(new Map());
+  const startupPcmBytesRef = useRef<Map<string, number>>(new Map());
+  const startedPcmResponsesRef = useRef<Set<string>>(new Set());
   const animFrameRef = useRef<number | null>(null);
   const decodeQueueRef = useRef<Promise<void>>(Promise.resolve());
 
@@ -91,6 +96,9 @@ export function useAudioPlayer(targetSampleRate = 24000): AudioPlayerState {
       }
     });
     activeSourcesRef.current.clear();
+    startupPcmRef.current.clear();
+    startupPcmBytesRef.current.clear();
+    startedPcmResponsesRef.current.clear();
 
     if (audioContextRef.current) {
       nextPlayTimeRef.current = audioContextRef.current.currentTime;
@@ -113,6 +121,9 @@ export function useAudioPlayer(targetSampleRate = 24000): AudioPlayerState {
     (responseId?: string) => {
       if (responseId) {
         cancelledResponseIdsRef.current.add(responseId);
+        startupPcmRef.current.delete(responseId);
+        startupPcmBytesRef.current.delete(responseId);
+        startedPcmResponsesRef.current.delete(responseId);
       }
       stopImmediately();
     },
@@ -132,7 +143,6 @@ export function useAudioPlayer(targetSampleRate = 24000): AudioPlayerState {
 
       try {
         const ctx = getAudioContext();
-        const buffer = chunk instanceof ArrayBuffer ? chunk : chunk.buffer;
         const uint8 = chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk);
 
         if (uint8.byteLength === 0) return;
@@ -158,6 +168,11 @@ export function useAudioPlayer(targetSampleRate = 24000): AudioPlayerState {
           }
 
           const now = ctx.currentTime;
+            if (nextPlayTimeRef.current > 0 && nextPlayTimeRef.current < now) {
+              console.warn(
+                `[Audio] PCM underrun: stream was late by ${((now - nextPlayTimeRef.current) * 1000).toFixed(0)} ms`
+              );
+            }
           const scheduledTime = Math.max(now + 0.02, nextPlayTimeRef.current);
           source.start(scheduledTime);
 
@@ -206,23 +221,42 @@ export function useAudioPlayer(targetSampleRate = 24000): AudioPlayerState {
             });
           });
         } else {
-          // Decode raw 16-bit PCM (e.g. 24kHz Gemini Live)
-          const int16Array = new Int16Array(
-            buffer,
-            chunk instanceof Uint8Array ? chunk.byteOffset : 0,
-            Math.floor((chunk instanceof Uint8Array ? chunk.byteLength : buffer.byteLength) / 2)
-          );
+          const schedulePcm = (pcm: Uint8Array) => {
+            const int16Array = new Int16Array(
+              pcm.buffer,
+              pcm.byteOffset,
+              Math.floor(pcm.byteLength / 2)
+            );
+            if (int16Array.length === 0) return;
 
-          if (int16Array.length === 0) return;
+            const audioBuffer = ctx.createBuffer(1, int16Array.length, targetSampleRate);
+            const channelData = audioBuffer.getChannelData(0);
+            for (let i = 0; i < int16Array.length; i++) {
+              channelData[i] = int16Array[i] / 32768.0;
+            }
+            scheduleSource(audioBuffer);
+          };
 
-          const audioBuffer = ctx.createBuffer(1, int16Array.length, targetSampleRate);
-          const channelData = audioBuffer.getChannelData(0);
+          const responseKey = responseId || "__unscoped_pcm__";
+          // 480 ms at 24 kHz, mono, signed 16-bit. The leading buffer is short
+          // enough to feel responsive while preventing first-sentence underruns.
+          const startupBytes = Math.floor(targetSampleRate * 2 * 0.48);
+          if (!startedPcmResponsesRef.current.has(responseKey)) {
+            const pending = startupPcmRef.current.get(responseKey) || [];
+            const stableCopy = new Uint8Array(uint8);
+            pending.push(stableCopy);
+            const bufferedBytes = (startupPcmBytesRef.current.get(responseKey) || 0) + stableCopy.byteLength;
+            startupPcmRef.current.set(responseKey, pending);
+            startupPcmBytesRef.current.set(responseKey, bufferedBytes);
+            if (bufferedBytes < startupBytes) return;
 
-          for (let i = 0; i < int16Array.length; i++) {
-            channelData[i] = int16Array[i] / 32768.0;
+            startedPcmResponsesRef.current.add(responseKey);
+            startupPcmRef.current.delete(responseKey);
+            startupPcmBytesRef.current.delete(responseKey);
+            pending.forEach(schedulePcm);
+          } else {
+            schedulePcm(uint8);
           }
-
-          scheduleSource(audioBuffer);
         }
       } catch (err) {
         console.error("Error playing audio chunk:", err);

@@ -49,6 +49,9 @@ class CascadedVoiceProvider(VoiceProvider):
         self._orchestrator: InterviewOrchestrator | None = orchestrator
 
         self._stt_task: asyncio.Task | None = None
+        self._candidate_turn_task: asyncio.Task | None = None
+        self._speech_end_sent: bool = False
+        self._last_final_text: str | None = None
         self._closed: bool = False
 
     @property
@@ -81,12 +84,22 @@ class CascadedVoiceProvider(VoiceProvider):
         self.context = context
         self.on_event = on_event
         self._closed = False
+        self._speech_end_sent = False
+        self._last_final_text = None
 
         # Resolve model configurations
         cfg = context.provider_config or {}
         stt_model = cfg.get("stt_model") or getattr(settings, "gemini_stt_model", "gemini-3.5-transcribe-live")
         llm_model = cfg.get("llm_model") or getattr(settings, "gemini_model", "gemini-3.5-flash-lite")
-        tts_provider = cfg.get("tts_provider") or "edge-tts"
+        # Existing persisted interview configs used "edge-tts".  Migrate them
+        # transparently so a resumed interview never falls back to the
+        # unreliable public Edge endpoint.
+        configured_tts_provider = cfg.get("tts_provider")
+        tts_provider = (
+            "vieneu"
+            if configured_tts_provider in (None, "", "edge-tts")
+            else configured_tts_provider
+        )
 
         # Initialize STT adapter
         if self._stt is None:
@@ -145,9 +158,12 @@ class CascadedVoiceProvider(VoiceProvider):
         await self._stt.send_audio(chunk)
 
     async def handle_speech_started(self) -> None:
-        """Candidate speech detected by frontend VAD — triggers barge-in if AI is active."""
+        """Forward a VAD onset; the orchestrator decides whether it is a barge-in."""
         if self._closed:
             return
+
+        self._speech_end_sent = False
+        self._last_final_text = None
 
         # Trigger barge-in interrupt on active AI response
         if self._orchestrator is not None:
@@ -160,13 +176,25 @@ class CascadedVoiceProvider(VoiceProvider):
         """Candidate speech ended detected by frontend VAD."""
         if self._closed or self._stt is None:
             return
+        # The browser can emit AUDIO_STREAM_END and VAD_SPEECH_ENDED for one
+        # utterance. Sending both to Gemini can split/duplicate the final turn.
+        if self._speech_end_sent:
+            logger.debug("Ignoring duplicate candidate speech-end signal.")
+            return
+        self._speech_end_sent = True
         await self._stt.signal_speech_ended()
 
     async def handle_text_input(self, text: str) -> None:
         """Process candidate text input submitted directly."""
         if self._closed or self._orchestrator is None:
             return
+        self._speech_end_sent = True
         await self._orchestrator.on_candidate_turn_complete(text)
+        if self._stt is not None:
+            try:
+                await self._stt.reset_stream()
+            except Exception as exc:
+                logger.warning("Could not reset STT after text answer: %s", exc)
 
     async def interrupt(self, reason: str = "CANDIDATE_SPEECH_STARTED") -> None:
         """Handle barge-in interrupt without disrupting STT capture."""
@@ -193,6 +221,14 @@ class CascadedVoiceProvider(VoiceProvider):
             except asyncio.CancelledError:
                 pass
             self._stt_task = None
+
+        if self._candidate_turn_task is not None:
+            self._candidate_turn_task.cancel()
+            try:
+                await self._candidate_turn_task
+            except asyncio.CancelledError:
+                pass
+            self._candidate_turn_task = None
 
         if self._orchestrator is not None:
             await self._orchestrator.handle_interrupt("SESSION_CLOSED")
@@ -238,10 +274,19 @@ class CascadedVoiceProvider(VoiceProvider):
                 )
                 await self.on_event(event)
 
-                # When candidate final speech is committed, drive next interview turn
+                # Gemini may emit a duplicate final around a repeated end signal.
+                # Process only one final candidate turn at a time.
                 if chunk.is_final and chunk.text.strip() and self._orchestrator is not None:
-                    asyncio.create_task(
-                        self._orchestrator.on_candidate_turn_complete(chunk.text.strip())
+                    final_text = chunk.text.strip()
+                    if final_text == self._last_final_text:
+                        logger.warning("Ignoring repeated final transcript for the same utterance.")
+                        continue
+                    if self._candidate_turn_task is not None and not self._candidate_turn_task.done():
+                        logger.warning("Ignoring duplicate final transcript while a candidate turn is active.")
+                        continue
+                    self._last_final_text = final_text
+                    self._candidate_turn_task = asyncio.create_task(
+                        self._complete_candidate_turn(final_text)
                     )
 
         except asyncio.CancelledError:
@@ -258,3 +303,16 @@ class CascadedVoiceProvider(VoiceProvider):
                     )
                 except Exception:
                     pass
+
+    async def _complete_candidate_turn(self, transcript: str) -> None:
+        """Serialize finalized answers and clear Gemini STT's prior-turn context."""
+        if self._orchestrator is None or self._closed:
+            return
+        await self._orchestrator.on_candidate_turn_complete(transcript)
+        # Without this reset Gemini may include the prior final in the next final
+        # transcript, e.g. "Sẵn sàng. Không biết.".
+        if self._stt is not None and not self._closed:
+            try:
+                await self._stt.reset_stream()
+            except Exception as exc:
+                logger.warning("Could not reset STT between candidate turns: %s", exc)

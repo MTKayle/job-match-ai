@@ -187,6 +187,21 @@ class GeminiTranscribeLiveAdapter(STTAdapter):
         logger.info("Resetting STT session for next candidate turn...")
         self._ready_event.clear()
 
+        # Stop the old receive iterator before closing its websocket. Otherwise
+        # it can reconnect itself and write a late final into the next utterance.
+        current_task = asyncio.current_task()
+        if (
+            self._receive_task is not None
+            and self._receive_task is not current_task
+            and not self._receive_task.done()
+        ):
+            self._receive_task.cancel()
+            try:
+                await self._receive_task
+            except asyncio.CancelledError:
+                pass
+        self._receive_task = None
+
         # Drain pending queue
         while not self._queue.empty():
             try:
@@ -202,6 +217,11 @@ class GeminiTranscribeLiveAdapter(STTAdapter):
                 logger.debug("Error resetting STT context manager: %s", exc)
             self._cm = None
             self._session = None
+
+        # Reconnect immediately so audio sent at the start of the next answer is
+        # not discarded while a lazy reconnect is in progress.
+        await self._connect_session()
+        self._receive_task = asyncio.create_task(self._session_receive_loop())
 
     async def close(self) -> None:
         """Release session connection and background loops."""
