@@ -158,6 +158,12 @@ export default function LiveInterviewSessionPage({
   const vad = useVAD(
     {
       onSpeechStarted: useCallback((rms?: number) => {
+        // Nghiệp vụ phỏng vấn: Vô hiệu hóa Barge-in (Không cho phép ngắt lời AI khi AI đang nói)
+        if (isAudioPlayingRef.current) {
+          hasCandidateSpeechActiveRef.current = false;
+          return;
+        }
+
         const now = Date.now();
         const currentRms = rms ?? 0;
 
@@ -171,37 +177,7 @@ export default function LiveInterviewSessionPage({
           return;
         }
 
-        // Acoustic Echo Suppression: when AI audio is currently playing through speakers
-        if (isAudioPlayingRef.current) {
-          const aiDuration = now - aiSpeechStartTimeRef.current;
-
-          // 1. Initial grace period to suppress speaker onset acoustic shock
-          if (aiDuration < 800 && currentRms < 0.08) {
-            console.log(
-              `[VAD] Suppressed echo during AI playback grace window (${aiDuration}ms, RMS: ${currentRms.toFixed(3)}).`
-            );
-            hasCandidateSpeechActiveRef.current = false;
-            return;
-          }
-
-          // 2. Speaker bleed vs intentional barge-in threshold (speaker bleed is typically < 0.055)
-          if (currentRms < 0.06) {
-            console.log(
-              `[VAD] Suppressed echo: mic RMS (${currentRms.toFixed(3)}) below barge-in threshold (0.06).`
-            );
-            hasCandidateSpeechActiveRef.current = false;
-            return;
-          }
-
-          // Confirmed intentional candidate barge-in: halt AI playback immediately and notify backend
-          console.log(
-            `[VAD] Confirmed candidate intentional barge-in (RMS: ${currentRms.toFixed(3)}) -> stopping AI playback.`
-          );
-          stopPlayerRef.current();
-          sendInterruptRef.current("CANDIDATE_SPEECH_STARTED");
-        }
-
-        if (hasReceivedAiAudioRef.current || isAudioPlayingRef.current) {
+        if (hasReceivedAiAudioRef.current) {
           hasCandidateSpeechActiveRef.current = true;
           hasCandidateSpokenInTurnRef.current = true;
           // Hide confirmation prompt immediately if candidate speaks/resumes speaking
@@ -242,8 +218,11 @@ export default function LiveInterviewSessionPage({
       }, []),
 
       onSpeechChunk: useCallback((chunk: ArrayBuffer) => {
-        // Drop acoustic echo frames while AI is speaking unless intentional barge-in has been confirmed
-        if (isAudioPlayingRef.current && !hasCandidateSpeechActiveRef.current) {
+        // Khi AI đang nói, barge-in bị tắt: bỏ qua toàn bộ audio từ microphone
+        if (isAudioPlayingRef.current) {
+          return;
+        }
+        if (!hasCandidateSpeechActiveRef.current) {
           return;
         }
         // Stream pre-speech flushed buffer and active speech frames to WebSocket
@@ -263,6 +242,10 @@ export default function LiveInterviewSessionPage({
   // 4. Audio Recorder for 16kHz PCM to feed to VAD
   const handleAudioChunk = useCallback(
     (chunk: ArrayBuffer) => {
+      // Khi AI đang nói, barge-in bị tắt: không đưa audio vào VAD
+      if (isAudioPlayingRef.current) {
+        return;
+      }
       const int16 = new Int16Array(chunk);
       vad.processAudioChunk(int16);
     },
@@ -746,8 +729,8 @@ export default function LiveInterviewSessionPage({
             </div>
             <ul className="space-y-1 list-disc list-inside text-[11px] text-slate-500">
               <li>Bạn có thể dừng lại suy nghĩ thoải mái, hệ thống sẽ không tự ý ngắt lời bạn.</li>
+              <li>Lắng nghe trọn vẹn câu hỏi của AI trước khi bắt đầu trả lời.</li>
               <li>Nhấn phím <b>[Space]</b> hoặc nút <b>&ldquo;Tôi đã nói xong&rdquo;</b> khi hoàn thành câu trả lời.</li>
-              <li>Bạn có thể nói chen ngang tự nhiên, AI sẽ tự động dừng câu hỏi.</li>
               <li>Nếu micro bị ồn, bạn có thể gõ trực tiếp ở khung chat bên phải.</li>
             </ul>
           </div>
