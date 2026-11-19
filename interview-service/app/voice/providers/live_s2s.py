@@ -17,6 +17,7 @@ from app.ai.prompt_composer import build_live_system_instruction_for_state
 from app.ai.state_machine import InterviewStage
 from app.ai.turn_manager import SessionTurnTracker, TurnManager, determine_stage_for_turn
 from app.voice.base import SessionContext, VoiceEvent, VoiceEventType, VoiceProvider
+from app.voice.context_manager import InterviewContextManager
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +60,7 @@ class LiveS2SProvider(VoiceProvider):
         self._tracker: SessionTurnTracker | None = None
         self._receive_task: asyncio.Task | None = None
         self._closed: bool = False
+        self.context_manager: InterviewContextManager | None = None
 
         # State machine and turn progression
         self.current_state: str = InterviewStage.INTRODUCTION
@@ -154,12 +156,20 @@ class LiveS2SProvider(VoiceProvider):
         self._on_event = on_event
         self._closed = False
 
-        # FIX: Keep INTRODUCTION state alive during session start so Gemini can greet first
-        # State starts at INTRODUCTION, only advancing to CV/TECHNICAL after the first candidate reply
-        self.current_state = context.current_state or InterviewStage.INTRODUCTION
-        self.turns_in_state = context.turns_in_state
-        self.followups_in_state = context.followups_in_state
-        self.current_question_number = context.current_question_number
+        # Initialize ContextManager with 6 canonical stages and anti-prompt-injection rules
+        self.context_manager = InterviewContextManager(
+            session_id=context.session_id,
+            snapshot_data=context.snapshot_data,
+            has_cv=context.has_cv,
+            language=context.language,
+            required_skills=context.required_skills,
+            initial_state=context.current_state or InterviewStage.INTRODUCTION,
+        )
+
+        self.current_state = self.context_manager.current_state
+        self.turns_in_state = self.context_manager.turns_in_state
+        self.followups_in_state = self.context_manager.followups_in_state
+        self.current_question_number = self.context_manager.turn_index
         self._history = list(context.history)
 
         # 1. Initialize SessionTurnTracker
@@ -194,10 +204,10 @@ class LiveS2SProvider(VoiceProvider):
 
         # 5. Send kickoff prompt for new sessions — INTRODUCTION stage handles greeting
         if context.is_initial_start:
-            await self._tracker.init_turn()
+            await self._tracker.init_turn(stage=self.current_state)
             open_prompt = (
                 "Bắt đầu buổi phỏng vấn. Hãy chào ứng viên một cách lịch sự, tự nhiên bằng tiếng Việt. "
-                "Giới thiệu bản thân là AI interviewer, nêu ngắn gọn vị trí đang phỏng vấn, và hỏi ứng viên đã sẵn sàng chưa. "
+                "Giới thiệu bản thân là AI interviewer của JobMatch AI, nêu ngắn gọn vị trí đang phỏng vấn, và hỏi ứng viên đã sẵn sàng chưa. "
                 "KHÔNG hỏi câu chuyên môn kỹ thuật trong lượt này."
                 if context.language in ("flexible", "vi")
                 else "Begin the interview. Greet the candidate professionally, introduce yourself as the AI interviewer, "
@@ -221,15 +231,11 @@ class LiveS2SProvider(VoiceProvider):
                 logger.warning("Resume prompt warning for session %s: %s", context.session_id, resume_err)
 
     async def handle_audio_chunk(self, chunk: bytes) -> None:
-        """Forward raw PCM 16kHz audio chunk to both Gemini Live (held) and STT (streaming)."""
-        # 1. Forward to Gemini Live S2S
-        if self._gemini is not None and hasattr(self._gemini, "send_audio"):
-            try:
-                await self._gemini.send_audio(chunk)
-            except Exception as exc:
-                logger.debug("Live S2S audio chunk error: %s", exc)
+        """Forward raw PCM 16kHz audio chunk to parallel STT for streaming transcription.
 
-        # 2. Forward to Parallel STT
+        Note: Audio is NOT forwarded to Gemini Live to prevent audio buffer pollution and
+        1-turn prompt lag. Gemini Live response is triggered via send_text after state transition.
+        """
         if self._stt is not None and hasattr(self._stt, "send_audio"):
             try:
                 await self._stt.send_audio(chunk)
@@ -241,11 +247,6 @@ class LiveS2SProvider(VoiceProvider):
         self._stt_final_event.clear()
         self._final_candidate_parts.clear()
         self._latest_interim_text = ""
-        if self._gemini is not None and hasattr(self._gemini, "send_activity_start"):
-            try:
-                await self._gemini.send_activity_start()
-            except Exception as exc:
-                logger.debug("send_activity_start error: %s", exc)
 
         if self._stt is not None and hasattr(self._stt, "signal_speech_started"):
             try:
@@ -254,14 +255,14 @@ class LiveS2SProvider(VoiceProvider):
                 logger.debug("signal_speech_started error: %s", exc)
 
     async def handle_speech_ended(self) -> None:
-        """Process candidate turn: collect STT transcript, update state/SI, THEN signal Gemini to respond.
+        """Process candidate turn: collect STT transcript, update state/SI, THEN prompt Gemini to respond.
 
-        CRITICAL ORDERING (must be respected):
-          1. Signal STT that speech ended and wait for final transcript chunk.
-          2. Run DB persistence + state-machine computation.
-          3. send_context_update() to Gemini — SI updated BEFORE response generation.
-          4. Reset STT stream in background during AI speaking phase.
-          5. ONLY THEN call send_activity_end() so Gemini generates response under the new SI.
+        CRITICAL ORDERING (guarantees 0-turn lag and single spoken response):
+          1. Signal STT that candidate speech ended and await final transcript (up to 400ms).
+          2. Advance state machine, extract evidence, and finalize turn in DB.
+          3. Send update_system_instruction(new_si) to Gemini Live.
+          4. Reset STT stream in background for next turn.
+          5. Prompt Gemini Live via send_text(candidate_answer, end_of_turn=True).
         """
         # 1. Signal STT that candidate speech ended
         if self._stt is not None and hasattr(self._stt, "signal_speech_ended"):
@@ -282,15 +283,22 @@ class LiveS2SProvider(VoiceProvider):
         if not candidate_answer and self._latest_interim_text:
             candidate_answer = self._latest_interim_text.strip()
 
+        if not candidate_answer:
+            logger.info(
+                "Ignoring empty speech ended event for session %s (no transcript detected, suppressing false AI re-prompt)",
+                self.context.session_id if self.context else "",
+            )
+            return
+
         logger.info(
             "Candidate answered turn %d: '%s' (current_state=%s)",
             self.current_question_number,
-            candidate_answer[:60] if candidate_answer else "<empty>",
+            candidate_answer[:60],
             self.current_state,
         )
 
         # 4. Advance state machine & DB records if we have a candidate answer
-        if candidate_answer and self._tracker is not None:
+        if self._tracker is not None:
             await self._tracker.on_candidate_transcript(candidate_answer)
             await self._tracker.flush_candidate_transcript()
 
@@ -306,56 +314,42 @@ class LiveS2SProvider(VoiceProvider):
                 except Exception as ev_err:
                     logger.warning("Evidence extraction warning: %s", ev_err)
 
-            # Finalize current turn in DB
+            # Finalize candidate turn in DB
             await self._tracker.finalize_current_turn()
 
-            # INTRODUCTION is a special zero-cost turn — it doesn't consume a question budget slot.
-            # After candidate replies to the greeting, transition to the first real question stage
-            # without incrementing current_question_number (which stays at 1 for Q1).
-            is_intro_turn = (self.current_state == InterviewStage.INTRODUCTION)
+            # Process candidate answer via ContextManager
+            if self.context_manager is None:
+                self.context_manager = InterviewContextManager(
+                    session_id=self.context.session_id if self.context else "unknown",
+                    snapshot_data=self.context.snapshot_data if self.context else None,
+                    has_cv=self.context.has_cv if self.context else True,
+                    language=self.context.language if self.context else "flexible",
+                    required_skills=self.context.required_skills if self.context else None,
+                    initial_state=self.current_state,
+                )
 
-            if not is_intro_turn:
-                # Normal turn: advance question number counter
-                self.current_question_number += 1
-            self.turns_in_state += 1
+            prev_state, next_state, decision = self.context_manager.process_candidate_answer(
+                candidate_answer=candidate_answer,
+                turn_id=self._tracker.current_turn_id,
+            )
+            self.current_state = next_state
+            self.turns_in_state = self.context_manager.turns_in_state
+            self.followups_in_state = self.context_manager.followups_in_state
+            self.current_question_number = self.context_manager.turn_index
 
-            # Compute next state based on turn number
-            max_q = self.context.max_questions if self.context else 5
-            has_cv = self.context.has_cv if self.context else True
-
-            if is_intro_turn:
-                # INTRODUCTION always transitions to the first real stage
-                next_stage = InterviewStage.CV_VERIFICATION if has_cv else InterviewStage.TECHNICAL_DEEP_DIVE
-            else:
-                next_stage = determine_stage_for_turn(has_cv, self.current_question_number, max_q)
-
-            if next_stage != self.current_state:
-                prev_state = self.current_state
-                self.current_state = next_stage
-                self.turns_in_state = 0
-                self.followups_in_state = 0
-
-                # Emit STATE_UPDATED event
+            if next_state != prev_state:
                 if self._on_event is not None:
                     await self._on_event(VoiceEvent(
                         type=VoiceEventType.STATE_UPDATED,
-                        data={"previous_state": prev_state, "current_state": next_stage},
+                        data={"previous_state": prev_state, "current_state": next_state},
                     ))
 
-            # 3. ALWAYS update System Instruction with current state context before triggering AI response.
-            #    This ensures Gemini generates its next question under the correct stage prompt.
-            if self.context and self._gemini is not None and hasattr(self._gemini, "update_system_instruction"):
+            # Send dynamic Context Update to Gemini Live BEFORE AI generates response
+            if self._gemini is not None and hasattr(self._gemini, "update_system_instruction"):
                 try:
-                    new_si = build_live_system_instruction_for_state(
-                        snapshot_data=self.context.snapshot_data,
-                        current_state=self.current_state,
-                        has_cv=self.context.has_cv,
-                        language=self.context.language,
-                        current_question_number=self.current_question_number,
-                        max_questions=self.context.max_questions,
-                        turns_in_state=self.turns_in_state,
-                        followups_in_state=self.followups_in_state,
-                        history=self._history,
+                    new_si = self.context_manager.build_turn_context_update(
+                        candidate_answer=candidate_answer,
+                        decision=decision,
                     )
                     await self._gemini.update_system_instruction(new_si)
 
@@ -366,7 +360,7 @@ class LiveS2SProvider(VoiceProvider):
                             type=VoiceEventType.GEMINI_CONTEXT_UPDATED,
                             data={
                                 "stage": self.current_state,
-                                "previousState": self.current_state,  # already updated above
+                                "previousState": prev_state,
                                 "turn": self.current_question_number,
                                 "promptLength": len(new_si),
                                 "preview": preview,
@@ -376,8 +370,8 @@ class LiveS2SProvider(VoiceProvider):
                 except Exception as si_err:
                     logger.warning("Failed to update system instruction: %s", si_err)
 
-            # Initialize next turn in DB
-            await self._tracker.init_turn()
+            # Initialize next turn in DB with the updated state
+            await self._tracker.init_turn(stage=self.current_state)
 
             # Clear transcript buffers for next turn
             self._final_candidate_parts.clear()
@@ -388,27 +382,13 @@ class LiveS2SProvider(VoiceProvider):
             if self._stt is not None and hasattr(self._stt, "reset_stream"):
                 asyncio.create_task(self._stt.reset_stream())
 
-        # 4. Signal speech end AND inject candidate turn into newly updated context via send_client_content
-        # In Gemini Live, activity_end alone evaluates under the cached audio preamble (causing a 1-turn lag).
-        # Pairing activity_end with send_client_content(candidate_answer, turn_complete=True) immediately
-        # binds the candidate response to the newly updated System Instruction with 0 turn lag.
-        if self._gemini is not None:
-            if hasattr(self._gemini, "send_activity_end"):
-                try:
-                    await self._gemini.send_activity_end()
-                except Exception as end_err:
-                    logger.debug("send_activity_end error: %s, falling back to stream end", end_err)
-                    if hasattr(self._gemini, "send_audio_stream_end"):
-                        await self._gemini.send_audio_stream_end()
-            elif hasattr(self._gemini, "send_audio_stream_end"):
-                await self._gemini.send_audio_stream_end()
-
-            # Inject candidate answer into the newly updated context with turn_complete=True
-            text_to_send = candidate_answer if candidate_answer else "..."
+        # 5. Prompt Gemini Live to respond under the updated system instruction
+        # Explicit user text turn evaluated AFTER send_context_update guarantees 0-turn lag.
+        if self._gemini is not None and hasattr(self._gemini, "send_text"):
             try:
-                await self._gemini.send_text(text_to_send, end_of_turn=True)
-            except Exception as txt_err:
-                logger.debug("send_text client_content after speech end error: %s", txt_err)
+                await self._gemini.send_text(candidate_answer, end_of_turn=True)
+            except Exception as send_err:
+                logger.error("Failed to prompt Gemini Live with candidate answer: %s", send_err)
 
     async def handle_text_input(self, text: str) -> None:
         """Forward candidate text input to Gemini Live and update turn tracker."""
@@ -606,9 +586,6 @@ class LiveS2SProvider(VoiceProvider):
                             self._final_candidate_parts = merge_transcript_chunk(self._final_candidate_parts, cand_text)
                             self._stt_final_event.set()
                             full_so_far = " ".join(self._final_candidate_parts).strip()
-                            if self._tracker is not None:
-                                await self._tracker.on_candidate_transcript(full_so_far)
-                                await self._tracker.flush_candidate_transcript()
                             await self._on_event(VoiceEvent(
                                 type=VoiceEventType.CANDIDATE_TRANSCRIPT_FINAL,
                                 data={"text": full_so_far, "isInterim": False},
@@ -617,15 +594,11 @@ class LiveS2SProvider(VoiceProvider):
                                 type=VoiceEventType.CANDIDATE_TRANSCRIPT,
                                 data={"type": "CANDIDATE_TRANSCRIPT", "text": full_so_far, "isInterim": False},
                             ))
-                else:
-                    # Parallel STT is active: if STT missed recording in tracker, use Gemini Live as safety fallback
-                    input_obj = getattr(content, "input_transcription", None)
-                    if input_obj and getattr(input_obj, "text", None):
-                        cand_text = str(input_obj.text).strip()
-                        if cand_text and not cand_text.startswith("<MagicMock"):
-                            if self._tracker is not None and not self._tracker.has_candidate_answer:
-                                await self._tracker.on_candidate_transcript(cand_text)
-                                await self._tracker.flush_candidate_transcript()
+                # Note: When parallel STT is active (self._stt is not None), STT handles real-time transcription
+                # and handle_speech_ended() exclusively commits the candidate's turn to DB.
+                # Gemini Live's delayed input_transcription must NEVER write to self._tracker here,
+                # as it arrives asynchronously after handle_speech_ended has already initialized the NEXT turn,
+                # which was causing duplicate transcript records and cross-turn transcript pollution.
 
                 # VAD interruption signal
                 if content.interrupted:
@@ -654,30 +627,31 @@ class LiveS2SProvider(VoiceProvider):
                             "question_type": "TECHNICAL",
                             "stage": self.current_state,
                         })
+                        if self.context_manager is not None:
+                            self.context_manager.record_ai_question(full_ai_text)
 
                     await self._on_event(VoiceEvent(
                         type=VoiceEventType.AI_RESPONSE_COMPLETED,
                         data={"text": full_ai_text, "response_status": "COMPLETED"},
                     ))
 
-                    max_q = self.context.max_questions if self.context else 5
-                    if self.current_question_number > max_q and self.context is not None:
+                    # If interview reached COMPLETED stage and AI has finished speaking the closing remarks, finalize session!
+                    if self.context_manager is not None and self.context_manager.is_completed:
                         logger.info(
-                            "Session %s completed planned turn budget (%d questions)",
-                            self.context.session_id,
-                            max_q,
+                            "Session %s reached COMPLETED stage and AI completed closing speech. Finalizing interview report.",
+                            self.context.session_id if self.context else "",
                         )
-                        evaluator = InterviewEvaluator()
-                        report = await evaluator.evaluate_session(self.context.db_session_id)
-                        await self._on_event(VoiceEvent(
-                            type=VoiceEventType.SESSION_COMPLETED,
-                            data={
-                                "type": "SESSION_COMPLETED",
-                                "overallScore": report["overall_score"],
-                                "verdict": report["verdict"],
-                                "report": report,
-                            },
-                        ))
+                        report = await self.complete_session()
+                        if self._on_event is not None and report:
+                            await self._on_event(VoiceEvent(
+                                type=VoiceEventType.SESSION_COMPLETED,
+                                data={
+                                    "type": "SESSION_COMPLETED",
+                                    "overallScore": report.get("overall_score", 0.0),
+                                    "verdict": report.get("verdict", "REJECT"),
+                                    "report": report,
+                                },
+                            ))
 
         except (asyncio.CancelledError, WebSocketDisconnect):
             pass

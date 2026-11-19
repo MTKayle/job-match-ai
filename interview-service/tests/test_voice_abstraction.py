@@ -228,7 +228,15 @@ class TestLiveS2SProviderWrapper:
 
     @pytest.mark.asyncio
     async def test_live_s2s_provider_conformance_and_forwarding(self) -> None:
-        provider = LiveS2SProvider()
+        mock_stt = MagicMock()
+        mock_stt.send_audio = AsyncMock()
+        mock_stt.signal_speech_started = AsyncMock()
+        mock_stt.signal_speech_ended = AsyncMock()
+        mock_stt.close = AsyncMock()
+        mock_stt.start_stream = AsyncMock()
+        mock_stt.reset_stream = AsyncMock()
+
+        provider = LiveS2SProvider(stt_adapter=mock_stt)
         assert provider.provider_name == "LIVE_S2S"
 
         ctx = SessionContext(
@@ -244,26 +252,37 @@ class TestLiveS2SProviderWrapper:
         mock_gemini_session.__aexit__ = AsyncMock()
         mock_gemini_session.send_audio = AsyncMock()
         mock_gemini_session.send_text = AsyncMock()
-        mock_gemini_session.send_audio_stream_end = AsyncMock()
+        mock_gemini_session.update_system_instruction = AsyncMock()
         mock_gemini_session.receive = MagicMock(return_value=AsyncMock())
 
-        # Patch GeminiLiveSession used by LiveS2SProvider
-        with patch("app.voice.providers.live_s2s.GeminiLiveSession", return_value=mock_gemini_session):
+        mock_tracker = MagicMock()
+        mock_tracker.init_turn = AsyncMock()
+        mock_tracker.on_candidate_transcript = AsyncMock()
+        mock_tracker.flush_candidate_transcript = AsyncMock()
+        mock_tracker.finalize_current_turn = AsyncMock()
+        mock_tracker.flush_ai_transcript = AsyncMock()
+        mock_tracker.has_candidate_answer = False
+        mock_tracker.current_turn_id = None
+
+        # Patch GeminiLiveSession and SessionTurnTracker
+        with patch("app.voice.providers.live_s2s.GeminiLiveSession", return_value=mock_gemini_session), \
+             patch("app.voice.providers.live_s2s.SessionTurnTracker", return_value=mock_tracker):
             await provider.start_session(ctx, mock_event_cb)
             assert provider.context == ctx
 
-            # Verify audio forwarding
+            # Verify audio forwarding to parallel STT
             test_chunk = b"\x01\x02\x03\x04"
             await provider.handle_audio_chunk(test_chunk)
-            mock_gemini_session.send_audio.assert_called_once_with(test_chunk)
+            mock_stt.send_audio.assert_called_once_with(test_chunk)
 
             # Verify text forwarding
             await provider.handle_text_input("Chào AI")
-            mock_gemini_session.send_text.assert_called_once_with("Chào AI", end_of_turn=True)
+            mock_gemini_session.send_text.assert_called_with("Chào AI", end_of_turn=True)
 
-            # Verify speech ended forwarding
+            # Verify candidate speech ended prompts Gemini
+            provider._final_candidate_parts = ["Tôi", "sẵn", "sàng"]
             await provider.handle_speech_ended()
-            mock_gemini_session.send_audio_stream_end.assert_called_once()
+            mock_gemini_session.send_text.assert_called_with("Tôi sẵn sàng", end_of_turn=True)
 
             # Verify close
             await provider.close_session()
@@ -278,7 +297,7 @@ class TestDatabaseModelDefaults:
             candidate_id=uuid.uuid4(),
             job_id=uuid.uuid4(),
         )
-        assert session.voice_provider == "PIPELINE"
+        assert session.voice_provider == "LIVE_S2S"
         assert session.provider_config == {} or session.provider_config is not None
 
     def test_interview_transcript_defaults(self) -> None:

@@ -43,6 +43,7 @@ export interface InterviewSessionResponse {
   createdAt: string;
   updatedAt: string;
   voice_provider?: string;
+  voiceProvider?: string;
   provider_config?: Record<string, unknown>;
 }
 

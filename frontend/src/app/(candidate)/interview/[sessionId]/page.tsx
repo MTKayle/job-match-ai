@@ -117,13 +117,15 @@ export default function LiveInterviewSessionPage({
   // Stable references for VAD callbacks to prevent stale closures
   const isAudioPlayingRef = useRef(audioPlayer.isPlaying);
   const aiSpeechStartTimeRef = useRef<number>(0);
+  const lastAiSpeechEndTimeRef = useRef<number>(0);
   const hasCandidateSpeechActiveRef = useRef<boolean>(false);
 
   useEffect(() => {
     if (audioPlayer.isPlaying && !isAudioPlayingRef.current) {
       aiSpeechStartTimeRef.current = Date.now();
-    } else if (!audioPlayer.isPlaying) {
+    } else if (!audioPlayer.isPlaying && isAudioPlayingRef.current) {
       aiSpeechStartTimeRef.current = 0;
+      lastAiSpeechEndTimeRef.current = Date.now();
     }
     isAudioPlayingRef.current = audioPlayer.isPlaying;
   }, [audioPlayer.isPlaying]);
@@ -152,11 +154,22 @@ export default function LiveInterviewSessionPage({
   const vad = useVAD(
     {
       onSpeechStarted: useCallback((rms?: number) => {
+        const now = Date.now();
+        const currentRms = rms ?? 0;
+
+        // Post-AI playback acoustic reverberation / echo suppression (500ms room tail window)
+        const postAiDuration = now - lastAiSpeechEndTimeRef.current;
+        if (lastAiSpeechEndTimeRef.current > 0 && postAiDuration < 500 && currentRms < 0.06) {
+          console.log(
+            `[VAD] Suppressed post-playback room echo (${postAiDuration}ms, RMS: ${currentRms.toFixed(3)}).`
+          );
+          hasCandidateSpeechActiveRef.current = false;
+          return;
+        }
+
         // Acoustic Echo Suppression: when AI audio is currently playing through speakers
         if (isAudioPlayingRef.current) {
-          const now = Date.now();
           const aiDuration = now - aiSpeechStartTimeRef.current;
-          const currentRms = rms ?? 0;
 
           // 1. Initial grace period to suppress speaker onset acoustic shock
           if (aiDuration < 800 && currentRms < 0.08) {
@@ -222,7 +235,7 @@ export default function LiveInterviewSessionPage({
       minSpeechDurationMs: 150,
       preSpeechBufferMs: 250,
       maxTurnDurationMs: 120000,
-      energyThreshold: 0.03,
+      energyThreshold: 0.035,
       zcrThreshold: 0.12,
     }
   );
@@ -427,7 +440,7 @@ export default function LiveInterviewSessionPage({
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                 <span>
                   {socket.status === "CONNECTED"
-                    ? (session.voice_provider || "LIVE_S2S")
+                    ? (session.voice_provider || session.voiceProvider || "LIVE_S2S")
                     : socket.status === "CONNECTING"
                     ? "CONNECTING"
                     : socket.status}
@@ -506,7 +519,7 @@ export default function LiveInterviewSessionPage({
 
             <h2 className="font-bold text-base text-white">Chuyên viên Phỏng vấn AI</h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              {session.voice_provider === "CASCADED" || session.voice_provider === "PIPELINE"
+              {session.voice_provider === "CASCADED" || session.voice_provider === "PIPELINE" || session.voiceProvider === "CASCADED" || session.voiceProvider === "PIPELINE"
                 ? "Cascaded Voice (Pipeline STT + Gemini + Edge TTS)"
                 : "Gemini 3.8 Live Speech-to-Speech"}
             </p>

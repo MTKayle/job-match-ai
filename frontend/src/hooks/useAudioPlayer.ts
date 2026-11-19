@@ -147,11 +147,12 @@ export function useAudioPlayer(targetSampleRate = 24000): AudioPlayerState {
 
         if (uint8.byteLength === 0) return;
 
-        // Detect container audio (e.g. MP3 from EdgeTTS starts with ID3 or 0xFF 0xFB)
+        // Detect container audio (e.g. MP3 from EdgeTTS starts with ID3, or RIFF/WAV, or OggS).
+        // Avoid loose 2-byte 0xFF 0xEx checks that falsely match raw 16-bit negative PCM samples.
         const isContainerAudio =
-          (uint8.byteLength >= 3 && uint8[0] === 0x49 && uint8[1] === 0x44 && uint8[2] === 0x33) ||
-          (uint8.byteLength >= 2 && uint8[0] === 0xff && (uint8[1] & 0xe0) === 0xe0) ||
-          (uint8.byteLength >= 4 && uint8[0] === 0x52 && uint8[1] === 0x49 && uint8[2] === 0x46 && uint8[3] === 0x46);
+          (uint8.byteLength >= 3 && uint8[0] === 0x49 && uint8[1] === 0x44 && uint8[2] === 0x33) || // 'ID3'
+          (uint8.byteLength >= 4 && uint8[0] === 0x52 && uint8[1] === 0x49 && uint8[2] === 0x46 && uint8[3] === 0x46) || // 'RIFF'
+          (uint8.byteLength >= 4 && uint8[0] === 0x4f && uint8[1] === 0x67 && uint8[2] === 0x67 && uint8[3] === 0x53); // 'OggS'
 
         const scheduleSource = (audioBuffer: AudioBuffer) => {
           if (responseId && cancelledResponseIdsRef.current.has(responseId)) {

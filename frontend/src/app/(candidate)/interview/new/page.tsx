@@ -155,7 +155,7 @@ function InterviewSetupContent() {
         mode: interviewMode,
         language: language,
         maxQuestions: maxQuestions,
-        voiceProvider: "PIPELINE",
+        voiceProvider: "LIVE_S2S",
       });
 
       // Persist session token in sessionStorage for instant WebSocket handshake

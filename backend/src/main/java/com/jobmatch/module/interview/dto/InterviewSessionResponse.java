@@ -42,8 +42,32 @@ public record InterviewSessionResponse(
         ZonedDateTime startedAt,
         ZonedDateTime completedAt,
         ZonedDateTime createdAt,
-        ZonedDateTime updatedAt
+        ZonedDateTime updatedAt,
+        @JsonProperty("voiceProvider") String voiceProvider
 ) {
+    public InterviewSessionResponse(
+            UUID id,
+            UUID candidateId,
+            UUID jobId,
+            UUID cvId,
+            UUID applicationId,
+            String interviewType,
+            String idempotencyKey,
+            InterviewSessionStatus status,
+            InterviewMode mode,
+            InterviewLanguage language,
+            int maxQuestions,
+            String sessionToken,
+            ZonedDateTime tokenExpiresAt,
+            BigDecimal overallScore,
+            ZonedDateTime startedAt,
+            ZonedDateTime completedAt,
+            ZonedDateTime createdAt,
+            ZonedDateTime updatedAt
+    ) {
+        this(id, candidateId, jobId, cvId, applicationId, interviewType, idempotencyKey, status, mode, language, maxQuestions, sessionToken, tokenExpiresAt, overallScore, startedAt, completedAt, createdAt, updatedAt, "LIVE_S2S");
+    }
+
     public InterviewSessionResponse(
             UUID id,
             UUID candidateId,
@@ -61,7 +85,12 @@ public record InterviewSessionResponse(
             ZonedDateTime createdAt,
             ZonedDateTime updatedAt
     ) {
-        this(id, candidateId, jobId, cvId, null, "PRACTICE", null, status, mode, language, maxQuestions, sessionToken, tokenExpiresAt, overallScore, startedAt, completedAt, createdAt, updatedAt);
+        this(id, candidateId, jobId, cvId, null, "PRACTICE", null, status, mode, language, maxQuestions, sessionToken, tokenExpiresAt, overallScore, startedAt, completedAt, createdAt, updatedAt, "LIVE_S2S");
+    }
+
+    @JsonProperty("voice_provider")
+    public String getVoiceProviderSnake() {
+        return voiceProvider != null ? voiceProvider : "LIVE_S2S";
     }
 
     /**
