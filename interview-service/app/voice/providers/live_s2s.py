@@ -245,7 +245,6 @@ class LiveS2SProvider(VoiceProvider):
     async def handle_speech_started(self) -> None:
         """Signal candidate speech start (manual VAD)."""
         self._stt_final_event.clear()
-        self._final_candidate_parts.clear()
         self._latest_interim_text = ""
 
         if self._stt is not None and hasattr(self._stt, "signal_speech_started"):

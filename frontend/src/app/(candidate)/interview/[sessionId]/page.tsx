@@ -70,11 +70,13 @@ export default function LiveInterviewSessionPage({
   const [isEvaluating, setIsEvaluating] = useState(false); // Đang chờ AI chấm điểm Rubric
   const [evaluationTimeoutWarning, setEvaluationTimeoutWarning] = useState(false);
   const [isDoneSpeakingSent, setIsDoneSpeakingSent] = useState(false);
+  const [showDoneConfirmation, setShowDoneConfirmation] = useState(false); // Hybrid VAD: hiển thị thanh hỏi đã nói xong chưa
   const [completedReport, setCompletedReport] = useState<RubricEvaluationReport | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const doneSpeakingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const hasAutoStartedRef = useRef(false);
+  const hasCandidateSpokenInTurnRef = useRef(false);
   // Ignore microphone-onset VAD control events until the interviewer has
   // actually delivered audio. Raw mic frames still flow to STT, so a candidate
   // who speaks early is not discarded.
@@ -123,6 +125,8 @@ export default function LiveInterviewSessionPage({
   useEffect(() => {
     if (audioPlayer.isPlaying && !isAudioPlayingRef.current) {
       aiSpeechStartTimeRef.current = Date.now();
+      setShowDoneConfirmation(false);
+      hasCandidateSpokenInTurnRef.current = false;
     } else if (!audioPlayer.isPlaying && isAudioPlayingRef.current) {
       aiSpeechStartTimeRef.current = 0;
       lastAiSpeechEndTimeRef.current = Date.now();
@@ -199,6 +203,9 @@ export default function LiveInterviewSessionPage({
 
         if (hasReceivedAiAudioRef.current || isAudioPlayingRef.current) {
           hasCandidateSpeechActiveRef.current = true;
+          hasCandidateSpokenInTurnRef.current = true;
+          // Hide confirmation prompt immediately if candidate speaks/resumes speaking
+          setShowDoneConfirmation(false);
           sendSpeechStartedRef.current();
         } else {
           hasCandidateSpeechActiveRef.current = false;
@@ -207,11 +214,24 @@ export default function LiveInterviewSessionPage({
       }, []),
 
       onSpeechEnded: useCallback((reason?: "SILENCE" | "MAX_DURATION" | "MANUAL") => {
-        if (!hasCandidateSpeechActiveRef.current) {
+        if (!hasCandidateSpeechActiveRef.current && !hasCandidateSpokenInTurnRef.current) {
           // Suppressed echo event; ignore to avoid spurious CANDIDATE_SPEECH_ENDED signals
           return;
         }
+
+        if (reason === "SILENCE") {
+          // HYBRID VAD: Do NOT auto-finalize turn on silence!
+          // Show subtle floating confirmation bar prompting candidate if they are finished.
+          // If candidate resumes speaking, onSpeechStarted will hide it automatically.
+          console.log("[VAD] 1.5s silence detected -> Showing confirmation prompt.");
+          setShowDoneConfirmation(true);
+          return;
+        }
+
+        // For MAX_DURATION or MANUAL (e.g. forced by user action):
         hasCandidateSpeechActiveRef.current = false;
+        hasCandidateSpokenInTurnRef.current = false;
+        setShowDoneConfirmation(false);
         console.log(`[VAD] Candidate speech ended (reason: ${reason || "SILENCE"}).`);
         sendSpeechEndedRef.current();
         setIsDoneSpeakingSent(true);
@@ -231,7 +251,7 @@ export default function LiveInterviewSessionPage({
       }, []),
     },
     {
-      silenceDurationMs: 800,
+      silenceDurationMs: 1500, // 1.5s silence threshold before prompting confirmation
       minSpeechDurationMs: 150,
       preSpeechBufferMs: 250,
       maxTurnDurationMs: 120000,
@@ -366,11 +386,57 @@ export default function LiveInterviewSessionPage({
     }
   };
 
-  // 2. Action: "Tôi đã nói xong" (Manual turn finalization override)
-  const handleDoneSpeaking = () => {
+  // 2. Action: "Xác nhận nói xong" (Manual turn finalization override via Space or Button)
+  const handleConfirmDoneSpeaking = useCallback(() => {
     if (socket.status !== "CONNECTED") return;
-    vad.forceSpeechEnd();
+    if (audioPlayer.isPlaying) return; // Không nộp lượt trong lúc AI đang nói
+
+    console.log("[VoiceInterview] Candidate confirmed turn completion (Space/Button).");
+    setShowDoneConfirmation(false);
+    hasCandidateSpeechActiveRef.current = false;
+    hasCandidateSpokenInTurnRef.current = false;
+
+    sendSpeechEndedRef.current();
+    vad.resetVAD();
+
+    setIsDoneSpeakingSent(true);
+    if (doneSpeakingTimeoutRef.current) clearTimeout(doneSpeakingTimeoutRef.current);
+    doneSpeakingTimeoutRef.current = setTimeout(() => {
+      setIsDoneSpeakingSent(false);
+    }, 2500);
+  }, [socket.status, audioPlayer.isPlaying, vad]);
+
+  const handleDoneSpeaking = () => {
+    handleConfirmDoneSpeaking();
   };
+
+  // 3. Global Keyboard Listener: Phím Space để xác nhận nói xong
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.code === "Space") {
+        const target = e.target as HTMLElement | null;
+        // Bỏ qua nếu ứng viên đang gõ văn bản trong ô input/textarea
+        if (
+          target &&
+          (target.tagName === "INPUT" ||
+            target.tagName === "TEXTAREA" ||
+            target.isContentEditable)
+        ) {
+          return;
+        }
+
+        if (socket.status === "CONNECTED" && !audioPlayer.isPlaying) {
+          e.preventDefault(); // Ngăn trình duyệt cuộn trang
+          handleConfirmDoneSpeaking();
+        }
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [socket.status, audioPlayer.isPlaying, handleConfirmDoneSpeaking]);
 
   // 2. Action: "Tạm dừng & Rời phòng" (Early leave without completing)
   const handleLeaveEarly = () => {
@@ -634,6 +700,41 @@ export default function LiveInterviewSessionPage({
                   style={{ width: `${Math.round(audioLevel * 100)}%` }}
                 />
               </div>
+
+              {/* Dòng hướng dẫn phím Space xác nhận trả lời xong */}
+              <p className="text-[11px] text-center text-slate-400 flex items-center justify-center gap-1.5 pt-0.5 select-none">
+                <span>💡 Nhấn phím</span>
+                <kbd className="px-1.5 py-0.5 text-[10px] font-mono font-bold bg-slate-800 text-amber-300 border border-slate-700 rounded shadow-sm">
+                  Space
+                </kbd>
+                <span>hoặc nút trên khi bạn đã trả lời xong</span>
+              </p>
+
+              {/* Thanh xác nhận nhỏ gọn khi phát hiện ngừng nói 1.5s (Hybrid VAD) */}
+              {showDoneConfirmation && !audioPlayer.isPlaying && (
+                <div className="p-2.5 bg-emerald-950/90 border border-emerald-500/60 rounded-2xl flex items-center justify-between gap-3 shadow-lg shadow-emerald-950/50 animate-in fade-in slide-in-from-bottom-2 duration-200">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="relative flex h-2 w-2 shrink-0">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                    </span>
+                    <div className="text-xs text-emerald-200 truncate">
+                      <span className="font-semibold text-white">Bạn đã trả lời xong chưa?</span>
+                      <span className="hidden sm:inline text-[11px] text-emerald-300/80 ml-1.5">
+                        (Nói tiếp để bổ sung hoặc nhấn Space)
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleConfirmDoneSpeaking}
+                    className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs rounded-xl transition flex items-center gap-1.5 shrink-0 shadow-sm cursor-pointer"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Nói xong [Space]</span>
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
@@ -644,8 +745,9 @@ export default function LiveInterviewSessionPage({
               <span>Mẹo phỏng vấn giọng nói:</span>
             </div>
             <ul className="space-y-1 list-disc list-inside text-[11px] text-slate-500">
+              <li>Bạn có thể dừng lại suy nghĩ thoải mái, hệ thống sẽ không tự ý ngắt lời bạn.</li>
+              <li>Nhấn phím <b>[Space]</b> hoặc nút <b>&ldquo;Tôi đã nói xong&rdquo;</b> khi hoàn thành câu trả lời.</li>
               <li>Bạn có thể nói chen ngang tự nhiên, AI sẽ tự động dừng câu hỏi.</li>
-              <li>Nhấn nút <b>&ldquo;Tôi đã nói xong&rdquo;</b> nếu muốn AI phản hồi nhanh hơn.</li>
               <li>Nếu micro bị ồn, bạn có thể gõ trực tiếp ở khung chat bên phải.</li>
             </ul>
           </div>
