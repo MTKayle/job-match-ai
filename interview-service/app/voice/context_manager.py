@@ -108,18 +108,79 @@ class InterviewContextManager:
         # Select initial target objective if available
         self._select_next_objective()
 
+    def _get_objective(self, name: str | None) -> dict[str, Any] | None:
+        """Find an objective dict by name (case-insensitive)."""
+        if not name:
+            return None
+        norm = name.strip().casefold()
+        for obj in self.assessment_state.get("objectives", []):
+            if obj.get("name", "").strip().casefold() == norm:
+                return obj
+        return None
+
+    def update_objective_evidence(
+        self,
+        skill_name: str,
+        evidence_quote: str,
+        confidence: float = 0.85,
+        source_turn_id: str | None = None,
+        status: str | None = None,
+    ) -> bool:
+        """Record extracted evidence quote for a specific competency without mutating status prematurely.
+
+        Regex keyword extraction from candidate speech saves audit quotes for review, but only
+        direct interview questions and candidate answers can officially assess competency status.
+        """
+        if not skill_name or not evidence_quote:
+            return False
+
+        norm_target = skill_name.strip().casefold()
+        objectives = self.assessment_state.setdefault("objectives", [])
+        matched = False
+
+        for obj in objectives:
+            obj_name = obj.get("name", "").strip().casefold()
+            if obj_name == norm_target or (obj_name in norm_target) or (norm_target in obj_name):
+                evidence_list = obj.setdefault("evidence", [])
+                clean_quote = evidence_quote.strip()
+                if not any(e.get("text") == clean_quote for e in evidence_list):
+                    evidence_list.append({
+                        "text": clean_quote,
+                        "confidence": float(confidence),
+                        "type": "PRACTICAL",
+                        "source_turn_id": source_turn_id,
+                    })
+
+                # Only change status if explicitly specified by caller.
+                # Keyword hits in passing must NOT mark a skill as assessed prematurely.
+                if status:
+                    obj["status"] = status
+                matched = True
+
+        return matched
+
     def _select_next_objective(self) -> None:
-        """Select current target competency based on active state."""
+        """Select next competency sequentially. Never repeat or loop back to completed skills.
+
+        Rules:
+        - Evaluates skills in the exact order listed in the JD / assessment ledger.
+        - Once a skill is assessed (main question + follow-up completed), it is marked completed.
+        - Never loops back to previously completed skills.
+        """
         objectives = self.assessment_state.get("objectives", [])
         stage_objs = [o for o in objectives if o.get("stage") == self.current_state]
+        if not stage_objs:
+            self.current_objective = None
+            return
+
+        # Pick the first skill in this stage that is not yet completed
         for obj in stage_objs:
-            if obj.get("status") != CompetencyStatus.SUPPORTED:
+            if not obj.get("completed") and obj.get("status") == CompetencyStatus.NOT_ASSESSED:
                 self.current_objective = obj.get("name")
                 return
-        if stage_objs:
-            self.current_objective = stage_objs[0].get("name")
-        else:
-            self.current_objective = None
+
+        # All skills in this stage have been completed; no backtracking
+        self.current_objective = None
 
     def _get_safety_rules(self) -> str:
         if self.language in ("flexible", "vi"):
@@ -342,10 +403,14 @@ QUY TẮC: Xuất đúng 1-3 câu nói tự nhiên, không markdown, không gạ
         # STAGE 2: CV_VERIFICATION (if has CV)
         # -------------------------------------------------------------
         if is_cv_verification_stage(self.current_state):
+            current_obj = self._get_objective(self.current_objective)
             # If answer is very brief (< 12 words) and no follow-up yet, probe once
             if word_count < 12 and self.followups_in_state < 1:
                 self.followups_in_state += 1
                 self.turns_in_state += 1
+                if current_obj:
+                    current_obj["status"] = CompetencyStatus.INSUFFICIENT_EVIDENCE
+                    current_obj["followups"] = int(current_obj.get("followups", 0)) + 1
                 decision = DecisionProposal(
                     action=AssessmentAction.ASK_FOLLOW_UP,
                     reason="Câu trả lời về dự án còn ngắn, cần đào sâu đóng góp thực tế.",
@@ -354,6 +419,16 @@ QUY TẮC: Xuất đúng 1-3 câu nói tự nhiên, không markdown, không gạ
                 return prev_state, self.current_state, decision
 
             # Otherwise, CV verification complete -> Advance to TECHNICAL_SKILL_ASSESSMENT
+            if current_obj:
+                current_obj["completed"] = True
+                current_obj["status"] = CompetencyStatus.SUPPORTED if word_count >= 12 else CompetencyStatus.PARTIALLY_SUPPORTED
+                current_obj.setdefault("evidence", []).append({
+                    "text": clean_text[:250],
+                    "type": "PROJECT_EXPERIENCE",
+                    "confidence": 0.85 if word_count >= 12 else 0.6,
+                    "source_turn_id": str(turn_id) if turn_id else None,
+                })
+
             next_state = InterviewStage.TECHNICAL_SKILL_ASSESSMENT
             self.current_state = next_state
             self.turns_in_state = 0
@@ -371,10 +446,13 @@ QUY TẮC: Xuất đúng 1-3 câu nói tự nhiên, không markdown, không gạ
         # STAGE 3: TECHNICAL_SKILL_ASSESSMENT
         # -------------------------------------------------------------
         if self.current_state == InterviewStage.TECHNICAL_SKILL_ASSESSMENT:
+            current_obj = self._get_objective(self.current_objective)
             # If answer is vague or brief and no follow-up on this question yet, probe mechanics
             if word_count < 15 and self.followups_in_state < 1:
                 self.followups_in_state += 1
-                self.turns_in_state += 1
+                if current_obj:
+                    current_obj["status"] = CompetencyStatus.INSUFFICIENT_EVIDENCE
+                    current_obj["followups"] = int(current_obj.get("followups", 0)) + 1
                 decision = DecisionProposal(
                     action=AssessmentAction.ASK_FOLLOW_UP,
                     reason="Cần ứng viên làm rõ cơ chế kỹ thuật và ứng dụng thực tế.",
@@ -382,18 +460,39 @@ QUY TẮC: Xuất đúng 1-3 câu nói tự nhiên, không markdown, không gạ
                 )
                 return prev_state, self.current_state, decision
 
-            # Aim for 2 core technical questions in this stage
+            # Mark current technical competency as completed (no backtracking)
+            if current_obj:
+                current_obj["completed"] = True
+                if word_count >= 15:
+                    current_obj["status"] = CompetencyStatus.SUPPORTED
+                elif self.followups_in_state >= 1 and word_count < 10:
+                    current_obj["status"] = CompetencyStatus.INSUFFICIENT_EVIDENCE
+                else:
+                    current_obj["status"] = CompetencyStatus.PARTIALLY_SUPPORTED
+
+                if not current_obj.get("evidence") and word_count >= 5:
+                    current_obj.setdefault("evidence", []).append({
+                        "text": clean_text[:250],
+                        "type": "PRACTICAL",
+                        "confidence": 0.85 if word_count >= 15 else 0.6,
+                        "source_turn_id": str(turn_id) if turn_id else None,
+                    })
+
+            # One technical skill evaluation completed
+            self.turns_in_state += 1
+            self.followups_in_state = 0
+
+            # Aim for 2 core technical skills in this stage
             target_tech_questions = 2
-            if (self.turns_in_state + 1) < target_tech_questions:
-                self.turns_in_state += 1
-                self.followups_in_state = 0
+            if self.turns_in_state < target_tech_questions:
                 self._select_next_objective()
-                decision = DecisionProposal(
-                    action=AssessmentAction.ASK_NEW_QUESTION,
-                    reason="Chuyển sang đánh giá kỹ năng kỹ thuật tiếp theo.",
-                    target_objective=self.current_objective,
-                )
-                return prev_state, self.current_state, decision
+                if self.current_objective:
+                    decision = DecisionProposal(
+                        action=AssessmentAction.ASK_NEW_QUESTION,
+                        reason="Chuyển sang đánh giá kỹ năng kỹ thuật tiếp theo.",
+                        target_objective=self.current_objective,
+                    )
+                    return prev_state, self.current_state, decision
 
             # Technical evaluation sufficient -> Advance to PROBLEM_SOLVING
             next_state = InterviewStage.PROBLEM_SOLVING
@@ -413,16 +512,31 @@ QUY TẮC: Xuất đúng 1-3 câu nói tự nhiên, không markdown, không gạ
         # STAGE 4: PROBLEM_SOLVING
         # -------------------------------------------------------------
         if self.current_state == InterviewStage.PROBLEM_SOLVING:
+            current_obj = self._get_objective(self.current_objective)
             # If candidate answer needs trade-off exploration and no follow-up yet
             if word_count < 20 and self.followups_in_state < 1:
                 self.followups_in_state += 1
                 self.turns_in_state += 1
+                if current_obj:
+                    current_obj["status"] = CompetencyStatus.INSUFFICIENT_EVIDENCE
+                    current_obj["followups"] = int(current_obj.get("followups", 0)) + 1
                 decision = DecisionProposal(
                     action=AssessmentAction.ASK_FOLLOW_UP,
                     reason="Đào sâu phân tích trade-off và xử lý sự cố trong kịch bản giải quyết vấn đề.",
                     target_objective=self.current_objective,
                 )
                 return prev_state, self.current_state, decision
+
+            if current_obj:
+                current_obj["completed"] = True
+                current_obj["status"] = CompetencyStatus.SUPPORTED if word_count >= 20 else CompetencyStatus.PARTIALLY_SUPPORTED
+                if not current_obj.get("evidence") and word_count >= 5:
+                    current_obj.setdefault("evidence", []).append({
+                        "text": clean_text[:250],
+                        "type": "ARCHITECTURE_TRADE_OFF",
+                        "confidence": 0.85 if word_count >= 20 else 0.6,
+                        "source_turn_id": str(turn_id) if turn_id else None,
+                    })
 
             # Problem solving complete -> Advance to CLOSING
             next_state = InterviewStage.CLOSING

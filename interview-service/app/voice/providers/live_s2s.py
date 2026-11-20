@@ -301,22 +301,7 @@ class LiveS2SProvider(VoiceProvider):
             await self._tracker.on_candidate_transcript(candidate_answer)
             await self._tracker.flush_candidate_transcript()
 
-            # Extract evidence
-            if self.context and self.context.required_skills and self._tracker.current_turn_id:
-                try:
-                    await TurnManager.extract_and_record_evidence(
-                        session_id=self.context.db_session_id,
-                        turn_id=self._tracker.current_turn_id,
-                        answer_text=candidate_answer,
-                        target_skills=self.context.required_skills,
-                    )
-                except Exception as ev_err:
-                    logger.warning("Evidence extraction warning: %s", ev_err)
-
-            # Finalize candidate turn in DB
-            await self._tracker.finalize_current_turn()
-
-            # Process candidate answer via ContextManager
+            # Ensure context_manager is initialized
             if self.context_manager is None:
                 self.context_manager = InterviewContextManager(
                     session_id=self.context.session_id if self.context else "unknown",
@@ -327,6 +312,28 @@ class LiveS2SProvider(VoiceProvider):
                     initial_state=self.current_state,
                 )
 
+            # Extract evidence and link to context_manager
+            if self.context and self.context.required_skills and self._tracker.current_turn_id:
+                try:
+                    evidences = await TurnManager.extract_and_record_evidence(
+                        session_id=self.context.db_session_id,
+                        turn_id=self._tracker.current_turn_id,
+                        answer_text=candidate_answer,
+                        target_skills=self.context.required_skills,
+                    )
+                    for ev in evidences:
+                        self.context_manager.update_objective_evidence(
+                            skill_name=ev.skill_name,
+                            evidence_quote=ev.evidence_quote,
+                            confidence=float(ev.confidence_score or 0.85),
+                            source_turn_id=str(self._tracker.current_turn_id),
+                        )
+                except Exception as ev_err:
+                    logger.warning("Evidence extraction warning: %s", ev_err)
+
+            # Finalize candidate turn in DB
+            await self._tracker.finalize_current_turn()
+
             prev_state, next_state, decision = self.context_manager.process_candidate_answer(
                 candidate_answer=candidate_answer,
                 turn_id=self._tracker.current_turn_id,
@@ -335,6 +342,19 @@ class LiveS2SProvider(VoiceProvider):
             self.turns_in_state = self.context_manager.turns_in_state
             self.followups_in_state = self.context_manager.followups_in_state
             self.current_question_number = self.context_manager.turn_index
+
+            # Persist adaptive assessment to DB snapshot_data
+            if self.context and self.context.db_session_id:
+                try:
+                    await TurnManager.persist_adaptive_assessment(
+                        session_id=self.context.db_session_id,
+                        assessment_state=self.context_manager.assessment_state,
+                        current_state=self.current_state,
+                        turns_in_state=self.turns_in_state,
+                        followups_in_state=self.followups_in_state,
+                    )
+                except Exception as persist_err:
+                    logger.warning("Failed to persist adaptive assessment: %s", persist_err)
 
             if next_state != prev_state:
                 if self._on_event is not None:
