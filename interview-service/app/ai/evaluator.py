@@ -22,7 +22,7 @@ from uuid import UUID, uuid4
 
 import httpx
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.adapter import adapt_snapshot_data, extract_candidate_name, extract_job_title
@@ -67,6 +67,14 @@ class RubricItemScore(BaseModel):
     feedback: str = Field(default="")
 
 
+class EvaluatedEvidenceItem(BaseModel):
+    skill_name: str = Field(description="Tên kỹ năng hoặc tiêu chí năng lực (ví dụ: Java, Docker, Problem Solving)")
+    claim: str = Field(description="Nhận định hoặc lập luận giải thích vì sao AI chấm điểm như vậy")
+    evidence_quote: str = Field(description="Trích dẫn nguyên văn câu trả lời của ứng viên từ transcript làm căn cứ")
+    turn_index: int | None = Field(default=None, description="Số thứ tự lượt hỏi đáp (turn index)")
+    confidence_score: float = Field(default=0.8, ge=0.0, le=1.0, description="Điểm đánh giá năng lực cho kỹ năng/minh chứng này (0.00 đến 1.00)")
+
+
 class EvaluationOutputSchema(BaseModel):
     technical_competence: RubricItemScore = Field(default_factory=lambda: RubricItemScore(score=0.7))
     problem_solving: RubricItemScore = Field(default_factory=lambda: RubricItemScore(score=0.7))
@@ -78,6 +86,10 @@ class EvaluationOutputSchema(BaseModel):
     improvements: list[str] = Field(default_factory=list)
     met_skills: list[str] = Field(default_factory=list)
     missing_skills: list[str] = Field(default_factory=list)
+    evidences: list[EvaluatedEvidenceItem] = Field(
+        default_factory=list,
+        description="Danh sách các minh chứng trích dẫn kèm nhận định giải thích căn cứ chấm điểm của AI",
+    )
 
 
 def build_evaluation_prompt(
@@ -100,10 +112,6 @@ def build_evaluation_prompt(
     history_str = "\n".join(history_lines) if history_lines else "(No Q&A turns recorded)"
     skills_str = ", ".join(required_skills) if required_skills else "General software engineering competencies"
     mode_str = "with attached CV" if has_cv else "pure JD practice without CV"
-    evidence_str = "\n".join(
-        f"- {item.get('skill_name')}: {item.get('evidence_quote')} (turn={item.get('turn_id')}, confidence={item.get('confidence_score')})"
-        for item in (evidence_ledger or [])
-    ) or "(No traceable evidence was persisted.)"
 
     return f"""You are an objective hiring bar-raiser evaluating an AI Mock Practice Interview for:
 Candidate: {candidate_name}
@@ -116,9 +124,6 @@ CONVERSATION TRANSCRIPT:
 {history_str}
 --------------------------------------------------------------------------------
 
-TRACEABLE EVIDENCE LEDGER:
-{evidence_str}
-
 EVALUATION CRITERIA (Score each between 0.00 and 1.00):
 1. technical_competence (30%): Knowledge depth, accuracy of concepts, technical clarity.
 2. problem_solving (25%): Structured thinking, trade-off evaluation, architectural reasoning.
@@ -126,10 +131,17 @@ EVALUATION CRITERIA (Score each between 0.00 and 1.00):
 4. communication (15%): Clarity, conciseness, structured articulation.
 5. skill_match (10%): Alignment with the {job_title} requirements.
 
+EXPLAINABLE EVIDENCE EXTRACTION RULES (RẤT QUAN TRỌNG):
+- Đối với từng kỹ năng yêu cầu ({skills_str}) và các tình huống thực tế đã thảo luận:
+  Hãy trích xuất danh sách `evidences` làm căn cứ minh chứng rõ ràng cho ứng viên:
+  - `skill_name`: Tên kỹ năng hoặc chủ đề tương ứng (ví dụ: Java, Docker, PostgreSQL, Problem Solving).
+  - `claim`: Nhận định/lập luận cụ thể giải thích vì sao bạn chấm điểm như vậy (khen ngợi kiến thức đúng hoặc chỉ rõ điểm thiếu sót/chưa đạt).
+  - `evidence_quote`: Trích dẫn NGUYÊN VĂN câu nói của ứng viên từ transcript làm căn cứ xác thực (Ground Truth).
+  - `turn_index`: Số thứ tự Turn mà ứng viên đưa ra câu nói đó.
+  - `confidence_score`: Điểm số năng lực cho kỹ năng đó (0.00 đến 1.00).
+
 Provide actionable constructive strengths, improvements, and skill gap insights.
-Assess cumulatively. Distinguish demonstrated evidence from CV claims, unresolved
-gaps, and contradictions. Do not infer competency from answer length or from a
-keyword alone. State uncertainty when the evidence is insufficient.
+Assess cumulatively and objectively from the full conversation transcript.
 """
 
 
@@ -161,11 +173,6 @@ class InterviewEvaluator:
             turns_res = await session.execute(turns_stmt)
             turns = list(turns_res.scalars().all())
 
-            evidence_stmt = select(InterviewEvidence).where(
-                InterviewEvidence.session_id == session_id
-            )
-            evidence_rows = list((await session.execute(evidence_stmt)).scalars().all())
-
             # 3. Adapt snapshot data
             snapshot = sess.snapshot_data or {}
             competency_ledger = snapshot.get("adaptive_assessment", {})
@@ -189,15 +196,6 @@ class InterviewEvaluator:
 
             # Check if candidate provided spoken answers
             answered_turns = [t for t in qa_history if t["answer"].strip()]
-            evidence_ledger = [
-                {
-                    "skill_name": item.skill_name,
-                    "evidence_quote": item.evidence_quote,
-                    "turn_id": str(item.turn_id) if item.turn_id else None,
-                    "confidence_score": float(item.confidence_score or 0),
-                }
-                for item in evidence_rows
-            ]
 
             # 4. Generate evaluation via LLM or deterministic fallback
             if answered_turns:
@@ -208,7 +206,6 @@ class InterviewEvaluator:
                     candidate_name=cand_name,
                     has_cv=has_cv,
                     qa_history=qa_history,
-                    evidence_ledger=evidence_ledger,
                 )
                 try:
                     structured_res = await self.provider.generate_structured(
@@ -230,9 +227,40 @@ class InterviewEvaluator:
                     improvements=["Hãy trả lời đầy đủ từng câu hỏi để nhận được đánh giá chi tiết và gợi ý cải thiện."],
                     met_skills=[],
                     missing_skills=req_skills,
+                    evidences=[],
                 )
 
-            # 5. Compute overall score from weights
+            # 5. Persist explainable evidence items to interview_evidence table
+            turn_map = {t.turn_index: t.id for t in turns}
+            await session.execute(
+                delete(InterviewEvidence).where(InterviewEvidence.session_id == session_id)
+            )
+            for ev in structured_res.evidences:
+                turn_id = turn_map.get(ev.turn_index) if ev.turn_index else None
+                evidence_row = InterviewEvidence(
+                    id=uuid4(),
+                    session_id=session_id,
+                    turn_id=turn_id,
+                    skill_name=ev.skill_name.strip()[:100],
+                    claim=ev.claim.strip(),
+                    evidence_quote=ev.evidence_quote.strip(),
+                    confidence_score=Decimal(str(round(max(0.0, min(1.0, ev.confidence_score)), 4))),
+                    created_at=datetime.now(UTC),
+                )
+                session.add(evidence_row)
+
+            evidence_items = [
+                {
+                    "skill_name": ev.skill_name,
+                    "claim": ev.claim,
+                    "evidence_quote": ev.evidence_quote,
+                    "turn_index": ev.turn_index,
+                    "score": round(ev.confidence_score, 2),
+                }
+                for ev in structured_res.evidences
+            ]
+
+            # 6. Compute overall score from weights
             scores = {
                 "technical_competence": structured_res.technical_competence.score,
                 "problem_solving": structured_res.problem_solving.score,
@@ -267,7 +295,8 @@ class InterviewEvaluator:
                     "missing_skills": structured_res.missing_skills,
                 },
                 "total_turns": len(turns),
-                "evidence_count": len(evidence_ledger),
+                "evidence_count": len(evidence_items),
+                "evidences": evidence_items,
                 "competency_assessments": competency_ledger.get("objectives", []),
                 "completed_at": datetime.now(UTC).isoformat(),
             }
@@ -331,6 +360,17 @@ class InterviewEvaluator:
         """
         base_score = 0.50
 
+        fallback_evidences = [
+            EvaluatedEvidenceItem(
+                skill_name=skill,
+                claim=f"Chưa có đủ dữ liệu đánh giá ngữ nghĩa chuyên sâu cho kỹ năng {skill}.",
+                evidence_quote=answered_turns[0]["answer"][:120] if answered_turns else "",
+                turn_index=answered_turns[0]["turn_index"] if answered_turns else 1,
+                confidence_score=base_score,
+            )
+            for skill in req_skills[:3]
+        ]
+
         return EvaluationOutputSchema(
             technical_competence=RubricItemScore(
                 score=base_score, feedback="Không thể xác minh đầy đủ năng lực kỹ thuật khi đánh giá tự động không khả dụng."
@@ -358,6 +398,7 @@ class InterviewEvaluator:
             ],
             met_skills=[],
             missing_skills=req_skills,
+            evidences=fallback_evidences,
         )
 
     async def _send_java_callback(

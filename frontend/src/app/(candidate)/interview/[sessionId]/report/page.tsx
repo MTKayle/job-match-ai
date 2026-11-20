@@ -73,6 +73,22 @@ export default function InterviewReportPage({
               "Luyện tập thêm việc giải thích các đánh đổi kỹ thuật (trade-offs) khi lựa chọn giải pháp kiến trúc.",
             ],
           };
+        } else {
+          // Normalize fields from backend evaluator
+          const raw = rubric as any;
+          if (raw.rubric_scores) {
+            rubric.technical_competence = rubric.technical_competence ?? raw.rubric_scores.technical_competence?.score ?? 0.8;
+            rubric.problem_solving = rubric.problem_solving ?? raw.rubric_scores.problem_solving?.score ?? 0.8;
+            rubric.practical_evidence = rubric.practical_evidence ?? raw.rubric_scores.practical_evidence?.score ?? 0.75;
+            rubric.communication = rubric.communication ?? raw.rubric_scores.communication?.score ?? 0.85;
+            rubric.skill_match = rubric.skill_match ?? raw.rubric_scores.skill_match?.score ?? 0.8;
+          }
+          if (!rubric.areas_for_improvement && raw.improvements) {
+            rubric.areas_for_improvement = raw.improvements;
+          }
+          if (!rubric.evidences && raw.evidences) {
+            rubric.evidences = raw.evidences;
+          }
         }
 
         setParsedReport(rubric);
@@ -358,6 +374,64 @@ export default function InterviewReportPage({
           </ul>
         </div>
       </div>
+
+      {/* Explainable AI Evidence & Quotes Section */}
+      {parsedReport.evidences && parsedReport.evidences.length > 0 && (
+        <div className="bg-white rounded-3xl border border-slate-200/90 p-6 shadow-xs space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold uppercase tracking-wider text-slate-900 flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-emerald-600" />
+              <span>Minh chứng & Căn cứ Đánh giá từ AI (Explainable Evidence)</span>
+            </h2>
+            <span className="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full font-bold">
+              {parsedReport.evidences.length} căn cứ xác thực
+            </span>
+          </div>
+          <p className="text-xs text-slate-500">
+            Dưới đây là các câu trả lời thực tế của bạn được AI trích xuất làm căn cứ xác thực cho điểm số năng lực:
+          </p>
+
+          <div className="space-y-3">
+            {parsedReport.evidences.map((ev, idx) => (
+              <div
+                key={idx}
+                className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/90 space-y-2 hover:bg-white hover:border-slate-300 transition"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="px-2.5 py-0.5 rounded-lg bg-zinc-900 text-white text-xs font-bold">
+                      {ev.skill_name}
+                    </span>
+                    {ev.turn_index && (
+                      <span className="text-[11px] text-slate-500 font-medium">
+                        Lượt {ev.turn_index}
+                      </span>
+                    )}
+                  </div>
+                  {ev.score !== undefined && (
+                    <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                      Điểm: {Math.round(ev.score * 100)}/100
+                    </span>
+                  )}
+                </div>
+
+                {/* AI Justification / Claim */}
+                <p className="text-xs font-semibold text-slate-800 flex items-start gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
+                  <span>{ev.claim}</span>
+                </p>
+
+                {/* Direct candidate quote */}
+                {ev.evidence_quote && (
+                  <blockquote className="text-xs text-slate-600 italic bg-white p-3 rounded-xl border border-slate-200/80 border-l-4 border-l-zinc-700 leading-relaxed">
+                    "{ev.evidence_quote}"
+                  </blockquote>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Privacy Notice Card */}
       <div className="p-4 rounded-2xl bg-zinc-50 border border-zinc-200 text-xs text-slate-600 flex items-start gap-3">

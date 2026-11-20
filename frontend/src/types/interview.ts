@@ -54,6 +54,14 @@ export type InterviewVerdict =
   | "LEAN_NO_HIRE"
   | "NO_HIRE";
 
+export interface EvidenceReportItem {
+  skill_name: string;
+  claim: string;
+  evidence_quote: string;
+  turn_index?: number | null;
+  score?: number;
+}
+
 export interface RubricEvaluationReport {
   overall_score: number; // 0.0 - 1.0 (or 0 - 100)
   verdict: InterviewVerdict;
@@ -66,6 +74,8 @@ export interface RubricEvaluationReport {
   strengths: string[];
   areas_for_improvement: string[];
   criteria_feedback?: Record<string, string>;
+  evidences?: EvidenceReportItem[];
+  evidence_count?: number;
 }
 
 export interface InterviewReportResponse {

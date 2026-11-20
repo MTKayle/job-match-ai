@@ -312,25 +312,6 @@ class LiveS2SProvider(VoiceProvider):
                     initial_state=self.current_state,
                 )
 
-            # Extract evidence and link to context_manager
-            if self.context and self.context.required_skills and self._tracker.current_turn_id:
-                try:
-                    evidences = await TurnManager.extract_and_record_evidence(
-                        session_id=self.context.db_session_id,
-                        turn_id=self._tracker.current_turn_id,
-                        answer_text=candidate_answer,
-                        target_skills=self.context.required_skills,
-                    )
-                    for ev in evidences:
-                        self.context_manager.update_objective_evidence(
-                            skill_name=ev.skill_name,
-                            evidence_quote=ev.evidence_quote,
-                            confidence=float(ev.confidence_score or 0.85),
-                            source_turn_id=str(self._tracker.current_turn_id),
-                        )
-                except Exception as ev_err:
-                    logger.warning("Evidence extraction warning: %s", ev_err)
-
             # Finalize candidate turn in DB
             await self._tracker.finalize_current_turn()
 
