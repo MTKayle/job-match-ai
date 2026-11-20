@@ -19,6 +19,51 @@ from app.core.config import settings
 logger = logging.getLogger(__name__)
 
 
+def build_propose_turn_decision_tool() -> types.Tool:
+    """Build the blocking function declaration tool for Gemini Live adaptive turn decisions."""
+    return types.Tool(
+        function_declarations=[
+            types.FunctionDeclaration(
+                name="propose_turn_decision",
+                description=(
+                    "BẮT BUỘC GỌI sau mỗi câu trả lời của ứng viên để gửi đề xuất lên Backend "
+                    "trước khi AI phát ngôn tiếp. AI sẽ bị chặn phát âm thanh (BLOCKING) cho đến khi Backend duyệt."
+                ),
+                behavior=types.Behavior.BLOCKING,
+                parameters={
+                    "type": "OBJECT",
+                    "properties": {
+                        "action": {
+                            "type": "STRING",
+                            "enum": [
+                                "ASK_FOLLOW_UP",
+                                "ASK_NEW_QUESTION",
+                                "ADVANCE_STAGE",
+                                "COMPLETE_INTERVIEW",
+                            ],
+                            "description": "Đề xuất hành động: đào sâu (follow-up), hỏi kỹ năng mới, chuyển giai đoạn, hoặc kết thúc.",
+                        },
+                        "answer_quality": {
+                            "type": "STRING",
+                            "enum": ["POOR", "SATISFACTORY", "EXCELLENT"],
+                            "description": "Chất lượng kỹ thuật câu trả lời vừa rồi của ứng viên.",
+                        },
+                        "evidence_quote": {
+                            "type": "STRING",
+                            "description": "Trích dẫn nguyên văn 1 câu ngắn then chốt ứng viên thực sự vừa nói làm bằng chứng (không được bịa).",
+                        },
+                        "followup_focus": {
+                            "type": "STRING",
+                            "description": "Nếu đề xuất ASK_FOLLOW_UP, nêu khía cạnh kỹ thuật cần xoáy sâu (để trống nếu không).",
+                        },
+                    },
+                    "required": ["action", "answer_quality", "evidence_quote"],
+                },
+            )
+        ]
+    )
+
+
 class GeminiLiveSession:
     """Async context manager that connects to the Gemini Live API for voice S2S interviews.
 
@@ -88,6 +133,7 @@ class GeminiLiveSession:
                 language_codes=lang_hints,
             ),
             output_audio_transcription=types.AudioTranscriptionConfig(),
+            tools=[build_propose_turn_decision_tool()],
         )
         self._cm = self._client.aio.live.connect(model=self._model, config=config)
         self._session = await self._cm.__aenter__()
@@ -189,6 +235,14 @@ class GeminiLiveSession:
         if self._session is None:
             raise RuntimeError("GeminiLiveSession is not active. Use as async context manager.")
         await self._session.send_client_content(turn_complete=True)
+
+    async def send_tool_response(
+        self, function_responses: list[types.FunctionResponse]
+    ) -> None:
+        """Send tool responses back to Gemini Live to unblock and resume speech generation."""
+        if self._session is None:
+            raise RuntimeError("GeminiLiveSession is not active. Use as async context manager.")
+        await self._session.send_tool_response(function_responses=function_responses)
 
     async def receive(self) -> AsyncIterator[Any]:
         """Yield raw Gemini Live response events continuously across all interview turns.

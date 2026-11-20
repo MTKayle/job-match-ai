@@ -74,6 +74,12 @@ class LiveS2SProvider(VoiceProvider):
         self._latest_interim_text: str = ""
         self._stt_final_event: asyncio.Event = asyncio.Event()
 
+        # Gemini Live Blocking Tool Calling & Adaptive Turn Control
+        self._handled_tool_call_ids: set[str] = set()
+        self._turn_decision_cache: dict[int, dict[str, Any]] = {}
+        self._pending_tool_call_event: asyncio.Event = asyncio.Event()
+        self._last_candidate_answer: str = ""
+
     @property
     def is_active(self) -> bool:
         """Return True if session is running and not closed."""
@@ -208,11 +214,13 @@ class LiveS2SProvider(VoiceProvider):
             open_prompt = (
                 "Bắt đầu buổi phỏng vấn. Hãy chào ứng viên một cách lịch sự, tự nhiên bằng tiếng Việt. "
                 "Giới thiệu bản thân là AI interviewer của JobMatch AI, nêu ngắn gọn vị trí đang phỏng vấn, và hỏi ứng viên đã sẵn sàng chưa. "
-                "KHÔNG hỏi câu chuyên môn kỹ thuật trong lượt này."
+                "KHÔNG hỏi câu chuyên môn kỹ thuật trong lượt này. "
+                "ĐÂY LÀ LƯỢT CHÀO MỞ ĐẦU: BẠN CHỈ PHÁT NGÔN LỜI CHÀO VÀ HỎI ỨNG VIÊN ĐÃ SẴN SÀNG CHƯA. TUYỆT ĐỐI KHÔNG GỌI TOOL propose_turn_decision."
                 if context.language in ("flexible", "vi")
                 else "Begin the interview. Greet the candidate professionally, introduce yourself as the AI interviewer, "
                 "briefly state the role being interviewed for, and ask if they are ready. "
-                "Do NOT ask a technical question in this turn."
+                "Do NOT ask a technical question in this turn. "
+                "THIS IS THE OPENING GREETING: DO NOT CALL THE propose_turn_decision TOOL."
             )
             try:
                 await self._gemini.send_text(open_prompt, end_of_turn=True)
@@ -296,10 +304,15 @@ class LiveS2SProvider(VoiceProvider):
             self.current_state,
         )
 
-        # 4. Advance state machine & DB records if we have a candidate answer
+        # Store candidate answer for tool call grounding evaluation
+        self._last_candidate_answer = candidate_answer
+        self._pending_tool_call_event.clear()
+
+        # 4. Advance candidate turn in DB records
         if self._tracker is not None:
             await self._tracker.on_candidate_transcript(candidate_answer)
             await self._tracker.flush_candidate_transcript()
+            await self._tracker.finalize_current_turn()
 
             # Ensure context_manager is initialized
             if self.context_manager is None:
@@ -312,67 +325,6 @@ class LiveS2SProvider(VoiceProvider):
                     initial_state=self.current_state,
                 )
 
-            # Finalize candidate turn in DB
-            await self._tracker.finalize_current_turn()
-
-            prev_state, next_state, decision = self.context_manager.process_candidate_answer(
-                candidate_answer=candidate_answer,
-                turn_id=self._tracker.current_turn_id,
-            )
-            self.current_state = next_state
-            self.turns_in_state = self.context_manager.turns_in_state
-            self.followups_in_state = self.context_manager.followups_in_state
-            self.current_question_number = self.context_manager.turn_index
-
-            # Persist adaptive assessment to DB snapshot_data
-            if self.context and self.context.db_session_id:
-                try:
-                    await TurnManager.persist_adaptive_assessment(
-                        session_id=self.context.db_session_id,
-                        assessment_state=self.context_manager.assessment_state,
-                        current_state=self.current_state,
-                        turns_in_state=self.turns_in_state,
-                        followups_in_state=self.followups_in_state,
-                    )
-                except Exception as persist_err:
-                    logger.warning("Failed to persist adaptive assessment: %s", persist_err)
-
-            if next_state != prev_state:
-                if self._on_event is not None:
-                    await self._on_event(VoiceEvent(
-                        type=VoiceEventType.STATE_UPDATED,
-                        data={"previous_state": prev_state, "current_state": next_state},
-                    ))
-
-            # Send dynamic Context Update to Gemini Live BEFORE AI generates response
-            if self._gemini is not None and hasattr(self._gemini, "update_system_instruction"):
-                try:
-                    new_si = self.context_manager.build_turn_context_update(
-                        candidate_answer=candidate_answer,
-                        decision=decision,
-                    )
-                    await self._gemini.update_system_instruction(new_si)
-
-                    # Emit GEMINI_CONTEXT_UPDATED for DevTools audit
-                    if self._on_event is not None:
-                        preview = (new_si[:200] + "...") if len(new_si) > 200 else new_si
-                        await self._on_event(VoiceEvent(
-                            type=VoiceEventType.GEMINI_CONTEXT_UPDATED,
-                            data={
-                                "stage": self.current_state,
-                                "previousState": prev_state,
-                                "turn": self.current_question_number,
-                                "promptLength": len(new_si),
-                                "preview": preview,
-                                "timestamp": datetime.now(UTC).isoformat(),
-                            },
-                        ))
-                except Exception as si_err:
-                    logger.warning("Failed to update system instruction: %s", si_err)
-
-            # Initialize next turn in DB with the updated state
-            await self._tracker.init_turn(stage=self.current_state)
-
             # Clear transcript buffers for next turn
             self._final_candidate_parts.clear()
             self._latest_interim_text = ""
@@ -382,23 +334,51 @@ class LiveS2SProvider(VoiceProvider):
             if self._stt is not None and hasattr(self._stt, "reset_stream"):
                 asyncio.create_task(self._stt.reset_stream())
 
-        # 5. Prompt Gemini Live to respond under the updated system instruction
-        # Explicit user text turn evaluated AFTER send_context_update guarantees 0-turn lag.
+        # 5. Prompt Gemini Live via send_text to trigger blocking function call propose_turn_decision
         if self._gemini is not None and hasattr(self._gemini, "send_text"):
             try:
                 await self._gemini.send_text(candidate_answer, end_of_turn=True)
             except Exception as send_err:
                 logger.error("Failed to prompt Gemini Live with candidate answer: %s", send_err)
 
+        # 6. Watchdog: wait up to 3.5s for Gemini Live's propose_turn_decision tool call
+        try:
+            await asyncio.wait_for(self._pending_tool_call_event.wait(), timeout=3.5)
+        except asyncio.TimeoutError:
+            logger.warning(
+                "[FALLBACK_WATCHDOG] Gemini Live did not emit propose_turn_decision within 3.5s. Triggering Local Fallback."
+            )
+            await self._trigger_local_fallback(candidate_answer)
+
     async def handle_text_input(self, text: str) -> None:
-        """Forward candidate text input to Gemini Live and update turn tracker."""
+        """Forward candidate text input to Gemini Live and execute blocking tool flow."""
         if self._gemini is None:
             return
-        await self._gemini.send_text(text, end_of_turn=True)
+        candidate_answer = (text or "").strip()
+        if not candidate_answer:
+            return
+
+        self._last_candidate_answer = candidate_answer
+        self._pending_tool_call_event.clear()
+
         if self._tracker is not None:
-            await self._tracker.on_candidate_transcript(text)
+            await self._tracker.on_candidate_transcript(candidate_answer)
             await self._tracker.flush_candidate_transcript()
-            asyncio.create_task(self._advance_turn_after_candidate_text(text))
+            await self._tracker.finalize_current_turn()
+
+        try:
+            await self._gemini.send_text(candidate_answer, end_of_turn=True)
+        except Exception as exc:
+            logger.error("Failed to send text input to Gemini Live: %s", exc)
+
+        # Watchdog: wait up to 3.5s for Gemini Live's propose_turn_decision tool call
+        try:
+            await asyncio.wait_for(self._pending_tool_call_event.wait(), timeout=3.5)
+        except asyncio.TimeoutError:
+            logger.warning(
+                "[FALLBACK_WATCHDOG] Gemini Live text input did not emit tool call within 3.5s. Triggering fallback."
+            )
+            await self._trigger_local_fallback(candidate_answer)
 
     async def interrupt(self, reason: str = "CANDIDATE_SPEECH_STARTED") -> None:
         """Handle barge-in interrupt signal."""
@@ -468,14 +448,224 @@ class LiveS2SProvider(VoiceProvider):
             except Exception:
                 pass
 
-    async def _advance_turn_after_candidate_text(self, text: str) -> None:
-        """Advance turn progression after candidate text submission."""
-        try:
-            if self._tracker is not None and self._tracker.has_candidate_answer:
-                await self._tracker.finalize_current_turn()
-                await self._tracker.init_turn()
-        except Exception as exc:
-            logger.warning("Error advancing turn after candidate text: %s", exc)
+    async def _handle_propose_turn_decision(self, call: Any) -> None:
+        """Handle Gemini Live's propose_turn_decision function call with server-side validation.
+
+        1. Idempotency check: deduplicate by call.id & turn_id.
+        2. Evaluate proposal via context_manager.evaluate_turn_proposal (RAM-only, zero DB I/O).
+        3. Update stage, turns_in_state, followups_in_state, and current_question_number.
+        4. Emit VoiceEvent(STATE_UPDATED) if stage changed.
+        5. Persist adaptive assessment to DB snapshot_data.
+        6. Advance turn tracker in DB.
+        7. Send types.FunctionResponse to Gemini Live with approved directive.
+        """
+        call_id = getattr(call, "id", None) or f"call_{self.current_question_number}"
+        call_name = getattr(call, "name", "propose_turn_decision")
+        args = getattr(call, "args", {}) or {}
+
+        # 1. Idempotency Check
+        if call_id in self._handled_tool_call_ids:
+            logger.info("[TOOL_IDEMPOTENT] Duplicate call_id %s received. Returning cached decision.", call_id)
+            cached_resp = self._turn_decision_cache.get(self.current_question_number)
+            if cached_resp and self._gemini is not None and hasattr(self._gemini, "send_tool_response"):
+                try:
+                    from google.genai import types
+                    await self._gemini.send_tool_response(function_responses=[
+                        types.FunctionResponse(
+                            id=call_id,
+                            name=call_name,
+                            response=cached_resp,
+                        )
+                    ])
+                except Exception as exc:
+                    logger.warning("Error sending cached tool response: %s", exc)
+            return
+
+        self._handled_tool_call_ids.add(call_id)
+
+        # 2. Extract candidate answer
+        candidate_answer = self._last_candidate_answer or ""
+
+        # Guard against tool called during kickoff greeting before candidate speaks
+        if self.current_state == InterviewStage.INTRODUCTION and not candidate_answer:
+            logger.info("[KICKOFF_TOOL_SUPPRESSED] Tool called on initial greeting kickoff. Keeping state INTRODUCTION.")
+            if self._gemini is not None and hasattr(self._gemini, "send_tool_response"):
+                try:
+                    from google.genai import types
+                    job_role = self.context_manager.job_title if self.context_manager else "phần mềm"
+                    greeting_directive = (
+                        "Hãy chào mừng ứng viên đến với buổi phỏng vấn của JobMatch AI. "
+                        f"Giới thiệu ngắn gọn vị trí ứng tuyển ({job_role}) "
+                        "và hỏi ứng viên đã sẵn sàng bắt đầu chưa. TUYỆT ĐỐI KHÔNG hỏi câu hỏi kỹ thuật hay chuyên môn trong lượt này."
+                    )
+                    await self._gemini.send_tool_response(function_responses=[
+                        types.FunctionResponse(
+                            id=call_id,
+                            name=call_name,
+                            response={
+                                "status": "APPROVED",
+                                "action": "GREETING",
+                                "spoken_directive": greeting_directive,
+                            }
+                        )
+                    ])
+                except Exception as exc:
+                    logger.warning("Error sending kickoff tool response: %s", exc)
+            return
+
+        # Ensure context manager exists
+        if self.context_manager is None:
+            self.context_manager = InterviewContextManager(
+                session_id=self.context.session_id if self.context else "unknown",
+                snapshot_data=self.context.snapshot_data if self.context else None,
+                has_cv=self.context.has_cv if self.context else True,
+                language=self.context.language if self.context else "flexible",
+                required_skills=self.context.required_skills if self.context else None,
+                initial_state=self.current_state,
+            )
+
+        # 3. Evaluate proposal
+        prev_state, next_state, decision, spoken_directive = self.context_manager.evaluate_turn_proposal(
+            proposal=args,
+            candidate_answer=candidate_answer,
+            turn_id=self._tracker.current_turn_id if self._tracker else None,
+        )
+
+        self.current_state = next_state
+        self.turns_in_state = self.context_manager.turns_in_state
+        self.followups_in_state = self.context_manager.followups_in_state
+        self.current_question_number = self.context_manager.turn_index
+
+        # 4. State updated event
+        if next_state != prev_state and self._on_event is not None:
+            await self._on_event(VoiceEvent(
+                type=VoiceEventType.STATE_UPDATED,
+                data={"previous_state": prev_state, "current_state": next_state},
+            ))
+
+        # 5. Persist adaptive assessment to DB snapshot_data
+        if self.context and self.context.db_session_id:
+            try:
+                await TurnManager.persist_adaptive_assessment(
+                    session_id=self.context.db_session_id,
+                    assessment_state=self.context_manager.assessment_state,
+                    current_state=self.current_state,
+                    turns_in_state=self.turns_in_state,
+                    followups_in_state=self.followups_in_state,
+                )
+            except Exception as persist_err:
+                logger.warning("Failed to persist adaptive assessment: %s", persist_err)
+
+        # 6. Initialize next turn in DB with the updated state
+        if self._tracker is not None:
+            await self._tracker.init_turn(stage=self.current_state)
+
+        # 7. CRITICAL: Send Context Update to Gemini Live BEFORE sending tool response!
+        # This updates Gemini Live's full system instruction with the new stage, history, and directive,
+        # prints the [GEMINI_WS_OUTGOING] >>> send_context_update() CALLING log,
+        # and emits VoiceEventType.GEMINI_CONTEXT_UPDATED for DevTools audit.
+        if self._gemini is not None and hasattr(self._gemini, "update_system_instruction"):
+            try:
+                new_si = self.context_manager.build_turn_context_update(
+                    candidate_answer=candidate_answer,
+                    decision=decision,
+                )
+                await self._gemini.update_system_instruction(new_si)
+
+                if self._on_event is not None:
+                    preview = (new_si[:200] + "...") if len(new_si) > 200 else new_si
+                    await self._on_event(VoiceEvent(
+                        type=VoiceEventType.GEMINI_CONTEXT_UPDATED,
+                        data={
+                            "stage": self.current_state,
+                            "previousState": prev_state,
+                            "turn": self.current_question_number,
+                            "promptLength": len(new_si),
+                            "preview": preview,
+                            "timestamp": datetime.now(UTC).isoformat(),
+                        },
+                    ))
+            except Exception as si_err:
+                logger.warning("Failed to update system instruction: %s", si_err)
+
+        # 8. Construct Tool Response Payload
+        resp_payload = {
+            "status": "APPROVED" if decision.action == args.get("action") else "OVERRIDDEN",
+            "action": str(decision.action),
+            "target_skill": self.context_manager.current_objective or "",
+            "spoken_directive": spoken_directive,
+            "followup_quota_remaining": max(0, 1 - self.followups_in_state),
+        }
+        self._turn_decision_cache[self.current_question_number] = resp_payload
+        self._pending_tool_call_event.set()
+
+        # 8. Send Tool Response to unblock Gemini Live
+        if self._gemini is not None and hasattr(self._gemini, "send_tool_response"):
+            try:
+                from google.genai import types
+                func_response = types.FunctionResponse(
+                    id=call_id,
+                    name=call_name,
+                    response=resp_payload,
+                )
+                await self._gemini.send_tool_response(function_responses=[func_response])
+                logger.info(
+                    "[GEMINI_TOOL_RESPONSE_SENT] Unblocked Gemini Live for turn %d (Action: %s)",
+                    self.current_question_number,
+                    decision.action,
+                )
+            except Exception as tool_err:
+                logger.error("Failed to send tool response to Gemini Live: %s", tool_err)
+
+    async def _trigger_local_fallback(self, candidate_answer: str) -> None:
+        """Execute local deterministic fallback when Gemini Live tool call times out or is omitted."""
+        if self._pending_tool_call_event.is_set():
+            return
+        self._pending_tool_call_event.set()
+
+        if self.context_manager is None:
+            return
+
+        prev_state, next_state, decision = self.context_manager.process_candidate_answer(
+            candidate_answer=candidate_answer,
+            turn_id=self._tracker.current_turn_id if self._tracker else None,
+        )
+        self.current_state = next_state
+        self.turns_in_state = self.context_manager.turns_in_state
+        self.followups_in_state = self.context_manager.followups_in_state
+        self.current_question_number = self.context_manager.turn_index
+
+        if next_state != prev_state and self._on_event is not None:
+            await self._on_event(VoiceEvent(
+                type=VoiceEventType.STATE_UPDATED,
+                data={"previous_state": prev_state, "current_state": next_state},
+            ))
+
+        if self.context and self.context.db_session_id:
+            try:
+                await TurnManager.persist_adaptive_assessment(
+                    session_id=self.context.db_session_id,
+                    assessment_state=self.context_manager.assessment_state,
+                    current_state=self.current_state,
+                    turns_in_state=self.turns_in_state,
+                    followups_in_state=self.followups_in_state,
+                )
+            except Exception as persist_err:
+                logger.warning("Fallback persist failed: %s", persist_err)
+
+        if self._tracker is not None:
+            await self._tracker.init_turn(stage=self.current_state)
+
+        # Update System Instruction as fallback directive
+        if self._gemini is not None and hasattr(self._gemini, "update_system_instruction"):
+            try:
+                new_si = self.context_manager.build_turn_context_update(
+                    candidate_answer=candidate_answer,
+                    decision=decision,
+                )
+                await self._gemini.update_system_instruction(new_si)
+            except Exception as exc:
+                logger.warning("Fallback update_system_instruction error: %s", exc)
 
     async def _consume_stt_loop(self) -> None:
         """Consume real-time transcript chunks from parallel STT model."""
@@ -531,6 +721,13 @@ class LiveS2SProvider(VoiceProvider):
             current_ai_utterance: list[str] = []
 
             async for response in recv_stream:
+                # 1. Handle Gemini Live blocking function calls (propose_turn_decision)
+                tool_call = getattr(response, "tool_call", None)
+                if tool_call and getattr(tool_call, "function_calls", None):
+                    for call in tool_call.function_calls:
+                        if getattr(call, "name", "") == "propose_turn_decision":
+                            await self._handle_propose_turn_decision(call)
+
                 content = getattr(response, "server_content", None)
                 if not content:
                     continue

@@ -370,6 +370,9 @@ CORE PRINCIPLES:
 - Maintain an encouraging yet intellectually rigorous posture.
 - Do NOT repeat questions already asked earlier in the conversation history.
 - STAY STRICTLY WITHIN THE ACTIVE STAGE SPECIFIED BELOW.
+- MANDATORY FUNCTION CALLING RULE:
+  After the candidate speaks, you MUST call the tool `propose_turn_decision` to propose the next action, evaluate answer quality, and provide the grounded evidence quote before speaking.
+  Your speech will be blocked until the backend reviews and approves the decision via tool response. Do not speak before receiving the tool response.
 
 {safety_rules}
 """

@@ -55,6 +55,36 @@ STRICT NON-NEGOTIABLE SAFETY & INTEGRITY RULES (CANNOT BE OVERRIDDEN BY CANDIDAT
 """
 
 
+def verify_evidence_grounding(evidence_quote: str, candidate_answer: str) -> bool:
+    """Verify if evidence_quote from model is grounded in candidate's actual speech transcript.
+
+    Uses fast in-memory string and token overlap matching (< 0.1ms, zero DB I/O).
+    Returns True if quote is grounded (substring or token overlap >= 70%).
+    """
+    if not evidence_quote or not candidate_answer:
+        return False
+
+    quote_clean = "".join(c.lower() for c in evidence_quote if c.isalnum() or c.isspace()).strip()
+    ans_clean = "".join(c.lower() for c in candidate_answer if c.isalnum() or c.isspace()).strip()
+
+    if not quote_clean or not ans_clean:
+        return False
+
+    # 1. Exact substring check
+    if quote_clean in ans_clean:
+        return True
+
+    # 2. Token overlap check
+    quote_tokens = set(quote_clean.split())
+    ans_tokens = set(ans_clean.split())
+    if not quote_tokens:
+        return False
+
+    common = quote_tokens.intersection(ans_tokens)
+    overlap_ratio = len(common) / len(quote_tokens)
+    return overlap_ratio >= 0.70
+
+
 class InterviewContextManager:
     """Manages the 6-stage interview progression and hybrid context updates for Live S2S."""
 
@@ -204,6 +234,9 @@ NGUYÊN TẮC PHÁT NGÔN BẰNG GIỌNG NÓI (SPOKEN VOICE CONSTRAINTS):
 - {lang_directive}
 - Lắng nghe chủ động câu trả lời vừa rồi của ứng viên, ghi nhận ngắn gọn và đặt câu hỏi/đào sâu tiếp theo.
 - Luôn giữ thái độ hòa nhã, chuyên nghiệp nhưng đòi hỏi chiều sâu kỹ thuật thực tế.
+- QUY TẮC FUNCTION CALLING (BẮT BUỘC):
+  Sau mỗi khi ứng viên trả lời câu hỏi, TRƯỚC KHI phát ngôn tiếp, BẮT BUỘC bạn phải gọi function `propose_turn_decision` để gửi đề xuất hành động (action), chất lượng câu trả lời (answer_quality) và trích dẫn bằng chứng (evidence_quote) về cho Backend kiểm định.
+  AI sẽ bị tạm dừng âm thanh (BLOCKING) cho đến khi Backend phản hồi `tool_response`. Tuyệt đối không tự ý nói trước khi gọi tool.
 
 {self._get_safety_rules()}
 """
@@ -359,6 +392,278 @@ CHỈ THỊ CỤ THỂ CHO PHÁT NGÔN TIẾP THEO CỦA BẠN:
 {directive}
 QUY TẮC: Xuất đúng 1-3 câu nói tự nhiên, không markdown, không gạch đầu dòng!
 """
+
+    def evaluate_turn_proposal(
+        self,
+        proposal: dict[str, Any],
+        candidate_answer: str,
+        turn_id: UUID | str | None = None,
+    ) -> tuple[str, str, DecisionProposal, str]:
+        """Evaluate Gemini Live's proposed turn decision against server policy & transcript grounding.
+
+        Purely in-memory execution (< 1ms). Strictly does NOT write to interview_evidences DB table!
+
+        Returns:
+            (previous_state, next_state, approved_decision, spoken_directive)
+        """
+        prev_state = self.current_state
+        raw_action = str(proposal.get("action") or "ASK_NEW_QUESTION").strip()
+        answer_quality = str(proposal.get("answer_quality") or "SATISFACTORY").strip().upper()
+        evidence_quote = str(proposal.get("evidence_quote") or "").strip()
+        followup_focus = str(proposal.get("followup_focus") or "").strip()
+
+        # 1. In-memory Grounding Check (Anti-Hallucination)
+        is_grounded = verify_evidence_grounding(evidence_quote, candidate_answer)
+        if not is_grounded and evidence_quote:
+            logger.warning(
+                "[GROUNDING_CHECK_FAILED] Model proposed quote '%s' not grounded in transcript '%s'",
+                evidence_quote[:60],
+                candidate_answer[:60],
+            )
+
+        # 2. Update turn index & history
+        self.turn_index += 1
+        clean_text = candidate_answer.strip()
+        if self.history:
+            self.history[-1]["answer"] = clean_text
+
+        # 3. Policy & Quota Enforcement per State
+        approved_action = raw_action
+        current_obj = self._get_objective(self.current_objective)
+
+        # Rule A: In INTRODUCTION stage
+        if self.current_state == InterviewStage.INTRODUCTION:
+            # If candidate answer is empty, this is the initial kickoff prompt from system, NOT candidate answering
+            if not candidate_answer.strip():
+                decision = DecisionProposal(
+                    action=AssessmentAction.ADVANCE_STAGE,
+                    reason="Lượt chào mở đầu từ hệ thống.",
+                    target_objective="Greeting",
+                )
+                directive = (
+                    "HÀNH ĐỘNG: CHÀO HỎI MỞ ĐẦU (INTRODUCTION).\n"
+                    "- Chào mừng ứng viên lịch sự, giới thiệu bạn là AI Interviewer của JobMatch AI.\n"
+                    f"- Nêu vị trí ứng tuyển ({self.job_title}) và hỏi ứng viên đã sẵn sàng bắt đầu chưa.\n"
+                    "- TUYỆT ĐỐI KHÔNG hỏi câu hỏi kỹ thuật hay chuyên môn ở lượt này."
+                )
+                return prev_state, prev_state, decision, directive
+
+            # Candidate answered greeting (e.g. "Sẵn sàng", "Ready")
+            next_state = InterviewStage.CV_VERIFICATION if self.has_cv else InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+            self.current_state = next_state
+            self.turns_in_state = 0
+            self.followups_in_state = 0
+            self._select_next_objective()
+            decision = DecisionProposal(
+                action=AssessmentAction.ADVANCE_STAGE,
+                reason="Ứng viên đã sẵn sàng, chuyển sang giai đoạn đầu tiên.",
+                proposed_next_stage=next_state,
+                target_objective=self.current_objective,
+            )
+            directive = (
+                f"HÀNH ĐỘNG: BẮT ĐẦU GIAI ĐOẠN [{next_state}].\n"
+                f"- Chào mừng ứng viên và mở đầu giai đoạn {next_state}.\n"
+                f"- Chủ đề câu hỏi đầu tiên: {self.current_objective or 'Tổng quan'}.\n"
+                f"- Tối đa 2-3 câu nói tự nhiên, không markdown."
+            )
+            return prev_state, next_state, decision, directive
+
+        # Rule B: In CLOSING, must complete interview
+        if self.current_state == InterviewStage.CLOSING:
+            next_state = InterviewStage.COMPLETED
+            self.current_state = next_state
+            self.is_completed = True
+            decision = DecisionProposal(
+                action=AssessmentAction.COMPLETE_INTERVIEW,
+                reason="Phần chào kết thúc đã hoàn tất, kết thúc buổi phỏng vấn.",
+                proposed_next_stage=next_state,
+            )
+            directive = (
+                "HÀNH ĐỘNG: KẾT THÚC BUỔI PHỎNG VẤN.\n"
+                "- Gửi lời cảm ơn ứng viên đã tham gia buổi phỏng vấn.\n"
+                "- Chúc ứng viên may mắn và thông báo hệ thống đang hoàn tất báo cáo đánh giá.\n"
+                "- Tối đa 2 câu nói lịch sự, ấm áp."
+            )
+            return prev_state, next_state, decision, directive
+
+        # Rule C: Weak / Brief / Evasive / "Don't know" answer or Ungrounded quote
+        # If candidate answer is weak, poor, evasive, or ungrounded, FORCE ASK_FOLLOW_UP if quota permits!
+        clean_ans_lower = candidate_answer.lower().strip()
+        word_count = len(clean_ans_lower.split())
+        evasive_keywords = [
+            "không biết", "chưa biết", "chưa rõ", "chưa tìm hiểu",
+            "chưa làm", "chưa có kinh nghiệm", "không nhớ", "chưa nghe",
+            "chịu", "bỏ qua", "i don't know", "no idea", "not sure",
+        ]
+        is_evasive = any(kw in clean_ans_lower for kw in evasive_keywords)
+        is_too_short = word_count < 12
+        is_poor_quality = answer_quality == "POOR"
+
+        is_weak = (not is_grounded) or is_evasive or is_too_short or is_poor_quality
+
+        if is_weak and self.followups_in_state < 1 and self.current_state in (
+            InterviewStage.CV_VERIFICATION,
+            InterviewStage.TECHNICAL_SKILL_ASSESSMENT,
+            InterviewStage.PROBLEM_SOLVING,
+        ):
+            logger.info(
+                "[POLICY_OVERRIDE] Weak/evasive answer detected ('%s', quality=%s, grounded=%s). Forcing ASK_FOLLOW_UP.",
+                candidate_answer[:60],
+                answer_quality,
+                is_grounded,
+            )
+            approved_action = AssessmentAction.ASK_FOLLOW_UP
+            if is_evasive:
+                followup_focus = f"hạ thấp độ khó hoặc gợi ý một tình huống cơ bản nền tảng về {self.current_objective or 'kỹ năng này'}"
+            elif not is_grounded:
+                followup_focus = f"làm rõ cơ chế kỹ thuật thực tế của {self.current_objective or 'giải pháp'}"
+            else:
+                followup_focus = followup_focus or f"yêu cầu làm rõ cơ chế kỹ thuật cụ thể hoặc ví dụ thực tế về {self.current_objective or 'kỹ năng này'}"
+
+        # Rule D: Quota Enforcement on ASK_FOLLOW_UP
+        if approved_action == AssessmentAction.ASK_FOLLOW_UP:
+            if self.followups_in_state >= 1:
+                logger.info("[QUOTA_OVERRIDE] Follow-up quota exhausted (%d). Overriding to progression.", self.followups_in_state)
+                if self.current_state == InterviewStage.TECHNICAL_SKILL_ASSESSMENT and self.turns_in_state + 1 < 2:
+                    approved_action = AssessmentAction.ASK_NEW_QUESTION
+                else:
+                    approved_action = AssessmentAction.ADVANCE_STAGE
+
+        # Apply state transitions based on approved_action
+        if approved_action == AssessmentAction.ASK_FOLLOW_UP:
+            self.followups_in_state += 1
+            if current_obj:
+                current_obj["status"] = CompetencyStatus.INSUFFICIENT_EVIDENCE
+                current_obj["followups"] = int(current_obj.get("followups", 0)) + 1
+            decision = DecisionProposal(
+                action=AssessmentAction.ASK_FOLLOW_UP,
+                reason=f"Đào sâu thêm về: {followup_focus or self.current_objective}",
+                target_objective=self.current_objective,
+            )
+            if is_evasive:
+                directive = (
+                    f"HÀNH ĐỘNG: ĐẶT CÂU HỎI ĐÀO SÂU / GỢI MỞ NỀN TẢNG (FOLLOW-UP).\n"
+                    f"- Ứng viên chia sẻ chưa biết hoặc chưa nắm rõ về {self.current_objective}.\n"
+                    f"- Hãy lịch sự ghi nhận trong 1 câu ngắn, sau đó hạ thấp độ khó hoặc gợi ý một tình huống/câu hỏi cơ bản nền tảng hơn để kiểm tra xem ứng viên có nắm được nguyên lý cốt lõi không.\n"
+                    f"- Tối đa 2 câu nói, giữ giọng điệu hòa nhã và khích lệ."
+                )
+            else:
+                directive = (
+                    f"HÀNH ĐỘNG: ĐẶT CÂU HỎI ĐÀO SÂU (FOLLOW-UP).\n"
+                    f"- Ghi nhận câu trả lời vừa rồi trong đúng 1 câu ngắn gọn.\n"
+                    f"- Đặt một câu hỏi đào sâu ngắn xoáy vào: {followup_focus or self.current_objective}.\n"
+                    f"- Tối đa 2 câu nói, đi thẳng vào vấn đề."
+                )
+            return prev_state, self.current_state, decision, directive
+
+        # If we reached here, current competency evaluation is completed
+        if current_obj:
+            current_obj["completed"] = True
+            if answer_quality == "EXCELLENT" and is_grounded:
+                current_obj["status"] = CompetencyStatus.SUPPORTED
+            elif answer_quality == "SATISFACTORY" and is_grounded:
+                current_obj["status"] = CompetencyStatus.SUPPORTED
+            elif answer_quality == "POOR" or not is_grounded:
+                current_obj["status"] = CompetencyStatus.INSUFFICIENT_EVIDENCE
+            else:
+                current_obj["status"] = CompetencyStatus.PARTIALLY_SUPPORTED
+
+            # Record in-memory evidence for cumulative assessment (NO DB WRITE)
+            if is_grounded and evidence_quote:
+                current_obj.setdefault("evidence", []).append({
+                    "text": evidence_quote,
+                    "confidence": 0.9 if answer_quality == "EXCELLENT" else 0.75,
+                    "type": "PRACTICAL",
+                    "source_turn_id": str(turn_id) if turn_id else None,
+                })
+
+        # Progress in CV_VERIFICATION
+        if is_cv_verification_stage(self.current_state):
+            next_state = InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+            self.current_state = next_state
+            self.turns_in_state = 0
+            self.followups_in_state = 0
+            self._select_next_objective()
+            decision = DecisionProposal(
+                action=AssessmentAction.ADVANCE_STAGE,
+                reason="Xác thực dự án CV hoàn tất, chuyển sang Technical Assessment.",
+                proposed_next_stage=next_state,
+                target_objective=self.current_objective,
+            )
+            directive = (
+                f"HÀNH ĐỘNG: CHUYỂN SANG GIAI ĐOẠN ĐÁNH GIÁ KỸ THUẬT [{next_state}].\n"
+                f"- Ghi nhận phần chia sẻ về dự án của ứng viên trong 1 câu.\n"
+                f"- Đặt câu hỏi kỹ thuật đầu tiên về kỹ năng: {self.current_objective}.\n"
+                f"- Tối đa 2-3 câu nói tự nhiên, rõ ràng."
+            )
+            return prev_state, next_state, decision, directive
+
+        # Progress in TECHNICAL_SKILL_ASSESSMENT
+        if self.current_state == InterviewStage.TECHNICAL_SKILL_ASSESSMENT:
+            self.turns_in_state += 1
+            self.followups_in_state = 0
+            target_tech_questions = 2
+
+            if approved_action == AssessmentAction.ASK_NEW_QUESTION and self.turns_in_state < target_tech_questions:
+                self._select_next_objective()
+                decision = DecisionProposal(
+                    action=AssessmentAction.ASK_NEW_QUESTION,
+                    reason="Chuyển sang kỹ năng kỹ thuật tiếp theo.",
+                    target_objective=self.current_objective,
+                )
+                directive = (
+                    f"HÀNH ĐỘNG: CHUYỂN SANG KỸ NĂNG MỚI TRONG GIAI ĐOẠN KỸ THUẬT.\n"
+                    f"- Ghi nhận câu trả lời trước của ứng viên trong 1 câu.\n"
+                    f"- Chuyển sang đặt câu hỏi về kỹ năng: {self.current_objective}.\n"
+                    f"- Tối đa 2-3 câu nói tự nhiên, gợi mở tình huống thực tế."
+                )
+                return prev_state, self.current_state, decision, directive
+
+            # Completed tech questions -> Advance to PROBLEM_SOLVING
+            next_state = InterviewStage.PROBLEM_SOLVING
+            self.current_state = next_state
+            self.turns_in_state = 0
+            self.followups_in_state = 0
+            self._select_next_objective()
+            decision = DecisionProposal(
+                action=AssessmentAction.ADVANCE_STAGE,
+                reason="Hoàn thành phần kỹ thuật cốt lõi, chuyển sang Problem Solving.",
+                proposed_next_stage=next_state,
+                target_objective=self.current_objective,
+            )
+            directive = (
+                f"HÀNH ĐỘNG: CHUYỂN SANG GIAI ĐOẠN GIẢI QUYẾT TÌNH HUỐNG [{next_state}].\n"
+                f"- Ghi nhận câu trả lời kỹ thuật vừa rồi.\n"
+                f"- Đưa ra một kịch bản tình huống thực tế (System Design / Incident / Problem Solving) liên quan đến {self.current_objective or 'hệ thống'}.\n"
+                f"- Tối đa 2-3 câu nói rõ ràng."
+            )
+            return prev_state, next_state, decision, directive
+
+        # Progress in PROBLEM_SOLVING
+        if self.current_state == InterviewStage.PROBLEM_SOLVING:
+            next_state = InterviewStage.CLOSING
+            self.current_state = next_state
+            self.turns_in_state = 0
+            self.followups_in_state = 0
+            decision = DecisionProposal(
+                action=AssessmentAction.ADVANCE_STAGE,
+                reason="Hoàn thành Problem Solving, chuyển sang Closing.",
+                proposed_next_stage=next_state,
+                target_objective="Closing",
+            )
+            directive = (
+                "HÀNH ĐỘNG: CHUYỂN SANG GIAI ĐOẠN KẾT THÚC (CLOSING).\n"
+                "- Ghi nhận giải pháp ứng viên vừa đề xuất trong 1 câu.\n"
+                "- Thông báo phần chuyên môn đã hoàn tất, hỏi xem ứng viên có câu hỏi nào thêm không.\n"
+                "- Tối đa 2 câu nói thân thiện."
+            )
+            return prev_state, next_state, decision, directive
+
+        # Default fallback
+        next_state = InterviewStage.COMPLETED
+        self.current_state = next_state
+        self.is_completed = True
+        return prev_state, next_state, DecisionProposal(action=AssessmentAction.COMPLETE_INTERVIEW), "Kết thúc phỏng vấn."
 
     def process_candidate_answer(
         self,
