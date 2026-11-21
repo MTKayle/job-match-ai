@@ -11,6 +11,7 @@ from app.voice.context_manager import (
     IMMUTABLE_SAFETY_RULES_EN,
     IMMUTABLE_SAFETY_RULES_VI,
     InterviewContextManager,
+    CompetencyStatus,
 )
 
 
@@ -591,19 +592,68 @@ def test_clarify_in_technical_assessment_breaks_loop(sample_snapshot: dict) -> N
     assert cm.followups_in_state == 0
     assert "TỪ CHỐI LÀM RÕ THÊM & YÊU CẦU TRẢ LỜI CÂU HỎI" in dir2
 
-    # 3. Third request: Candidate still evades -> Evaluated as POOR evasive answer, grants 1 foundational probe
+    # 3. Third request: Candidate still evades after refusal warning ->
+    # Immediately marks skill INSUFFICIENT_EVIDENCE, closes it, and progresses to Spring Boot!
+    # Does NOT ask another probe on Java, does NOT repeat refusal, and does NOT ask 2 questions in 1 turn!
     prev, next_st, dec3, dir3 = cm.evaluate_turn_proposal(prop_clarify, "Hãy làm rõ câu hỏi cho tôi.")
-    assert dec3.action == AssessmentAction.ASK_FOLLOW_UP
-    assert cm.current_objective == "Java"
-    assert cm.followups_in_state == 1
-    assert "ĐẶT CÂU HỎI ĐÀO SÂU / GỢI MỞ NỀN TẢNG" in dir3
-
-    # 4. Fourth request: Candidate still evades -> Quota exhausted (1/1), advances to Spring Boot!
-    prev, next_st, dec4, dir4 = cm.evaluate_turn_proposal(prop_clarify, "Tôi vẫn chưa hiểu, làm rõ đi.")
-    assert dec4.action == AssessmentAction.ASK_NEW_QUESTION
-    assert dec4.target_objective == "Spring Boot"
+    assert dec3.action == AssessmentAction.ASK_NEW_QUESTION
+    assert dec3.target_objective == "Spring Boot"
     assert cm.current_objective == "Spring Boot"
-    assert "CHUYỂN SANG KỸ NĂNG MỚI [Spring Boot]" in dir4
+    assert "CHUYỂN SANG KỸ NĂNG MỚI [Spring Boot]" in dir3
+    assert "TUYỆT ĐỐI KHÔNG nhắc lại câu 'tôi đã giải thích rồi'" in dir3
+    assert "TUYỆT ĐỐI KHÔNG hỏi 2 câu hỏi trong cùng một lượt" in dir3
+
+    java_obj = cm._get_objective("Java")
+    assert java_obj is not None
+    assert java_obj["completed"] is True
+    assert java_obj["status"] == CompetencyStatus.INSUFFICIENT_EVIDENCE
+
+
+def test_clarify_in_cv_verification_breaks_loop(sample_snapshot: dict) -> None:
+    """Verify that 3 consecutive clarification requests in CV_VERIFICATION:
+    1. Turn 1: Clarification granted.
+    2. Turn 2: Warning issued without consuming follow-up quota.
+    3. Turn 3: Objective marked INSUFFICIENT_EVIDENCE, stage advances to TECHNICAL_SKILL_ASSESSMENT,
+       and directive strictly commands single question without refusal preamble.
+    """
+    cm = InterviewContextManager(
+        session_id=uuid.uuid4(),
+        snapshot_data=sample_snapshot,
+        has_cv=True,
+        language="vi",
+    )
+
+    # Move from INTRODUCTION to CV_VERIFICATION
+    cm.process_candidate_answer("Tôi sẵn sàng bắt đầu.")
+    assert cm.current_state == InterviewStage.CV_VERIFICATION
+
+    prop_clarify = {
+        "action": "CLARIFY_QUESTION",
+        "answer_quality": "SATISFACTORY",
+        "evidence_quote": "làm rõ câu hỏi",
+    }
+
+    # 1. First clarification request -> APPROVED
+    prev, next_st, dec1, dir1 = cm.evaluate_turn_proposal(prop_clarify, "Hãy làm rõ câu hỏi hơn.")
+    assert dec1.action == AssessmentAction.CLARIFY_QUESTION
+    assert next_st == InterviewStage.CV_VERIFICATION
+    assert cm.followups_in_state == 0
+
+    # 2. Second clarification request -> REFUSED with warning
+    prev, next_st, dec2, dir2 = cm.evaluate_turn_proposal(prop_clarify, "Hãy làm rõ hơn nữa.")
+    assert dec2.action == AssessmentAction.ASK_FOLLOW_UP
+    assert next_st == InterviewStage.CV_VERIFICATION
+    assert cm.followups_in_state == 0
+
+    # 3. Third request -> Candidate continues evading after refusal warning
+    prev, next_st, dec3, dir3 = cm.evaluate_turn_proposal(prop_clarify, "Hãy làm rõ hơn nữa.")
+    assert dec3.action == AssessmentAction.ADVANCE_STAGE
+    assert next_st == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    assert cm.current_state == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    assert "CHUYỂN TỪ DỰ ÁN CV SANG ĐÁNH GIÁ KỸ THUẬT CHUYÊN MÔN" in dir3
+    assert "CẤM TUYỆT ĐỐI: KHÔNG dùng câu 'Trong vai trò phỏng vấn viên, tôi không thể...'" in dir3
+    assert "TUYỆT ĐỐI KHÔNG hỏi 2 câu hỏi trong cùng một lượt" in dir3
+
 
 
 

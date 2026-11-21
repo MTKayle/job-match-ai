@@ -27,7 +27,9 @@ def build_propose_turn_decision_tool() -> types.Tool:
                 name="propose_turn_decision",
                 description=(
                     "BẮT BUỘC GỌI sau mỗi câu trả lời của ứng viên để gửi đề xuất lên Backend "
-                    "trước khi AI phát ngôn tiếp. AI sẽ bị chặn phát âm thanh (BLOCKING) cho đến khi Backend duyệt."
+                    "trước khi AI phát ngôn tiếp. AI sẽ bị chặn phát âm thanh (BLOCKING) cho đến khi Backend duyệt. "
+                    "Sau khi Backend phản hồi, AI BẮT BUỘC tuân thủ 100% chỉ thị trong `spoken_directive`. "
+                    "Nếu Backend chuyển sang câu hỏi hoặc stage mới, CẤM TUYỆT ĐỐI nói câu từ chối ('Trong vai trò phỏng vấn viên...', 'Tôi đã giải thích rồi...') và CẤM đòi trả lời câu hỏi cũ."
                 ),
                 behavior=types.Behavior.BLOCKING,
                 parameters={

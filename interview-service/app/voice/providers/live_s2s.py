@@ -673,6 +673,13 @@ class LiveS2SProvider(VoiceProvider):
             "target_skill": self.context_manager.current_objective or "",
             "spoken_directive": spoken_directive,
             "followup_quota_remaining": max(0, 1 - self.followups_in_state),
+            "mandatory_instruction": (
+                "Speak ONLY according to spoken_directive. Do NOT output any refusal statement "
+                "('Trong vai trò phỏng vấn viên...', 'Tôi đã giải thích rồi...') and do NOT repeat the old question. "
+                "Output exactly ONE short transition sentence followed immediately by ONE new question."
+                if str(decision.action) in ("ADVANCE_STAGE", "ASK_NEW_QUESTION")
+                else "Follow spoken_directive to deliver your response naturally."
+            ),
         }
         self._turn_decision_cache[self.current_question_number] = resp_payload
         self._pending_tool_call_event.set()
