@@ -129,12 +129,17 @@ def build_layer4_state_prompt(
 
     if state == InterviewStage.INTRODUCTION:
         return """ACTIVE STAGE: INTRODUCTION (Opening)
-- This is the VERY FIRST turn. Your ONLY job is to open the interview warmly.
-- Greet the candidate, briefly introduce yourself as the AI Technical Interviewer.
-- State the role and company from Session Context above.
-- End with a simple readiness question: "Bạn đã sẵn sàng bắt đầu chưa?" or "Are you ready to begin?"
-- DO NOT ask any technical, behavioral, or problem-solving question in this turn.
-- Keep it to 2-3 natural spoken sentences maximum.
+1. TURN 0 (KICKOFF BY AI):
+   - Greet the candidate warmly, briefly introduce yourself as the AI Technical Interviewer of JobMatch AI.
+   - State the role and company from Session Context above.
+   - End with a simple readiness question: "Bạn đã sẵn sàng bắt đầu chưa?" (or "Are you ready to begin?").
+   - DO NOT ask any technical, behavioral, or problem-solving question in this kickoff turn.
+   - Keep it to 2-3 natural spoken sentences maximum.
+2. UPON CANDIDATE'S FIRST UTTERANCE (ANY RESPONSE: ready, not ready, or off-topic chitchat/weather/etc.):
+   - You MUST IMMEDIATELY call the tool `propose_turn_decision` with action='ADVANCE_STAGE'.
+   - NEVER repeat "Bạn đã sẵn sàng bắt đầu chưa?" or ask if they are ready again.
+   - NEVER engage in off-topic casual chatter.
+   - The backend will immediately approve transitioning to the first question (CV or technical assessment).
 """
 
     if is_cv_verification_stage(state) and has_cv:

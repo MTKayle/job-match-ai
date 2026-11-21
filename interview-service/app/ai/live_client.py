@@ -40,8 +40,12 @@ def build_propose_turn_decision_tool() -> types.Tool:
                                 "ASK_NEW_QUESTION",
                                 "ADVANCE_STAGE",
                                 "COMPLETE_INTERVIEW",
+                                "CLARIFY_QUESTION",
                             ],
-                            "description": "Đề xuất hành động: đào sâu (follow-up), hỏi kỹ năng mới, chuyển giai đoạn, hoặc kết thúc.",
+                            "description": (
+                                "Đề xuất hành động: đào sâu (follow-up), hỏi kỹ năng mới, chuyển giai đoạn, kết thúc, "
+                                "hoặc làm rõ câu hỏi (CLARIFY_QUESTION) khi ứng viên thực sự yêu cầu giải thích/thu hẹp phạm vi."
+                            ),
                         },
                         "answer_quality": {
                             "type": "STRING",

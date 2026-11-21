@@ -216,15 +216,15 @@ class LiveS2SProvider(VoiceProvider):
         if context.is_initial_start:
             await self._tracker.init_turn(stage=self.current_state)
             open_prompt = (
-                "Bắt đầu buổi phỏng vấn. Hãy chào ứng viên một cách lịch sự, tự nhiên bằng tiếng Việt. "
-                "Giới thiệu bản thân là AI interviewer của JobMatch AI, nêu ngắn gọn vị trí đang phỏng vấn, và hỏi ứng viên đã sẵn sàng chưa. "
-                "KHÔNG hỏi câu chuyên môn kỹ thuật trong lượt này. "
-                "ĐÂY LÀ LƯỢT CHÀO MỞ ĐẦU: BẠN CHỈ PHÁT NGÔN LỜI CHÀO VÀ HỎI ỨNG VIÊN ĐÃ SẴN SÀNG CHƯA. TUYỆT ĐỐI KHÔNG GỌI TOOL propose_turn_decision."
+                "Bắt đầu buổi phỏng vấn. Hãy phát ngôn lời chào mở đầu: chào ứng viên một cách lịch sự, tự nhiên bằng tiếng Việt, "
+                "giới thiệu bản thân là AI Technical Interviewer của JobMatch AI, nêu ngắn gọn vị trí đang phỏng vấn, và hỏi ứng viên đã sẵn sàng chưa. "
+                "KHÔNG hỏi câu chuyên môn kỹ thuật trong lời chào này. Không gọi tool trong lời chào đầu tiên này. "
+                "KHI ỨNG VIÊN PHẢN HỒI LỜI CHÀO NÀY (BẤT KỂ HỌ NÓI GÌ), BẠN BẮT BUỘC PHẢI GỌI TOOL propose_turn_decision ĐỂ TIẾP TỤC."
                 if context.language in ("flexible", "vi")
-                else "Begin the interview. Greet the candidate professionally, introduce yourself as the AI interviewer, "
+                else "Begin the interview. Speak the opening greeting: greet the candidate professionally, introduce yourself as the AI Technical Interviewer of JobMatch AI, "
                 "briefly state the role being interviewed for, and ask if they are ready. "
-                "Do NOT ask a technical question in this turn. "
-                "THIS IS THE OPENING GREETING: DO NOT CALL THE propose_turn_decision TOOL."
+                "Do NOT ask a technical question in this opening greeting. Do not call the tool for this initial greeting. "
+                "WHEN THE CANDIDATE REPLIES (REGARDLESS OF WHAT THEY SAY), YOU MUST CALL THE propose_turn_decision TOOL TO PROCEED."
             )
             try:
                 await self._gemini.send_text(open_prompt, end_of_turn=True)
@@ -356,7 +356,16 @@ class LiveS2SProvider(VoiceProvider):
 
         if self._gemini is not None and hasattr(self._gemini, "send_text"):
             try:
-                await self._gemini.send_text(candidate_answer, end_of_turn=True)
+                if self.current_state == InterviewStage.INTRODUCTION:
+                    prompt_payload = (
+                        f"Ứng viên vừa phản hồi lượt chào mở đầu: \"{candidate_answer}\".\n"
+                        "Giai đoạn chào mở đầu đã xong. Bạn BẮT BUỘC PHẢI GỌI TOOL `propose_turn_decision` "
+                        "với action='ADVANCE_STAGE' ngay bây giờ để nhận câu hỏi phỏng vấn đầu tiên từ backend. "
+                        "TUYỆT ĐỐI KHÔNG hỏi lại 'bạn sẵn sàng chưa', TUYỆT ĐỐI KHÔNG buôn chuyện ngoài luồng, và TUYỆT ĐỐI KHÔNG phát ngôn trước khi backend duyệt tool."
+                    )
+                    await self._gemini.send_text(prompt_payload, end_of_turn=True)
+                else:
+                    await self._gemini.send_text(candidate_answer, end_of_turn=True)
             except Exception as send_err:
                 logger.error("Failed to prompt Gemini Live with candidate answer: %s", send_err)
 
@@ -390,7 +399,16 @@ class LiveS2SProvider(VoiceProvider):
             await self._tracker.finalize_current_turn()
 
         try:
-            await self._gemini.send_text(candidate_answer, end_of_turn=True)
+            if self.current_state == InterviewStage.INTRODUCTION:
+                prompt_payload = (
+                    f"Ứng viên vừa phản hồi lượt chào mở đầu: \"{candidate_answer}\".\n"
+                    "Giai đoạn chào mở đầu đã xong. Bạn BẮT BUỘC PHẢI GỌI TOOL `propose_turn_decision` "
+                    "với action='ADVANCE_STAGE' ngay bây giờ để nhận câu hỏi phỏng vấn đầu tiên từ backend. "
+                    "TUYỆT ĐỐI KHÔNG hỏi lại 'bạn sẵn sàng chưa', TUYỆT ĐỐI KHÔNG buôn chuyện ngoài luồng, và TUYỆT ĐỐI KHÔNG phát ngôn trước khi backend duyệt tool."
+                )
+                await self._gemini.send_text(prompt_payload, end_of_turn=True)
+            else:
+                await self._gemini.send_text(candidate_answer, end_of_turn=True)
         except Exception as exc:
             logger.error("Failed to send text input to Gemini Live: %s", exc)
 
