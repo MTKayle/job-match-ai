@@ -113,10 +113,12 @@ def build_competency_objectives(required_skills: list[str], has_cv: bool) -> lis
                 "followups": 0,
             }
         )
+    seen_skills: set[str] = set()
     for skill in required_skills:
         name = str(skill).strip()
-        if not name:
+        if not name or name.casefold() in seen_skills:
             continue
+        seen_skills.add(name.casefold())
         objectives.append(
             {
                 "name": name,

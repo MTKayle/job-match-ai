@@ -205,7 +205,7 @@ class InterviewContextManager:
 
         # Pick the first skill in this stage that is not yet completed
         for obj in stage_objs:
-            if not obj.get("completed") and obj.get("status") == CompetencyStatus.NOT_ASSESSED:
+            if not obj.get("completed"):
                 self.current_objective = obj.get("name")
                 return
 
@@ -234,6 +234,15 @@ NGUYÊN TẮC PHÁT NGÔN BẰNG GIỌNG NÓI (SPOKEN VOICE CONSTRAINTS):
 - {lang_directive}
 - Lắng nghe chủ động câu trả lời vừa rồi của ứng viên, ghi nhận ngắn gọn và đặt câu hỏi/đào sâu tiếp theo.
 - Luôn giữ thái độ hòa nhã, chuyên nghiệp nhưng đòi hỏi chiều sâu kỹ thuật thực tế.
+- NGUYÊN TẮC CẤU TRÚC PHÁT NGÔN TRONG MỖI LƯỢT (BẮT BUỘC):
+  Mỗi lượt phát ngôn của bạn (trừ lời chào mở đầu INTRODUCTION và chào kết thúc CLOSING) BẮT BUỘC PHẢI KẾT THÚC BẰNG MỘT CÂU HỎI KỸ THUẬT, CÂU HỎI XÁC THỰC DỰ ÁN CV HOẶC BÀI TOÁN TÌNH HUỐNG RÕ RÀNG để ứng viên trả lời.
+  + BẠN ĐƯỢC PHÉP dùng câu dẫn chuyển tiếp tự nhiên (ví dụ: 'Được rồi, bây giờ chúng ta sẽ chuyển sang phần Git nhé', hoặc 'Trước hết chúng ta cùng tìm hiểu về dự án trong CV của bạn nhé').
+  + NHƯNG TUYỆT ĐỐI KHÔNG ĐƯỢC để câu dẫn dắt/chuyển tiếp đứng đơn độc thành một lượt nói riêng lẻ (CẤM chỉ nói câu dẫn rồi dừng lại chờ ứng viên xác nhận 'được/vâng').
+  + BẮT BUỘC: TRONG CÙNG MỘT LƯỢT NÓI ĐÓ, ĐI LIỀN NGAY SAU CÂU DẪN PHẢI LÀ MỘT CÂU HỎI CHUYÊN MÔN, XÁC THỰC DỰ ÁN HOẶC TÌNH HUỐNG THỰC TẾ.
+    * VÍ DỤ ĐÚNG (DỰ ÁN CV): 'Chào bạn. Trước hết chúng ta cùng tìm hiểu về dự án E-commerce trong CV của bạn nhé: Trong dự án này, bạn trực tiếp thiết kế module nào và gặp thử thách kỹ thuật gì lớn nhất khi triển khai?'
+    * VÍ DỤ SAI (DỰ ÁN CV): 'Chào bạn. Bây giờ chúng ta sẽ cùng tìm hiểu về các dự án trong CV của bạn nhé.' (Chưa có câu hỏi mà đã dừng lại là SAI).
+    * VÍ DỤ ĐÚNG (KỸ THUẬT): 'Phương thức GET là lựa chọn chính xác. Tiếp theo chúng ta sẽ cùng thảo luận về kiến trúc hệ thống nhé: Trong hệ thống có chức năng đăng nhập, bạn sẽ quản lý phiên làm việc của người dùng như thế nào để đảm bảo tính bảo mật?'
+    * VÍ DỤ SAI (KỸ THUẬT): 'Phương thức GET là lựa chọn chính xác. Bây giờ chúng ta sẽ cùng thảo luận về kiến trúc hệ thống nhé.' (Chưa có câu hỏi mà đã dừng lại là SAI).
 - QUY TẮC FUNCTION CALLING (BẮT BUỘC):
   Sau mỗi khi ứng viên trả lời câu hỏi, TRƯỚC KHI phát ngôn tiếp, BẮT BUỘC bạn phải gọi function `propose_turn_decision` để gửi đề xuất hành động (action), chất lượng câu trả lời (answer_quality) và trích dẫn bằng chứng (evidence_quote) về cho Backend kiểm định.
   AI sẽ bị tạm dừng âm thanh (BLOCKING) cho đến khi Backend phản hồi `tool_response`. Tuyệt đối không tự ý nói trước khi gọi tool.
@@ -278,11 +287,17 @@ NGUYÊN TẮC PHÁT NGÔN BẰNG GIỌNG NÓI (SPOKEN VOICE CONSTRAINTS):
 """
 
         if is_cv_verification_stage(state) and self.has_cv:
+            first_proj = (self.cv_ctx.get("projects") or [{}])[0]
+            proj_name = first_proj.get("name") or "dự án nổi bật trong CV"
+            proj_tech = ", ".join(first_proj.get("technologies") or [])
+            tech_info = f" (Công nghệ: {proj_tech})" if proj_tech else ""
             return f"""STAGE HIỆN TẠI: CV_VERIFICATION (XÁC THỰC CV & DỰ ÁN THỰC TẾ)
-- Mục tiêu: Xác thực đóng góp cá nhân thực tế của ứng viên trong dự án nổi bật đã nêu trong CV.
-- Chủ đề tập trung: {self.current_objective or 'Dự án nổi bật trong CV'}.
-- Hỏi trực tiếp về quyết định kỹ thuật, kiến trúc, khó khăn thực tế mà ứng viên tự giải quyết thay vì hỏi lý thuyết sách vở.
-- Phân biệt rõ việc ứng viên trực tiếp làm với việc của cả team.
+- Mục tiêu: Xác thực đóng góp cá nhân thực tế và tính trung thực về mặt kỹ thuật của ứng viên trong dự án '{proj_name}'{tech_info}.
+- Chủ đề tập trung: {proj_name}.
+- QUY TẮC CÂU HỎI:
+  + Hỏi trực tiếp vào phần việc ứng viên TỰ TAY THIẾT KẾ HOẶC LẬP TRÌNH (kiến trúc module, luồng xử lý dữ liệu, cách tối ưu hiệu năng hoặc giải quyết lỗi phức tạp).
+  + Tuyệt đối KHÔNG hỏi lý thuyết sách vở đơn thuần trong giai đoạn này.
+  + Phân biệt rạch ròi đóng góp cá nhân của riêng ứng viên với công việc chung của cả team (nếu ứng viên nói 'chúng em', 'team em làm', hãy đào sâu vào vai trò riêng của ứng viên).
 """
 
         if state == InterviewStage.TECHNICAL_SKILL_ASSESSMENT:
@@ -342,23 +357,55 @@ Tối đa 2-3 câu nói, tự nhiên, truyền cảm.
         directive = ""
 
         if action == AssessmentAction.ADVANCE_STAGE:
-            directive = (
-                f"HÀNH ĐỘNG: CHUYỂN SANG GIAI ĐOẠN TIẾP THEO [{self.current_state}].\n"
-                f"- Ghi nhận ngắn gọn câu trả lời vừa rồi của ứng viên (trong 1 câu ngắn).\n"
-                f"- Tự nhiên dẫn dắt và đặt câu hỏi mở đầu cho giai đoạn {self.current_state}.\n"
-                f"- Chủ đề tập trung: {self.current_objective or 'Trọng tâm giai đoạn mới'}."
-            )
+            if self.current_state == InterviewStage.PROBLEM_SOLVING:
+                directive = (
+                    f"HÀNH ĐỘNG: BẮT ĐẦU GIAI ĐOẠN GIẢI QUYẾT TÌNH HUỐNG (PROBLEM SOLVING).\n"
+                    f"- Ghi nhận ngắn gọn phần đánh giá kỹ thuật vừa rồi trong 1 câu.\n"
+                    f"- Có thể dẫn dắt tự nhiên: 'Tiếp theo chúng ta sẽ cùng bước vào một tình huống thực tế nhé'.\n"
+                    f"- BẮT BUỘC ĐI LIỀN NGAY SAU ĐÓ PHẢI LÀ MỘT BÀI TOÁN TÌNH HUỐNG THỰC TẾ CỤ THỂ (ví dụ: database connection pool bị cạn kiệt khiến p99 latency tăng vọt, lỗi race condition khi xử lý thanh toán đồng thời, hoặc hệ thống bị sập do traffic spike gấp 10 lần).\n"
+                    f"- Yêu cầu ứng viên phân tích các bước tìm nguyên nhân gốc rễ và đề xuất giải pháp xử lý.\n"
+                    f"- BẮT BUỘC KẾT THÚC LƯỢT NÓI BẰNG CÂU HỎI TÌNH HUỐNG NÀY, tuyệt đối không dừng lại ở câu dẫn dắt!"
+                )
+            elif is_cv_verification_stage(self.current_state):
+                first_proj = (self.cv_ctx.get("projects") or [{}])[0]
+                proj_name = first_proj.get("name") or "dự án nổi bật trong CV"
+                directive = (
+                    f"HÀNH ĐỘNG: BẮT ĐẦU GIAI ĐOẠN XÁC THỰC DỰ ÁN CV [CV_VERIFICATION].\n"
+                    f"- Ghi nhận ngắn gọn ứng viên đã sẵn sàng trong 1 câu.\n"
+                    f"- Có thể dùng câu dẫn tự nhiên (ví dụ: 'Trước hết chúng ta cùng tìm hiểu về dự án {proj_name} trong CV của bạn nhé:').\n"
+                    f"- BẮT BUỘC ĐI LIỀN NGAY SAU ĐÓ LÀ CÂU HỎI XÁC THỰC DỰ ÁN CỤ THỂ (về vai trò trực tiếp của cá nhân ứng viên, kiến trúc kỹ thuật hoặc khó khăn công nghệ ứng viên đã tự giải quyết trong dự án).\n"
+                    f"- TUYỆT ĐỐI KHÔNG để câu dẫn đứng đơn độc thành 1 lượt riêng lẻ.\n"
+                    f"- Tối đa 2-3 câu nói tự nhiên, rõ ràng."
+                )
+            else:
+                directive = (
+                    f"HÀNH ĐỘNG: CHUYỂN SANG GIAI ĐOẠN TIẾP THEO [{self.current_state}].\n"
+                    f"- Ghi nhận ngắn gọn câu trả lời vừa rồi của ứng viên trong 1 câu.\n"
+                    f"- Có thể dùng câu dẫn chuyển tiếp tự nhiên, nhưng BẮT BUỘC ĐI LIỀN NGAY SAU ĐÓ PHẢI LÀ CÂU HỎI KỸ THUẬT MỞ ĐẦU về: {self.current_objective or 'chuyên môn'}.\n"
+                    f"- TUYỆT ĐỐI KHÔNG để câu chuyển tiếp đứng đơn độc thành 1 lượt riêng lẻ.\n"
+                    f"- Tối đa 2-3 câu nói tự nhiên, rõ ràng."
+                )
         elif action == AssessmentAction.ASK_FOLLOW_UP:
-            directive = (
-                f"HÀNH ĐỘNG: ĐẶT CÂU HỎI ĐÀO SÂU (FOLLOW-UP PROBE).\n"
-                f"- Câu trả lời vừa rồi của ứng viên cần làm rõ thêm về: {decision.reason or self.current_objective}.\n"
-                f"- Hãy đặt một câu hỏi đào sâu ngắn gọn, xoáy vào cơ chế thực thi hoặc trade-off kỹ thuật cụ thể."
-            )
+            if is_cv_verification_stage(self.current_state):
+                directive = (
+                    f"HÀNH ĐỘNG: ĐẶT CÂU HỎI ĐÀO SÂU DỰ ÁN CV (FOLLOW-UP).\n"
+                    f"- Câu trả lời vừa rồi của ứng viên về dự án còn ngắn hoặc chưa rõ đóng góp cá nhân.\n"
+                    f"- Hãy đặt một câu hỏi đào sâu ngắn gọn, xoáy vào phần việc CÁ NHÂN ứng viên trực tiếp thiết kế/viết code, hoặc cách xử lý một thử thách kỹ thuật cụ thể trong dự án."
+                )
+            else:
+                directive = (
+                    f"HÀNH ĐỘNG: ĐẶT CÂU HỎI ĐÀO SÂU (FOLLOW-UP PROBE).\n"
+                    f"- Câu trả lời vừa rồi của ứng viên cần làm rõ thêm về: {decision.reason or self.current_objective}.\n"
+                    f"- Hãy đặt một câu hỏi đào sâu ngắn gọn, xoáy vào cơ chế thực thi hoặc trade-off kỹ thuật cụ thể."
+                )
         elif action == AssessmentAction.ASK_NEW_QUESTION:
             directive = (
-                f"HÀNH ĐỘNG: CHUYỂN SANG KỸ NĂNG MỚI TRONG GIAI ĐOẠN [{self.current_state}].\n"
-                f"- Ghi nhận câu trả lời trước và chuyển sang câu hỏi về kỹ năng: {self.current_objective}.\n"
-                f"- Đặt một câu hỏi tình huống thực tế hoặc đào sâu kiến thức cốt lõi."
+                f"HÀNH ĐỘNG: CHUYỂN SANG KỸ NĂNG MỚI [{self.current_objective}].\n"
+                f"- Ghi nhận câu trả lời trước của ứng viên trong 1 câu ngắn.\n"
+                f"- Có thể dùng câu dẫn chuyển tiếp tự nhiên (ví dụ: 'Không sao, tiếp theo chúng ta sẽ cùng tìm hiểu về {self.current_objective} nhé').\n"
+                f"- BẮT BUỘC ĐI LIỀN NGAY SAU ĐÓ PHẢI LÀ CÂU HỎI KỸ THUẬT CỤ THỂ về: {self.current_objective}.\n"
+                f"- TUYỆT ĐỐI KHÔNG để câu chuyển tiếp đứng đơn độc thành 1 lượt riêng lẻ.\n"
+                f"- Tối đa 2-3 câu nói tự nhiên, kết thúc bằng câu hỏi chuyên môn."
             )
         elif action == AssessmentAction.COMPLETE_INTERVIEW:
             directive = (
@@ -460,12 +507,25 @@ QUY TẮC: Xuất đúng 1-3 câu nói tự nhiên, không markdown, không gạ
                 proposed_next_stage=next_state,
                 target_objective=self.current_objective,
             )
-            directive = (
-                f"HÀNH ĐỘNG: BẮT ĐẦU GIAI ĐOẠN [{next_state}].\n"
-                f"- Chào mừng ứng viên và mở đầu giai đoạn {next_state}.\n"
-                f"- Chủ đề câu hỏi đầu tiên: {self.current_objective or 'Tổng quan'}.\n"
-                f"- Tối đa 2-3 câu nói tự nhiên, không markdown."
-            )
+            if is_cv_verification_stage(next_state):
+                first_proj = (self.cv_ctx.get("projects") or [{}])[0]
+                proj_name = first_proj.get("name") or "dự án nổi bật trong CV"
+                directive = (
+                    f"HÀNH ĐỘNG: BẮT ĐẦU GIAI ĐOẠN XÁC THỰC DỰ ÁN CV [CV_VERIFICATION].\n"
+                    f"- Ghi nhận ứng viên đã sẵn sàng trong 1 câu ngắn gọn.\n"
+                    f"- Có thể dùng câu dẫn tự nhiên (ví dụ: 'Rất vui được gặp bạn {self.candidate_name}, trước hết chúng ta cùng tìm hiểu về dự án {proj_name} trong CV của bạn nhé:').\n"
+                    f"- BẮT BUỘC ĐI LIỀN NGAY SAU ĐÓ PHẢI LÀ CÂU HỎI XÁC THỰC DỰ ÁN CỤ THỂ (hỏi về vai trò cá nhân thực tế, kiến trúc module ứng viên trực tiếp làm, hoặc thử thách kỹ thuật lớn nhất ứng viên đã tự tay giải quyết trong dự án đó).\n"
+                    f"- TUYỆT ĐỐI KHÔNG để câu dẫn mở đầu đứng đơn độc thành một lượt nói riêng lẻ.\n"
+                    f"- Tối đa 2-3 câu nói tự nhiên, không markdown."
+                )
+            else:
+                directive = (
+                    f"HÀNH ĐỘNG: BẮT ĐẦU GIAI ĐOẠN [{next_state}].\n"
+                    f"- Ghi nhận ứng viên đã sẵn sàng trong 1 câu ngắn gọn.\n"
+                    f"- Có thể dùng câu dẫn mở đầu tự nhiên ('Chúng ta bắt đầu với phần chuyên môn nhé'), nhưng BẮT BUỘC ĐI LIỀN NGAY SAU ĐÓ PHẢI LÀ CÂU HỎI KỸ THUẬT ĐẦU TIÊN về: {self.current_objective or 'chuyên môn'}.\n"
+                    f"- TUYỆT ĐỐI KHÔNG để câu dẫn mở đầu đứng đơn độc thành một lượt nói riêng lẻ.\n"
+                    f"- Tối đa 2-3 câu nói tự nhiên, không markdown."
+                )
             return prev_state, next_state, decision, directive
 
         # Rule B: In CLOSING, must complete interview
@@ -524,7 +584,13 @@ QUY TẮC: Xuất đúng 1-3 câu nói tự nhiên, không markdown, không gạ
         if approved_action == AssessmentAction.ASK_FOLLOW_UP:
             if self.followups_in_state >= 1:
                 logger.info("[QUOTA_OVERRIDE] Follow-up quota exhausted (%d). Overriding to progression.", self.followups_in_state)
-                if self.current_state == InterviewStage.TECHNICAL_SKILL_ASSESSMENT and self.turns_in_state + 1 < 2:
+                remaining_other_skills = [
+                    o for o in self.assessment_state.get("objectives", [])
+                    if o.get("stage") == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+                    and not o.get("completed")
+                    and o.get("name") != (self.current_objective or "")
+                ]
+                if self.current_state == InterviewStage.TECHNICAL_SKILL_ASSESSMENT and remaining_other_skills:
                     approved_action = AssessmentAction.ASK_NEW_QUESTION
                 else:
                     approved_action = AssessmentAction.ADVANCE_STAGE
@@ -546,6 +612,14 @@ QUY TẮC: Xuất đúng 1-3 câu nói tự nhiên, không markdown, không gạ
                     f"- Ứng viên chia sẻ chưa biết hoặc chưa nắm rõ về {self.current_objective}.\n"
                     f"- Hãy lịch sự ghi nhận trong 1 câu ngắn, sau đó hạ thấp độ khó hoặc gợi ý một tình huống/câu hỏi cơ bản nền tảng hơn để kiểm tra xem ứng viên có nắm được nguyên lý cốt lõi không.\n"
                     f"- Tối đa 2 câu nói, giữ giọng điệu hòa nhã và khích lệ."
+                )
+            elif is_cv_verification_stage(self.current_state):
+                directive = (
+                    f"HÀNH ĐỘNG: ĐẶT CÂU HỎI ĐÀO SÂU DỰ ÁN CV (FOLLOW-UP).\n"
+                    f"- Ghi nhận câu trả lời vừa rồi trong đúng 1 câu ngắn gọn.\n"
+                    f"- Ứng viên chia sẻ còn ngắn hoặc chưa rõ vai trò cá nhân.\n"
+                    f"- Đặt một câu hỏi đào sâu ngắn xoáy vào phần việc CÁ NHÂN ứng viên tự tay thiết kế/viết code, công nghệ cụ thể ứng viên sử dụng, hoặc cách ứng viên giải quyết bài toán khó trong dự án.\n"
+                    f"- Tối đa 2 câu nói, đi thẳng vào bản chất."
                 )
             else:
                 directive = (
@@ -591,9 +665,11 @@ QUY TẮC: Xuất đúng 1-3 câu nói tự nhiên, không markdown, không gạ
                 target_objective=self.current_objective,
             )
             directive = (
-                f"HÀNH ĐỘNG: CHUYỂN SANG GIAI ĐOẠN ĐÁNH GIÁ KỸ THUẬT [{next_state}].\n"
-                f"- Ghi nhận phần chia sẻ về dự án của ứng viên trong 1 câu.\n"
-                f"- Đặt câu hỏi kỹ thuật đầu tiên về kỹ năng: {self.current_objective}.\n"
+                f"HÀNH ĐỘNG: CHUYỂN TỪ DỰ ÁN CV SANG ĐÁNH GIÁ KỸ THUẬT CHUYÊN MÔN [{next_state}].\n"
+                f"- Ghi nhận ngắn gọn phần chia sẻ về dự án của ứng viên trong 1 câu.\n"
+                f"- Có thể dùng câu dẫn chuyển tiếp tự nhiên (ví dụ: 'Cảm ơn bạn, tiếp theo chúng ta sẽ cùng đi sâu vào đánh giá kỹ năng chuyên môn nhé:').\n"
+                f"- BẮT BUỘC ĐI LIỀN NGAY SAU ĐÓ PHẢI LÀ CÂU HỎI KỸ THUẬT ĐẦU TIÊN về: {self.current_objective}.\n"
+                f"- TUYỆT ĐỐI KHÔNG để câu dẫn chuyển tiếp đứng đơn độc thành 1 lượt riêng lẻ.\n"
                 f"- Tối đa 2-3 câu nói tự nhiên, rõ ràng."
             )
             return prev_state, next_state, decision, directive
@@ -602,24 +678,30 @@ QUY TẮC: Xuất đúng 1-3 câu nói tự nhiên, không markdown, không gạ
         if self.current_state == InterviewStage.TECHNICAL_SKILL_ASSESSMENT:
             self.turns_in_state += 1
             self.followups_in_state = 0
-            target_tech_questions = 2
 
-            if approved_action == AssessmentAction.ASK_NEW_QUESTION and self.turns_in_state < target_tech_questions:
+            # Check if there are remaining uncompleted technical skills in this stage
+            remaining_tech_skills = [
+                obj for obj in self.assessment_state.get("objectives", [])
+                if obj.get("stage") == InterviewStage.TECHNICAL_SKILL_ASSESSMENT and not obj.get("completed")
+            ]
+
+            if remaining_tech_skills:
                 self._select_next_objective()
                 decision = DecisionProposal(
                     action=AssessmentAction.ASK_NEW_QUESTION,
-                    reason="Chuyển sang kỹ năng kỹ thuật tiếp theo.",
+                    reason=f"Chuyển sang kỹ năng kỹ thuật tiếp theo: {self.current_objective}.",
                     target_objective=self.current_objective,
                 )
                 directive = (
-                    f"HÀNH ĐỘNG: CHUYỂN SANG KỸ NĂNG MỚI TRONG GIAI ĐOẠN KỸ THUẬT.\n"
-                    f"- Ghi nhận câu trả lời trước của ứng viên trong 1 câu.\n"
-                    f"- Chuyển sang đặt câu hỏi về kỹ năng: {self.current_objective}.\n"
-                    f"- Tối đa 2-3 câu nói tự nhiên, gợi mở tình huống thực tế."
+                    f"HÀNH ĐỘNG: CHUYỂN SANG KỸ NĂNG MỚI [{self.current_objective}].\n"
+                    f"- Ghi nhận câu trả lời trước của ứng viên trong đúng 1 câu ngắn.\n"
+                    f"- ĐẶT NGAY một câu hỏi kỹ thuật cụ thể trực diện về: {self.current_objective}.\n"
+                    f"- CẤM TUYỆT ĐỐI hỏi xin phép (như 'chúng ta chuyển sang {self.current_objective} nhé?').\n"
+                    f"- Tối đa 2 câu nói tự nhiên, đi thẳng vào câu hỏi chuyên môn."
                 )
                 return prev_state, self.current_state, decision, directive
 
-            # Completed tech questions -> Advance to PROBLEM_SOLVING
+            # Completed all technical skills -> Advance to PROBLEM_SOLVING
             next_state = InterviewStage.PROBLEM_SOLVING
             self.current_state = next_state
             self.turns_in_state = 0
@@ -627,15 +709,17 @@ QUY TẮC: Xuất đúng 1-3 câu nói tự nhiên, không markdown, không gạ
             self._select_next_objective()
             decision = DecisionProposal(
                 action=AssessmentAction.ADVANCE_STAGE,
-                reason="Hoàn thành phần kỹ thuật cốt lõi, chuyển sang Problem Solving.",
+                reason="Hoàn thành tất cả kỹ năng kỹ thuật cốt lõi, chuyển sang Problem Solving.",
                 proposed_next_stage=next_state,
                 target_objective=self.current_objective,
             )
             directive = (
-                f"HÀNH ĐỘNG: CHUYỂN SANG GIAI ĐOẠN GIẢI QUYẾT TÌNH HUỐNG [{next_state}].\n"
-                f"- Ghi nhận câu trả lời kỹ thuật vừa rồi.\n"
-                f"- Đưa ra một kịch bản tình huống thực tế (System Design / Incident / Problem Solving) liên quan đến {self.current_objective or 'hệ thống'}.\n"
-                f"- Tối đa 2-3 câu nói rõ ràng."
+                f"HÀNH ĐỘNG: BẮT ĐẦU GIAI ĐOẠN GIẢI QUYẾT TÌNH HUỐNG (PROBLEM SOLVING).\n"
+                f"- Ghi nhận phần đánh giá kỹ thuật vừa rồi trong đúng 1 câu ngắn.\n"
+                f"- ĐẶT NGAY MỘT BÀI TOÁN TÌNH HUỐNG THỰC TẾ (ví dụ: database connection pool bị cạn kiệt khiến p99 latency tăng vọt, lỗi race condition khi xử lý thanh toán đồng thời, hoặc hệ thống bị sập do traffic spike gấp 10 lần).\n"
+                f"- Yêu cầu ứng viên phân tích các bước tìm nguyên nhân gốc rễ và đề xuất giải pháp xử lý.\n"
+                f"- TUYỆT ĐỐI KHÔNG hỏi lý thuyết đơn thuần và KHÔNG hỏi xin phép ứng viên.\n"
+                f"- Tối đa 2-3 câu nói rõ ràng kịch bản sự cố."
             )
             return prev_state, next_state, decision, directive
 
@@ -787,19 +871,22 @@ QUY TẮC: Xuất đúng 1-3 câu nói tự nhiên, không markdown, không gạ
             self.turns_in_state += 1
             self.followups_in_state = 0
 
-            # Aim for 2 core technical skills in this stage
-            target_tech_questions = 2
-            if self.turns_in_state < target_tech_questions:
+            # Check if there are remaining uncompleted technical skills in this stage
+            remaining_tech_skills = [
+                obj for obj in self.assessment_state.get("objectives", [])
+                if obj.get("stage") == InterviewStage.TECHNICAL_SKILL_ASSESSMENT and not obj.get("completed")
+            ]
+            if remaining_tech_skills:
                 self._select_next_objective()
                 if self.current_objective:
                     decision = DecisionProposal(
                         action=AssessmentAction.ASK_NEW_QUESTION,
-                        reason="Chuyển sang đánh giá kỹ năng kỹ thuật tiếp theo.",
+                        reason=f"Chuyển sang đánh giá kỹ năng kỹ thuật tiếp theo: {self.current_objective}.",
                         target_objective=self.current_objective,
                     )
                     return prev_state, self.current_state, decision
 
-            # Technical evaluation sufficient -> Advance to PROBLEM_SOLVING
+            # All technical skills completed -> Advance to PROBLEM_SOLVING
             next_state = InterviewStage.PROBLEM_SOLVING
             self.current_state = next_state
             self.turns_in_state = 0
@@ -807,7 +894,7 @@ QUY TẮC: Xuất đúng 1-3 câu nói tự nhiên, không markdown, không gạ
             self._select_next_objective()
             decision = DecisionProposal(
                 action=AssessmentAction.ADVANCE_STAGE,
-                reason="Đã đánh giá đủ các kỹ năng chuyên môn cốt lõi, chuyển sang Problem Solving.",
+                reason="Đã đánh giá đủ tất cả các kỹ năng chuyên môn cốt lõi, chuyển sang Problem Solving.",
                 proposed_next_stage=next_state,
                 target_objective=self.current_objective,
             )

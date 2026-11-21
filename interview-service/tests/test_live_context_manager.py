@@ -130,13 +130,39 @@ def test_context_manager_full_6_stage_lifecycle_with_cv(sample_snapshot: dict) -
     )
     prev, next_st, decision = cm.process_candidate_answer(cand_answer_tech2)
     assert prev == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
-    assert next_st == InterviewStage.PROBLEM_SOLVING
-    assert decision.action == AssessmentAction.ADVANCE_STAGE
-    assert cm.current_objective == "Problem solving"
+    assert next_st == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    assert decision.action == AssessmentAction.ASK_NEW_QUESTION
+    assert cm.current_objective == "PostgreSQL"
     sb_obj = next(o for o in cm.assessment_state["objectives"] if o["name"] == "Spring Boot")
     assert sb_obj["status"] == "SUPPORTED"
 
-    # Turn 5: PROBLEM_SOLVING
+    # Turn 5: TECHNICAL_SKILL_ASSESSMENT (Question 3 targeting PostgreSQL)
+    cm.record_ai_question("Làm thế nào để tối ưu câu truy vấn chậm trong PostgreSQL?")
+    cand_answer_tech3 = (
+        "Em sẽ sử dụng lệnh EXPLAIN ANALYZE để kiểm tra execution plan, xem có sequential scan không và bổ sung index phù hợp."
+    )
+    prev, next_st, decision = cm.process_candidate_answer(cand_answer_tech3)
+    assert prev == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    assert next_st == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    assert decision.action == AssessmentAction.ASK_NEW_QUESTION
+    assert cm.current_objective == "Redis"
+    pg_obj = next(o for o in cm.assessment_state["objectives"] if o["name"] == "PostgreSQL")
+    assert pg_obj["status"] == "SUPPORTED"
+
+    # Turn 6: TECHNICAL_SKILL_ASSESSMENT (Question 4 targeting Redis - last skill)
+    cm.record_ai_question("Redis hỗ trợ những cấu trúc dữ liệu nào và em dùng trong trường hợp nào?")
+    cand_answer_tech4 = (
+        "Redis hỗ trợ String, Hash, List, Set, Sorted Set. Em thường dùng String cho caching và Sorted Set cho leaderboard."
+    )
+    prev, next_st, decision = cm.process_candidate_answer(cand_answer_tech4)
+    assert prev == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    assert next_st == InterviewStage.PROBLEM_SOLVING
+    assert decision.action == AssessmentAction.ADVANCE_STAGE
+    assert cm.current_objective == "Problem solving"
+    redis_obj = next(o for o in cm.assessment_state["objectives"] if o["name"] == "Redis")
+    assert redis_obj["status"] == "SUPPORTED"
+
+    # Turn 7: PROBLEM_SOLVING
     cm.record_ai_question("Giả sử hệ thống bị nghẽn cổ chai khi hàng ngàn đơn hàng cùng thanh toán, bạn sẽ xử lý thế nào?")
     cand_answer_problem = (
         "Tôi sẽ sử dụng Redis Distributed Lock để chống race condition và đẩy các transaction vào hàng đợi Kafka "
@@ -147,7 +173,7 @@ def test_context_manager_full_6_stage_lifecycle_with_cv(sample_snapshot: dict) -
     assert next_st == InterviewStage.CLOSING
     assert decision.action == AssessmentAction.ADVANCE_STAGE
 
-    # Turn 6: CLOSING
+    # Turn 8: CLOSING
     cm.record_ai_question("Cảm ơn bạn. Buổi phỏng vấn sắp kết thúc, bạn có câu hỏi nào cho công ty không?")
     cand_answer_closing = "Tôi không có câu hỏi gì thêm, cảm ơn anh đã đồng hành cùng tôi hôm nay."
     prev, next_st, decision = cm.process_candidate_answer(cand_answer_closing)
@@ -291,5 +317,54 @@ def test_linear_skill_progression_with_followup_and_no_backtracking(sample_snaps
     # Crucial: Must advance directly to Spring Boot, NEVER loop back to Java
     assert cm.current_objective == "Spring Boot"
     assert decision.target_objective == "Spring Boot"
+
+
+def test_cv_verification_directives_and_transitions(sample_snapshot: dict) -> None:
+    """Verify that when has_cv=True, directives specifically target the CV project name and mandate immediate questions."""
+    cm = InterviewContextManager(
+        session_id=uuid.uuid4(),
+        snapshot_data=sample_snapshot,
+        has_cv=True,
+        language="vi",
+    )
+
+    # 1. From INTRODUCTION greeting to CV_VERIFICATION
+    prop_intro = {
+        "action": "ADVANCE_STAGE",
+        "answer_quality": "SATISFACTORY",
+        "evidence_quote": "sẵn sàng",
+    }
+    prev, next_st, dec, directive = cm.evaluate_turn_proposal(prop_intro, "Tôi đã sẵn sàng.")
+    assert next_st == InterviewStage.CV_VERIFICATION
+    assert "E-Commerce Microservice" in directive
+    assert "CÂU HỎI XÁC THỰC DỰ ÁN CỤ THỂ" in directive
+    assert "TUYỆT ĐỐI KHÔNG để câu dẫn mở đầu đứng đơn độc" in directive
+
+    # 2. In CV_VERIFICATION, weak answer triggers CV-specific follow-up directive
+    prop_cv_weak = {
+        "action": "ASK_NEW_QUESTION",
+        "answer_quality": "POOR",
+        "evidence_quote": "làm thanh toán",
+    }
+    prev, next_st, dec_fu, directive_fu = cm.evaluate_turn_proposal(prop_cv_weak, "Tôi làm thanh toán.")
+    assert dec_fu.action == AssessmentAction.ASK_FOLLOW_UP
+    assert "ĐẶT CÂU HỎI ĐÀO SÂU DỰ ÁN CV" in directive_fu
+    assert "CÁ NHÂN" in directive_fu
+
+    # 3. Completing CV_VERIFICATION advances to TECHNICAL with smooth transition and immediate tech question
+    prop_cv_ok = {
+        "action": "ADVANCE_STAGE",
+        "answer_quality": "SATISFACTORY",
+        "evidence_quote": "tôi tự tay thiết kế Kafka consumer và xử lý idempotency cho đơn hàng",
+    }
+    prev, next_st, dec_adv, directive_adv = cm.evaluate_turn_proposal(
+        prop_cv_ok,
+        "Tôi tự tay thiết kế Kafka consumer và xử lý idempotency cho đơn hàng bằng Redis distributed lock."
+    )
+    assert next_st == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    assert dec_adv.action == AssessmentAction.ADVANCE_STAGE
+    assert "CHUYỂN TỪ DỰ ÁN CV SANG ĐÁNH GIÁ KỸ THUẬT CHUYÊN MÔN" in directive_adv
+    assert "BẮT BUỘC ĐI LIỀN NGAY SAU ĐÓ PHẢI LÀ CÂU HỎI KỸ THUẬT ĐẦU TIÊN" in directive_adv
+
 
 

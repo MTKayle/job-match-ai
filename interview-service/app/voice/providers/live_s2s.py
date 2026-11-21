@@ -79,6 +79,8 @@ class LiveS2SProvider(VoiceProvider):
         self._turn_decision_cache: dict[int, dict[str, Any]] = {}
         self._pending_tool_call_event: asyncio.Event = asyncio.Event()
         self._last_candidate_answer: str = ""
+        self._last_fallback_turn: int = -1
+        self._last_fallback_directive: str = ""
 
     @property
     def is_active(self) -> bool:
@@ -308,6 +310,17 @@ class LiveS2SProvider(VoiceProvider):
         self._last_candidate_answer = candidate_answer
         self._pending_tool_call_event.clear()
 
+        # Emit final candidate transcript to frontend WebSocket so it is permanently committed in chat messages
+        if self._on_event is not None:
+            await self._on_event(VoiceEvent(
+                type=VoiceEventType.CANDIDATE_TRANSCRIPT_FINAL,
+                data={"text": candidate_answer, "isInterim": False},
+            ))
+            await self._on_event(VoiceEvent(
+                type=VoiceEventType.CANDIDATE_TRANSCRIPT,
+                data={"type": "CANDIDATE_TRANSCRIPT", "text": candidate_answer, "isInterim": False},
+            ))
+
         # 4. Advance candidate turn in DB records
         if self._tracker is not None:
             await self._tracker.on_candidate_transcript(candidate_answer)
@@ -483,6 +496,31 @@ class LiveS2SProvider(VoiceProvider):
 
         self._handled_tool_call_ids.add(call_id)
 
+        # Check if watchdog local fallback already processed this turn
+        if self._last_fallback_turn == self.current_question_number:
+            logger.info(
+                "[LATE_TOOL_SUPPRESSED] Tool call %s arrived late after fallback watchdog for turn %d. Sending unblocking response without re-advancing state.",
+                call_id,
+                self.current_question_number,
+            )
+            if self._gemini is not None and hasattr(self._gemini, "send_tool_response"):
+                try:
+                    from google.genai import types
+                    await self._gemini.send_tool_response(function_responses=[
+                        types.FunctionResponse(
+                            id=call_id,
+                            name=call_name,
+                            response={
+                                "status": "APPROVED",
+                                "action": "FALLBACK_PROCEED",
+                                "spoken_directive": self._last_fallback_directive or "Tiếp tục phỏng vấn theo chỉ thị hiện tại.",
+                            }
+                        )
+                    ])
+                except Exception as exc:
+                    logger.warning("Error sending unblock for late tool call: %s", exc)
+            return
+
         # 2. Extract candidate answer
         candidate_answer = self._last_candidate_answer or ""
 
@@ -634,6 +672,8 @@ class LiveS2SProvider(VoiceProvider):
         self.turns_in_state = self.context_manager.turns_in_state
         self.followups_in_state = self.context_manager.followups_in_state
         self.current_question_number = self.context_manager.turn_index
+
+        self._last_fallback_turn = self.current_question_number
 
         if next_state != prev_state and self._on_event is not None:
             await self._on_event(VoiceEvent(

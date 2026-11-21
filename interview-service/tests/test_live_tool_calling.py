@@ -372,3 +372,154 @@ async def test_live_s2s_local_fallback_watchdog():
     assert provider._pending_tool_call_event.is_set()
     assert provider.current_state == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
     assert mock_gemini.update_system_instruction.call_count == 1
+
+
+def test_all_skills_traversed_before_advancing_to_problem_solving():
+    """Verify that TECHNICAL_SKILL_ASSESSMENT asks every required skill in JD before advancing."""
+    mgr = InterviewContextManager(
+        session_id=str(uuid4()),
+        snapshot_data={
+            "job": {
+                "title": "Backend Engineer",
+                "level": "SENIOR",
+                "required_skills": ["Java", "Spring Boot", "PostgreSQL", "Docker"],
+            }
+        },
+        has_cv=False,
+        initial_state=InterviewStage.TECHNICAL_SKILL_ASSESSMENT,
+    )
+
+    # 1. Skill 1: Java
+    assert mgr.current_objective == "Java"
+    ans_1 = "Java quản lý bộ nhớ thông qua JVM Heap và Garbage Collection tự động dọn dẹp các đối tượng không dùng."
+    prop_1 = {
+        "action": "ADVANCE_STAGE",  # Model mistakenly proposes early stage advance
+        "answer_quality": "EXCELLENT",
+        "evidence_quote": "Java quản lý bộ nhớ thông qua JVM Heap và Garbage Collection",
+    }
+    prev, next_st, dec_1, dir_1 = mgr.evaluate_turn_proposal(prop_1, ans_1)
+    # Backend overrides early advance because remaining skills exist!
+    assert dec_1.action == AssessmentAction.ASK_NEW_QUESTION
+    assert mgr.current_objective == "Spring Boot"
+    assert next_st == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+
+    # 2. Skill 2: Spring Boot
+    ans_2 = "Spring Boot sử dụng Autowiring và Inversion of Control để quản lý vòng đời của Bean."
+    prop_2 = {
+        "action": "ASK_NEW_QUESTION",
+        "answer_quality": "SATISFACTORY",
+        "evidence_quote": "Spring Boot sử dụng Autowiring và Inversion of Control",
+    }
+    prev, next_st, dec_2, dir_2 = mgr.evaluate_turn_proposal(prop_2, ans_2)
+    assert dec_2.action == AssessmentAction.ASK_NEW_QUESTION
+    assert mgr.current_objective == "PostgreSQL"
+    assert next_st == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+
+    # 3. Skill 3: PostgreSQL
+    ans_3 = "PostgreSQL hỗ trợ MVCC để quản lý transaction đồng thời mà không bị lock bảng."
+    prop_3 = {
+        "action": "ASK_NEW_QUESTION",
+        "answer_quality": "SATISFACTORY",
+        "evidence_quote": "PostgreSQL hỗ trợ MVCC để quản lý transaction đồng thời",
+    }
+    prev, next_st, dec_3, dir_3 = mgr.evaluate_turn_proposal(prop_3, ans_3)
+    assert dec_3.action == AssessmentAction.ASK_NEW_QUESTION
+    assert mgr.current_objective == "Docker"
+    assert next_st == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+
+    # 4. Skill 4: Docker (Final skill)
+    ans_4 = "Docker sử dụng Linux cgroups và namespaces để cô lập tiến trình và giới hạn tài nguyên CPU, RAM."
+    prop_4 = {
+        "action": "ASK_NEW_QUESTION",
+        "answer_quality": "EXCELLENT",
+        "evidence_quote": "Docker sử dụng Linux cgroups và namespaces để cô lập tiến trình",
+    }
+    prev, next_st, dec_4, dir_4 = mgr.evaluate_turn_proposal(prop_4, ans_4)
+    # ALL 4 skills evaluated -> ONLY NOW does it advance to PROBLEM_SOLVING!
+    assert dec_4.action == AssessmentAction.ADVANCE_STAGE
+    assert next_st == InterviewStage.PROBLEM_SOLVING
+    assert mgr.current_objective == "Problem solving"
+
+
+def test_short_answer_triggers_followup_probe():
+    """Verify that a brief answer like 'Được.' or 'Không.' to a technical question is treated as a real answer and triggers follow-up probe if quota permits."""
+    mgr = InterviewContextManager(
+        session_id=str(uuid4()),
+        snapshot_data={
+            "job": {
+                "title": "Backend Engineer",
+                "level": "JUNIOR",
+                "required_skills": ["GitHub"],
+            }
+        },
+        has_cv=False,
+        initial_state=InterviewStage.TECHNICAL_SKILL_ASSESSMENT,
+    )
+
+    prop = {
+        "action": "ASK_NEW_QUESTION",
+        "answer_quality": "POOR",
+        "evidence_quote": "được",
+    }
+    prev, next_st, dec, directive = mgr.evaluate_turn_proposal(prop, "Được.")
+    # Because answer is very brief (< 12 words), Rule C enforces ASK_FOLLOW_UP to probe candidate
+    assert dec.action == AssessmentAction.ASK_FOLLOW_UP
+    assert mgr.followups_in_state == 1
+    assert "HÀNH ĐỘNG: ĐẶT CÂU HỎI ĐÀO SÂU (FOLLOW-UP)" in directive
+
+
+@pytest.mark.asyncio
+async def test_handle_speech_ended_emits_final_transcript():
+    """Verify that handle_speech_ended guarantees emitting CANDIDATE_TRANSCRIPT_FINAL to frontend."""
+    provider = LiveS2SProvider()
+    events_emitted = []
+
+    async def _on_event(event: VoiceEvent):
+        events_emitted.append(event)
+
+    provider._on_event = _on_event
+    provider.current_state = InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    provider._latest_interim_text = "Dùng Git stash."
+    mock_gemini = MagicMock()
+    mock_gemini.send_text = AsyncMock()
+    provider._gemini = mock_gemini
+    provider._pending_tool_call_event.set()  # Prevent watchdog timeout
+
+    await provider.handle_speech_ended()
+
+    # Verify that CANDIDATE_TRANSCRIPT_FINAL was emitted with "Dùng Git stash."
+    final_events = [e for e in events_emitted if e.type == VoiceEventType.CANDIDATE_TRANSCRIPT_FINAL]
+    assert len(final_events) >= 1
+    assert final_events[0].data["text"] == "Dùng Git stash."
+    assert final_events[0].data["isInterim"] is False
+
+
+@pytest.mark.asyncio
+async def test_late_tool_call_after_fallback_is_suppressed():
+    """Verify that a delayed tool call arriving after watchdog fallback does not re-advance state."""
+    provider = LiveS2SProvider()
+    mock_gemini = MagicMock()
+    mock_gemini.send_tool_response = AsyncMock()
+    provider._gemini = mock_gemini
+    provider.current_state = InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    provider.current_question_number = 5
+    provider._last_candidate_answer = "Tôi không biết."
+
+    # Simulate that fallback watchdog already processed turn 5
+    provider._last_fallback_turn = 5
+    provider._last_fallback_directive = "Directive from fallback"
+
+    # Now a late tool call arrives for turn 5
+    mock_call = MagicMock()
+    mock_call.id = "call_late_123"
+    mock_call.name = "propose_turn_decision"
+    mock_call.args = {"action": "ADVANCE_STAGE"}
+
+    await provider._handle_propose_turn_decision(mock_call)
+
+    # State must NOT have advanced
+    assert provider.current_state == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    # Tool response must be sent to unblock Gemini Live
+    assert mock_gemini.send_tool_response.call_count == 1
+    call_args = mock_gemini.send_tool_response.call_args[1]["function_responses"][0]
+    assert call_args.response["action"] == "FALLBACK_PROCEED"

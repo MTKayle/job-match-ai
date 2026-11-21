@@ -521,10 +521,11 @@ class SessionTurnTracker:
         self._current_turn_ai_text.clear()
         self._current_turn_candidate_text.clear()
 
-        # Update stage for next question
-        self.current_stage = determine_stage_for_turn(
-            self.has_cv, self.current_turn_index, self.max_questions
-        )
+        # Update stage for next question only if unset (prevent overwriting active adaptive stage)
+        if not self.current_stage:
+            self.current_stage = determine_stage_for_turn(
+                self.has_cv, self.current_turn_index, self.max_questions
+            )
         return turn
 
     @property
