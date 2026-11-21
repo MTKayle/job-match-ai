@@ -276,9 +276,20 @@ export function useInterviewSocket({
               activeResponseIdRef.current = null;
               setIsThinking(false);
               setCurrentAiStream("");
-              setMessages((prev) =>
-                prev.map((m) => (m.isStreaming ? { ...m, isStreaming: false } : m))
-              );
+              setMessages((prev) => {
+                const finalAiText = typeof data.text === "string" ? data.text.trim() : "";
+                const lastIdx = prev.length - 1;
+                if (finalAiText && lastIdx >= 0 && prev[lastIdx].speaker === "AI") {
+                  const updated = [...prev];
+                  updated[lastIdx] = {
+                    ...updated[lastIdx],
+                    text: finalAiText,
+                    isStreaming: false,
+                  };
+                  return updated;
+                }
+                return prev.map((m) => (m.isStreaming ? { ...m, isStreaming: false } : m));
+              });
               if (onAiResponseCompletedRef.current) {
                 onAiResponseCompletedRef.current(data.responseId);
               }
@@ -383,11 +394,18 @@ export function useInterviewSocket({
             case "AI_TRANSCRIPT":
               setIsThinking(false);
               if (data.text) {
-                const aiText = data.text;
-                setCurrentAiStream((prev) => (prev ? `${prev} ${aiText}` : aiText));
+                const aiText = data.text.trim();
+                if (!aiText) break;
+                setCurrentAiStream((prev) => {
+                  if (prev && (prev.endsWith(aiText) || prev.includes(aiText))) return prev;
+                  return prev ? `${prev} ${aiText}` : aiText;
+                });
                 setMessages((prev) => {
                   const last = prev[prev.length - 1];
                   if (last && last.speaker === "AI" && last.isStreaming) {
+                    if (last.text && (last.text.endsWith(aiText) || last.text.includes(aiText))) {
+                      return prev;
+                    }
                     return [
                       ...prev.slice(0, -1),
                       { ...last, text: last.text ? `${last.text} ${aiText}`.trim() : aiText },

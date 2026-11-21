@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import sys
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
@@ -79,7 +80,8 @@ class LiveS2SProvider(VoiceProvider):
         self._turn_decision_cache: dict[int, dict[str, Any]] = {}
         self._pending_tool_call_event: asyncio.Event = asyncio.Event()
         self._last_candidate_answer: str = ""
-        self._last_fallback_turn: int = -1
+        self._awaiting_decision_turn: int = -1
+        self._fallback_executed_for_turn: int = -1
         self._last_fallback_directive: str = ""
 
     @property
@@ -348,20 +350,26 @@ class LiveS2SProvider(VoiceProvider):
                 asyncio.create_task(self._stt.reset_stream())
 
         # 5. Prompt Gemini Live via send_text to trigger blocking function call propose_turn_decision
+        evaluating_turn = self.current_question_number
+        self._awaiting_decision_turn = evaluating_turn
+        self._pending_tool_call_event.clear()
+
         if self._gemini is not None and hasattr(self._gemini, "send_text"):
             try:
                 await self._gemini.send_text(candidate_answer, end_of_turn=True)
             except Exception as send_err:
                 logger.error("Failed to prompt Gemini Live with candidate answer: %s", send_err)
 
-        # 6. Watchdog: wait up to 3.5s for Gemini Live's propose_turn_decision tool call
+        # 6. Watchdog: wait up to 4.5s for Gemini Live's propose_turn_decision tool call
         try:
-            await asyncio.wait_for(self._pending_tool_call_event.wait(), timeout=3.5)
+            await asyncio.wait_for(self._pending_tool_call_event.wait(), timeout=4.5)
         except asyncio.TimeoutError:
-            logger.warning(
-                "[FALLBACK_WATCHDOG] Gemini Live did not emit propose_turn_decision within 3.5s. Triggering Local Fallback."
-            )
-            await self._trigger_local_fallback(candidate_answer)
+            if not self._pending_tool_call_event.is_set():
+                logger.warning(
+                    "[FALLBACK_WATCHDOG] Gemini Live did not emit propose_turn_decision within 4.5s. Triggering Local Fallback for turn %d.",
+                    evaluating_turn,
+                )
+                await self._trigger_local_fallback(candidate_answer, fallback_turn=evaluating_turn)
 
     async def handle_text_input(self, text: str) -> None:
         """Forward candidate text input to Gemini Live and execute blocking tool flow."""
@@ -372,6 +380,8 @@ class LiveS2SProvider(VoiceProvider):
             return
 
         self._last_candidate_answer = candidate_answer
+        evaluating_turn = self.current_question_number
+        self._awaiting_decision_turn = evaluating_turn
         self._pending_tool_call_event.clear()
 
         if self._tracker is not None:
@@ -384,14 +394,16 @@ class LiveS2SProvider(VoiceProvider):
         except Exception as exc:
             logger.error("Failed to send text input to Gemini Live: %s", exc)
 
-        # Watchdog: wait up to 3.5s for Gemini Live's propose_turn_decision tool call
+        # Watchdog: wait up to 4.5s for Gemini Live's propose_turn_decision tool call
         try:
-            await asyncio.wait_for(self._pending_tool_call_event.wait(), timeout=3.5)
+            await asyncio.wait_for(self._pending_tool_call_event.wait(), timeout=4.5)
         except asyncio.TimeoutError:
-            logger.warning(
-                "[FALLBACK_WATCHDOG] Gemini Live text input did not emit tool call within 3.5s. Triggering fallback."
-            )
-            await self._trigger_local_fallback(candidate_answer)
+            if not self._pending_tool_call_event.is_set():
+                logger.warning(
+                    "[FALLBACK_WATCHDOG] Gemini Live text input did not emit tool call within 4.5s. Triggering fallback for turn %d.",
+                    evaluating_turn,
+                )
+                await self._trigger_local_fallback(candidate_answer, fallback_turn=evaluating_turn)
 
     async def interrupt(self, reason: str = "CANDIDATE_SPEECH_STARTED") -> None:
         """Handle barge-in interrupt signal."""
@@ -496,13 +508,20 @@ class LiveS2SProvider(VoiceProvider):
 
         self._handled_tool_call_ids.add(call_id)
 
-        # Check if watchdog local fallback already processed this turn
-        if self._last_fallback_turn == self.current_question_number:
+        # Check if this tool call arrived late after a local fallback has ALREADY processed this turn
+        is_late_tool_call = (
+            self._fallback_executed_for_turn == self._awaiting_decision_turn and self._awaiting_decision_turn != -1
+        ) or (
+            self._awaiting_decision_turn == -1 and self._fallback_executed_for_turn > 0
+        )
+
+        if is_late_tool_call:
             logger.info(
                 "[LATE_TOOL_SUPPRESSED] Tool call %s arrived late after fallback watchdog for turn %d. Sending unblocking response without re-advancing state.",
                 call_id,
-                self.current_question_number,
+                self._fallback_executed_for_turn,
             )
+            self._pending_tool_call_event.set()
             if self._gemini is not None and hasattr(self._gemini, "send_tool_response"):
                 try:
                     from google.genai import types
@@ -520,6 +539,9 @@ class LiveS2SProvider(VoiceProvider):
                 except Exception as exc:
                     logger.warning("Error sending unblock for late tool call: %s", exc)
             return
+
+        # Valid tool call arrived on time; mark this turn's decision as being handled
+        self._awaiting_decision_turn = -1
 
         # 2. Extract candidate answer
         candidate_answer = self._last_candidate_answer or ""
@@ -655,14 +677,27 @@ class LiveS2SProvider(VoiceProvider):
             except Exception as tool_err:
                 logger.error("Failed to send tool response to Gemini Live: %s", tool_err)
 
-    async def _trigger_local_fallback(self, candidate_answer: str) -> None:
+    async def _trigger_local_fallback(self, candidate_answer: str, fallback_turn: int | None = None) -> None:
         """Execute local deterministic fallback when Gemini Live tool call times out or is omitted."""
         if self._pending_tool_call_event.is_set():
             return
         self._pending_tool_call_event.set()
 
+        actual_fallback_turn = fallback_turn if fallback_turn is not None else self._awaiting_decision_turn
+        if actual_fallback_turn == -1:
+            actual_fallback_turn = self.current_question_number
+        self._fallback_executed_for_turn = actual_fallback_turn
+        self._awaiting_decision_turn = -1
+
         if self.context_manager is None:
-            return
+            self.context_manager = InterviewContextManager(
+                session_id=self.context.session_id if self.context else "unknown",
+                snapshot_data=self.context.snapshot_data if self.context else None,
+                has_cv=self.context.has_cv if self.context else True,
+                language=self.context.language if self.context else "flexible",
+                required_skills=self.context.required_skills if self.context else None,
+                initial_state=self.current_state,
+            )
 
         prev_state, next_state, decision = self.context_manager.process_candidate_answer(
             candidate_answer=candidate_answer,
@@ -672,8 +707,6 @@ class LiveS2SProvider(VoiceProvider):
         self.turns_in_state = self.context_manager.turns_in_state
         self.followups_in_state = self.context_manager.followups_in_state
         self.current_question_number = self.context_manager.turn_index
-
-        self._last_fallback_turn = self.current_question_number
 
         if next_state != prev_state and self._on_event is not None:
             await self._on_event(VoiceEvent(
@@ -696,7 +729,7 @@ class LiveS2SProvider(VoiceProvider):
         if self._tracker is not None:
             await self._tracker.init_turn(stage=self.current_state)
 
-        # Update System Instruction as fallback directive
+        # Update System Instruction as fallback directive AND emit GEMINI_CONTEXT_UPDATED for DevTools / UI
         if self._gemini is not None and hasattr(self._gemini, "update_system_instruction"):
             try:
                 new_si = self.context_manager.build_turn_context_update(
@@ -704,6 +737,20 @@ class LiveS2SProvider(VoiceProvider):
                     decision=decision,
                 )
                 await self._gemini.update_system_instruction(new_si)
+
+                if self._on_event is not None:
+                    preview = (new_si[:200] + "...") if len(new_si) > 200 else new_si
+                    await self._on_event(VoiceEvent(
+                        type=VoiceEventType.GEMINI_CONTEXT_UPDATED,
+                        data={
+                            "stage": self.current_state,
+                            "previousState": prev_state,
+                            "turn": self.current_question_number,
+                            "promptLength": len(new_si),
+                            "preview": preview,
+                            "timestamp": datetime.now(UTC).isoformat(),
+                        },
+                    ))
             except Exception as exc:
                 logger.warning("Fallback update_system_instruction error: %s", exc)
 
@@ -786,18 +833,17 @@ class LiveS2SProvider(VoiceProvider):
 
                 # Output transcription (AI speech -> text, native from Gemini Live)
                 if content.output_transcription and content.output_transcription.text:
-                    ai_text = content.output_transcription.text
-                    current_ai_utterance.append(ai_text)
-                    if self._tracker is not None:
-                        await self._tracker.on_ai_transcript(ai_text)
-                    await self._on_event(VoiceEvent(
-                        type=VoiceEventType.AI_TRANSCRIPT_SEGMENT,
-                        data={"text": ai_text},
-                    ))
-                    await self._on_event(VoiceEvent(
-                        type=VoiceEventType.AI_TRANSCRIPT,
-                        data={"type": "AI_TRANSCRIPT", "text": ai_text},
-                    ))
+                    raw_text = content.output_transcription.text
+                    clean_text = re.sub(r'<\s*no\s+speech\s*>|\{\s*pause\s*\}|<\s*silence\s*>', '', raw_text, flags=re.IGNORECASE)
+                    clean_text = re.sub(r'<[^>]+>', '', clean_text)
+                    if clean_text.strip():
+                        current_ai_utterance.append(clean_text)
+                        if self._tracker is not None:
+                            await self._tracker.on_ai_transcript(clean_text)
+                        await self._on_event(VoiceEvent(
+                            type=VoiceEventType.AI_TRANSCRIPT_SEGMENT,
+                            data={"text": clean_text},
+                        ))
 
                 # Candidate input transcription handling
                 if self._stt is None:
@@ -852,7 +898,9 @@ class LiveS2SProvider(VoiceProvider):
 
                 # Turn complete signal
                 if content.turn_complete:
-                    full_ai_text = " ".join(current_ai_utterance).strip()
+                    raw_full = " ".join(current_ai_utterance).strip()
+                    full_ai_text = re.sub(r'<\s*no\s+speech\s*>|\{\s*pause\s*\}|<\s*silence\s*>', '', raw_full, flags=re.IGNORECASE)
+                    full_ai_text = re.sub(r'<[^>]+>', '', full_ai_text).strip()
                     current_ai_utterance.clear()
 
                     if self._tracker is not None:

@@ -506,7 +506,8 @@ async def test_late_tool_call_after_fallback_is_suppressed():
     provider._last_candidate_answer = "Tôi không biết."
 
     # Simulate that fallback watchdog already processed turn 5
-    provider._last_fallback_turn = 5
+    provider._fallback_executed_for_turn = 5
+    provider._awaiting_decision_turn = -1
     provider._last_fallback_directive = "Directive from fallback"
 
     # Now a late tool call arrives for turn 5
@@ -523,3 +524,63 @@ async def test_late_tool_call_after_fallback_is_suppressed():
     assert mock_gemini.send_tool_response.call_count == 1
     call_args = mock_gemini.send_tool_response.call_args[1]["function_responses"][0]
     assert call_args.response["action"] == "FALLBACK_PROCEED"
+
+
+@pytest.mark.asyncio
+async def test_subsequent_turn_not_suppressed_after_previous_turn_fallback():
+    """Verify that after turn 5 falls back, turn 6 tool call is processed normally and NOT suppressed."""
+    provider = LiveS2SProvider()
+    mock_gemini = MagicMock()
+    mock_gemini.send_tool_response = AsyncMock()
+    mock_gemini.update_system_instruction = AsyncMock()
+    provider._gemini = mock_gemini
+    provider.current_state = InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    provider.current_question_number = 6
+
+    # Previous turn 5 fell back
+    provider._fallback_executed_for_turn = 5
+    # Turn 6 is now awaiting decision
+    provider._awaiting_decision_turn = 6
+    provider._last_candidate_answer = "Tôi dùng Redis."
+
+    mock_call = MagicMock()
+    mock_call.id = "call_turn6_456"
+    mock_call.name = "propose_turn_decision"
+    mock_call.args = {
+        "action": "ASK_NEW_QUESTION",
+        "answer_quality": "SATISFACTORY",
+        "evidence_quote": "Tôi dùng Redis",
+    }
+
+    await provider._handle_propose_turn_decision(mock_call)
+
+    # Tool response must be sent with regular approval, NOT FALLBACK_PROCEED
+    assert mock_gemini.send_tool_response.call_count == 1
+    call_args = mock_gemini.send_tool_response.call_args[1]["function_responses"][0]
+    assert call_args.response["action"] != "FALLBACK_PROCEED"
+    assert provider._awaiting_decision_turn == -1
+
+
+@pytest.mark.asyncio
+async def test_fallback_emits_gemini_context_updated():
+    """Verify that _trigger_local_fallback emits GEMINI_CONTEXT_UPDATED event to frontend."""
+    provider = LiveS2SProvider()
+    events_emitted = []
+
+    async def _on_event(event: VoiceEvent):
+        events_emitted.append(event)
+
+    provider._on_event = _on_event
+    mock_gemini = MagicMock()
+    mock_gemini.update_system_instruction = AsyncMock()
+    provider._gemini = mock_gemini
+    provider.current_state = InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    provider.current_question_number = 7
+
+    await provider._trigger_local_fallback("Tôi không biết.", fallback_turn=7)
+
+    # Must emit GEMINI_CONTEXT_UPDATED event
+    updated_events = [e for e in events_emitted if e.type == VoiceEventType.GEMINI_CONTEXT_UPDATED]
+    assert len(updated_events) >= 1
+    assert updated_events[0].data["turn"] == provider.current_question_number
+
