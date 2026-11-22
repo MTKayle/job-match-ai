@@ -88,13 +88,13 @@ class GeminiLiveSession:
         session_id: str,
         snapshot_data: dict[str, Any] | None,
         has_cv: bool,
-        language: str = "flexible",
+        language: str = "vi",
         initial_state: str = "INTRODUCTION",
     ) -> None:
         self.session_id = session_id
         self.snapshot_data = snapshot_data
         self.has_cv = has_cv
-        self.language = language
+        self.language = "en" if str(language).strip().lower() in ("en", "english") else "vi"
         self.current_state = initial_state
 
         api_key = (settings.gemini_api_key or "").strip()
@@ -117,7 +117,7 @@ class GeminiLiveSession:
             snapshot_data=snapshot_data,
             current_state=initial_state,
             has_cv=has_cv,
-            language=language,
+            language=self.language,
         )
         self._model = getattr(settings, "gemini_live_model", "gemini-3.8-live")
         self._cm = None  # context manager from client.aio.live.connect
@@ -126,7 +126,7 @@ class GeminiLiveSession:
 
     async def __aenter__(self) -> "GeminiLiveSession":
         self._closed = False
-        lang_hints = ["vi-VN", "en-US"] if self.language in ("flexible", "vi") else ["en-US"]
+        lang_hints = ["en-US"] if self.language == "en" else ["vi-VN"]
         config = types.LiveConnectConfig(
             response_modalities=[types.Modality.AUDIO],
             realtime_input_config=types.RealtimeInputConfig(

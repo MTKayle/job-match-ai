@@ -33,6 +33,7 @@ function InterviewSetupContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const preSelectedJobId = searchParams.get("jobId");
+  const preSelectedLanguage = searchParams.get("language");
 
   const { cvs, candidate } = useAppStore();
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -41,7 +42,9 @@ function InterviewSetupContent() {
   const [selectedCvId, setSelectedCvId] = useState<string>(candidate.primaryCvId || cvs[0]?.id || "");
   const [interviewMode, setInterviewMode] = useState<InterviewMode>("VOICE");
   const [maxQuestions, setMaxQuestions] = useState<number>(5);
-  const [language, setLanguage] = useState<InterviewLanguage>("vi");
+  const [language, setLanguage] = useState<InterviewLanguage>(
+    preSelectedLanguage === "en" ? "en" : "vi"
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [loading, setLoading] = useState(false);
@@ -593,11 +596,10 @@ function InterviewSetupContent() {
                   <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-1.5">
                     Ngôn ngữ phỏng vấn:
                   </label>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 gap-2">
                     {[
                       { id: "vi", label: "Tiếng Việt" },
                       { id: "en", label: "English" },
-                      { id: "flexible", label: "Linh hoạt" },
                     ].map((item) => (
                       <button
                         key={item.id}

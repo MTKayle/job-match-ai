@@ -10,7 +10,7 @@ export type InterviewSessionStatus =
   | "CANCELLED";
 
 export type InterviewMode = "VOICE" | "TEXT";
-export type InterviewLanguage = "vi" | "en" | "flexible";
+export type InterviewLanguage = "vi" | "en";
 
 export interface CreateInterviewSessionRequest {
   jobId: string;
