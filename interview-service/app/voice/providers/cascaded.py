@@ -106,7 +106,17 @@ class CascadedVoiceProvider(VoiceProvider):
             if self._stt_factory is not None:
                 self._stt = self._stt_factory(model_name=stt_model)
             else:
-                self._stt = create_stt(model=stt_model)
+                from app.voice.domain_vocabulary import extract_domain_vocabulary
+                vocab_data = extract_domain_vocabulary(
+                    snapshot_data=context.snapshot_data,
+                    language=context.language,
+                )
+                self._stt = create_stt(
+                    model=stt_model,
+                    custom_vocabulary=vocab_data["custom_vocabulary"],
+                    adaptation_phrases=vocab_data["adaptation_phrases"],
+                    system_instruction=vocab_data["system_instruction"],
+                )
 
         # Initialize LLM adapter
         if self._llm is None:

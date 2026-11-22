@@ -119,39 +119,24 @@ class LiveS2SProvider(VoiceProvider):
 
         try:
             from app.voice.adapters.stt.gemini_transcribe import GeminiTranscribeLiveAdapter
+            from app.voice.domain_vocabulary import extract_domain_vocabulary
 
-            # Domain technical vocabulary: prevents STT confusing tech terms
-            # (e.g. "cache" misheard as "catch", "đa hình" as "đa hình hài", "rate limit" as "với limit")
-            tech_vocab = [
-                "cache", "caching", "Redis", "Kafka", "RabbitMQ", "Memcached",
-                "đa hình", "kế thừa", "đóng gói", "trừu tượng", "tính đa hình",
-                "polymorphism", "inheritance", "encapsulation", "abstraction",
-                "rate limit", "rate limiter", "rate limiting", "throttling", "token bucket", "leaky bucket",
-                "deadlock", "transaction", "ACID", "indexing", "B-tree", "hash index",
-                "microservices", "Docker", "Kubernetes", "container", "RESTful API", "REST API", "gRPC", "GraphQL",
-                "Spring Boot", "Spring Data JPA", "Hibernate", "PostgreSQL", "MySQL", "MongoDB", "NoSQL",
-                "ORM", "JPA", "CI/CD", "Git", "GitHub", "GitLab", "unit test", "integration test",
-                "OOP", "SOLID", "Clean Architecture", "design pattern", "singleton", "factory",
-            ]
-            if context.required_skills:
-                for skill in context.required_skills:
-                    s_clean = (skill or "").strip()
-                    if s_clean and s_clean not in tech_vocab:
-                        tech_vocab.append(s_clean)
-
-            stt_si = (
-                "Bạn là bộ nhận diện giọng nói (STT) chuyên ngành CNTT và kỹ thuật phần mềm tiếng Việt. "
-                "Hãy nhận diện chính xác các thuật ngữ kỹ thuật lập trình bằng tiếng Anh hoặc tiếng Việt "
-                "(ví dụ: cache, Redis, Kafka, đa hình, polymorphism, kế thừa, rate limit, Docker, OOP, Java, Spring Boot, PostgreSQL...). "
-                "Khi ứng viên phát âm các từ tương tự nhau, luôn ưu tiên thuật ngữ kỹ thuật phần mềm (ví dụ: 'cache' thay vì 'catch')."
+            vocab_data = extract_domain_vocabulary(
+                snapshot_data=context.snapshot_data,
+                language=context.language,
             )
+
+            norm_lang = "en" if str(context.language).strip().lower() in ("en", "english") else "vi"
+            stt_lang_codes = ["en-US", "vi-VN"] if norm_lang == "en" else ["vi-VN", "en-US"]
 
             self._stt = GeminiTranscribeLiveAdapter(
                 stt_mode="smart",
-                custom_vocabulary=tech_vocab,
-                adaptation_phrases=tech_vocab,
-                system_instruction=stt_si,
+                custom_vocabulary=vocab_data["custom_vocabulary"],
+                adaptation_phrases=vocab_data["adaptation_phrases"],
+                system_instruction=vocab_data["system_instruction"],
             )
+            self._stt._language = norm_lang
+            self._stt._language_codes = stt_lang_codes
         except Exception as exc:
             logger.warning("Could not initialize parallel STT adapter: %s", exc)
             self._stt = None

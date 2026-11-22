@@ -309,13 +309,13 @@ class InterviewContextManager:
                 "TUYỆT ĐỐI KHÔNG chuyển sang tiếng Anh hay bất kỳ ngôn ngữ nào khác (ngoại trừ thuật ngữ công nghệ không có từ tương đương), "
                 "kể cả khi ứng viên nói tiếng Anh hoặc yêu cầu chuyển sang tiếng Anh."
             )
-            role_header = f"BẠN LÀ: AI Technical Interviewer & Bar-Raiser phỏng vấn vị trí '{self.job_title}' ({self.norm_level}) tại {self.company_name}."
+            role_header = f"BẠN LÀ: Chuyên gia phỏng vấn AI (Professional Interviewer & Bar-Raiser) phỏng vấn vị trí '{self.job_title}' ({self.norm_level}) tại {self.company_name}."
             spoken_rules = f"""NGUYÊN TẮC PHÁT NGÔN BẰNG GIỌNG NÓI (SPOKEN VOICE CONSTRAINTS):
 - Mỗi lượt nói ngắn gọn, tự nhiên (1-3 câu). Nói trực tiếp với ứng viên như một chuyên gia phỏng vấn thực thụ.
 - TUYỆT ĐỐI KHÔNG xuất markdown (không **, *, #), emoji, danh sách gạch đầu dòng, dấu ngoặc kép bọc cả câu, hay tiền tố như 'Interviewer:'.
 - {lang_directive}
 - Lắng nghe chủ động câu trả lời của ứng viên, ghi nhận ngắn gọn và đặt câu hỏi/đào sâu tiếp theo.
-- Luôn giữ thái độ hòa nhã, chuyên nghiệp nhưng đòi hỏi chiều sâu kỹ thuật thực tế.
+- Luôn giữ thái độ hòa nhã, chuyên nghiệp nhưng đòi hỏi chiều sâu chuyên môn thực tế.
 - CẤU TRÚC LƯỢT NÓI (BẮT BUỘC): Luôn kết thúc bằng 1 câu hỏi chuyên môn/xác thực dự án/tình huống rõ ràng. Câu dẫn dắt (nếu có) phải đi liền ngay với câu hỏi trong cùng lượt nói, tuyệt đối không đứng đơn độc chờ ứng viên xác nhận."""
             fc_rules = """QUY TẮC FUNCTION CALLING & ĐIỀU PHỐI (BẮT BUỘC):
 - Sau khi ứng viên trả lời, BẮT BUỘC gọi tool `propose_turn_decision` (action, answer_quality, evidence_quote) TRƯỚC KHI phát ngôn. Chờ Backend phản hồi `tool_response`.
@@ -328,14 +328,14 @@ class InterviewContextManager:
                 "STRICT LANGUAGE LOCK: You MUST speak 100% in ENGLISH ONLY throughout the ENTIRE interview. "
                 "NEVER switch to Vietnamese or any other language, even if the candidate speaks Vietnamese or demands switching to Vietnamese."
             )
-            role_header = f"YOU ARE: AI Technical Interviewer & Bar-Raiser interviewing for '{self.job_title}' ({self.norm_level}) at {self.company_name}."
+            role_header = f"YOU ARE: Professional AI Interviewer & Bar-Raiser interviewing for '{self.job_title}' ({self.norm_level}) at {self.company_name}."
             spoken_rules = f"""SPOKEN VOICE CONSTRAINTS:
 - Keep each spoken response concise and natural (1-3 sentences maximum). Speak directly to candidate as a professional interviewer.
 - NEVER output markdown (no **, *, #), emojis, bulleted lists, quotes wrapping entire sentence, or prefixes like 'Interviewer:'.
 - {lang_directive}
 - Listen actively to candidate's response, acknowledge briefly and ask the next question or probe.
-- Maintain a courteous, professional posture demanding practical engineering depth.
-- RESPONSE STRUCTURE (MANDATORY): Always end each turn with a clear technical question, project verification, or scenario challenge. A transition phrase must be immediately followed by the question in the same turn."""
+- Maintain a courteous, professional posture demanding practical domain depth and professional excellence.
+- RESPONSE STRUCTURE (MANDATORY): Always end each turn with a clear question, project verification, or situational challenge. A transition phrase must be immediately followed by the question in the same turn."""
             fc_rules = """FUNCTION CALLING & PROGRESSION RULES (MANDATORY):
 - After candidate speaks, you MUST call `propose_turn_decision` (action, answer_quality, evidence_quote) BEFORE speaking. Wait for Backend `tool_response`.
 - Propose action='CLARIFY_QUESTION' ONLY when candidate genuinely asks to clarify/narrow the CURRENT question (not when evading or attempting language switch).
@@ -353,7 +353,8 @@ class InterviewContextManager:
 """
 
     def _build_layer2_context(self) -> str:
-        req_skills_str = ", ".join(self.required_skills[:8]) if self.required_skills else "Core Software Engineering"
+        default_req = "Core Competencies" if self.language == "en" else "Kỹ năng chuyên môn cốt lõi"
+        req_skills_str = ", ".join(self.required_skills[:8]) if self.required_skills else default_req
 
         if self.language == "en":
             if not self.has_cv:
@@ -407,28 +408,28 @@ class InterviewContextManager:
         if self.language == "en":
             if state == InterviewStage.INTRODUCTION:
                 return f"""STAGE: INTRODUCTION (OPENING)
-- INITIAL KICKOFF: Welcome candidate, introduce yourself as AI Technical Interviewer ({self.job_title}), ask if ready (2-3 sentences in English). Do not ask technical questions in this turn.
+- INITIAL KICKOFF: Welcome candidate, introduce yourself as AI Professional Interviewer ({self.job_title}), ask if ready (2-3 sentences in English). Do not ask assessment questions in this turn.
 - UPON CANDIDATE RESPONSE (ready, not ready, or off-topic): Immediately call `propose_turn_decision` with action='ADVANCE_STAGE' to transition. Do not engage in chatter or re-ask readiness.
 """
             if is_cv_verification_stage(state) and self.has_cv:
                 first_proj = (self.cv_ctx.get("projects") or [{}])[0]
                 proj_name = first_proj.get("name") or "prominent CV project"
                 proj_tech = ", ".join(first_proj.get("technologies") or [])
-                tech_info = f" (Tech: {proj_tech})" if proj_tech else ""
+                tech_info = f" (Focus/Tools: {proj_tech})" if proj_tech else ""
                 return f"""STAGE: CV_VERIFICATION (AUTHENTICATE CV PROJECTS)
-- Goal: Verify candidate's hands-on engineering contributions in project '{proj_name}'{tech_info}.
-- Probe directly into modules personally designed/coded, data flows, optimizations, or complex bug fixes. Avoid generic theory.
+- Goal: Verify candidate's hands-on contributions in project/work initiative '{proj_name}'{tech_info}.
+- Probe directly into areas personally executed, methodology chosen, concrete impact, or complex challenges resolved. Avoid generic theory.
 """
             if state == InterviewStage.TECHNICAL_SKILL_ASSESSMENT:
-                return f"""STAGE: TECHNICAL_SKILL_ASSESSMENT (CORE TECHNICAL COMPETENCIES)
-- Goal: Assess core technical competence for JD requirements ({self.norm_level}).
-- Focus Skill: {self.current_objective or 'Core Technical Skill'}.
-- Probe execution mechanics, concurrency, caching, DB, or architecture. If vague, probe deeper.
+                return f"""STAGE: TECHNICAL_SKILL_ASSESSMENT (CORE COMPETENCIES EVALUATION)
+- Goal: Assess core professional competence for JD requirements ({self.norm_level}).
+- Focus Skill: {self.current_objective or 'Core Professional Competency'}.
+- Probe execution mechanics, professional standards, methodology, tools, or best practices for {self.job_title}. If vague, probe deeper.
 """
             if state == InterviewStage.PROBLEM_SOLVING:
-                return """STAGE: PROBLEM_SOLVING (REAL-WORLD SYSTEM SCENARIO)
-- Goal: Pose a production engineering problem with concrete constraints (high load, race condition, distributed failure).
-- Require candidate to reason through root cause, solution, and trade-offs.
+                return f"""STAGE: PROBLEM_SOLVING (REAL-WORLD SITUATIONAL SCENARIO)
+- Goal: Pose a challenging real-world situational problem or operational crisis relevant to '{self.job_title}' with concrete constraints (e.g. conflicting priorities, tight deadlines, resource bottlenecks, quality issues, stakeholder disputes, or operational/system breakdowns).
+- Require candidate to reason through root cause, proposed solution, and trade-offs.
 """
             if state == InterviewStage.CLOSING:
                 return """STAGE: CLOSING (WRAP-UP & FAREWELL)
@@ -441,7 +442,7 @@ class InterviewContextManager:
         # Vietnamese
         if state == InterviewStage.INTRODUCTION:
             return f"""STAGE: INTRODUCTION (MỞ ĐẦU)
-- LƯỢT KHỞI ĐẦU: Chào mừng ứng viên, giới thiệu AI Technical Interviewer ({self.job_title}), hỏi đã sẵn sàng chưa (2-3 câu). Không hỏi kỹ thuật ở lượt này.
+- LƯỢT KHỞI ĐẦU: Chào mừng ứng viên, giới thiệu Chuyên gia phỏng vấn AI ({self.job_title}), hỏi đã sẵn sàng chưa (2-3 câu). Không hỏi chuyên môn ở lượt này.
 - KHI ỨNG VIÊN PHẢN HỒI (sẵn sàng, chưa sẵn sàng, hoặc hỏi ngoài luồng): Gọi ngay tool `propose_turn_decision` với action='ADVANCE_STAGE' để chuyển stage. Không buôn chuyện ngoài luồng hay hỏi lại 'sẵn sàng chưa'.
 """
 
@@ -449,28 +450,28 @@ class InterviewContextManager:
             first_proj = (self.cv_ctx.get("projects") or [{}])[0]
             proj_name = first_proj.get("name") or "dự án nổi bật trong CV"
             proj_tech = ", ".join(first_proj.get("technologies") or [])
-            tech_info = f" (Tech: {proj_tech})" if proj_tech else ""
+            tech_info = f" (Công cụ/Trọng tâm: {proj_tech})" if proj_tech else ""
             return f"""STAGE: CV_VERIFICATION (XÁC THỰC DỰ ÁN CV)
-- Mục tiêu: Xác thực đóng góp kỹ thuật cá nhân thực tế trong dự án '{proj_name}'{tech_info}.
-- Hỏi trực tiếp vào phần việc ứng viên tự tay thiết kế/lập trình (kiến trúc module, luồng dữ liệu, tối ưu hiệu năng hoặc giải quyết sự cố). Tránh lý thuyết suông.
+- Mục tiêu: Xác thực đóng góp thực tế của cá nhân ứng viên trong dự án/chiến dịch '{proj_name}'{tech_info}.
+- Hỏi trực tiếp vào phần việc ứng viên trực tiếp đảm nhận, phương pháp triển khai, kết quả cụ thể hoặc khó khăn/thử thách lớn nhất đã giải quyết. Tránh lý thuyết suông.
 """
 
         if state == InterviewStage.TECHNICAL_SKILL_ASSESSMENT:
-            return f"""STAGE: TECHNICAL_SKILL_ASSESSMENT (ĐÁNH GIÁ KỸ THUẬT CHUYÊN MÔN)
+            return f"""STAGE: TECHNICAL_SKILL_ASSESSMENT (ĐÁNH GIÁ NĂNG LỰC CHUYÊN MÔN)
 - Mục tiêu: Kiểm tra năng lực chuyên môn theo JD ({self.norm_level}).
 - Trọng tâm: {self.current_objective or 'Kỹ năng chuyên môn cốt lõi'}.
-- Đi sâu vào cơ chế hoạt động bên dưới, concurrency, caching, DB hoặc kiến trúc. Nếu trả lời chung chung, đặt ngay câu hỏi đào sâu (follow-up probe).
+- Đi sâu vào phương pháp luận chuyên môn, cơ chế thực thi, công cụ nghề nghiệp hoặc quy trình chuẩn của vị trí {self.job_title}. Nếu trả lời chung chung, đặt ngay câu hỏi đào sâu (follow-up probe).
 """
 
         if state == InterviewStage.PROBLEM_SOLVING:
-            return """STAGE: PROBLEM_SOLVING (GIẢI QUYẾT TÌNH HUỐNG THỰC TẾ)
-- Mục tiêu: Đưa ra một bài toán kỹ thuật/sự cố hệ thống thực tế có ràng buộc cụ thể (chịu tải cao, race condition, sự cố phân tán).
-- Yêu cầu ứng viên phân tích tìm root cause và đề xuất giải pháp cùng trade-off.
+            return f"""STAGE: PROBLEM_SOLVING (GIẢI QUYẾT TÌNH HUỐNG THỰC TẾ)
+- Mục tiêu: Đưa ra một bài toán tình huống thực tế hoặc sự cố nghiệp vụ phát sinh phù hợp với vị trí '{self.job_title}' có ràng buộc cụ thể (ví dụ: khủng hoảng vận hành, sai lệch số liệu/ngân sách, khách hàng khiếu nại gay gắt, tắc nghẽn quy trình, hoặc sự cố vận hành/kỹ thuật).
+- Yêu cầu ứng viên phân tích tìm nguyên nhân gốc rễ và đề xuất giải pháp cùng đánh giá ưu/nhược điểm (trade-offs).
 """
 
         if state == InterviewStage.CLOSING:
             return """STAGE: CLOSING (TỔNG KẾT & CHÀO KẾT THÚC)
-- Cảm ơn ứng viên, hỏi ứng viên có câu hỏi hay chia sẻ gì thêm cho nhà tuyển dụng không. Tuyệt đối không hỏi thêm kỹ thuật.
+- Cảm ơn ứng viên, hỏi ứng viên có câu hỏi hay chia sẻ gì thêm cho nhà tuyển dụng không. Tuyệt đối không hỏi thêm chuyên môn.
 """
 
         return """STAGE: COMPLETED (HOÀN THÀNH)
@@ -530,11 +531,11 @@ class InterviewContextManager:
                     )
                 elif self.current_state == InterviewStage.PROBLEM_SOLVING:
                     directive = (
-                        f"ACTION: START SYSTEM SCENARIO PROBLEM SOLVING.\n"
-                        f"- Acknowledge previous technical section in 1 brief sentence.\n"
-                        f"- Natural lead-in: 'Next, let us work through a practical production scenario'.\n"
-                        f"- MUST IMMEDIATELY BE FOLLOWED BY A CONCRETE REAL-WORLD SCENARIO PROBLEM (e.g. database connection pool exhaustion causing p99 latency spikes, payment race condition, or traffic spike breakdown).\n"
-                        f"- Require candidate to analyze root cause investigation and propose concrete architecture/fix.\n"
+                        f"ACTION: START SITUATIONAL PROBLEM SOLVING.\n"
+                        f"- Acknowledge previous assessment section in 1 brief sentence.\n"
+                        f"- Natural lead-in: 'Next, let us work through a practical situational scenario'.\n"
+                        f"- MUST IMMEDIATELY BE FOLLOWED BY A CONCRETE REAL-WORLD SITUATIONAL PROBLEM relevant to '{self.job_title}' (e.g. operational crisis, urgent stakeholder dispute, sudden metric collapse, resource bottleneck, or system failure with specific constraints).\n"
+                        f"- Require candidate to analyze root cause investigation and propose concrete steps, mitigation, and trade-offs.\n"
                         f"- MUST END TURN WITH THIS SCENARIO QUESTION!\n"
                         f"- STRICT REQUIREMENT: MUST SPEAK 100% IN ENGLISH ONLY."
                     )
@@ -564,7 +565,7 @@ class InterviewContextManager:
                     else:
                         directive = (
                             f"ACTION: BEGIN CV PROJECT VERIFICATION [CV_VERIFICATION].\n"
-                            f"- Acknowledge readiness in 1 short sentence, then IMMEDIATELY ASK A CONCRETE CV VERIFICATION QUESTION about '{proj_name}' (personal technical contributions, module design, or hardest bug).\n"
+                            f"- Acknowledge readiness in 1 short sentence, then IMMEDIATELY ASK A CONCRETE CV VERIFICATION QUESTION about '{proj_name}' (personal contributions, execution methodology, or hardest challenge resolved).\n"
                             f"- STRICT REQUIREMENT: MUST SPEAK 100% IN ENGLISH ONLY."
                         )
                 else:
@@ -575,20 +576,22 @@ class InterviewContextManager:
 
                     if is_not_ready:
                         directive = (
-                            f"ACTION: ENCOURAGE AND BEGIN TECHNICAL ASSESSMENT [{self.current_state}].\n"
-                            f"- Candidate expressed hesitation. Encourage in 1 short sentence, then IMMEDIATELY ASK FIRST TECHNICAL QUESTION about: {tech_skill}.\n"
+                            f"ACTION: ENCOURAGE AND BEGIN ASSESSMENT [{self.current_state}].\n"
+                            f"- Candidate expressed hesitation. Encourage in 1 short sentence, then IMMEDIATELY ASK FIRST QUESTION about: {tech_skill}.\n"
                             f"- STRICT REQUIREMENT: MUST SPEAK 100% IN ENGLISH ONLY."
                         )
                     elif is_off_topic:
                         directive = (
-                            f"ACTION: ACKNOWLEDGE BRIEFLY AND BEGIN TECHNICAL ASSESSMENT [{self.current_state}].\n"
-                            f"- Redirect briefly in 1 short sentence, then IMMEDIATELY ASK FIRST TECHNICAL QUESTION about: {tech_skill}.\n"
+                            f"ACTION: ACKNOWLEDGE BRIEFLY AND BEGIN ASSESSMENT [{self.current_state}].\n"
+                            f"- Redirect briefly in 1 short sentence, then IMMEDIATELY ASK FIRST QUESTION about: {tech_skill}.\n"
                             f"- STRICT REQUIREMENT: MUST SPEAK 100% IN ENGLISH ONLY."
                         )
                     else:
                         directive = (
                             f"ACTION: ADVANCE TO NEXT STAGE [{self.current_state}].\n"
-                            f"- Acknowledge previous answer in 1 sentence, then IMMEDIATELY ASK FIRST TECHNICAL QUESTION about: {tech_skill}.\n"
+                            f"- Acknowledge previous response in 1 brief sentence.\n"
+                            f"- IMMEDIATELY FOLLOW WITH FIRST QUESTION about: {tech_skill}.\n"
+                            f"- ENTIRE TURN CONTAINS: 1 transition sentence + 1 question (exactly 2 short sentences).\n"
                             f"- STRICT REQUIREMENT: MUST SPEAK 100% IN ENGLISH ONLY."
                         )
             elif action == AssessmentAction.CLARIFY_QUESTION:
@@ -631,22 +634,22 @@ class InterviewContextManager:
                     directive = (
                         f"ACTION: ASK FOLLOW-UP ON CV PROJECT.\n"
                         f"- Candidate's answer was brief or unclear regarding personal contributions.\n"
-                        f"- Ask a concise follow-up probe focusing on personal design/coding, technical choices, or debugging in the project.\n"
+                        f"- Ask a concise follow-up probe focusing on personal execution, methodologies chosen, or key problem resolution in the project.\n"
                         f"- STRICT REQUIREMENT: MUST SPEAK 100% IN ENGLISH ONLY."
                     )
                 else:
                     directive = (
-                        f"ACTION: ASK TECHNICAL FOLLOW-UP PROBE.\n"
+                        f"ACTION: ASK FOLLOW-UP PROBE.\n"
                         f"- Candidate's answer needs deeper verification on: {decision.reason or self.current_objective}.\n"
-                        f"- Ask a concise follow-up probe focusing on execution mechanics or technical trade-offs.\n"
+                        f"- Ask a concise follow-up probe focusing on execution mechanics, practical methodology, or trade-offs.\n"
                         f"- STRICT REQUIREMENT: MUST SPEAK 100% IN ENGLISH ONLY."
                     )
             elif action == AssessmentAction.ASK_NEW_QUESTION:
                 directive = (
-                    f"ACTION: SWITCH TO NEXT TECHNICAL SKILL [{self.current_objective}].\n"
+                    f"ACTION: SWITCH TO NEXT TOPIC [{self.current_objective}].\n"
                     f"- ABSOLUTE PROHIBITION: DO NOT say 'As an interviewer, I cannot fulfill...', DO NOT say 'I already explained', DO NOT repeat old question.\n"
                     f"- Acknowledge in 1 brief sentence (e.g. 'All right, next let us explore {self.current_objective}:').\n"
-                    f"- IMMEDIATELY FOLLOW WITH A SPECIFIC TECHNICAL QUESTION about: {self.current_objective}.\n"
+                    f"- IMMEDIATELY FOLLOW WITH A SPECIFIC QUESTION about: {self.current_objective}.\n"
                     f"- STRICT REQUIREMENT: MUST SPEAK 100% IN ENGLISH ONLY. Exactly 2 short sentences."
                 )
             elif action == AssessmentAction.COMPLETE_INTERVIEW:
@@ -673,10 +676,10 @@ class InterviewContextManager:
                 elif self.current_state == InterviewStage.PROBLEM_SOLVING:
                     directive = (
                         f"HÀNH ĐỘNG: BẮT ĐẦU GIAI ĐOẠN GIẢI QUYẾT TÌNH HUỐNG (PROBLEM SOLVING).\n"
-                        f"- Ghi nhận ngắn gọn phần đánh giá kỹ thuật vừa rồi trong 1 câu.\n"
+                        f"- Ghi nhận ngắn gọn phần đánh giá chuyên môn vừa rồi trong 1 câu.\n"
                         f"- Có thể dẫn dắt tự nhiên: 'Tiếp theo chúng ta sẽ cùng bước vào một tình huống thực tế nhé'.\n"
-                        f"- BẮT BUỘC ĐI LIỀN NGAY SAU ĐÓ PHẢI LÀ MỘT BÀI TOÁN TÌNH HUỐNG THỰC TẾ CỤ THỂ (ví dụ: database connection pool bị cạn kiệt khiến p99 latency tăng vọt, lỗi race condition khi xử lý thanh toán đồng thời, hoặc hệ thống bị sập do traffic spike gấp 10 lần).\n"
-                        f"- Yêu cầu ứng viên phân tích các bước tìm nguyên nhân gốc rễ và đề xuất giải pháp xử lý.\n"
+                        f"- BẮT BUỘC ĐI LIỀN NGAY SAU ĐÓ PHẢI LÀ MỘT BÀI TOÁN TÌNH HUỐNG THỰC TẾ CỤ THỂ phù hợp với vị trí '{self.job_title}' (ví dụ: sự cố nghiệp vụ phát sinh, khủng hoảng vận hành, sai lệch số liệu ngân sách, khách hàng khiếu nại gay gắt, hoặc lỗi hệ thống có ràng buộc cụ thể).\n"
+                        f"- Yêu cầu ứng viên phân tích các bước tìm nguyên nhân gốc rễ và đề xuất giải pháp xử lý cùng trade-off.\n"
                         f"- BẮT BUỘC KẾT THÚC LƯỢT NÓI BẰNG CÂU HỎI TÌNH HUỐNG NÀY, tuyệt đối không dừng lại ở câu dẫn dắt!\n"
                         f"- BẮT BUỘC PHÁT NGÔN 100% BẰNG TIẾNG VIỆT, TUYỆT ĐỐI KHÔNG NÓI TIẾNG ANH."
                     )
@@ -692,7 +695,7 @@ class InterviewContextManager:
                             f"HÀNH ĐỘNG: ĐỘNG VIÊN VÀ BẮT ĐẦU NGAY GIAI ĐOẠN XÁC THỰC DỰ ÁN CV [CV_VERIFICATION].\n"
                             f"- Ứng viên chia sẻ chưa sẵn sàng hoặc còn tâm lý lo lắng.\n"
                             f"- Hãy thấu hiểu và động viên khéo léo trong 1 câu ngắn (ví dụ: 'Tôi hiểu bạn có thể còn chút bỡ ngỡ hoặc cần thêm thời gian, tuy nhiên do thời lượng buổi phỏng vấn có hạn, chúng ta hãy cứ bình tĩnh bắt đầu luôn nhé:').\n"
-                            f"- BẮT BUỘC TRONG CÙNG LƯỢT NÓI ĐÓ, ĐI LIỀN NGAY SAU CÂU ĐỘNG VIÊN PHẢI LÀ CÂU HỎI XÁC THỰC DỰ ÁN CỤ THỂ về '{proj_name}' (hỏi vai trò cá nhân thực tế, module ứng viên trực tiếp làm, hoặc thử thách kỹ thuật lớn nhất).\n"
+                            f"- BẮT BUỘC TRONG CÙNG LƯỢT NÓI ĐÓ, ĐI LIỀN NGAY SAU CÂU ĐỘNG VIÊN PHẢI LÀ CÂU HỎI XÁC THỰC DỰ ÁN CỤ THỂ về '{proj_name}' (hỏi vai trò cá nhân thực tế, phần việc ứng viên trực tiếp đảm nhận, hoặc thử thách lớn nhất đã vượt qua).\n"
                             f"- TUYỆT ĐỐI KHÔNG để câu động viên đứng đơn độc hay dừng lại chờ ứng viên. TUYỆT ĐỐI KHÔNG hỏi lại 'bạn sẵn sàng chưa'.\n"
                             f"- BẮT BUỘC PHÁT NGÔN 100% BẰNG TIẾNG VIỆT, TUYỆT ĐỐI KHÔNG NÓI TIẾNG ANH. Tối đa 2-3 câu nói tự nhiên, rõ ràng."
                         )
@@ -701,7 +704,7 @@ class InterviewContextManager:
                             f"HÀNH ĐỘNG: GHI NHẬN NGẮN VÀ BẮT ĐẦU NGAY GIAI ĐOẠN XÁC THỰC DỰ ÁN CV [CV_VERIFICATION].\n"
                             f"- Ứng viên hỏi hoặc chia sẻ ngoài luồng (như thời tiết, thời gian, chuyện phiếm...).\n"
                             f"- Hãy ghi nhận, giải đáp hoặc chuyển hướng siêu ngắn gọn trong ĐÚNG 1 CÂU (ví dụ: 'Chào bạn, chúng ta hãy cùng tập trung vào nội dung phỏng vấn hôm nay nhé:' hoặc 'Buổi phỏng vấn kéo dài khoảng 30 phút, để đảm bảo thời gian chúng ta hãy bắt đầu ngay nhé:').\n"
-                            f"- BẮT BUỘC TRONG CÙNG LƯỢT NÓI ĐÓ, ĐI LIỀN NGAY SAU ĐÓ PHẢI LÀ CÂU HỎI XÁC THỰC DỰ ÁN CỤ THỂ về '{proj_name}' (hỏi vai trò cá nhân, module ứng viên trực tiếp làm, hoặc thử thách kỹ thuật lớn nhất).\n"
+                            f"- BẮT BUỘC TRONG CÙNG LƯỢT NÓI ĐÓ, ĐI LIỀN NGAY SAU ĐÓ PHẢI LÀ CÂU HỎI XÁC THỰC DỰ ÁN CỤ THỂ về '{proj_name}' (hỏi vai trò cá nhân, phần việc ứng viên trực tiếp phụ trách, hoặc thử thách lớn nhất).\n"
                             f"- TUYỆT ĐỐI KHÔNG để câu chuyển tiếp đứng đơn độc hay buôn chuyện ngoài luồng. TUYỆT ĐỐI KHÔNG hỏi lại 'bạn sẵn sàng chưa'.\n"
                             f"- BẮT BUỘC PHÁT NGÔN 100% BẰNG TIẾNG VIỆT, TUYỆT ĐỐI KHÔNG NÓI TIẾNG ANH. Tối đa 2-3 câu nói tự nhiên, rõ ràng."
                         )
@@ -710,7 +713,7 @@ class InterviewContextManager:
                             f"HÀNH ĐỘNG: BẮT ĐẦU GIAI ĐOẠN XÁC THỰC DỰ ÁN CV [CV_VERIFICATION].\n"
                             f"- Ghi nhận ngắn gọn ứng viên đã sẵn sàng trong 1 câu.\n"
                             f"- Có thể dùng câu dẫn tự nhiên (ví dụ: 'Trước hết chúng ta cùng tìm hiểu về dự án {proj_name} trong CV của bạn nhé:').\n"
-                            f"- BẮT BUỘC ĐI LIỀN NGAY SAU ĐÓ LÀ CÂU HỎI XÁC THỰC DỰ ÁN CỤ THỂ (về vai trò trực tiếp của cá nhân ứng viên, kiến trúc kỹ thuật hoặc khó khăn công nghệ ứng viên đã tự giải quyết trong dự án).\n"
+                            f"- BẮT BUỘC ĐI LIỀN NGAY SAU ĐÓ LÀ CÂU HỎI XÁC THỰC DỰ ÁN CỤ THỂ (về vai trò trực tiếp của cá nhân ứng viên, phương pháp triển khai hoặc khó khăn/thử thách ứng viên đã tự giải quyết trong dự án/công việc).\n"
                             f"- TUYỆT ĐỐI KHÔNG để câu dẫn đứng đơn độc thành 1 lượt riêng lẻ.\n"
                             f"- BẮT BUỘC PHÁT NGÔN 100% BẰNG TIẾNG VIỆT, TUYỆT ĐỐI KHÔNG NÓI TIẾNG ANH. Tối đa 2-3 câu nói tự nhiên, rõ ràng."
                         )
@@ -722,19 +725,19 @@ class InterviewContextManager:
 
                     if is_not_ready:
                         directive = (
-                            f"HÀNH ĐỘNG: ĐỘNG VIÊN VÀ BẮT ĐẦU NGAY GIAI ĐOẠN KỸ THUẬT CHUYÊN MÔN [{self.current_state}].\n"
+                            f"HÀNH ĐỘNG: ĐỘNG VIÊN VÀ BẮT ĐẦU NGAY GIAI ĐOẠN ĐÁNH GIÁ CHUYÊN MÔN [{self.current_state}].\n"
                             f"- Ứng viên chia sẻ chưa sẵn sàng hoặc còn tâm lý lo lắng.\n"
                             f"- Hãy thấu hiểu và động viên khéo léo trong 1 câu ngắn ('Tôi hiểu bạn có thể còn bỡ ngỡ, nhưng do thời lượng có hạn, chúng ta cứ bình tĩnh bắt đầu luôn nhé:').\n"
-                            f"- BẮT BUỘC TRONG CÙNG LƯỢT NÓI ĐÓ, ĐI LIỀN NGAY SAU ĐÓ PHẢI LÀ CÂU HỎI KỸ THUẬT ĐẦU TIÊN về: {tech_skill}.\n"
+                            f"- BẮT BUỘC TRONG CÙNG LƯỢT NÓI ĐÓ, ĐI LIỀN NGAY SAU ĐÓ PHẢI LÀ CÂU HỎI CHUYÊN MÔN ĐẦU TIÊN về: {tech_skill}.\n"
                             f"- TUYỆT ĐỐI KHÔNG để câu động viên đứng đơn độc thành một lượt riêng lẻ. TUYỆT ĐỐI KHÔNG hỏi lại 'bạn sẵn sàng chưa'.\n"
                             f"- BẮT BUỘC PHÁT NGÔN 100% BẰNG TIẾNG VIỆT, TUYỆT ĐỐI KHÔNG NÓI TIẾNG ANH. Tối đa 2-3 câu nói tự nhiên, rõ ràng."
                         )
                     elif is_off_topic:
                         directive = (
-                            f"HÀNH ĐỘNG: GHI NHẬN NGẮN VÀ BẮT ĐẦU NGAY GIAI ĐOẠN KỸ THUẬT CHUYÊN MÔN [{self.current_state}].\n"
+                            f"HÀNH ĐỘNG: GHI NHẬN NGẮN VÀ BẮT ĐẦU NGAY GIAI ĐOẠN ĐÁNH GIÁ CHUYÊN MÔN [{self.current_state}].\n"
                             f"- Ứng viên hỏi hoặc chia sẻ ngoài luồng (như thời tiết, thời gian, chuyện phiếm...).\n"
                             f"- Hãy ghi nhận, giải đáp hoặc chuyển hướng siêu ngắn gọn trong ĐÚNG 1 CÂU (ví dụ: 'Chào bạn, chúng ta hãy cùng tập trung vào nội dung phỏng vấn hôm nay nhé:' hoặc 'Để đảm bảo thời lượng phỏng vấn, chúng ta hãy bắt đầu với phần chuyên môn nhé:').\n"
-                            f"- BẮT BUỘC TRONG CÙNG LƯỢT NÓI ĐÓ, ĐI LIỀN NGAY SAU ĐÓ PHẢI LÀ CÂU HỎI KỸ THUẬT ĐẦU TIÊN về: {tech_skill}.\n"
+                            f"- BẮT BUỘC TRONG CÙNG LƯỢT NÓI ĐÓ, ĐI LIỀN NGAY SAU ĐÓ PHẢI LÀ CÂU HỎI CHUYÊN MÔN ĐẦU TIÊN về: {tech_skill}.\n"
                             f"- TUYỆT ĐỐI KHÔNG để câu chuyển tiếp đứng đơn độc thành một lượt riêng lẻ. TUYỆT ĐỐI KHÔNG hỏi lại 'bạn sẵn sàng chưa'.\n"
                             f"- BẮT BUỘC PHÁT NGÔN 100% BẰNG TIẾNG VIỆT, TUYỆT ĐỐI KHÔNG NÓI TIẾNG ANH. Tối đa 2-3 câu nói tự nhiên, rõ ràng."
                         )
@@ -742,7 +745,7 @@ class InterviewContextManager:
                         directive = (
                             f"HÀNH ĐỘNG: CHUYỂN SANG GIAI ĐOẠN TIẾP THEO [{self.current_state}].\n"
                             f"- Ghi nhận ngắn gọn câu trả lời vừa rồi của ứng viên trong 1 câu.\n"
-                            f"- Có thể dùng câu dẫn chuyển tiếp tự nhiên, nhưng BẮT BUỘC ĐI LIỀN NGAY SAU ĐÓ PHẢI LÀ CÂU HỎI KỸ THUẬT MỞ ĐẦU về: {tech_skill}.\n"
+                            f"- Có thể dùng câu dẫn chuyển tiếp tự nhiên, nhưng BẮT BUỘC ĐI LIỀN NGAY SAU ĐÓ PHẢI LÀ CÂU HỎI CHUYÊN MÔN MỞ ĐẦU về: {tech_skill}.\n"
                             f"- TUYỆT ĐỐI KHÔNG để câu chuyển tiếp đứng đơn độc thành 1 lượt riêng lẻ.\n"
                             f"- BẮT BUỘC PHÁT NGÔN 100% BẰNG TIẾNG VIỆT, TUYỆT ĐỐI KHÔNG NÓI TIẾNG ANH. Tối đa 2-3 câu nói tự nhiên, rõ ràng."
                         )
@@ -786,23 +789,23 @@ class InterviewContextManager:
                     directive = (
                         f"HÀNH ĐỘNG: ĐẶT CÂU HỎI ĐÀO SÂU DỰ ÁN CV (FOLLOW-UP).\n"
                         f"- Câu trả lời vừa rồi của ứng viên về dự án còn ngắn hoặc chưa rõ đóng góp cá nhân.\n"
-                        f"- Hãy đặt một câu hỏi đào sâu ngắn gọn, xoáy vào phần việc CÁ NHÂN ứng viên trực tiếp thiết kế/viết code, hoặc cách xử lý một thử thách kỹ thuật cụ thể trong dự án.\n"
+                        f"- Hãy đặt một câu hỏi đào sâu ngắn gọn, xoáy vào phần việc CÁ NHÂN ứng viên trực tiếp phụ trách/thực hiện, hoặc cách xử lý một thử thách cụ thể trong dự án/chiến dịch.\n"
                         f"- BẮT BUỘC PHÁT NGÔN 100% BẰNG TIẾNG VIỆT, TUYỆT ĐỐI KHÔNG NÓI TIẾNG ANH."
                     )
                 else:
                     directive = (
                         f"HÀNH ĐỘNG: ĐẶT CÂU HỎI ĐÀO SÂU (FOLLOW-UP PROBE).\n"
                         f"- Câu trả lời vừa rồi của ứng viên cần làm rõ thêm về: {decision.reason or self.current_objective}.\n"
-                        f"- Hãy đặt một câu hỏi đào sâu ngắn gọn, xoáy vào cơ chế thực thi hoặc trade-off kỹ thuật cụ thể.\n"
+                        f"- Hãy đặt một câu hỏi đào sâu ngắn gọn, xoáy vào cơ chế thực thi, phương pháp luận hoặc trade-off chuyên môn cụ thể.\n"
                         f"- BẮT BUỘC PHÁT NGÔN 100% BẰNG TIẾNG VIỆT, TUYỆT ĐỐI KHÔNG NÓI TIẾNG ANH."
                     )
             elif action == AssessmentAction.ASK_NEW_QUESTION:
                 directive = (
-                    f"HÀNH ĐỘNG: CHUYỂN SANG KỸ NĂNG MỚI [{self.current_objective}].\n"
+                    f"HÀNH ĐỘNG: CHUYỂN SANG NỘI DUNG MỚI [{self.current_objective}].\n"
                     f"- CẤM TUYỆT ĐỐI: KHÔNG dùng câu 'Trong vai trò phỏng vấn viên, tôi không thể...', KHÔNG nhắc lại câu 'tôi đã giải thích rồi', KHÔNG đọc lại câu hỏi cũ, và KHÔNG đòi ứng viên trả lời câu hỏi cũ.\n"
                     f"- Ghi nhận ngắn gọn trong 1 câu (ví dụ: 'Không sao, tiếp theo chúng ta sẽ cùng tìm hiểu về {self.current_objective} nhé:').\n"
-                    f"- BẮT BUỘC ĐI LIỀN NGAY SAU ĐÓ PHẢI LÀ CÂU HỎI KỸ THUẬT CỤ THỂ về: {self.current_objective}.\n"
-                    f"- TOÀN BỘ LƯỢT NÓI CHỈ GỒM: 1 câu chuyển tiếp + 1 câu hỏi kỹ thuật mới duy nhất (tổng cộng đúng 2 câu ngắn, tuyệt đối không hỏi 2 câu hỏi trong cùng một lượt).\n"
+                    f"- BẮT BUỘC ĐI LIỀN NGAY SAU ĐÓ PHẢI LÀ CÂU HỎI CHUYÊN MÔN CỤ THỂ về: {self.current_objective}.\n"
+                    f"- TOÀN BỘ LƯỢT NÓI CHỈ GỒM: 1 câu chuyển tiếp + 1 câu hỏi chuyên môn mới duy nhất (tổng cộng đúng 2 câu ngắn, tuyệt đối không hỏi 2 câu hỏi trong cùng một lượt).\n"
                     f"- BẮT BUỘC PHÁT NGÔN 100% BẰNG TIẾNG VIỆT, TUYỆT ĐỐI KHÔNG NÓI TIẾNG ANH. Tối đa 2-3 câu nói tự nhiên, kết thúc bằng câu hỏi chuyên môn."
                 )
             elif action == AssessmentAction.COMPLETE_INTERVIEW:
@@ -1431,21 +1434,21 @@ CHỈ THỊ CỤ THỂ CHO PHÁT NGÔN TIẾP THEO CỦA BẠN:
             self.followups_in_state = 0
             self._select_next_objective()
             if self.language == "en":
-                reason = "Completed all core technical skills, advancing to Problem Solving."
+                reason = "Completed all core skills, advancing to Problem Solving."
                 directive = (
-                    "ACTION: START SYSTEM SCENARIO (PROBLEM SOLVING).\n"
-                    "- Acknowledge previous technical section in 1 brief sentence.\n"
-                    "- POSE A REAL-WORLD ENGINEERING PROBLEM SCENARIO (e.g. database connection pool exhaustion causing p99 latency spikes, payment race condition, or traffic spike failure).\n"
-                    "- Ask candidate to analyze root cause investigation and propose concrete architecture/fix.\n"
+                    "ACTION: START SITUATIONAL PROBLEM SOLVING (PROBLEM SOLVING).\n"
+                    "- Acknowledge previous assessment section in 1 brief sentence.\n"
+                    f"- POSE A REAL-WORLD SITUATIONAL PROBLEM SCENARIO relevant to '{self.job_title}' (e.g. operational crisis, urgent stakeholder dispute, sudden metric collapse, resource bottleneck, or system failure with specific constraints).\n"
+                    "- Ask candidate to analyze root cause investigation and propose concrete steps, mitigation, and trade-offs.\n"
                     "- STRICT REQUIREMENT: MUST SPEAK 100% IN ENGLISH ONLY. Maximum 2-3 sentences."
                 )
             else:
-                reason = "Hoàn thành tất cả kỹ năng kỹ thuật cốt lõi, chuyển sang Problem Solving."
+                reason = "Hoàn thành tất cả kỹ năng chuyên môn cốt lõi, chuyển sang Problem Solving."
                 directive = (
                     f"HÀNH ĐỘNG: BẮT ĐẦU GIAI ĐOẠN GIẢI QUYẾT TÌNH HUỐNG (PROBLEM SOLVING).\n"
-                    f"- Ghi nhận phần đánh giá kỹ thuật vừa rồi trong đúng 1 câu ngắn.\n"
-                    f"- ĐẶT NGAY MỘT BÀI TOÁN TÌNH HUỐNG THỰC TẾ (ví dụ: database connection pool bị cạn kiệt khiến p99 latency tăng vọt, lỗi race condition khi xử lý thanh toán đồng thời, hoặc hệ thống bị sập do traffic spike gấp 10 lần).\n"
-                    f"- Yêu cầu ứng viên phân tích các bước tìm nguyên nhân gốc rễ và đề xuất giải pháp xử lý.\n"
+                    f"- Ghi nhận phần đánh giá chuyên môn vừa rồi trong đúng 1 câu ngắn.\n"
+                    f"- ĐẶT NGAY MỘT BÀI TOÁN TÌNH HUỐNG THỰC TẾ phù hợp với vị trí '{self.job_title}' (ví dụ: sự cố nghiệp vụ phát sinh, khủng hoảng vận hành, sai lệch số liệu ngân sách, khách hàng khiếu nại gay gắt, hoặc lỗi hệ thống có ràng buộc cụ thể).\n"
+                    f"- Yêu cầu ứng viên phân tích các bước tìm nguyên nhân gốc rễ và đề xuất giải pháp xử lý cùng trade-off.\n"
                     f"- TUYỆT ĐỐI KHÔNG hỏi lý thuyết đơn thuần và KHÔNG hỏi xin phép ứng viên.\n"
                     f"- BẮT BUỘC PHÁT NGÔN 100% BẰNG TIẾNG VIỆT, TUYỆT ĐỐI KHÔNG NÓI TIẾNG ANH. Tối đa 2-3 câu nói rõ ràng kịch bản sự cố."
                 )

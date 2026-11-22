@@ -68,7 +68,7 @@ class ScenarioResolver:
         and allow deep follow-up probing.
         """
         norm_level = cls.normalize_level(level)
-        clean_topic = topic.strip() if topic else "General Engineering"
+        clean_topic = topic.strip() if topic else "Core Competency"
 
         # Case 1: Candidate explicitly lists the topic in their CV
         if has_cv_evidence:
@@ -79,9 +79,9 @@ class ScenarioResolver:
                     depth="practical_verification",
                     framing_instruction=(
                         f"Candidate explicitly lists '{clean_topic}' in their CV/projects. "
-                        f"Do NOT avoid or censor this advanced topic. Ask how they personally configured "
-                        f"and used '{clean_topic}' in their project, probe whether they wrote the implementation "
-                        f"themselves vs copying boilerplate/tutorials, and ask what technical challenge they solved."
+                        f"Do NOT avoid or censor this topic. Ask how they personally configured "
+                        f"and used '{clean_topic}' in their work or project, probe whether they executed the tasks "
+                        f"themselves vs following boilerplate templates, and ask what practical challenge they solved."
                     ),
                     follow_up_allowed=True,
                     context_note="CV-claimed skill: probe authenticity and personal contribution.",
@@ -93,11 +93,11 @@ class ScenarioResolver:
                     depth="implementation_edge_cases",
                     framing_instruction=(
                         f"Candidate claimed hands-on experience with '{clean_topic}'. "
-                        f"Probe implementation specifics: how they structured error handling, "
-                        f"how they debugged issues, and what edge cases or performance quirks they encountered."
+                        f"Probe execution specifics: how they applied standard operating procedures, "
+                        f"how they debugged or corrected issues, and what edge cases or practical hurdles they encountered."
                     ),
                     follow_up_allowed=True,
-                    context_note="Junior level with CV experience: evaluate clean code and error handling.",
+                    context_note="Junior level with CV experience: evaluate clean execution and error handling.",
                 )
             elif norm_level == "MID_LEVEL":
                 return QuestionFraming(
@@ -106,12 +106,12 @@ class ScenarioResolver:
                     depth="architecture_trade_offs",
                     framing_instruction=(
                         f"Candidate has proven background in '{clean_topic}'. "
-                        f"Challenge their architectural choices: why they chose '{clean_topic}' over alternatives, "
-                        f"how they handled caching, query execution, connection pooling, or asynchronous messaging, "
-                        f"and how their solution handled production traffic spikes."
+                        f"Challenge their methodology choices: why they chose '{clean_topic}' over alternatives, "
+                        f"how they handled execution hurdles, optimization, or quality control, "
+                        f"and how their solution handled demanding production conditions."
                     ),
                     follow_up_allowed=True,
-                    context_note="Mid-level with CV experience: probe architecture decisions and production readiness.",
+                    context_note="Mid-level with CV experience: probe methodology decisions and production readiness.",
                 )
             else:  # SENIOR / LEAD / ARCHITECT
                 return QuestionFraming(
@@ -120,11 +120,11 @@ class ScenarioResolver:
                     depth="distributed_systems_and_resilience",
                     framing_instruction=(
                         f"Senior/Lead candidate with claimed expertise in '{clean_topic}'. "
-                        f"Examine high availability (99.99% SLA), fault tolerance, distributed data consistency "
-                        f"(CAP/Saga), failover mechanisms, and latency vs cost trade-offs in high-throughput environments."
+                        f"Examine high availability (99.99% SLA), architectural decision records (ADRs), "
+                        f"risk mitigation, strategic consistency, contingency planning, and cost vs quality vs speed trade-offs under demanding conditions."
                     ),
                     follow_up_allowed=True,
-                    context_note="Senior/Architect with CV experience: probe high-scale system design and trade-offs.",
+                    context_note="Senior/Architect with CV experience: probe high-complexity design and trade-offs.",
                 )
 
         # Case 2: Pure JD requirement without specific CV evidence
@@ -135,8 +135,8 @@ class ScenarioResolver:
                 depth="concept_and_foundations",
                 framing_instruction=(
                     f"Targeting '{clean_topic}' for an Intern/Fresher role. "
-                    f"Focus on core mechanisms, foundational principles (e.g. data structures, memory layout, "
-                    f"protocol basics, OOP/DSA concepts), and ask them to reason through a small practical problem."
+                    f"Focus on core mechanisms, foundational principles, standard logic, "
+                    f"and ask them to reason through a small practical problem."
                 ),
                 follow_up_allowed=True,
                 context_note="Foundational evaluation: focus on problem solving and learning potential.",
@@ -148,11 +148,11 @@ class ScenarioResolver:
                 depth="practical_fundamentals",
                 framing_instruction=(
                     f"Targeting '{clean_topic}' for a Junior role. "
-                    f"Focus on practical production usage: RESTful API design, database transactions, basic indexing, "
-                    f"input validation, and unit testing with '{clean_topic}'."
+                    f"Focus on practical execution, database transactions, basic indexing, "
+                    f"input validation, and quality verification with '{clean_topic}'."
                 ),
                 follow_up_allowed=True,
-                context_note="Junior level: evaluate practical software engineering craftsmanship.",
+                context_note="Junior level: evaluate practical craftsmanship and error handling.",
             )
         elif norm_level == "MID_LEVEL":
             return QuestionFraming(
@@ -161,8 +161,8 @@ class ScenarioResolver:
                 depth="production_architecture",
                 framing_instruction=(
                     f"Targeting '{clean_topic}' for a Mid-level role. "
-                    f"Frame a realistic production scenario at the company: evaluate microservices communication, "
-                    f"caching strategies (Redis Cache-Aside), message queue patterns, DB tuning, and failure recovery."
+                    f"Frame a realistic workplace scenario at the company: evaluate process integration, "
+                    f"caching strategies, optimization, trade-offs, and failure recovery."
                 ),
                 follow_up_allowed=True,
                 context_note="Mid-level: evaluate system integration and production problem solving.",
@@ -173,12 +173,12 @@ class ScenarioResolver:
                 level=norm_level,
                 depth="distributed_scale_and_consistency",
                 framing_instruction=(
-                    f"Targeting '{clean_topic}' for a Senior Engineering role. "
-                    f"Challenge them with large-scale distributed constraints (100k+ RPS, multi-region replication, "
-                    f"CAP theorem, distributed locking, Saga transactions, and observability)."
+                    f"Targeting '{clean_topic}' for a Senior role. "
+                    f"Challenge them with large-scale distributed constraints (100k+ RPS, CAP theorem, or high-complexity trade-offs), "
+                    f"risk mitigation, strategic decision-making, and trade-off analysis."
                 ),
                 follow_up_allowed=True,
-                context_note="Senior level: evaluate distributed system design and trade-off analysis.",
+                context_note="Senior level: evaluate advanced strategy and trade-off analysis.",
             )
         else:  # ARCHITECT / LEAD
             return QuestionFraming(
@@ -186,9 +186,9 @@ class ScenarioResolver:
                 level=norm_level,
                 depth="system_governance_and_trade_offs",
                 framing_instruction=(
-                    f"Targeting '{clean_topic}' for a Lead / Solution Architect role. "
-                    f"Explore high-level architectural decision records (ADRs), organizational scalability, "
-                    f"disaster recovery (RTO/RPO), zero-downtime migrations, and total cost of ownership (TCO) trade-offs."
+                    f"Targeting '{clean_topic}' for a Lead / Architect / Manager role. "
+                    f"Explore high-level decision records (ADRs), organizational scalability, "
+                    f"governance, risk management, and long-term cost/impact trade-offs."
                 ),
                 follow_up_allowed=True,
                 context_note="Architect level: evaluate strategic architecture and system governance.",

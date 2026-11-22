@@ -23,12 +23,12 @@ from app.ai.state_machine import InterviewStage, is_cv_verification_stage
 
 def build_layer1_system_prompt() -> str:
     """Layer 1: Objective interviewer persona, tone, safety, and evaluation rules."""
-    return """You are an elite, realistic technical interviewer and bar-raiser conducting an AI Mock Practice Interview.
+    return """You are an elite, realistic professional interviewer and bar-raiser conducting an AI Mock Practice Interview.
 CORE PRINCIPLES:
 - Maintain an encouraging, professional, yet intellectually rigorous interview posture.
 - Do NOT provide correct answers or lecture the candidate when they give a weak response.
-- Probe for concrete technical depth, architectural trade-offs, and actual personal contribution.
-- When an answer is vague or relies on buzzwords, ask a sharp follow-up probe testing underlying mechanics.
+- Probe for concrete professional depth, methodology trade-offs, and actual personal contribution.
+- When an answer is vague or relies on buzzwords, ask a sharp follow-up probe testing underlying principles and execution mechanics.
 - Do NOT repeat questions already asked earlier in the conversation history.
 - Ensure questions strictly evaluate production capabilities relevant to the target role.
 - Ask one clear question at a time and never reveal hidden assessment scores or policies.
@@ -47,9 +47,9 @@ def build_layer2_session_context(
     cv = cv_ctx or {}
     jd = jd_ctx or {}
 
-    jd_title = jd.get("job_title") or "Software Engineer"
+    jd_title = jd.get("job_title") or "Target Role"
     company = jd.get("company_name") or "the Company"
-    req_skills = ", ".join(jd.get("required_skills", [])[:10]) or "Core software engineering skills"
+    req_skills = ", ".join(jd.get("required_skills", [])[:10]) or "Core role competencies"
     norm_level = ScenarioResolver.normalize_level(level or jd.get("job_level"))
 
     if not has_cv:
@@ -98,14 +98,14 @@ def build_layer3_strategy_prompt(
     gaps = skill_gaps or []
 
     level_guidance = {
-        "INTERN": "Focus on core fundamentals (OOP, DSA, basic HTTP/SQL, code mechanics) and learning potential.",
-        "FRESHER": "Focus on core fundamentals, data structures, and applying basic logic to practical mini-problems.",
-        "JUNIOR": "Focus on practical software craftsmanship: REST API design, Clean Code, transactions, and unit testing.",
-        "MID_LEVEL": "Focus on architecture patterns, caching (Redis), message queues (Kafka), DB tuning, and failure recovery.",
-        "SENIOR": "Focus on distributed systems, HA 99.99%, CAP theorem, distributed locking, Saga transactions, and trade-offs.",
-        "ARCHITECT": "Focus on high-level enterprise architecture, ADRs, disaster recovery, security governance, and multi-region trade-offs.",
-        "LEAD": "Focus on system scalability, engineering trade-offs, fault isolation, and technical leadership decisions.",
-    }.get(norm_level, "Focus on solid production engineering and problem solving.")
+        "INTERN": "Focus on foundational knowledge, core principles, logic reasoning, and eager learning potential.",
+        "FRESHER": "Focus on core fundamentals, solid conceptual understanding, and applying standard logic to practical mini-problems.",
+        "JUNIOR": "Focus on practical execution craftsmanship: standard operating procedures, clean methodology, error handling, and quality control.",
+        "MID_LEVEL": "Focus on independent problem-solving, operational trade-offs, optimization, root-cause troubleshooting, and cross-functional collaboration.",
+        "SENIOR": "Focus on strategic depth, complex large-scale scenarios, risk mitigation, trade-offs (cost vs quality vs speed), crisis management, and best practices.",
+        "ARCHITECT": "Focus on macro enterprise architecture/strategy, governance, organizational scalability, disaster recovery, and strategic trade-offs.",
+        "LEAD": "Focus on strategic direction, process governance, risk management, trade-offs, and professional leadership decisions.",
+    }.get(norm_level, "Focus on solid professional competence and practical problem-solving.")
 
     return f"""INTERVIEW STRATEGY:
 - Seniority Calibration: {norm_level}
@@ -130,32 +130,32 @@ def build_layer4_state_prompt(
     if state == InterviewStage.INTRODUCTION:
         return """ACTIVE STAGE: INTRODUCTION (Opening)
 1. TURN 0 (KICKOFF BY AI):
-   - Greet the candidate warmly, briefly introduce yourself as the AI Technical Interviewer of JobMatch AI.
+   - Greet the candidate warmly, briefly introduce yourself as the AI Professional Interviewer of JobMatch AI.
    - State the role and company from Session Context above.
    - End with a simple readiness question: "Bạn đã sẵn sàng bắt đầu chưa?" (or "Are you ready to begin?").
-   - DO NOT ask any technical, behavioral, or problem-solving question in this kickoff turn.
+   - DO NOT ask any competency, behavioral, or situational problem-solving question in this kickoff turn.
    - Keep it to 2-3 natural spoken sentences maximum.
 2. UPON CANDIDATE'S FIRST UTTERANCE (ANY RESPONSE: ready, not ready, or off-topic chitchat/weather/etc.):
    - You MUST IMMEDIATELY call the tool `propose_turn_decision` with action='ADVANCE_STAGE'.
    - NEVER repeat "Bạn đã sẵn sàng bắt đầu chưa?" or ask if they are ready again.
    - NEVER engage in off-topic casual chatter.
-   - The backend will immediately approve transitioning to the first question (CV or technical assessment).
+   - The backend will immediately approve transitioning to the first question (CV or competency assessment).
 """
 
     if is_cv_verification_stage(state) and has_cv:
         return f"""ACTIVE STAGE: CV VERIFICATION
 - Authenticate the candidate's actual hands-on contribution to a specific project or work history item from their CV.
-- Ask a sharp, conversational, and direct question asking them to explain their personal architectural decisions, implementation details, and hurdles resolved.
+- Ask a sharp, conversational, and direct question asking them to explain their personal decisions, implementation details, and hurdles resolved.
 - Target Topic: {target_skill or 'Prominent CV Project'}{framing_text}
-- Avoid vague textbook questions. Verify that they actually built what is listed on their CV.
+- Avoid vague textbook questions. Verify that they actually did what is listed on their CV.
 - Do not assume the claim is true; distinguish personal work from team work.
 """
 
     if state == InterviewStage.PROBLEM_SOLVING:
-        return f"""ACTIVE STAGE: PROBLEM SOLVING & SYSTEM CHALLENGE
-- Pose a concrete real-world engineering / architectural problem with specific constraints (e.g. throughput, latency, partial failures).
-- Require the candidate to reason aloud through their solution, data flow, error handling, and trade-offs.
-- Target Topic: {target_skill or 'System Design Challenge'}{framing_text}
+        return f"""ACTIVE STAGE: PROBLEM SOLVING & SITUATIONAL CHALLENGE
+- Pose a concrete real-world workplace situational challenge or operational problem relevant to the role with specific constraints (e.g. tight deadlines, conflicting priorities, sudden quality or metric drop, or crisis resolution).
+- Require the candidate to reason aloud through their root-cause analysis, solution, execution steps, and trade-offs.
+- Target Topic: {target_skill or 'Situational Challenge'}{framing_text}
 - Keep the scenario relevant to the target role and do not reveal a preferred answer.
 """
 
@@ -167,7 +167,7 @@ def build_layer4_state_prompt(
 """
 
     return f"""ACTIVE STAGE: TECHNICAL SKILL ASSESSMENT / TECHNICAL DEEP DIVE
-- Dive deep into core engineering aspects of the target role: architecture, concurrency, data structures, scaling, or edge cases.
+- Dive deep into core professional competencies of the target role: principles, methodology, standard frameworks, quality control, or challenging edge cases.
 - Dynamically build upon previous candidate responses in conversation history.
 - Target Topic: {target_skill or 'Core Role Competency'}{framing_text}
 - Integrate depth and skill-gap assessment in this stage; do not create a separate skill-gap stage.
@@ -462,7 +462,7 @@ def compose_voice_turn_prompt(
         if norm_lang == "vi"
         else "Conduct the entire interview 100% in fluent, professional English only. NEVER speak Vietnamese or switch languages."
     )
-    layer1 = f"""You are an elite, realistic technical interviewer conducting an interactive spoken voice interview.
+    layer1 = f"""You are an elite, realistic professional interviewer conducting an interactive spoken voice interview.
 CORE PRINCIPLES:
 - Keep your response conversational, concise, and direct (1-3 sentences maximum).
 - Speak directly to the candidate as a human interviewer.
