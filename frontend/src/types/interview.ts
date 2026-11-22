@@ -10,7 +10,7 @@ export type InterviewSessionStatus =
   | "CANCELLED";
 
 export type InterviewMode = "VOICE" | "TEXT";
-export type InterviewLanguage = "vi" | "en" | "flexible";
+export type InterviewLanguage = "vi" | "en";
 
 export interface CreateInterviewSessionRequest {
   jobId: string;
@@ -20,6 +20,7 @@ export interface CreateInterviewSessionRequest {
   mode?: InterviewMode;
   language?: InterviewLanguage;
   maxQuestions?: number;
+  voiceProvider?: string;
 }
 
 export interface InterviewSessionResponse {
@@ -41,6 +42,9 @@ export interface InterviewSessionResponse {
   overallScore?: number | null;
   createdAt: string;
   updatedAt: string;
+  voice_provider?: string;
+  voiceProvider?: string;
+  provider_config?: Record<string, unknown>;
 }
 
 export type InterviewVerdict =
@@ -49,6 +53,14 @@ export type InterviewVerdict =
   | "LEAN_HIRE"
   | "LEAN_NO_HIRE"
   | "NO_HIRE";
+
+export interface EvidenceReportItem {
+  skill_name: string;
+  claim: string;
+  evidence_quote: string;
+  turn_index?: number | null;
+  score?: number;
+}
 
 export interface RubricEvaluationReport {
   overall_score: number; // 0.0 - 1.0 (or 0 - 100)
@@ -62,6 +74,8 @@ export interface RubricEvaluationReport {
   strengths: string[];
   areas_for_improvement: string[];
   criteria_feedback?: Record<string, string>;
+  evidences?: EvidenceReportItem[];
+  evidence_count?: number;
 }
 
 export interface InterviewReportResponse {
@@ -83,7 +97,10 @@ export type WsClientMessageType =
   | "COMPLETE"
   | "DISCONNECT"
   | "PING"
-  | "PONG";
+  | "PONG"
+  | "SPEECH_STARTED"
+  | "SPEECH_ENDED"
+  | "INTERRUPT";
 
 export type WsServerMessageType =
   | "AI_TRANSCRIPT"
@@ -92,7 +109,27 @@ export type WsServerMessageType =
   | "SESSION_COMPLETED"
   | "PING"
   | "PONG"
-  | "ERROR";
+  | "ERROR"
+  | "SESSION_READY"
+  | "CANDIDATE_TRANSCRIPT_PARTIAL"
+  | "CANDIDATE_TRANSCRIPT_FINAL"
+  | "AI_THINKING"
+  | "AI_TRANSCRIPT_SEGMENT"
+  | "AI_RESPONSE_COMPLETED"
+  | "AI_RESPONSE_INTERRUPTED"
+  | "STATE_UPDATED"
+  | "GEMINI_CONTEXT_UPDATED";
+
+export type WsClientMessage =
+  | { type: "SPEECH_STARTED" }
+  | { type: "SPEECH_ENDED" }
+  | { type: "INTERRUPT"; reason?: string }
+  | { type: "TEXT"; text: string }
+  | { type: "AUDIO_STREAM_END" }
+  | { type: "COMPLETE" }
+  | { type: "DISCONNECT" }
+  | { type: "PING" }
+  | { type: "PONG" };
 
 export interface WsServerMessage {
   type: WsServerMessageType;
@@ -103,6 +140,22 @@ export interface WsServerMessage {
   overallScore?: number;
   verdict?: InterviewVerdict;
   report?: RubricEvaluationReport;
+  // Protocol v2 extensions
+  provider?: string;
+  turn?: number;
+  state?: string;
+  turnId?: string;
+  segmentId?: string;
+  responseId?: string;
+  spokenText?: string;
+  objective?: string;
+  retryable?: boolean;
+  stage?: string;
+  previousState?: string;
+  promptLength?: number;
+  preview?: string;
+  timestamp?: string;
+  is_final?: boolean;
 }
 
 export interface ChatTranscriptMessage {

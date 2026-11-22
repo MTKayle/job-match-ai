@@ -6,7 +6,9 @@ build-backend = "setuptools.build_meta"
 name = "jobmatch-interview-service"
 version = "0.1.0"
 description = "Standalone AI Mock / Practice Interview Service for JobMatch AI"
-requires-python = ">=3.12"
+# Keep this service on a supported Python release.  The local VieNeu runtime
+# is managed separately in its own virtual environment.
+requires-python = ">=3.12,<3.14"
 dependencies = [
   "alembic>=1.13,<2",
   "asyncpg>=0.29,<1",
@@ -35,3 +37,11 @@ include = ["app*"]
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+markers = [
+  "e2e: Complete opaque-box E2E voice interview suite",
+  "tier1: Tier 1 isolated feature tests",
+  "tier2: Tier 2 boundary and corner case tests",
+  "tier3: Tier 3 cross-feature combination tests",
+  "tier4: Tier 4 real-world application scenario tests",
+  "tier5: Tier 5 adversarial stress and chaos tests",
+]

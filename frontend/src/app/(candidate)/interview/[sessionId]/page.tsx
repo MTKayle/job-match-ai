@@ -7,7 +7,20 @@ import { getInterviewSessionApi } from "@/lib/api/interview";
 import { useAudioPlayer } from "@/hooks/useAudioPlayer";
 import { useAudioRecorder } from "@/hooks/useAudioRecorder";
 import { useInterviewSocket } from "@/hooks/useInterviewSocket";
+import { useVAD } from "@/hooks/useVAD";
 import { InterviewSessionResponse, RubricEvaluationReport } from "@/types";
+
+const STAGE_DISPLAY_NAMES: Record<string, string> = {
+  INTRODUCTION: "1. Giới thiệu",
+  CV_VERIFICATION: "2. Xác thực CV",
+  ROLE_ALIGNMENT: "3. Mục tiêu vị trí",
+  TECHNICAL_DEEP_DIVE: "4. Chuyên sâu kỹ thuật",
+  SKILL_GAP_PROBING: "5. Khảo sát kỹ năng",
+  PROBLEM_SOLVING: "6. Xử lý tình huống",
+  BEHAVIORAL: "7. Câu hỏi hành vi (STAR)",
+  CLOSING: "8. Tổng kết & Q&A",
+  COMPLETED: "9. Hoàn thành",
+};
 import {
   Sparkles,
   Mic,
@@ -57,46 +70,35 @@ export default function LiveInterviewSessionPage({
   const [isEvaluating, setIsEvaluating] = useState(false); // Đang chờ AI chấm điểm Rubric
   const [evaluationTimeoutWarning, setEvaluationTimeoutWarning] = useState(false);
   const [isDoneSpeakingSent, setIsDoneSpeakingSent] = useState(false);
+  const [showDoneConfirmation, setShowDoneConfirmation] = useState(false); // Hybrid VAD: hiển thị thanh hỏi đã nói xong chưa
   const [completedReport, setCompletedReport] = useState<RubricEvaluationReport | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const doneSpeakingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const hasAutoStartedRef = useRef(false);
+  const hasCandidateSpokenInTurnRef = useRef(false);
+  // Ignore microphone-onset VAD control events until the interviewer has
+  // actually delivered audio. Raw mic frames still flow to STT, so a candidate
+  // who speaks early is not discarded.
+  const hasReceivedAiAudioRef = useRef(false);
 
-  // 1. Audio Player for 24kHz PCM from Gemini Live
+  // 1. Audio Player for 24kHz PCM from Gemini Live / EdgeTTS
   const audioPlayer = useAudioPlayer(24000);
 
-  // 2. Audio Recorder for 16kHz PCM to send to Gemini Live
-  // Stable ref for sending audio chunks over WebSocket
-  const sendAudioChunkRef = useRef<(chunk: ArrayBuffer) => void>(() => {});
-  const handleAudioChunk = useCallback((chunk: ArrayBuffer) => {
-    sendAudioChunkRef.current(chunk);
-  }, []);
-
-  const audioRecorder = useAudioRecorder({
-    onAudioChunk: handleAudioChunk,
-    targetSampleRate: 16000,
-  });
-
-  const {
-    startRecording,
-    stopRecording,
-    toggleMute,
-    isRecording,
-    isMuted,
-    audioLevel,
-  } = audioRecorder;
-
-  // 3. WebSocket Connection
+  // 2. WebSocket Connection (Protocol v2)
   const socket = useInterviewSocket({
     sessionId,
     token,
     enabled: Boolean(token),
-    onAiAudioChunk: (chunk) => {
-      audioPlayer.queueAudioChunk(chunk);
+    onAiAudioChunk: (chunk, responseId) => {
+      hasReceivedAiAudioRef.current = true;
+      audioPlayer.queueAudioChunk(chunk, responseId);
     },
     onInterrupt: () => {
       audioPlayer.stopImmediately();
+    },
+    onAiResponseInterrupted: (responseId) => {
+      audioPlayer.cancelResponse(responseId);
     },
     onSessionCompleted: (report) => {
       setIsEvaluating(false);
@@ -114,10 +116,155 @@ export default function LiveInterviewSessionPage({
     },
   });
 
-  // Keep sendAudioChunk ref updated
+  // Stable references for VAD callbacks to prevent stale closures
+  const isAudioPlayingRef = useRef(audioPlayer.isPlaying);
+  const aiSpeechStartTimeRef = useRef<number>(0);
+  const lastAiSpeechEndTimeRef = useRef<number>(0);
+  const hasCandidateSpeechActiveRef = useRef<boolean>(false);
+
   useEffect(() => {
+    if (audioPlayer.isPlaying && !isAudioPlayingRef.current) {
+      aiSpeechStartTimeRef.current = Date.now();
+      setShowDoneConfirmation(false);
+      hasCandidateSpokenInTurnRef.current = false;
+    } else if (!audioPlayer.isPlaying && isAudioPlayingRef.current) {
+      aiSpeechStartTimeRef.current = 0;
+      lastAiSpeechEndTimeRef.current = Date.now();
+    }
+    isAudioPlayingRef.current = audioPlayer.isPlaying;
+  }, [audioPlayer.isPlaying]);
+
+  const sendInterruptRef = useRef(socket.sendInterrupt);
+  const sendSpeechStartedRef = useRef(socket.sendSpeechStarted);
+  const sendSpeechEndedRef = useRef(socket.sendSpeechEnded);
+  const sendAudioChunkRef = useRef(socket.sendAudioChunk);
+  const stopPlayerRef = useRef(audioPlayer.stopImmediately);
+
+  useEffect(() => {
+    sendInterruptRef.current = socket.sendInterrupt;
+    sendSpeechStartedRef.current = socket.sendSpeechStarted;
+    sendSpeechEndedRef.current = socket.sendSpeechEnded;
     sendAudioChunkRef.current = socket.sendAudioChunk;
-  }, [socket.sendAudioChunk]);
+    stopPlayerRef.current = audioPlayer.stopImmediately;
+  }, [
+    socket.sendInterrupt,
+    socket.sendSpeechStarted,
+    socket.sendSpeechEnded,
+    socket.sendAudioChunk,
+    audioPlayer.stopImmediately,
+  ]);
+
+  // 3. Client-Side VAD for Speech Boundary Detection & Level 1 Barge-In with Acoustic Echo Suppression
+  const vad = useVAD(
+    {
+      onSpeechStarted: useCallback((rms?: number) => {
+        // Nghiệp vụ phỏng vấn: Vô hiệu hóa Barge-in (Không cho phép ngắt lời AI khi AI đang nói)
+        if (isAudioPlayingRef.current) {
+          hasCandidateSpeechActiveRef.current = false;
+          return;
+        }
+
+        const now = Date.now();
+        const currentRms = rms ?? 0;
+
+        // Post-AI playback acoustic reverberation / echo suppression (500ms room tail window)
+        const postAiDuration = now - lastAiSpeechEndTimeRef.current;
+        if (lastAiSpeechEndTimeRef.current > 0 && postAiDuration < 500 && currentRms < 0.06) {
+          console.log(
+            `[VAD] Suppressed post-playback room echo (${postAiDuration}ms, RMS: ${currentRms.toFixed(3)}).`
+          );
+          hasCandidateSpeechActiveRef.current = false;
+          return;
+        }
+
+        if (hasReceivedAiAudioRef.current) {
+          hasCandidateSpeechActiveRef.current = true;
+          hasCandidateSpokenInTurnRef.current = true;
+          // Hide confirmation prompt immediately if candidate speaks/resumes speaking
+          setShowDoneConfirmation(false);
+          sendSpeechStartedRef.current();
+        } else {
+          hasCandidateSpeechActiveRef.current = false;
+          console.debug("[VAD] Ignoring microphone-onset SPEECH_STARTED before AI audio.");
+        }
+      }, []),
+
+      onSpeechEnded: useCallback((reason?: "SILENCE" | "MAX_DURATION" | "MANUAL") => {
+        if (!hasCandidateSpeechActiveRef.current && !hasCandidateSpokenInTurnRef.current) {
+          // Suppressed echo event; ignore to avoid spurious CANDIDATE_SPEECH_ENDED signals
+          return;
+        }
+
+        if (reason === "SILENCE") {
+          // HYBRID VAD: Do NOT auto-finalize turn on silence!
+          // Show subtle floating confirmation bar prompting candidate if they are finished.
+          // If candidate resumes speaking, onSpeechStarted will hide it automatically.
+          console.log("[VAD] 1.5s silence detected -> Showing confirmation prompt.");
+          setShowDoneConfirmation(true);
+          return;
+        }
+
+        // For MAX_DURATION or MANUAL (e.g. forced by user action):
+        hasCandidateSpeechActiveRef.current = false;
+        hasCandidateSpokenInTurnRef.current = false;
+        setShowDoneConfirmation(false);
+        console.log(`[VAD] Candidate speech ended (reason: ${reason || "SILENCE"}).`);
+        sendSpeechEndedRef.current();
+        setIsDoneSpeakingSent(true);
+        if (doneSpeakingTimeoutRef.current) clearTimeout(doneSpeakingTimeoutRef.current);
+        doneSpeakingTimeoutRef.current = setTimeout(() => {
+          setIsDoneSpeakingSent(false);
+        }, 2500);
+      }, []),
+
+      onSpeechChunk: useCallback((chunk: ArrayBuffer) => {
+        // Khi AI đang nói, barge-in bị tắt: bỏ qua toàn bộ audio từ microphone
+        if (isAudioPlayingRef.current) {
+          return;
+        }
+        if (!hasCandidateSpeechActiveRef.current) {
+          return;
+        }
+        // Stream pre-speech flushed buffer and active speech frames to WebSocket
+        sendAudioChunkRef.current(chunk);
+      }, []),
+    },
+    {
+      silenceDurationMs: 1500, // 1.5s silence threshold before prompting confirmation
+      minSpeechDurationMs: 150,
+      preSpeechBufferMs: 250,
+      maxTurnDurationMs: 120000,
+      energyThreshold: 0.035,
+      zcrThreshold: 0.12,
+    }
+  );
+
+  // 4. Audio Recorder for 16kHz PCM to feed to VAD
+  const handleAudioChunk = useCallback(
+    (chunk: ArrayBuffer) => {
+      // Khi AI đang nói, barge-in bị tắt: không đưa audio vào VAD
+      if (isAudioPlayingRef.current) {
+        return;
+      }
+      const int16 = new Int16Array(chunk);
+      vad.processAudioChunk(int16);
+    },
+    [vad.processAudioChunk]
+  );
+
+  const audioRecorder = useAudioRecorder({
+    onAudioChunk: handleAudioChunk,
+    targetSampleRate: 16000,
+  });
+
+  const {
+    startRecording,
+    stopRecording,
+    toggleMute,
+    isRecording,
+    isMuted,
+    audioLevel,
+  } = audioRecorder;
 
   // Load Session and Token
   useEffect(() => {
@@ -170,23 +317,22 @@ export default function LiveInterviewSessionPage({
 
   const disconnectRef = useRef(socket.disconnect);
   const stopRecordingRef = useRef(stopRecording);
-  const stopPlayerRef = useRef(audioPlayer.stopImmediately);
 
   useEffect(() => {
     disconnectRef.current = socket.disconnect;
     stopRecordingRef.current = stopRecording;
-    stopPlayerRef.current = audioPlayer.stopImmediately;
-  }, [socket.disconnect, stopRecording, audioPlayer.stopImmediately]);
+  }, [socket.disconnect, stopRecording]);
 
   // Strict unmount cleanup: runs ONLY once when navigating away from the page
   useEffect(() => {
     return () => {
-      console.log("[LiveInterview] Page unmounting - releasing microphone, player, and socket.");
+      console.log("[LiveInterview] Page unmounting - releasing microphone, player, VAD, and socket.");
+      vad.resetVAD();
       stopRecordingRef.current();
       stopPlayerRef.current();
       disconnectRef.current();
     };
-  }, []);
+  }, [vad.resetVAD]);
 
   // Timeout warning if AI evaluation takes longer than 20 seconds
   useEffect(() => {
@@ -223,63 +369,57 @@ export default function LiveInterviewSessionPage({
     }
   };
 
-  // 2. Action: "Tôi đã nói xong"
-  const handleDoneSpeaking = () => {
+  // 2. Action: "Xác nhận nói xong" (Manual turn finalization override via Space or Button)
+  const handleConfirmDoneSpeaking = useCallback(() => {
     if (socket.status !== "CONNECTED") return;
-    userHasSpokenRef.current = false;
-    if (silenceTimerRef.current) {
-      clearTimeout(silenceTimerRef.current);
-      silenceTimerRef.current = null;
-    }
-    socket.sendAudioStreamEnd();
+    if (audioPlayer.isPlaying) return; // Không nộp lượt trong lúc AI đang nói
+
+    console.log("[VoiceInterview] Candidate confirmed turn completion (Space/Button).");
+    setShowDoneConfirmation(false);
+    hasCandidateSpeechActiveRef.current = false;
+    hasCandidateSpokenInTurnRef.current = false;
+
+    sendSpeechEndedRef.current();
+    vad.resetVAD();
+
     setIsDoneSpeakingSent(true);
-    if (doneSpeakingTimeoutRef.current) {
-      clearTimeout(doneSpeakingTimeoutRef.current);
-    }
+    if (doneSpeakingTimeoutRef.current) clearTimeout(doneSpeakingTimeoutRef.current);
     doneSpeakingTimeoutRef.current = setTimeout(() => {
       setIsDoneSpeakingSent(false);
-    }, 3000);
+    }, 2500);
+  }, [socket.status, audioPlayer.isPlaying, vad]);
+
+  const handleDoneSpeaking = () => {
+    handleConfirmDoneSpeaking();
   };
 
-  // 3. Auto-VAD: Automatic silence detection after candidate speaks (hands-free interaction)
-  const userHasSpokenRef = useRef(false);
-  const silenceTimerRef = useRef<NodeJS.Timeout | null>(null);
-
+  // 3. Global Keyboard Listener: Phím Space để xác nhận nói xong
   useEffect(() => {
-    // Only detect VAD if connected, recording, not muted, and AI is not currently speaking
-    if (socket.status !== "CONNECTED" || !isRecording || isMuted || audioPlayer.isPlaying) {
-      if (silenceTimerRef.current) {
-        clearTimeout(silenceTimerRef.current);
-        silenceTimerRef.current = null;
-      }
-      return;
-    }
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.code === "Space") {
+        const target = e.target as HTMLElement | null;
+        // Bỏ qua nếu ứng viên đang gõ văn bản trong ô input/textarea
+        if (
+          target &&
+          (target.tagName === "INPUT" ||
+            target.tagName === "TEXTAREA" ||
+            target.isContentEditable)
+        ) {
+          return;
+        }
 
-    if (audioLevel > 0.06) {
-      // Candidate is actively speaking
-      userHasSpokenRef.current = true;
-      if (silenceTimerRef.current) {
-        clearTimeout(silenceTimerRef.current);
-        silenceTimerRef.current = null;
+        if (socket.status === "CONNECTED" && !audioPlayer.isPlaying) {
+          e.preventDefault(); // Ngăn trình duyệt cuộn trang
+          handleConfirmDoneSpeaking();
+        }
       }
-    } else if (audioLevel <= 0.025 && userHasSpokenRef.current) {
-      // Candidate was speaking and has now paused for 1.6s
-      if (!silenceTimerRef.current) {
-        silenceTimerRef.current = setTimeout(() => {
-          if (userHasSpokenRef.current && !audioPlayer.isPlaying && socket.status === "CONNECTED") {
-            console.log("[Auto-VAD] Silence detected after speech. Auto-submitting turn.");
-            userHasSpokenRef.current = false;
-            socket.sendAudioStreamEnd();
-            setIsDoneSpeakingSent(true);
-            setTimeout(() => {
-              setIsDoneSpeakingSent(false);
-            }, 2500);
-          }
-          silenceTimerRef.current = null;
-        }, 1600);
-      }
-    }
-  }, [audioLevel, socket.status, isRecording, isMuted, audioPlayer.isPlaying, socket.sendAudioStreamEnd]);
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [socket.status, audioPlayer.isPlaying, handleConfirmDoneSpeaking]);
 
   // 2. Action: "Tạm dừng & Rời phòng" (Early leave without completing)
   const handleLeaveEarly = () => {
@@ -349,11 +489,15 @@ export default function LiveInterviewSessionPage({
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                 <span>
                   {socket.status === "CONNECTED"
-                    ? "LIVE S2S"
+                    ? (session.voice_provider || session.voiceProvider || "LIVE_S2S")
                     : socket.status === "CONNECTING"
                     ? "CONNECTING"
                     : socket.status}
                 </span>
+              </span>
+              {/* 9-Canonical Stage Badge */}
+              <span className="text-[10px] bg-zinc-900 text-white px-2.5 py-0.5 rounded-full font-bold shadow-2xs">
+                {STAGE_DISPLAY_NAMES[socket.currentState] || socket.currentState || "1. Giới thiệu"}
               </span>
               <span className="text-[10px] bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-semibold border border-slate-200">
                 {session.mode}
@@ -362,6 +506,12 @@ export default function LiveInterviewSessionPage({
             <h1 className="text-base font-bold text-slate-900 mt-0.5">
               Phiên phỏng vấn luyện tập • ID: <span className="font-mono text-xs text-slate-500">{sessionId.slice(0, 8)}...</span>
             </h1>
+            {socket.currentObjective && (
+              <p className="text-[11px] text-zinc-500 mt-0.5 flex items-center gap-1.5">
+                <span className="font-bold text-zinc-700">Mục tiêu hiện tại:</span>
+                <span>{socket.currentObjective}</span>
+              </p>
+            )}
           </div>
         </div>
 
@@ -399,10 +549,16 @@ export default function LiveInterviewSessionPage({
             {/* AI Avatar Orb */}
             <div className="relative w-32 h-32 mx-auto mb-4 mt-2">
               <div
-                className="absolute inset-0 rounded-full bg-emerald-500/20 blur-xl transition-all duration-200"
+                className={`absolute inset-0 rounded-full blur-xl transition-all duration-200 ${
+                  audioPlayer.isPlaying
+                    ? "bg-emerald-500/20"
+                    : socket.isThinking
+                    ? "bg-amber-500/25 animate-pulse"
+                    : "bg-emerald-500/10"
+                }`}
                 style={{
                   transform: `scale(${1 + audioPlayer.audioLevel * 0.8})`,
-                  opacity: audioPlayer.isPlaying ? 0.8 : 0.2,
+                  opacity: audioPlayer.isPlaying ? 0.8 : socket.isThinking ? 0.7 : 0.2,
                 }}
               />
               <div className="relative w-full h-full rounded-full bg-gradient-to-tr from-slate-900 via-zinc-900 to-black flex items-center justify-center text-white font-extrabold text-3xl shadow-2xl border-2 border-white/20">
@@ -411,14 +567,20 @@ export default function LiveInterviewSessionPage({
             </div>
 
             <h2 className="font-bold text-base text-white">Chuyên viên Phỏng vấn AI</h2>
-            <p className="text-xs text-slate-400 mt-0.5">Gemini 3.8 Live Speech-to-Speech</p>
+            <p className="text-xs text-slate-400 mt-0.5">
+              {session.voice_provider === "CASCADED" || session.voice_provider === "PIPELINE" || session.voiceProvider === "CASCADED" || session.voiceProvider === "PIPELINE"
+                ? "Cascaded Voice (Pipeline STT + Gemini + Edge TTS)"
+                : "Gemini 3.8 Live Speech-to-Speech"}
+            </p>
 
             <div className="mt-4 pt-3 border-t border-slate-800 flex items-center justify-center">
               <span
                 className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${
                   audioPlayer.isPlaying
                     ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 animate-pulse"
-                    : isRecording && audioLevel > 0.05
+                    : socket.isThinking
+                    ? "bg-amber-500/20 text-amber-300 border border-amber-500/30 animate-pulse"
+                    : vad.isSpeaking || (isRecording && audioLevel > 0.05)
                     ? "bg-blue-500/20 text-blue-300 border border-blue-500/30"
                     : "bg-white/10 text-slate-300 border border-white/10"
                 }`}
@@ -428,7 +590,12 @@ export default function LiveInterviewSessionPage({
                     <Volume2 className="w-3.5 h-3.5 animate-bounce" />
                     <span>AI đang nói...</span>
                   </>
-                ) : isRecording && audioLevel > 0.05 ? (
+                ) : socket.isThinking ? (
+                  <>
+                    <Sparkles className="w-3.5 h-3.5 animate-spin text-amber-400" />
+                    <span>AI đang suy nghĩ...</span>
+                  </>
+                ) : vad.isSpeaking || (isRecording && audioLevel > 0.05) ? (
                   <>
                     <Radio className="w-3.5 h-3.5 animate-pulse text-blue-400" />
                     <span>Đang lắng nghe câu trả lời...</span>
@@ -516,6 +683,41 @@ export default function LiveInterviewSessionPage({
                   style={{ width: `${Math.round(audioLevel * 100)}%` }}
                 />
               </div>
+
+              {/* Dòng hướng dẫn phím Space xác nhận trả lời xong */}
+              <p className="text-[11px] text-center text-slate-400 flex items-center justify-center gap-1.5 pt-0.5 select-none">
+                <span>💡 Nhấn phím</span>
+                <kbd className="px-1.5 py-0.5 text-[10px] font-mono font-bold bg-slate-800 text-amber-300 border border-slate-700 rounded shadow-sm">
+                  Space
+                </kbd>
+                <span>hoặc nút trên khi bạn đã trả lời xong</span>
+              </p>
+
+              {/* Thanh xác nhận nhỏ gọn khi phát hiện ngừng nói 1.5s (Hybrid VAD) */}
+              {showDoneConfirmation && !audioPlayer.isPlaying && (
+                <div className="p-2.5 bg-emerald-950/90 border border-emerald-500/60 rounded-2xl flex items-center justify-between gap-3 shadow-lg shadow-emerald-950/50 animate-in fade-in slide-in-from-bottom-2 duration-200">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="relative flex h-2 w-2 shrink-0">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                    </span>
+                    <div className="text-xs text-emerald-200 truncate">
+                      <span className="font-semibold text-white">Bạn đã trả lời xong chưa?</span>
+                      <span className="hidden sm:inline text-[11px] text-emerald-300/80 ml-1.5">
+                        (Nói tiếp để bổ sung hoặc nhấn Space)
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleConfirmDoneSpeaking}
+                    className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs rounded-xl transition flex items-center gap-1.5 shrink-0 shadow-sm cursor-pointer"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Nói xong [Space]</span>
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 
@@ -526,8 +728,9 @@ export default function LiveInterviewSessionPage({
               <span>Mẹo phỏng vấn giọng nói:</span>
             </div>
             <ul className="space-y-1 list-disc list-inside text-[11px] text-slate-500">
-              <li>Bạn có thể nói chen ngang tự nhiên, AI sẽ tự động dừng câu hỏi.</li>
-              <li>Nhấn nút <b>&ldquo;Tôi đã nói xong&rdquo;</b> nếu muốn AI phản hồi nhanh hơn.</li>
+              <li>Bạn có thể dừng lại suy nghĩ thoải mái, hệ thống sẽ không tự ý ngắt lời bạn.</li>
+              <li>Lắng nghe trọn vẹn câu hỏi của AI trước khi bắt đầu trả lời.</li>
+              <li>Nhấn phím <b>[Space]</b> hoặc nút <b>&ldquo;Tôi đã nói xong&rdquo;</b> khi hoàn thành câu trả lời.</li>
               <li>Nếu micro bị ồn, bạn có thể gõ trực tiếp ở khung chat bên phải.</li>
             </ul>
           </div>
@@ -633,6 +836,34 @@ export default function LiveInterviewSessionPage({
                   </div>
                 );
               })
+            )}
+            {socket.currentCandidateStream && (
+              <div className="flex items-start gap-2.5 justify-end">
+                <div className="max-w-[85%] rounded-2xl px-4 py-3 text-xs leading-relaxed bg-zinc-800 text-zinc-100 border border-zinc-700 shadow-2xs">
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <span className="text-[10px] font-bold text-zinc-400 flex items-center gap-1.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse" />
+                      <span>Bạn (Đang nói...)</span>
+                    </span>
+                  </div>
+                  <p className="whitespace-pre-wrap">{socket.currentCandidateStream}</p>
+                  <span className="inline-block w-1.5 h-3 ml-1 bg-current animate-pulse" />
+                </div>
+                <div className="w-7 h-7 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center shrink-0 text-xs font-bold">
+                  <User className="w-4 h-4" />
+                </div>
+              </div>
+            )}
+            {socket.isThinking && !socket.currentAiStream && (
+              <div className="flex items-start gap-2.5 justify-start animate-pulse">
+                <div className="w-7 h-7 rounded-full bg-amber-500 text-white flex items-center justify-center shrink-0 text-xs font-bold shadow-xs">
+                  <Sparkles className="w-3.5 h-3.5 animate-spin text-white" />
+                </div>
+                <div className="rounded-2xl px-4 py-2.5 text-xs bg-amber-50 border border-amber-200 text-amber-900 flex items-center gap-2">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-600" />
+                  <span className="font-medium">AI đang suy nghĩ câu trả lời...</span>
+                </div>
+              </div>
             )}
             <div ref={messagesEndRef} />
           </div>

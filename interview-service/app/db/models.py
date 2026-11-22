@@ -55,6 +55,12 @@ class InterviewSession(Base):
     mode: Mapped[str] = mapped_column(String(20), default="TEXT", nullable=False)
     language: Mapped[str] = mapped_column(String(20), default="flexible", nullable=False)
     max_questions: Mapped[int] = mapped_column(Integer, default=5, nullable=False)
+    voice_provider: Mapped[str] = mapped_column(
+        String(20), default="LIVE_S2S", server_default="LIVE_S2S", nullable=False
+    )
+    provider_config: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON_TYPE, default=dict, nullable=True
+    )
 
     session_token: Mapped[str | None] = mapped_column(String(500), nullable=True)
     token_expires_at: Mapped[datetime | None] = mapped_column(
@@ -82,6 +88,11 @@ class InterviewSession(Base):
     )
 
     # Relationships to child entities
+    def __init__(self, **kwargs: Any) -> None:
+        kwargs.setdefault("voice_provider", "LIVE_S2S")
+        kwargs.setdefault("provider_config", {})
+        super().__init__(**kwargs)
+
     turns: Mapped[list[InterviewTurn]] = relationship(
         "InterviewTurn",
         back_populates="session",
@@ -153,11 +164,19 @@ class InterviewTurn(Base):
     candidate_transcript: Mapped[str | None] = mapped_column(Text, nullable=True)
     turn_score: Mapped[Decimal | None] = mapped_column(Numeric(5, 4), nullable=True)
     turn_feedback: Mapped[str | None] = mapped_column(Text, nullable=True)
+    response_status: Mapped[str] = mapped_column(
+        String(20), default="COMPLETED", server_default="COMPLETED", nullable=False
+    )
+    response_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
     )
 
     # Relationships
+    def __init__(self, **kwargs: Any) -> None:
+        kwargs.setdefault("response_status", "COMPLETED")
+        super().__init__(**kwargs)
+
     session: Mapped[InterviewSession] = relationship(
         "InterviewSession", back_populates="turns"
     )
@@ -195,11 +214,19 @@ class InterviewTranscript(Base):
     content: Mapped[str] = mapped_column(Text, nullable=False)
     start_time_ms: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     end_time_ms: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    transcript_status: Mapped[str] = mapped_column(
+        String(20), default="FINAL", server_default="FINAL", nullable=False
+    )
+    response_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
     )
 
     # Relationships
+    def __init__(self, **kwargs: Any) -> None:
+        kwargs.setdefault("transcript_status", "FINAL")
+        super().__init__(**kwargs)
+
     session: Mapped[InterviewSession] = relationship(
         "InterviewSession", back_populates="transcripts"
     )

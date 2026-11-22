@@ -38,10 +38,14 @@ async def async_client(db_engine) -> AsyncGenerator[AsyncClient, None]:
         expire_on_commit=False,
         class_=AsyncSession,
     )
+    # Serialize DB checkout on SQLite StaticPool to avoid IllegalStateChangeError
+    # while still allowing FastAPI async request concurrency to be exercised.
+    sqlite_lock = asyncio.Lock()
 
     async def _override_get_db_session() -> AsyncGenerator[AsyncSession, None]:
-        async with session_factory() as session:
-            yield session
+        async with sqlite_lock:
+            async with session_factory() as session:
+                yield session
 
     app.dependency_overrides[get_db_session] = _override_get_db_session
     transport = ASGITransport(app=app)

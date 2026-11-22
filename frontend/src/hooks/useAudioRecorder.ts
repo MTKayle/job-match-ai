@@ -4,6 +4,7 @@ import { useState, useRef, useCallback, useEffect } from "react";
 
 export interface AudioRecorderOptions {
   onAudioChunk?: (chunk: ArrayBuffer) => void;
+  onPcmChunk?: (pcmData: Int16Array) => void;
   targetSampleRate?: number;
 }
 
@@ -23,7 +24,7 @@ export interface AudioRecorderState {
  * upon navigation, re-renders, or early exit.
  */
 export function useAudioRecorder(options: AudioRecorderOptions = {}): AudioRecorderState {
-  const { onAudioChunk, targetSampleRate = 16000 } = options;
+  const { onAudioChunk, onPcmChunk, targetSampleRate = 16000 } = options;
 
   const [isRecording, setIsRecording] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
@@ -40,11 +41,13 @@ export function useAudioRecorder(options: AudioRecorderOptions = {}): AudioRecor
   const isStartingRef = useRef(false);
   const isMountedRef = useRef(true);
 
-  // Keep onAudioChunk ref fresh without forcing startRecording recreation
+  // Keep onAudioChunk and onPcmChunk refs fresh without forcing startRecording recreation
   const onAudioChunkRef = useRef(onAudioChunk);
+  const onPcmChunkRef = useRef(onPcmChunk);
   useEffect(() => {
     onAudioChunkRef.current = onAudioChunk;
-  }, [onAudioChunk]);
+    onPcmChunkRef.current = onPcmChunk;
+  }, [onAudioChunk, onPcmChunk]);
 
   // Downsample Float32Array from native rate to targetSampleRate (16kHz)
   const downsampleTo16k = useCallback(
@@ -198,8 +201,11 @@ export function useAudioRecorder(options: AudioRecorderOptions = {}): AudioRecor
         if (isMutedRef.current) return;
         const inputData = event.inputBuffer.getChannelData(0);
         const pcm16 = downsampleTo16k(inputData, audioCtx.sampleRate);
+        if (onPcmChunkRef.current && pcm16.length > 0) {
+          onPcmChunkRef.current(pcm16);
+        }
         if (onAudioChunkRef.current && pcm16.buffer.byteLength > 0) {
-          onAudioChunkRef.current(pcm16.buffer);
+          onAudioChunkRef.current(pcm16.buffer as ArrayBuffer);
         }
       };
 
@@ -207,9 +213,10 @@ export function useAudioRecorder(options: AudioRecorderOptions = {}): AudioRecor
       analyser.connect(processor);
       processor.connect(audioCtx.destination);
 
-      // Volume level analysis loop for UI waveform visualizer
+      // Volume level analysis loop for UI waveform visualizer (throttled to ~15 FPS to prevent React render churn & memory leaks)
+      let lastLevelUpdate = 0;
       const dataArray = new Uint8Array(analyser.frequencyBinCount);
-      const updateLevel = () => {
+      const updateLevel = (timestamp: number) => {
         if (!analyserNodeRef.current || !isMountedRef.current) return;
         analyserNodeRef.current.getByteFrequencyData(dataArray);
 
@@ -219,11 +226,15 @@ export function useAudioRecorder(options: AudioRecorderOptions = {}): AudioRecor
         }
         const avg = sum / dataArray.length;
         const normalized = Math.min(1.0, (avg / 128.0) * 1.5);
-        setAudioLevel(isMutedRef.current ? 0 : normalized);
+
+        if (timestamp - lastLevelUpdate >= 66) {
+          lastLevelUpdate = timestamp;
+          setAudioLevel(isMutedRef.current ? 0 : normalized);
+        }
 
         animFrameRef.current = requestAnimationFrame(updateLevel);
       };
-      updateLevel();
+      animFrameRef.current = requestAnimationFrame(updateLevel);
 
       setIsRecording(true);
     } catch (err: unknown) {

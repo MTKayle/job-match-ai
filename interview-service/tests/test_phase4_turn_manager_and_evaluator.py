@@ -15,6 +15,7 @@ from sqlalchemy import select
 
 from app.ai.evaluator import (
     RUBRIC_WEIGHTS,
+    EvaluatedEvidenceItem,
     EvaluationOutputSchema,
     InterviewEvaluator,
     RubricItemScore,
@@ -37,21 +38,20 @@ from app.db.session import SessionLocal
 
 
 def test_determine_stage_with_cv():
-    """Verify stage progression with CV starts at CV_VERIFICATION."""
+    """Verify stage progression with CV: starts at CV_VERIFICATION, then TECHNICAL_SKILL_ASSESSMENT and CLOSING."""
     assert determine_stage_for_turn(has_cv=True, turn_index=1, max_questions=5) == InterviewStage.CV_VERIFICATION
-    assert determine_stage_for_turn(has_cv=True, turn_index=2, max_questions=5) == InterviewStage.TECHNICAL_DEEP_DIVE
-    assert determine_stage_for_turn(has_cv=True, turn_index=3, max_questions=5) == InterviewStage.SKILL_GAP_PROBING
-    assert determine_stage_for_turn(has_cv=True, turn_index=4, max_questions=5) == InterviewStage.PROBLEM_SOLVING
-    assert determine_stage_for_turn(has_cv=True, turn_index=5, max_questions=5) == InterviewStage.CLOSING
+    assert determine_stage_for_turn(has_cv=True, turn_index=2, max_questions=5) == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    assert determine_stage_for_turn(has_cv=True, turn_index=5, max_questions=5) == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    # Beyond budget returns CLOSING
+    assert determine_stage_for_turn(has_cv=True, turn_index=6, max_questions=5) == InterviewStage.CLOSING
 
 
 def test_determine_stage_without_cv_pure_jd():
-    """Verify Pure JD practice skips CV verification and begins with technical deep dive."""
-    assert determine_stage_for_turn(has_cv=False, turn_index=1, max_questions=5) == InterviewStage.TECHNICAL_DEEP_DIVE
-    assert determine_stage_for_turn(has_cv=False, turn_index=2, max_questions=5) == InterviewStage.PROBLEM_SOLVING
-    assert determine_stage_for_turn(has_cv=False, turn_index=3, max_questions=5) == InterviewStage.TECHNICAL_DEEP_DIVE
-    assert determine_stage_for_turn(has_cv=False, turn_index=4, max_questions=5) == InterviewStage.BEHAVIORAL
-    assert determine_stage_for_turn(has_cv=False, turn_index=5, max_questions=5) == InterviewStage.CLOSING
+    """Verify Pure JD practice skips CV verification and begins with technical skill assessment."""
+    assert determine_stage_for_turn(has_cv=False, turn_index=1, max_questions=5) == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    assert determine_stage_for_turn(has_cv=False, turn_index=2, max_questions=5) == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    assert determine_stage_for_turn(has_cv=False, turn_index=5, max_questions=5) == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    assert determine_stage_for_turn(has_cv=False, turn_index=6, max_questions=5) == InterviewStage.CLOSING
 
 
 def test_rubric_weights_sum_to_one():
@@ -317,6 +317,22 @@ async def test_interview_evaluator_full_flow(db_session):
         improvements=["Nên tìm hiểu sâu hơn về Web Vitals và Bundle Optimization"],
         met_skills=["React", "TypeScript"],
         missing_skills=[],
+        evidences=[
+            EvaluatedEvidenceItem(
+                skill_name="React",
+                claim="Ứng viên giải thích rõ ràng việc lựa chọn Redux Toolkit và Zustand cho global state.",
+                evidence_quote="I use Redux Toolkit and Zustand for global state, and useState/useReducer for local state.",
+                turn_index=1,
+                confidence_score=0.85,
+            ),
+            EvaluatedEvidenceItem(
+                skill_name="TypeScript",
+                claim="Nắm được mục đích của generics trong việc tái sử dụng component an toàn kiểu dữ liệu.",
+                evidence_quote="Generics allow building reusable components and functions while maintaining strict type safety.",
+                turn_index=2,
+                confidence_score=0.80,
+            ),
+        ],
     )
     mock_provider.generate_structured = AsyncMock(return_value=mock_output)
     mock_provider.model_name = "gemini-3.5-flash-lite"
@@ -331,6 +347,9 @@ async def test_interview_evaluator_full_flow(db_session):
         assert report["verdict"] == "HIRE" or report["verdict"] == "STRONG_HIRE"
         assert "technical_competence" in report["rubric_scores"]
         assert len(report["strengths"]) >= 1
+        assert report["evidence_count"] == 2
+        assert len(report["evidences"]) == 2
+        assert report["evidences"][0]["skill_name"] == "React"
 
         mock_callback.assert_awaited_once()
 
@@ -340,6 +359,16 @@ async def test_interview_evaluator_full_flow(db_session):
     assert sess.completed_at is not None
     assert sess.overall_score is not None
     assert sess.final_report is not None
+
+    # Verify interview_evidence persisted in DB from structured evaluation
+    ev_stmt = select(InterviewEvidence).where(InterviewEvidence.session_id == session_id).order_by(InterviewEvidence.created_at.asc())
+    ev_rows = list((await db_session.execute(ev_stmt)).scalars().all())
+    assert len(ev_rows) == 2
+    assert ev_rows[0].skill_name == "React"
+    assert ev_rows[0].turn_id == t1.id
+    assert "Redux Toolkit" in ev_rows[0].evidence_quote
+    assert ev_rows[1].skill_name == "TypeScript"
+    assert ev_rows[1].turn_id == t2.id
 
     ai_eval = (await db_session.execute(select(InterviewAiEvaluation).where(InterviewAiEvaluation.session_id == session_id))).scalar_one()
     assert ai_eval.evaluator_model == "gemini-3.5-flash-lite"

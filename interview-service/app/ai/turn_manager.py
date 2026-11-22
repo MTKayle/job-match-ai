@@ -33,37 +33,16 @@ logger = logging.getLogger(__name__)
 
 
 def determine_stage_for_turn(has_cv: bool, turn_index: int, max_questions: int = 5) -> str:
-    """Determine the interview stage according to turn index and CV presence.
+    """Deprecated fallback mapping for old callers without competency state.
 
-    - With CV: starts with CV_VERIFICATION, progresses through TECHNICAL_DEEP_DIVE,
-      SKILL_GAP_PROBING, PROBLEM_SOLVING, BEHAVIORAL, and CLOSING.
-    - Without CV (Pure JD): skips CV verification entirely and starts directly with
-      TECHNICAL_DEEP_DIVE, progressing through PROBLEM_SOLVING, BEHAVIORAL, and CLOSING.
+    The cascaded orchestrator supplies its validated evidence-driven stage directly.
+    This helper therefore only returns one of the permitted canonical stages.
     """
-    if turn_index >= max_questions:
+    if turn_index > max_questions:
         return InterviewStage.CLOSING
-
-    if has_cv:
-        stages = [
-            InterviewStage.CV_VERIFICATION,
-            InterviewStage.TECHNICAL_DEEP_DIVE,
-            InterviewStage.SKILL_GAP_PROBING,
-            InterviewStage.PROBLEM_SOLVING,
-            InterviewStage.BEHAVIORAL,
-        ]
-    else:
-        stages = [
-            InterviewStage.TECHNICAL_DEEP_DIVE,
-            InterviewStage.PROBLEM_SOLVING,
-            InterviewStage.TECHNICAL_DEEP_DIVE,
-            InterviewStage.BEHAVIORAL,
-            InterviewStage.PROBLEM_SOLVING,
-        ]
-
-    idx = max(0, turn_index - 1)
-    if idx < len(stages):
-        return stages[idx]
-    return InterviewStage.TECHNICAL_DEEP_DIVE
+    if turn_index == 1 and has_cv:
+        return InterviewStage.CV_VERIFICATION
+    return InterviewStage.TECHNICAL_SKILL_ASSESSMENT
 
 
 class TurnManager:
@@ -324,6 +303,45 @@ class TurnManager:
 
         return recorded
 
+    @staticmethod
+    async def persist_adaptive_assessment(
+        session_id: UUID,
+        assessment_state: dict[str, Any],
+        current_state: str,
+        turns_in_state: int,
+        followups_in_state: int,
+        db: AsyncSession | None = None,
+    ) -> None:
+        """Persist the compact competency ledger alongside the existing session snapshot.
+
+        The JD snapshot is already the durable source of competency objectives. Keeping
+        the derived ledger with it avoids a parallel interview engine or a new session
+        table while making reconnects and backend validation deterministic.
+        """
+        async def _execute(session: AsyncSession) -> None:
+            result = await session.execute(
+                select(InterviewSession).where(InterviewSession.id == session_id)
+            )
+            interview_session = result.scalar_one_or_none()
+            if not interview_session:
+                return
+            snapshot = dict(interview_session.snapshot_data or {})
+            snapshot["adaptive_assessment"] = assessment_state
+            interview_session.snapshot_data = snapshot
+            interview_session.current_state = current_state
+            interview_session.turns_in_state = turns_in_state
+            interview_session.followups_in_state = followups_in_state
+            await session.commit()
+
+        try:
+            if db:
+                await _execute(db)
+            else:
+                async with SessionLocal() as local_db:
+                    await _execute(local_db)
+        except Exception as exc:
+            logger.warning("TurnManager.persist_adaptive_assessment DB warning: %s", exc)
+
 
 class SessionTurnTracker:
     """In-memory stateful coordinator for live WebSocket Q&A streaming."""
@@ -336,6 +354,7 @@ class SessionTurnTracker:
         language: str = "flexible",
         required_skills: list[str] | None = None,
         db: AsyncSession | None = None,
+        initial_turn_index: int = 1,
     ) -> None:
         self.session_id = session_id
         self.has_cv = has_cv
@@ -344,9 +363,9 @@ class SessionTurnTracker:
         self.required_skills = required_skills or []
         self.db = db
 
-        self.current_turn_index: int = 1
+        self.current_turn_index: int = initial_turn_index
         self.current_turn_id: UUID | None = None
-        self.current_stage: str = determine_stage_for_turn(has_cv, 1, max_questions)
+        self.current_stage: str = determine_stage_for_turn(has_cv, initial_turn_index, max_questions)
 
         self._ai_buffer: list[str] = []
         self._candidate_buffer: list[str] = []
@@ -358,15 +377,22 @@ class SessionTurnTracker:
         if self.current_turn_id is None:
             await self.init_turn(db=db)
 
-    async def init_turn(self, question_text: str = "", db: AsyncSession | None = None) -> InterviewTurn:
+    async def init_turn(
+        self,
+        question_text: str = "",
+        stage: str | None = None,
+        db: AsyncSession | None = None,
+    ) -> InterviewTurn:
         """Initialize the active turn in DB and memory."""
         active_db = db or self.db
-        stage = determine_stage_for_turn(self.has_cv, self.current_turn_index, self.max_questions)
-        self.current_stage = stage
+        active_stage = stage or self.current_stage or determine_stage_for_turn(
+            self.has_cv, self.current_turn_index, self.max_questions
+        )
+        self.current_stage = active_stage
         turn = await TurnManager.start_or_get_turn(
             session_id=self.session_id,
             turn_index=self.current_turn_index,
-            stage=stage,
+            stage=active_stage,
             question_text=question_text,
             db=active_db,
         )
@@ -495,10 +521,11 @@ class SessionTurnTracker:
         self._current_turn_ai_text.clear()
         self._current_turn_candidate_text.clear()
 
-        # Update stage for next question
-        self.current_stage = determine_stage_for_turn(
-            self.has_cv, self.current_turn_index, self.max_questions
-        )
+        # Update stage for next question only if unset (prevent overwriting active adaptive stage)
+        if not self.current_stage:
+            self.current_stage = determine_stage_for_turn(
+                self.has_cv, self.current_turn_index, self.max_questions
+            )
         return turn
 
     @property
