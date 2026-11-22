@@ -149,6 +149,7 @@ def build_layer4_state_prompt(
 - Target Topic: {target_skill or 'Prominent CV Project'}{framing_text}
 - Avoid vague textbook questions. Verify that they actually did what is listed on their CV.
 - Do not assume the claim is true; distinguish personal work from team work.
+- CRITICAL CONTEXT CHECK: Validate that their claims match the actual domain of the project. If candidate makes absurd or mismatched claims (e.g. claiming to drive a vehicle or do mechanical repairs on a software/banking project), do NOT accept it as real; politely highlight the misunderstanding ("Hình như bạn có sự nhầm lẫn...") and guide them back to their real technical responsibilities.
 """
 
     if state == InterviewStage.PROBLEM_SOLVING:
@@ -160,9 +161,10 @@ def build_layer4_state_prompt(
 """
 
     if state == InterviewStage.CLOSING:
-        return f"""ACTIVE STAGE: CLOSING & CANDIDATE QUESTIONS
-- Wrap up the interview gracefully.
-- Acknowledge their effort, invite any final quick question or thought, and explain next steps.
+        return f"""ACTIVE STAGE: CLOSING & CONCLUSION
+- Deliver a sincere closing farewell: 'Cảm ơn bạn đã tham gia buổi phỏng vấn hôm nay. Hệ thống JobMatch AI sẽ bắt đầu đánh giá phỏng vấn của bạn trong giây lát. Chúc bạn một ngày tốt lành và nhiều thành công!' (or English equivalent: 'Thank you for participating in today's interview. The JobMatch AI system will begin evaluating your interview in just a moment. Wishing you a great day and much success!').
+- STRICT PROHIBITION: DO NOT say the employer will send results.
+- STRICT PROHIBITION: DO NOT ask the candidate if they have any questions. Do not invite candidate questions.
 - Do not introduce a new assessment objective.
 """
 

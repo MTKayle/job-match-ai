@@ -632,6 +632,7 @@ class LiveS2SProvider(VoiceProvider):
                 new_si = self.context_manager.build_turn_context_update(
                     candidate_answer=candidate_answer,
                     decision=decision,
+                    directive=spoken_directive,
                 )
                 await self._gemini.update_system_instruction(new_si)
 

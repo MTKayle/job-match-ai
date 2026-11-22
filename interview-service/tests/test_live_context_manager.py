@@ -352,7 +352,7 @@ def test_cv_verification_directives_and_transitions(sample_snapshot: dict) -> No
     assert "ĐẶT CÂU HỎI ĐÀO SÂU DỰ ÁN CV" in directive_fu
     assert "CÁ NHÂN" in directive_fu
 
-    # 3. Completing CV_VERIFICATION advances to TECHNICAL with smooth transition and immediate tech question
+    # 3. Completing CV Question 1 advances to CV Question 2 (2 main questions architecture)
     prop_cv_ok = {
         "action": "ADVANCE_STAGE",
         "answer_quality": "SATISFACTORY",
@@ -362,10 +362,24 @@ def test_cv_verification_directives_and_transitions(sample_snapshot: dict) -> No
         prop_cv_ok,
         "Tôi tự tay thiết kế Kafka consumer và xử lý idempotency cho đơn hàng bằng Redis distributed lock."
     )
-    assert next_st == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
-    assert dec_adv.action == AssessmentAction.ADVANCE_STAGE
-    assert "CHUYỂN TỪ DỰ ÁN CV SANG ĐÁNH GIÁ KỸ THUẬT CHUYÊN MÔN" in directive_adv
-    assert "BẮT BUỘC ĐI LIỀN NGAY SAU ĐÓ PHẢI LÀ CÂU HỎI KỸ THUẬT ĐẦU TIÊN" in directive_adv
+    assert next_st == InterviewStage.CV_VERIFICATION
+    assert dec_adv.action == AssessmentAction.ASK_NEW_QUESTION
+    assert "CHUYỂN SANG CÂU HỎI XÁC THỰC CV THỨ 2" in directive_adv
+
+    # 4. Completing CV Question 2 advances to TECHNICAL with smooth transition and immediate tech question
+    prop_cv_q2 = {
+        "action": "ADVANCE_STAGE",
+        "answer_quality": "SATISFACTORY",
+        "evidence_quote": "xử lý throughput cao và race condition",
+    }
+    prev_q2, next_st_q2, dec_q2, directive_q2 = cm.evaluate_turn_proposal(
+        prop_cv_q2,
+        "Tôi giải quyết bài toán concurrency bằng distributed lock và xử lý throughput cao.",
+    )
+    assert next_st_q2 == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    assert dec_q2.action == AssessmentAction.ADVANCE_STAGE
+    assert "CHUYỂN TỪ DỰ ÁN CV SANG ĐÁNH GIÁ KỸ THUẬT CHUYÊN MÔN" in directive_q2
+    assert "BẮT BUỘC ĐI LIỀN NGAY SAU ĐÓ PHẢI LÀ CÂU HỎI KỸ THUẬT ĐẦU TIÊN" in directive_q2
 
 
 def test_introduction_candidate_not_ready(sample_snapshot: dict) -> None:
@@ -943,6 +957,341 @@ def test_language_switch_attempt_in_english_session(sample_snapshot: dict) -> No
     assert java_obj is not None
     assert java_obj["completed"] is True
     assert java_obj["status"] == CompetencyStatus.INSUFFICIENT_EVIDENCE
+
+
+def test_two_main_questions_per_technical_skill(sample_snapshot: dict) -> None:
+    """Verify that each technical skill has 2 distinct main questions:
+    - Main Question 1: Architecture & Foundational mechanics.
+    - Main Question 2: Real-world execution, concurrency & trade-offs.
+    - After Main Question 2 completes, transitions to next skill.
+    """
+    cm = InterviewContextManager(
+        session_id=uuid.uuid4(),
+        snapshot_data=sample_snapshot,
+        has_cv=False,
+        language="vi",
+        main_questions_per_skill=2,
+    )
+    cm.process_candidate_answer("Sẵn sàng.")
+    assert cm.current_state == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    assert cm.current_objective == "Java"
+
+    # Turn 1: Main Question 1 answer (good quality)
+    prop_q1_good = {
+        "action": "ASK_NEW_QUESTION",
+        "answer_quality": "SATISFACTORY",
+        "evidence_quote": "Garbage Collection thu hồi các object không còn tham chiếu",
+    }
+    prev1, next1, dec1, dir1 = cm.evaluate_turn_proposal(
+        prop_q1_good,
+        "JVM quản lý bộ nhớ thông qua Heap và Stack, với cơ chế Garbage Collection thu hồi các object không còn tham chiếu."
+    )
+    # Stays on same skill "Java", but shifts perspective to Main Question 2
+    assert next1 == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    assert dec1.action == AssessmentAction.ASK_NEW_QUESTION
+    assert dec1.target_objective == "Java"
+    assert cm.current_objective == "Java"
+    assert "CHUYỂN GÓC NHÌN - ĐẶT CÂU HỎI CHÍNH 2" in dir1
+    assert "THỰC CHIẾN, XỬ LÝ LỖI/SỰ CỐ, CONCURRENCY HOẶC TRADE-OFFS" in dir1
+
+    # Turn 2: Main Question 2 answer (good quality)
+    prop_q2_good = {
+        "action": "ASK_NEW_QUESTION",
+        "answer_quality": "SATISFACTORY",
+        "evidence_quote": "dùng heap dump analyzer và VisualVM để định vị memory leak",
+    }
+    prev2, next2, dec2, dir2 = cm.evaluate_turn_proposal(
+        prop_q2_good,
+        "Khi gặp OutOfMemoryError, tôi dùng heap dump analyzer và VisualVM để định vị memory leak từ static references."
+    )
+    # Both main questions on Java completed -> Advances to next skill "Spring Boot"
+    assert next2 == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    assert dec2.action == AssessmentAction.ASK_NEW_QUESTION
+    assert dec2.target_objective == "Spring Boot"
+    assert cm.current_objective == "Spring Boot"
+    assert "CHUYỂN SANG KỸ NĂNG TIẾP THEO" in dir2 or "Spring Boot" in dir2
+
+    java_obj = cm._get_objective("Java")
+    assert java_obj is not None
+    assert java_obj["completed"] is True
+    assert java_obj["status"] == CompetencyStatus.SUPPORTED
+
+
+def test_dynamic_followup_quota_0_1_2(sample_snapshot: dict) -> None:
+    """Verify dynamic follow-up quota behavior:
+    - 0 follow-up when candidate's initial answer is strong/satisfactory.
+    - 1 follow-up when answer is weak/brief, then satisfactory answer advances.
+    - Max 2 follow-ups when candidate repeatedly gives weak answers before forced advancement.
+    """
+    cm = InterviewContextManager(
+        session_id=uuid.uuid4(),
+        snapshot_data=sample_snapshot,
+        has_cv=False,
+        language="vi",
+        main_questions_per_skill=1,  # 1 main question to isolate follow-up behavior
+        max_followups_per_question=2,
+    )
+    cm.process_candidate_answer("Sẵn sàng.")
+    assert cm.current_objective == "Java"
+
+    # Weak answer 1 -> Follow-up 1 granted
+    prop_weak = {
+        "action": "ASK_FOLLOW_UP",
+        "answer_quality": "POOR",
+        "evidence_quote": "chưa rõ lắm",
+    }
+    prev1, next1, dec1, dir1 = cm.evaluate_turn_proposal(prop_weak, "Tôi chưa rõ lắm.")
+    assert dec1.action == AssessmentAction.ASK_FOLLOW_UP
+    assert cm.followups_in_state == 1
+
+    # Weak answer 2 -> Follow-up 2 granted (max quota is 2)
+    prev2, next2, dec2, dir2 = cm.evaluate_turn_proposal(prop_weak, "Tôi chỉ biết nó chạy trên máy ảo.")
+    assert dec2.action == AssessmentAction.ASK_FOLLOW_UP
+    assert cm.followups_in_state == 2
+
+    # Weak answer 3 -> Quota exhausted (already 2 follow-ups) -> Forces advancement to Spring Boot!
+    prev3, next3, dec3, dir3 = cm.evaluate_turn_proposal(prop_weak, "Tôi không biết gì thêm.")
+    assert dec3.action == AssessmentAction.ASK_NEW_QUESTION
+    assert cm.current_objective == "Spring Boot"
+    assert dec3.target_objective == "Spring Boot"
+
+
+def test_cv_plan_with_work_experience_and_personal_project() -> None:
+    """Verify that when CV has work experiences and personal projects:
+    - Question 1 targets actual company work experience (personal role & key module).
+    - Question 2 targets prominent personal project.
+    """
+    snapshot = {
+        "job": {"title": "Fullstack Developer", "level": "MID", "required_skills": ["Node.js", "React"]},
+        "candidate": {"name": "Tran Van B"},
+        "cv": {
+            "experiences": [
+                {
+                    "company": "VNG Corporation",
+                    "position": "Backend Engineer",
+                    "description": "Architected chat microservice handling 50k CCU with Redis & WebSockets.",
+                }
+            ],
+            "projects": [
+                {
+                    "name": "E-Learning Platform",
+                    "technologies": ["Next.js", "TypeScript", "PostgreSQL"],
+                    "description": "Online learning LMS platform.",
+                }
+            ],
+        },
+    }
+    cm = InterviewContextManager(
+        session_id=uuid.uuid4(),
+        snapshot_data=snapshot,
+        has_cv=True,
+        language="vi",
+    )
+    assert len(cm.cv_plan) == 2
+    assert cm.cv_plan[0]["type"] == "EXPERIENCE"
+    assert "VNG Corporation" in cm.cv_plan[0]["title"]
+    assert "kinh nghiệm thực tế tại VNG Corporation" in cm.cv_plan[0]["focus_vi"]
+    assert "vai trò cá nhân thực tế và module/hạng mục quan trọng nhất" in cm.cv_plan[0]["focus_vi"]
+
+    assert cm.cv_plan[1]["type"] == "PROJECT"
+    assert "E-Learning Platform" in cm.cv_plan[1]["title"]
+
+
+def test_cv_plan_with_zero_experience_and_single_project() -> None:
+    """Verify that when CV has NO work experiences and 1 personal project:
+    - Exactly 2 questions target that 1 project:
+      + Question 1: Architecture, personal role, and core module.
+      + Question 2: Complex challenge, error handling, and trade-offs.
+    """
+    snapshot = {
+        "job": {"title": "Frontend Developer", "level": "FRESHER", "required_skills": ["React", "CSS"]},
+        "candidate": {"name": "Le Thi C"},
+        "cv": {
+            "experiences": [],
+            "projects": [
+                {
+                    "name": "Personal Portfolio & Blog",
+                    "technologies": ["React", "TailwindCSS"],
+                    "description": "Static blog generator.",
+                }
+            ],
+        },
+    }
+    cm = InterviewContextManager(
+        session_id=uuid.uuid4(),
+        snapshot_data=snapshot,
+        has_cv=True,
+        language="vi",
+    )
+    assert len(cm.cv_plan) == 2
+    assert cm.cv_plan[0]["type"] == "PROJECT"
+    assert "Personal Portfolio & Blog" in cm.cv_plan[0]["title"]
+    assert "vai trò cá nhân thực tế và module/hạng mục quan trọng nhất" in cm.cv_plan[0]["focus_vi"]
+
+    assert cm.cv_plan[1]["type"] == "PROJECT_DEEP_DIVE"
+    assert "thử thách kỹ thuật/nghiệp vụ lớn nhất" in cm.cv_plan[1]["focus_vi"]
+
+
+def test_session_max_turns_and_40min_timeout_safeguard(sample_snapshot: dict) -> None:
+    """Verify session hard limits:
+    1. Turn 28 limit triggers immediate transition to CLOSING and sets is_completed = True.
+    2. 40-minute (2400 seconds) wall-clock elapsed time triggers immediate transition to CLOSING.
+    """
+    import time
+
+    # 1. Turn 28 trigger
+    cm_turns = InterviewContextManager(
+        session_id=uuid.uuid4(),
+        snapshot_data=sample_snapshot,
+        has_cv=False,
+        language="vi",
+        max_session_turns=28,
+    )
+    cm_turns.current_state = InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    cm_turns.turn_index = 28  # Hits max session turns!
+
+    prop = {"action": "ASK_NEW_QUESTION", "answer_quality": "SATISFACTORY", "evidence_quote": "câu trả lời"}
+    prev, next_st, dec, directive = cm_turns.evaluate_turn_proposal(prop, "câu trả lời của ứng viên.")
+    assert next_st == InterviewStage.CLOSING
+    assert dec.action == AssessmentAction.ADVANCE_STAGE
+    assert cm_turns.is_completed is True
+    assert "HÀNH ĐỘNG: KẾT THÚC BUỔI PHỎNG VẤN (CLOSING)" in directive
+
+    # 2. 40-minute wall-clock trigger
+    cm_time = InterviewContextManager(
+        session_id=uuid.uuid4(),
+        snapshot_data=sample_snapshot,
+        has_cv=False,
+        language="vi",
+        max_session_seconds=2400,
+    )
+    cm_time.current_state = InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    cm_time.started_at = time.time() - 2405  # 40+ minutes ago!
+
+    prev2, next_st2, dec2, directive2 = cm_time.evaluate_turn_proposal(prop, "câu trả lời của ứng viên.")
+    assert next_st2 == InterviewStage.CLOSING
+    assert cm_time.is_completed is True
+
+
+def test_closing_directive_no_candidate_question_and_no_employer_mention(sample_snapshot: dict) -> None:
+    """Verify CLOSING stage requirements:
+    1. System evaluation announcement ('đánh giá phỏng vấn của bạn trong giây lát').
+    2. Prohibited from asking candidate if they have questions.
+    3. Prohibited from mentioning 'nhà tuyển dụng gửi về'.
+    """
+    cm = InterviewContextManager(
+        session_id=uuid.uuid4(),
+        snapshot_data=sample_snapshot,
+        has_cv=False,
+        language="vi",
+    )
+    instruction = cm._build_stage_instruction(InterviewStage.CLOSING)
+    assert "JobMatch AI sẽ bắt đầu đánh giá phỏng vấn của bạn trong giây lát" in instruction
+    assert "KHÔNG hỏi ứng viên có câu hỏi gì không" in instruction
+    assert "KHÔNG nói \"nhà tuyển dụng gửi về\"" in instruction
+
+    # English version check
+    cm_en = InterviewContextManager(
+        session_id=uuid.uuid4(),
+        snapshot_data=sample_snapshot,
+        has_cv=False,
+        language="en",
+    )
+    instruction_en = cm_en._build_stage_instruction(InterviewStage.CLOSING)
+    assert "The JobMatch AI system will begin evaluating your interview in just a moment" in instruction_en
+    assert "DO NOT ask the candidate if they have questions" in instruction_en
+    assert "DO NOT say \"the employer will send results\"" in instruction_en
+
+
+def test_cv_verification_discrepancy_check_and_no_forced_acknowledgment():
+    """Verify that CV follow-up directives instruct critical thinking rather than blindly acknowledging absurd roles."""
+    sample_snapshot = {
+        "job": {
+            "title": "Backend Software Engineer",
+            "level": "SENIOR",
+            "required_skills": ["Java", "Microservices"],
+        },
+        "candidate": {
+            "name": "Nguyen Van A",
+            "experiences": [{"company": "Tech Corp", "position": "Backend Dev", "description": "Microservices"}],
+            "projects": [{"name": "Story Reading Platform", "technologies": ["Java", "Spring Boot"]}],
+        },
+    }
+    cm = InterviewContextManager(
+        session_id=uuid.uuid4(),
+        snapshot_data=sample_snapshot,
+        has_cv=True,
+        language="vi",
+        initial_state=InterviewStage.CV_VERIFICATION,
+    )
+
+    # 1. Stage instruction must contain discrepancy check
+    stage_instr = cm._build_stage_instruction(InterviewStage.CV_VERIFICATION)
+    assert "Phản xạ đối chiếu" in stage_instr
+    assert "không khớp domain" in stage_instr or "vô lý" in stage_instr
+
+    # 2. Layer 1 principles must contain critical thinking check
+    l1 = cm._build_layer1_principles()
+    assert "TƯ DUY PHẢN BIỆN & ĐỐI CHIẾU THỰC TẾ" in l1
+
+    # 3. Absurd / brief answer follow-up directive
+    prev, next_st, dec, directive = cm.evaluate_turn_proposal(
+        proposal={
+            "action": "ASK_FOLLOW_UP",
+            "answer_quality": "POOR",
+            "evidence_quote": "",
+        },
+        candidate_answer="Tôi phụ trách phần cơ khí.",
+    )
+    assert dec.action == AssessmentAction.ASK_FOLLOW_UP
+    # Directive must NOT rigidly mandate acknowledging the absurd claim
+    assert "Ghi nhận câu trả lời vừa rồi trong đúng 1 câu ngắn gọn" not in directive
+    # Directive must instruct critical evaluation
+    assert "Đánh giá phản biện" in directive or "vô lý" in directive
+
+
+def test_streamlined_context_update_character_budget():
+    """Verify that build_turn_context_update generates concise prompts under 2,500 characters (down from ~9,000)."""
+    sample_snapshot = {
+        "job": {
+            "title": "Backend Engineer",
+            "level": "SENIOR",
+            "required_skills": ["Java"],
+        },
+        "candidate": {
+            "name": "Candidate A",
+            "projects": [{"name": "Banking App", "technologies": ["Java"]}],
+        },
+    }
+    cm = InterviewContextManager(
+        session_id=uuid.uuid4(),
+        snapshot_data=sample_snapshot,
+        has_cv=True,
+        language="vi",
+        initial_state=InterviewStage.CV_VERIFICATION,
+    )
+    prev, next_st, dec, directive = cm.evaluate_turn_proposal(
+        proposal={
+            "action": "ASK_FOLLOW_UP",
+            "answer_quality": "SATISFACTORY",
+            "evidence_quote": "Banking App",
+        },
+        candidate_answer="Tôi phụ trách module thanh toán trong dự án Banking App.",
+    )
+
+    turn_update = cm.build_turn_context_update(
+        candidate_answer="Tôi phụ trách module thanh toán trong dự án Banking App.",
+        decision=dec,
+        directive=directive,
+    )
+
+    assert len(turn_update) < 2500, f"Context update prompt too long: {len(turn_update)} chars"
+    assert "TIẾN TRÌNH:" in turn_update
+    assert "CÂU TRẢ LỜI VỪA RỒI CỦA ỨNG VIÊN:" in turn_update
+    assert "CHỈ THỊ CỤ THỂ CHO PHÁT NGÔN TIẾP THEO:" in turn_update
+    assert directive.strip() in turn_update
+
+
 
 
 

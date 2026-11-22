@@ -103,6 +103,8 @@ def test_proposal_evaluation_followup_and_quota_exhaustion():
         },
         has_cv=False,
         initial_state=InterviewStage.TECHNICAL_SKILL_ASSESSMENT,
+        main_questions_per_skill=1,
+        max_followups_per_question=1,
     )
 
     # 1. First follow-up: valid and within quota
@@ -314,6 +316,8 @@ async def test_live_s2s_evasive_answer_forces_followup():
         },
         has_cv=False,
         initial_state=InterviewStage.TECHNICAL_SKILL_ASSESSMENT,
+        main_questions_per_skill=1,
+        max_followups_per_question=1,
     )
 
     # Turn 1: Candidate says 'Tôi không biết.'
@@ -387,6 +391,7 @@ def test_all_skills_traversed_before_advancing_to_problem_solving():
         },
         has_cv=False,
         initial_state=InterviewStage.TECHNICAL_SKILL_ASSESSMENT,
+        main_questions_per_skill=1,
     )
 
     # 1. Skill 1: Java
@@ -465,7 +470,7 @@ def test_short_answer_triggers_followup_probe():
     # Because answer is very brief (< 12 words), Rule C enforces ASK_FOLLOW_UP to probe candidate
     assert dec.action == AssessmentAction.ASK_FOLLOW_UP
     assert mgr.followups_in_state == 1
-    assert "HÀNH ĐỘNG: ĐẶT CÂU HỎI ĐÀO SÂU (FOLLOW-UP)" in directive
+    assert "HÀNH ĐỘNG: ĐẶT CÂU HỎI ĐÀO SÂU" in directive
 
 
 @pytest.mark.asyncio
