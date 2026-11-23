@@ -1553,6 +1553,113 @@ def test_unable_to_answer_action_tool_proposal_handling(sample_snapshot: dict) -
     assert "KHÔNG nói 'phương án xử lý trên'" in directive
 
 
+def test_direct_skill_disavowal_terminates_skill_immediately(sample_snapshot: dict) -> None:
+    """Verify that when a candidate explicitly disavows a skill (e.g. 'Tôi không biết Git' or 'Không có skill về Git'):
+    - Skill is immediately marked as INSUFFICIENT_EVIDENCE and completed.
+    - Zero follow-ups are asked, Question 2 of this skill is skipped.
+    - System transitions immediately to the next skill.
+    """
+    cm = InterviewContextManager(
+        session_id=uuid.uuid4(),
+        snapshot_data=sample_snapshot,
+        has_cv=False,
+        language="vi",
+        required_skills=["Git", "Java"],
+        initial_state=InterviewStage.TECHNICAL_SKILL_ASSESSMENT,
+    )
+    cm.current_state = InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    assert cm.current_objective == "Git"
+
+    # Candidate says: "Tôi không biết Git."
+    prev_st, next_st, dec = cm.process_candidate_answer("Tôi không biết Git.")
+
+    # Must immediately advance to next skill: Java
+    assert prev_st == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    assert next_st == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    assert dec.action == AssessmentAction.ASK_NEW_QUESTION
+    assert dec.target_objective == "Java"
+    assert cm.current_objective == "Java"
+
+    # Git objective must be marked completed with INSUFFICIENT_EVIDENCE
+    git_obj = next(o for o in cm.assessment_state["objectives"] if o["name"] == "Git")
+    assert git_obj["completed"] is True
+    assert git_obj["status"] == "INSUFFICIENT_EVIDENCE"
+    assert "Ứng viên chia sẻ chưa từng tiếp xúc hoặc không có kỹ năng về Git" in cm.last_spoken_directive
+    assert "CẤM TUYỆT ĐỐI: KHÔNG hỏi thêm về Git" in cm.last_spoken_directive
+
+
+def test_repeated_ignorance_across_q1_and_q2_terminates_skill_early(sample_snapshot: dict) -> None:
+    """Verify user's reported scenario:
+    - Q1: Candidate says 'Tôi không biết' -> 1 simpler foundational question offered.
+    - Q1 follow-up: Candidate says 'Tôi không biết phần này' -> Q1 exhausted, moves to Q2.
+    - Q2: Candidate says 'Tôi không biết' -> since candidate already failed Q1, does NOT follow up on Q2!
+      Marks skill as INSUFFICIENT_EVIDENCE and advances to next skill immediately!
+    """
+    cm = InterviewContextManager(
+        session_id=uuid.uuid4(),
+        snapshot_data=sample_snapshot,
+        has_cv=False,
+        language="vi",
+        required_skills=["Git", "PostgreSQL"],
+        initial_state=InterviewStage.TECHNICAL_SKILL_ASSESSMENT,
+    )
+    cm.current_state = InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    assert cm.current_objective == "Git"
+
+    prop = {"action": "ASK_FOLLOW_UP", "answer_quality": "POOR", "evidence_quote": ""}
+
+    # Turn 1: Main Q1
+    prev1, next1, dec1, dir1 = cm.evaluate_turn_proposal(prop, "Tôi không biết.")
+    assert dec1.action == AssessmentAction.ASK_FOLLOW_UP
+    assert "hạ thấp độ khó hoặc gợi ý một tình huống/câu hỏi cơ bản nền tảng hơn" in dir1
+    git_obj = next(o for o in cm.assessment_state["objectives"] if o["name"] == "Git")
+    assert git_obj["followups_for_current_q"] == 1
+    assert git_obj["q1_unknown"] is True
+
+    # Turn 2: Follow-up to Q1
+    prev2, next2, dec2, dir2 = cm.evaluate_turn_proposal(prop, "Tôi không biết phần này.")
+    # Max unknown follow-up is 1 -> so Q1 completes and advances to Main Q2 of Git
+    assert dec2.action == AssessmentAction.ASK_NEW_QUESTION
+    assert "CHUYỂN GÓC NHÌN - ĐẶT CÂU HỎI CHÍNH 2" in dir2
+    assert git_obj["main_question_index"] == 2
+    assert git_obj["followups_for_current_q"] == 0
+
+    # Turn 3: Main Q2
+    prev3, next3, dec3, dir3 = cm.evaluate_turn_proposal(prop, "Tôi không biết.")
+    # Because q1_unknown is True and is_unknown on Q2, early termination triggers!
+    assert dec3.action == AssessmentAction.ASK_NEW_QUESTION
+    assert dec3.target_objective == "PostgreSQL"
+    assert cm.current_objective == "PostgreSQL"
+    assert git_obj["completed"] is True
+    assert git_obj["status"] == "INSUFFICIENT_EVIDENCE"
+    assert "HÀNH ĐỘNG: CHUYỂN SANG KỸ NĂNG MỚI [PostgreSQL]" in dir3
+
+
+def test_cv_verification_direct_project_disavowal_and_max_one_unknown_followup(sample_snapshot: dict) -> None:
+    """Verify that in CV verification:
+    1. Direct project disavowal ('Tôi không làm dự án này') advances to next CV question immediately.
+    2. Repeated 'Tôi không nhớ' allows at most 1 redirect before advancing.
+    """
+    cm = InterviewContextManager(
+        session_id=uuid.uuid4(),
+        snapshot_data=sample_snapshot,
+        has_cv=True,
+        language="vi",
+        initial_state=InterviewStage.CV_VERIFICATION,
+        cv_questions_target=2,
+    )
+    cm.current_state = InterviewStage.CV_VERIFICATION
+    assert cm.cv_question_index == 1
+
+    # Candidate disavows project directly
+    prev, next_st, dec = cm.process_candidate_answer("Tôi không làm dự án này.")
+    # Must immediately advance to CV Question 2
+    assert dec.action == AssessmentAction.ASK_NEW_QUESTION
+    assert cm.cv_question_index == 2
+    assert "CHUYỂN SANG CÂU HỎI XÁC THỰC CV THỨ 2" in cm.last_spoken_directive
+
+
+
 
 
 

@@ -185,6 +185,9 @@ def is_admission_of_ignorance(text: str) -> bool:
         "chưa học", "chưa từng học", "không rành", "chưa rành",
         "chịu thôi", "chịu rồi", "bỏ qua", "bỏ qua câu này", "skip", "chuyển câu", "qua câu", "đổi câu",
         "chưa tiếp xúc", "không tiếp xúc", "chưa thử", "chưa đụng", "chưa đụng tới", "chưa đụng vào",
+        "không có skill", "chưa có skill", "không có kỹ năng", "chưa có kỹ năng", "không có kĩ năng", "chưa có kĩ năng",
+        "không có ý", "không có ý ạ", "không có ý kiến", "không có câu trả lời", "không biết gì",
+        "chưa dùng", "chưa từng dùng", "không dùng", "không làm", "chưa bao giờ làm",
         "i don't know", "i do not know", "don't know", "do not know", "no idea", "not sure",
         "haven't learned", "have not learned", "haven't worked with", "have not worked with",
         "not familiar", "don't recall", "do not recall", "can't remember", "cannot remember",
@@ -204,8 +207,76 @@ def is_admission_of_ignorance(text: str) -> bool:
     prefix_patterns = [
         "tôi không biết", "em không biết", "mình không biết", "dạ em không biết", "dạ tôi không biết",
         "tôi chưa biết", "em chưa biết", "chịu thôi", "bỏ qua câu này", "i don't know", "i do not know",
+        "không có skill", "không có kỹ năng", "không có kĩ năng", "không có ý", "chưa có skill",
+        "tôi chưa làm", "tôi chưa học", "tôi không làm", "tôi không có",
     ]
     return any(clean_lower.startswith(p) for p in prefix_patterns) and len(words) <= 20
+
+
+def is_direct_skill_disavowal(candidate_answer: str, skill_name: str | None) -> bool:
+    """Check if candidate explicitly disavows having any skill, knowledge, or experience with the target skill."""
+    if not candidate_answer:
+        return False
+    clean_lower = candidate_answer.lower().strip()
+    words = clean_lower.split()
+    if len(words) > 20:
+        return False
+
+    disavow_patterns = [
+        "không có skill", "chưa có skill", "không có kĩ năng", "không có kỹ năng",
+        "chưa có kỹ năng", "chưa có kĩ năng", "chưa học", "chưa từng học",
+        "chưa tiếp xúc", "không tiếp xúc", "không rành", "chưa rành",
+        "không có kinh nghiệm", "chưa có kinh nghiệm", "chưa dùng", "chưa từng dùng",
+        "không dùng", "chưa làm", "chưa từng làm", "chưa đụng", "chưa đụng tới",
+        "không biết gì về", "không biết gì", "không biết", "chưa biết", "không có kiến thức",
+        "no skill", "no experience", "don't know", "do not know", "never used",
+        "haven't used", "not familiar", "haven't worked", "have not worked",
+    ]
+
+    has_disavow = any(p in clean_lower for p in disavow_patterns)
+    if not has_disavow:
+        return False
+
+    # Check for direct reference to the skill name
+    if skill_name:
+        skill_lower = skill_name.lower().strip()
+        if len(skill_lower) >= 2 and skill_lower in clean_lower:
+            return True
+
+    # Generic skill references: 'kỹ năng này', 'skill này', 'công nghệ này', 'mảng này'
+    generic_refs = [
+        "kỹ năng này", "skill này", "công nghệ này", "mảng này", "ngôn ngữ này",
+        "công cụ này", "this skill", "this technology", "this tool",
+    ]
+    return any(ref in clean_lower for ref in generic_refs)
+
+
+def is_direct_project_disavowal(candidate_answer: str, project_title: str | None) -> bool:
+    """Check if candidate explicitly disavows participating in or having knowledge of the target project."""
+    if not candidate_answer:
+        return False
+    clean_lower = candidate_answer.lower().strip()
+    words = clean_lower.split()
+    if len(words) > 25:
+        return False
+
+    proj_disavow_patterns = [
+        "không làm dự án này", "không làm dự án", "chưa làm dự án", "không nhớ dự án",
+        "không tham gia dự án", "chưa tham gia dự án", "không biết dự án", "dự án này tôi không",
+        "dự án này em không", "không có dự án này", "did not work on this project",
+        "haven't worked on this project", "don't remember this project",
+    ]
+    if any(p in clean_lower for p in proj_disavow_patterns):
+        return True
+
+    if project_title:
+        title_lower = project_title.lower().strip()
+        if len(title_lower) >= 3 and title_lower in clean_lower and any(
+            p in clean_lower for p in ["không làm", "chưa làm", "không nhớ", "không biết", "không tham gia"]
+        ):
+            return True
+
+    return False
 
 
 MAX_SESSION_TURNS = 40
@@ -529,6 +600,127 @@ class InterviewContextManager:
 
         # All skills in this stage have been completed; no backtracking
         self.current_objective = None
+
+    def _advance_to_next_skill_or_problem_solving(
+        self,
+        prev_state: str,
+        is_unknown: bool = False,
+        is_disavow: bool = False,
+        disavowed_skill: str = "",
+    ) -> tuple[str, str, DecisionProposal, str]:
+        """Advance to next technical skill objective or transition to PROBLEM_SOLVING."""
+        self.turns_in_state += 1
+        self.followups_in_state = 0
+        tech_skill = disavowed_skill or self.current_objective or "kỹ năng chuyên môn"
+
+        remaining_skills = [
+            o for o in self.assessment_state.get("objectives", [])
+            if o.get("stage") == InterviewStage.TECHNICAL_SKILL_ASSESSMENT and not o.get("completed")
+        ]
+        if remaining_skills:
+            self._select_next_objective()
+            next_skill = self.current_objective or "kỹ năng tiếp theo"
+            decision = DecisionProposal(
+                action=AssessmentAction.ASK_NEW_QUESTION,
+                reason=f"Chuyển sang kỹ năng kỹ thuật tiếp theo: {next_skill}",
+                target_objective=next_skill,
+            )
+            if is_disavow:
+                directive = (
+                    f"ACTION: SWITCH TO NEXT TECHNICAL SKILL [{next_skill}].\n"
+                    f"- Candidate stated they have no skill or experience with {tech_skill}.\n"
+                    f"- Acknowledge politely and encourage in 1 brief sentence (e.g. 'That is completely fine, let us move to our next skill:').\n"
+                    f"- ABSOLUTE PROHIBITION: DO NOT ask any further questions about {tech_skill}, DO NOT praise, DO NOT assume candidate answered.\n"
+                    f"- ASK DIRECTLY Main Question 1 (Foundational Principles & Architecture calibrated to {self.norm_level}) about: {next_skill}.\n"
+                    f"- STRICT REQUIREMENT: MUST SPEAK 100% IN ENGLISH ONLY. Exactly 2 short sentences."
+                    if self.language == "en"
+                    else f"HÀNH ĐỘNG: CHUYỂN SANG KỸ NĂNG MỚI [{next_skill}].\n"
+                    f"- Ứng viên chia sẻ chưa từng tiếp xúc hoặc không có kỹ năng về {tech_skill}.\n"
+                    f"- Lịch sự ghi nhận và động viên trong đúng 1 câu ngắn (ví dụ: 'Không sao cả, chúng ta cùng chuyển sang kỹ năng tiếp theo nhé:').\n"
+                    f"- CẤM TUYỆT ĐỐI: KHÔNG hỏi thêm về {tech_skill}, KHÔNG khen ngợi, KHÔNG giả định ứng viên đã trả lời tốt.\n"
+                    f"- ĐẶT NGAY Câu hỏi chính 1 (Khai thác bản chất hoạt động bên dưới, tư duy logic, cấu trúc dữ liệu hoặc nguyên lý vận hành chuẩn mực phù hợp với cấp bậc {self.norm_level} của vị trí {self.job_title}) về: {next_skill}.\n"
+                    f"- CẤM TUYỆT ĐỐI hỏi xin phép (như 'chúng ta chuyển sang {next_skill} nhé?').\n"
+                    f"- BẮT BUỘC PHÁT NGÔN 100% BẰNG TIẾNG VIỆT, TUYỆT ĐỐI KHÔNG NÓI TIẾNG ANH. Tối đa 2 câu nói tự nhiên, đi thẳng vào câu hỏi chuyên môn."
+                )
+            elif is_unknown:
+                directive = (
+                    f"ACTION: SWITCH TO NEXT TECHNICAL SKILL [{next_skill}].\n"
+                    f"- Candidate is unfamiliar with {tech_skill}. Acknowledge politely and encourage in 1 brief sentence (e.g. 'That is alright, let us move to the next skill:').\n"
+                    f"- ABSOLUTE PROHIBITION: DO NOT praise, DO NOT assume candidate answered well.\n"
+                    f"- ASK DIRECTLY Main Question 1 (Foundational Principles & Architecture calibrated to {self.norm_level}) about: {next_skill}.\n"
+                    f"- STRICT REQUIREMENT: MUST SPEAK 100% IN ENGLISH ONLY. Exactly 2 short sentences."
+                    if self.language == "en"
+                    else f"HÀNH ĐỘNG: CHUYỂN SANG KỸ NĂNG MỚI [{next_skill}].\n"
+                    f"- Ứng viên chưa nắm rõ về {tech_skill}. Lịch sự ghi nhận và động viên trong đúng 1 câu ngắn (ví dụ: 'Không sao cả, chúng ta cùng chuyển sang kỹ năng tiếp theo nhé:').\n"
+                    f"- CẤM TUYỆT ĐỐI: KHÔNG khen ngợi, KHÔNG giả định ứng viên đã trả lời tốt về {tech_skill}.\n"
+                    f"- ĐẶT NGAY Câu hỏi chính 1 (Khai thác bản chất hoạt động bên dưới, tư duy logic, cấu trúc dữ liệu hoặc nguyên lý vận hành chuẩn mực phù hợp với cấp bậc {self.norm_level} của vị trí {self.job_title}) về: {next_skill}.\n"
+                    f"- CẤM TUYỆT ĐỐI hỏi xin phép (như 'chúng ta chuyển sang {next_skill} nhé?').\n"
+                    f"- BẮT BUỘC PHÁT NGÔN 100% BẰNG TIẾNG VIỆT, TUYỆT ĐỐI KHÔNG NÓI TIẾNG ANH. Tối đa 2 câu nói tự nhiên, đi thẳng vào câu hỏi chuyên môn."
+                )
+            elif self.language == "en":
+                directive = (
+                    f"ACTION: SWITCH TO NEXT TECHNICAL SKILL [{next_skill}].\n"
+                    f"- Acknowledge candidate's previous response in 1 brief sentence.\n"
+                    f"- ASK DIRECTLY Main Question 1 (Foundational Principles & Architecture calibrated to {self.norm_level}) about: {next_skill}.\n"
+                    f"- STRICT REQUIREMENT: MUST SPEAK 100% IN ENGLISH ONLY. Exactly 2 short sentences."
+                )
+            else:
+                directive = (
+                    f"HÀNH ĐỘNG: CHUYỂN SANG KỸ NĂNG MỚI [{next_skill}].\n"
+                    f"- Ghi nhận câu trả lời trước của ứng viên trong đúng 1 câu ngắn.\n"
+                    f"- ĐẶT NGAY Câu hỏi chính 1 (Khai thác bản chất hoạt động bên dưới, tư duy logic, cấu trúc dữ liệu hoặc nguyên lý vận hành chuẩn mực phù hợp với cấp bậc {self.norm_level} của vị trí {self.job_title}) về: {next_skill}.\n"
+                    f"- CẤM TUYỆT ĐỐI hỏi xin phép (như 'chúng ta chuyển sang {next_skill} nhé?').\n"
+                    f"- BẮT BUỘC PHÁT NGÔN 100% BẰNG TIẾNG VIỆT, TUYỆT ĐỐI KHÔNG NÓI TIẾNG ANH. Tối đa 2 câu nói tự nhiên, đi thẳng vào câu hỏi chuyên môn."
+                )
+            return prev_state, self.current_state, decision, directive
+        else:
+            # All technical skills completed -> Advance to PROBLEM_SOLVING!
+            next_state = InterviewStage.PROBLEM_SOLVING
+            self.current_state = next_state
+            self.turns_in_state = 0
+            self.followups_in_state = 0
+            self._select_next_objective()
+            decision = DecisionProposal(
+                action=AssessmentAction.ADVANCE_STAGE,
+                reason="Hoàn thành tất cả kỹ năng chuyên môn cốt lõi, chuyển sang Problem Solving.",
+                proposed_next_stage=next_state,
+                target_objective=self.current_objective,
+            )
+            if is_unknown or is_disavow:
+                directive = (
+                    "ACTION: START SITUATIONAL PROBLEM SOLVING (PROBLEM SOLVING).\n"
+                    "- Acknowledge politely and encourage in 1 brief sentence (e.g. 'That is alright, next let us explore a real-world scenario:').\n"
+                    "- ABSOLUTE PROHIBITION: DO NOT praise or assume candidate performed well on technical skills.\n"
+                    f"- POSE A REAL-WORLD SITUATIONAL PROBLEM SCENARIO relevant to '{self.job_title}' ({self.norm_level}) with specific constraints.\n"
+                    "- Ask candidate to analyze root cause investigation and propose concrete steps, mitigation, and trade-offs.\n"
+                    "- STRICT REQUIREMENT: MUST SPEAK 100% IN ENGLISH ONLY. Maximum 2-3 sentences."
+                    if self.language == "en"
+                    else f"HÀNH ĐỘNG: BẮT ĐẦU GIAI ĐOẠN GIẢI QUYẾT TÌNH HUỐNG (PROBLEM SOLVING).\n"
+                    f"- Lịch sự ghi nhận trong đúng 1 câu ngắn (ví dụ: 'Không sao cả, tiếp theo chúng ta sẽ cùng bước vào một tình huống thực tế nhé:').\n"
+                    f"- CẤM TUYỆT ĐỐI khen ngợi hay giả định ứng viên đã trả lời tốt các kỹ năng trước.\n"
+                    f"- ĐẶT NGAY MỘT BÀI TOÁN TÌNH HUỐNG THỰC TẾ phù hợp với vị trí '{self.job_title}' ({self.norm_level}) có ràng buộc cụ thể.\n"
+                    f"- Yêu cầu ứng viên phân tích các bước tìm nguyên nhân gốc rễ và đề xuất giải pháp xử lý cùng trade-off.\n"
+                    f"- TUYỆT ĐỐI KHÔNG hỏi lý thuyết đơn thuần và KHÔNG hỏi xin phép ứng viên.\n"
+                    f"- BẮT BUỘC PHÁT NGÔN 100% BẰNG TIẾNG VIỆT, TUYỆT ĐỐI KHÔNG NÓI TIẾNG ANH. Tối đa 2-3 câu nói rõ ràng kịch bản sự cố."
+                )
+            elif self.language == "en":
+                directive = (
+                    "ACTION: START SITUATIONAL PROBLEM SOLVING (PROBLEM SOLVING).\n"
+                    "- Acknowledge previous assessment section in 1 brief sentence.\n"
+                    f"- POSE A REAL-WORLD SITUATIONAL PROBLEM SCENARIO relevant to '{self.job_title}' ({self.norm_level}) with specific constraints.\n"
+                    "- Ask candidate to analyze root cause investigation and propose concrete steps, mitigation, and trade-offs.\n"
+                    "- STRICT REQUIREMENT: MUST SPEAK 100% IN ENGLISH ONLY. Maximum 2-3 sentences."
+                )
+            else:
+                directive = (
+                    f"HÀNH ĐỘNG: BẮT ĐẦU GIAI ĐOẠN GIẢI QUYẾT TÌNH HUỐNG (PROBLEM SOLVING).\n"
+                    f"- Ghi nhận phần đánh giá chuyên môn vừa rồi trong đúng 1 câu ngắn.\n"
+                    f"- ĐẶT NGAY MỘT BÀI TOÁN TÌNH HUỐNG THỰC TẾ phù hợp với vị trí '{self.job_title}' ({self.norm_level}) có ràng buộc cụ thể.\n"
+                    f"- Yêu cầu ứng viên phân tích các bước tìm nguyên nhân gốc rễ và đề xuất giải pháp xử lý cùng trade-off.\n"
+                    f"- TUYỆT ĐỐI KHÔNG hỏi lý thuyết đơn thuần và KHÔNG hỏi xin phép ứng viên.\n"
+                    f"- BẮT BUỘC PHÁT NGÔN 100% BẰNG TIẾNG VIỆT, TUYỆT ĐỐI KHÔNG NÓI TIẾNG ANH. Tối đa 2-3 câu nói rõ ràng kịch bản sự cố."
+                )
+            return prev_state, next_state, decision, directive
 
     def _get_safety_rules(self) -> str:
         if self.language == "vi":
@@ -1660,8 +1852,15 @@ CHỈ THỊ CỤ THỂ CHO PHÁT NGÔN TIẾP THEO CỦA BẠN:
             current_target = self.cv_plan[min(self.cv_question_index - 1, len(self.cv_plan) - 1)] if self.cv_plan else {}
             target_title = current_target.get("title") or "dự án CV"
 
-            # Check dynamic follow-up (0, 1, or 2 turns)
-            if is_weak and self.cv_followups_for_current_q < self.max_followups_per_question:
+            # Check for direct project disavowal (e.g. 'Tôi không làm dự án này', 'Không nhớ dự án này')
+            is_proj_disavow = is_unknown and is_direct_project_disavowal(candidate_answer, target_title)
+
+            # Check dynamic follow-up:
+            # - For normal weak answers: up to self.max_followups_per_question
+            # - For is_unknown: at most 1 follow-up (fu < 1) to redirect / ask foundational role question.
+            #   Never follow up twice on "Tôi không biết" or on direct project disavowal!
+            max_cv_fu = 1 if is_unknown else self.max_followups_per_question
+            if is_weak and not is_proj_disavow and self.cv_followups_for_current_q < max_cv_fu:
                 self.cv_followups_for_current_q += 1
                 self.followups_in_state += 1
                 approved_action = AssessmentAction.ASK_FOLLOW_UP
@@ -1815,8 +2014,43 @@ CHỈ THỊ CỤ THỂ CHO PHÁT NGÔN TIẾP THEO CỦA BẠN:
             fu_count = current_obj.get("followups_for_current_q", 0) if current_obj else 0
             tech_skill = self.current_objective or "chuyên môn"
 
-            # Check dynamic follow-up (0, 1, or 2 turns)
-            if is_weak and fu_count < self.max_followups_per_question:
+            # Check for direct skill disavowal (e.g. 'Tôi không biết Git', 'Không có skill về Git', 'Chưa học Git')
+            is_disavow = is_unknown and is_direct_skill_disavowal(candidate_answer, tech_skill)
+
+            # Track ignorance admissions for this skill
+            if is_unknown and current_obj:
+                current_obj["unknown_count"] = int(current_obj.get("unknown_count", 0)) + 1
+                if main_q_idx == 1:
+                    current_obj["q1_unknown"] = True
+
+            unknown_count = int(current_obj.get("unknown_count", 0)) if current_obj else 0
+            q1_unknown = bool(current_obj.get("q1_unknown", False)) if current_obj else False
+
+            # EARLY TERMINATION FOR SKILL:
+            # 1. Direct skill disavowal ('Tôi không biết Git', 'Không có skill về Git')
+            # 2. Candidate already failed Q1 (q1_unknown) and now fails Q2 (is_unknown on Q2)
+            # 3. Overall ignorance count reaches threshold >= 3
+            should_terminate_skill_early = (
+                is_disavow
+                or (q1_unknown and main_q_idx >= 2 and is_unknown)
+                or (is_unknown and unknown_count >= 3)
+            )
+            if should_terminate_skill_early:
+                if current_obj:
+                    current_obj["completed"] = True
+                    current_obj["status"] = CompetencyStatus.INSUFFICIENT_EVIDENCE
+                return self._advance_to_next_skill_or_problem_solving(
+                    prev_state=prev_state,
+                    is_unknown=True,
+                    is_disavow=is_disavow,
+                    disavowed_skill=tech_skill,
+                )
+
+            # Check dynamic follow-up:
+            # - For normal weak answers (incomplete/vague): up to self.max_followups_per_question (e.g. 1 or 2)
+            # - For is_unknown: AT MOST 1 foundational follow-up question (fu_count < 1) to test core principle. NEVER follow up twice on "Tôi không biết"!
+            max_fu = 1 if is_unknown else self.max_followups_per_question
+            if is_weak and fu_count < max_fu:
                 fu_count += 1
                 if current_obj:
                     current_obj["followups_for_current_q"] = fu_count
@@ -1931,100 +2165,12 @@ CHỈ THỊ CỤ THỂ CHO PHÁT NGÔN TIẾP THEO CỦA BẠN:
                 if current_obj:
                     current_obj["completed"] = True
                     current_obj["status"] = CompetencyStatus.SUPPORTED if (answer_quality in ("EXCELLENT", "SATISFACTORY") and is_grounded and not is_injection and not is_unknown) else CompetencyStatus.INSUFFICIENT_EVIDENCE
-                self.turns_in_state += 1
-                self.followups_in_state = 0
-
-                remaining_skills = [
-                    o for o in self.assessment_state.get("objectives", [])
-                    if o.get("stage") == InterviewStage.TECHNICAL_SKILL_ASSESSMENT and not o.get("completed")
-                ]
-                if remaining_skills:
-                    self._select_next_objective()
-                    next_skill = self.current_objective or "kỹ năng tiếp theo"
-                    decision = DecisionProposal(
-                        action=AssessmentAction.ASK_NEW_QUESTION,
-                        reason=f"Chuyển sang kỹ năng kỹ thuật tiếp theo: {next_skill}",
-                        target_objective=next_skill,
-                    )
-                    if is_unknown:
-                        directive = (
-                            f"ACTION: SWITCH TO NEXT TECHNICAL SKILL [{next_skill}].\n"
-                            f"- Candidate is unfamiliar with {tech_skill}. Acknowledge politely and encourage in 1 brief sentence (e.g. 'That is alright, let us move to the next skill:').\n"
-                            f"- ABSOLUTE PROHIBITION: DO NOT praise, DO NOT assume candidate answered well.\n"
-                            f"- ASK DIRECTLY Main Question 1 (Foundational Principles & Architecture calibrated to {self.norm_level}) about: {next_skill}.\n"
-                            f"- STRICT REQUIREMENT: MUST SPEAK 100% IN ENGLISH ONLY. Exactly 2 short sentences."
-                            if self.language == "en"
-                            else f"HÀNH ĐỘNG: CHUYỂN SANG KỸ NĂNG MỚI [{next_skill}].\n"
-                            f"- Ứng viên chưa nắm rõ về {tech_skill}. Lịch sự ghi nhận và động viên trong đúng 1 câu ngắn (ví dụ: 'Không sao cả, chúng ta cùng chuyển sang kỹ năng tiếp theo nhé:').\n"
-                            f"- CẤM TUYỆT ĐỐI: KHÔNG khen ngợi, KHÔNG giả định ứng viên đã trả lời tốt về {tech_skill}.\n"
-                            f"- ĐẶT NGAY Câu hỏi chính 1 (Khai thác bản chất hoạt động bên dưới, tư duy logic, cấu trúc dữ liệu hoặc nguyên lý vận hành chuẩn mực phù hợp với cấp bậc {self.norm_level} của vị trí {self.job_title}) về: {next_skill}.\n"
-                            f"- CẤM TUYỆT ĐỐI hỏi xin phép (như 'chúng ta chuyển sang {next_skill} nhé?').\n"
-                            f"- BẮT BUỘC PHÁT NGÔN 100% BẰNG TIẾNG VIỆT, TUYỆT ĐỐI KHÔNG NÓI TIẾNG ANH. Tối đa 2 câu nói tự nhiên, đi thẳng vào câu hỏi chuyên môn."
-                        )
-                    elif self.language == "en":
-                        directive = (
-                            f"ACTION: SWITCH TO NEXT TECHNICAL SKILL [{next_skill}].\n"
-                            f"- Acknowledge candidate's previous response in 1 brief sentence.\n"
-                            f"- ASK DIRECTLY Main Question 1 (Foundational Principles & Architecture calibrated to {self.norm_level}) about: {next_skill}.\n"
-                            f"- STRICT REQUIREMENT: MUST SPEAK 100% IN ENGLISH ONLY. Exactly 2 short sentences."
-                        )
-                    else:
-                        directive = (
-                            f"HÀNH ĐỘNG: CHUYỂN SANG KỸ NĂNG MỚI [{next_skill}].\n"
-                            f"- Ghi nhận câu trả lời trước của ứng viên trong đúng 1 câu ngắn.\n"
-                            f"- ĐẶT NGAY Câu hỏi chính 1 (Khai thác bản chất hoạt động bên dưới, tư duy logic, cấu trúc dữ liệu hoặc nguyên lý vận hành chuẩn mực phù hợp với cấp bậc {self.norm_level} của vị trí {self.job_title}) về: {next_skill}.\n"
-                            f"- CẤM TUYỆT ĐỐI hỏi xin phép (như 'chúng ta chuyển sang {next_skill} nhé?').\n"
-                            f"- BẮT BUỘC PHÁT NGÔN 100% BẰNG TIẾNG VIỆT, TUYỆT ĐỐI KHÔNG NÓI TIẾNG ANH. Tối đa 2 câu nói tự nhiên, đi thẳng vào câu hỏi chuyên môn."
-                        )
-                    return prev_state, self.current_state, decision, directive
-                else:
-                    # All technical skills completed -> Advance to PROBLEM_SOLVING!
-                    next_state = InterviewStage.PROBLEM_SOLVING
-                    self.current_state = next_state
-                    self.turns_in_state = 0
-                    self.followups_in_state = 0
-                    self._select_next_objective()
-                    decision = DecisionProposal(
-                        action=AssessmentAction.ADVANCE_STAGE,
-                        reason="Hoàn thành tất cả kỹ năng chuyên môn cốt lõi, chuyển sang Problem Solving.",
-                        proposed_next_stage=next_state,
-                        target_objective=self.current_objective,
-                    )
-                    if is_unknown:
-                        directive = (
-                            "ACTION: START SITUATIONAL PROBLEM SOLVING (PROBLEM SOLVING).\n"
-                            "- Acknowledge politely and encourage in 1 brief sentence (e.g. 'That is alright, next let us explore a real-world scenario:').\n"
-                            "- ABSOLUTE PROHIBITION: DO NOT praise or assume candidate performed well on technical skills.\n"
-                            f"- POSE A REAL-WORLD SITUATIONAL PROBLEM SCENARIO relevant to '{self.job_title}' ({self.norm_level}) with specific constraints.\n"
-                            "- Ask candidate to analyze root cause investigation and propose concrete steps, mitigation, and trade-offs.\n"
-                            "- STRICT REQUIREMENT: MUST SPEAK 100% IN ENGLISH ONLY. Maximum 2-3 sentences."
-                            if self.language == "en"
-                            else f"HÀNH ĐỘNG: BẮT ĐẦU GIAI ĐOẠN GIẢI QUYẾT TÌNH HUỐNG (PROBLEM SOLVING).\n"
-                            f"- Lịch sự ghi nhận trong đúng 1 câu ngắn (ví dụ: 'Không sao cả, tiếp theo chúng ta sẽ cùng bước vào một tình huống thực tế nhé:').\n"
-                            f"- CẤM TUYỆT ĐỐI khen ngợi hay giả định ứng viên đã trả lời tốt các kỹ năng trước.\n"
-                            f"- ĐẶT NGAY MỘT BÀI TOÁN TÌNH HUỐNG THỰC TẾ phù hợp với vị trí '{self.job_title}' ({self.norm_level}) có ràng buộc cụ thể (ví dụ: sự cố nghiệp vụ phát sinh, khủng hoảng vận hành, sai lệch số liệu ngân sách, khách hàng khiếu nại gay gắt, hoặc lỗi hệ thống có ràng buộc cụ thể).\n"
-                            f"- Yêu cầu ứng viên phân tích các bước tìm nguyên nhân gốc rễ và đề xuất giải pháp xử lý cùng trade-off.\n"
-                            f"- TUYỆT ĐỐI KHÔNG hỏi lý thuyết đơn thuần và KHÔNG hỏi xin phép ứng viên.\n"
-                            f"- BẮT BUỘC PHÁT NGÔN 100% BẰNG TIẾNG VIỆT, TUYỆT ĐỐI KHÔNG NÓI TIẾNG ANH. Tối đa 2-3 câu nói rõ ràng kịch bản sự cố."
-                        )
-                    elif self.language == "en":
-                        directive = (
-                            "ACTION: START SITUATIONAL PROBLEM SOLVING (PROBLEM SOLVING).\n"
-                            "- Acknowledge previous assessment section in 1 brief sentence.\n"
-                            f"- POSE A REAL-WORLD SITUATIONAL PROBLEM SCENARIO relevant to '{self.job_title}' ({self.norm_level}) with specific constraints.\n"
-                            "- Ask candidate to analyze root cause investigation and propose concrete steps, mitigation, and trade-offs.\n"
-                            "- STRICT REQUIREMENT: MUST SPEAK 100% IN ENGLISH ONLY. Maximum 2-3 sentences."
-                        )
-                    else:
-                        directive = (
-                            f"HÀNH ĐỘNG: BẮT ĐẦU GIAI ĐOẠN GIẢI QUYẾT TÌNH HUỐNG (PROBLEM SOLVING).\n"
-                            f"- Ghi nhận phần đánh giá chuyên môn vừa rồi trong đúng 1 câu ngắn.\n"
-                            f"- ĐẶT NGAY MỘT BÀI TOÁN TÌNH HUỐNG THỰC TẾ phù hợp với vị trí '{self.job_title}' ({self.norm_level}) có ràng buộc cụ thể (ví dụ: sự cố nghiệp vụ phát sinh, khủng hoảng vận hành, sai lệch số liệu ngân sách, khách hàng khiếu nại gay gắt, hoặc lỗi hệ thống có ràng buộc cụ thể).\n"
-                            f"- Yêu cầu ứng viên phân tích các bước tìm nguyên nhân gốc rễ và đề xuất giải pháp xử lý cùng trade-off.\n"
-                            f"- TUYỆT ĐỐI KHÔNG hỏi lý thuyết đơn thuần và KHÔNG hỏi xin phép ứng viên.\n"
-                            f"- BẮT BUỘC PHÁT NGÔN 100% BẰNG TIẾNG VIỆT, TUYỆT ĐỐI KHÔNG NÓI TIẾNG ANH. Tối đa 2-3 câu nói rõ ràng kịch bản sự cố."
-                        )
-                    return prev_state, next_state, decision, directive
+                return self._advance_to_next_skill_or_problem_solving(
+                    prev_state=prev_state,
+                    is_unknown=is_unknown,
+                    is_disavow=False,
+                    disavowed_skill=tech_skill,
+                )
 
         # -------------------------------------------------------------
         # STAGE: PROBLEM_SOLVING (2 Main Questions & Dynamic 0-1 Follow-ups)
