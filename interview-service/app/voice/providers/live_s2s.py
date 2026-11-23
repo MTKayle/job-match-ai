@@ -12,6 +12,7 @@ from typing import Any
 
 from fastapi import WebSocketDisconnect
 
+from app.core.config import settings
 from app.ai.evaluator import InterviewEvaluator
 from app.ai.live_client import GeminiLiveSession
 from app.ai.prompt_composer import build_live_system_instruction_for_state
