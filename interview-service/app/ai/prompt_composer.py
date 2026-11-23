@@ -149,6 +149,7 @@ def build_layer4_state_prompt(
 - Target Topic: {target_skill or 'Prominent CV Project'}{framing_text}
 - Avoid vague textbook questions. Verify that they actually did what is listed on their CV.
 - Do not assume the claim is true; distinguish personal work from team work.
+- REALITY & DOMAIN VERIFICATION (MANDATORY): Verify that candidate's answers match the actual domain and nature of the project. NEVER treat unrelated, absurd or domain-mismatched answers (e.g. driving, mechanics in software) as real business modules; politely point out the discrepancy or misunderstanding and guide candidate back to actual domain contributions.
 """
 
     if state == InterviewStage.PROBLEM_SOLVING:

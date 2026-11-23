@@ -496,7 +496,8 @@ class InterviewContextManager:
 - Mỗi lượt nói ngắn gọn, tự nhiên (1-3 câu). Nói trực tiếp với ứng viên như một chuyên gia phỏng vấn thực thụ.
 - TUYỆT ĐỐI KHÔNG xuất markdown (không **, *, #), emoji, danh sách gạch đầu dòng, dấu ngoặc kép bọc cả câu, hay tiền tố như 'Interviewer:'.
 - {lang_directive}
-- Lắng nghe chủ động câu trả lời của ứng viên, ghi nhận ngắn gọn và đặt câu hỏi/đào sâu tiếp theo.
+- Lắng nghe chủ động câu trả lời của ứng viên, đánh giá khách quan và đặt câu hỏi/đào sâu tiếp theo.
+- ĐỐI CHIẾU THỰC TẾ & DOMAIN (BẮT BUỘC): Luôn đối chiếu câu trả lời với bản chất của dự án/vị trí công việc trong CV. TUYỆT ĐỐI KHÔNG coi câu trả lời không liên quan hoặc vô lý (như làm cơ khí, lái xe trong dự án phần mềm) là một nghiệp vụ có thật trong dự án; hãy lịch sự chỉ ra nhầm lẫn và định hướng ứng viên làm rõ vai trò chuyên môn thực tế.
 - Luôn giữ thái độ hòa nhã, chuyên nghiệp nhưng đòi hỏi chiều sâu chuyên môn thực tế.
 - CẤU TRÚC LƯỢT NÓI (BẮT BUỘC): Luôn kết thúc bằng 1 câu hỏi chuyên môn/xác thực dự án/tình huống rõ ràng. Câu dẫn dắt (nếu có) phải đi liền ngay với câu hỏi trong cùng lượt nói, tuyệt đối không đứng đơn độc chờ ứng viên xác nhận."""
             fc_rules = """QUY TẮC FUNCTION CALLING & ĐIỀU PHỐI (BẮT BUỘC):
@@ -515,7 +516,8 @@ class InterviewContextManager:
 - Keep each spoken response concise and natural (1-3 sentences maximum). Speak directly to candidate as a professional interviewer.
 - NEVER output markdown (no **, *, #), emojis, bulleted lists, quotes wrapping entire sentence, or prefixes like 'Interviewer:'.
 - {lang_directive}
-- Listen actively to candidate's response, acknowledge briefly and ask the next question or probe.
+- Listen actively to candidate's response, evaluate objectively and ask the next question or probe.
+- REALITY & DOMAIN CHECK (MANDATORY): Always cross-check candidate answers with the real domain and nature of the project. NEVER treat unrelated or absurd claims (e.g. driving, mechanics in software) as real business modules; politely point out the misunderstanding and guide candidate back to actual domain responsibilities.
 - Maintain a courteous, professional posture demanding practical domain depth and professional excellence.
 - RESPONSE STRUCTURE (MANDATORY): Always end each turn with a clear question, project verification, or situational challenge. A transition phrase must be immediately followed by the question in the same turn."""
             fc_rules = """FUNCTION CALLING & PROGRESSION RULES (MANDATORY):
@@ -600,6 +602,7 @@ class InterviewContextManager:
 - Goal: Authenticate candidate's hands-on contribution: {target_focus}.
 - Question {self.cv_question_index} of {len(self.cv_plan)}.
 Probe directly into candidate's actual personal role, most critical module or initiative personally executed, methodology chosen, concrete impact, or complex challenge resolved. Avoid generic theory.
+- REALITY & DOMAIN CHECK (MANDATORY): Always verify that candidate answers match the actual domain and nature of the project in CV. NEVER treat an unrelated or absurd claim (e.g. driving, mechanics in a software project) as a real business module or legitimate role. If candidate provides an unrelated response, politely point out the discrepancy or misunderstanding and ask them to clarify their actual domain responsibilities.
 """
             if state == InterviewStage.TECHNICAL_SKILL_ASSESSMENT:
                 curr_obj = self._get_objective(self.current_objective)
@@ -644,6 +647,7 @@ Probe directly into candidate's actual personal role, most critical module or in
 - Mục tiêu: Xác thực đóng góp thực tế của cá nhân ứng viên: {target_focus}.
 - Câu hỏi chính {self.cv_question_index}/{len(self.cv_plan)}.
 Hỏi trực tiếp vào vai trò cá nhân thực tế và module/hạng mục quan trọng nhất ứng viên trực tiếp đảm nhận trong dự án/công việc, phương pháp triển khai, hoặc thử thách lớn nhất đã giải quyết. Tránh lý thuyết suông.
+- ĐỐI CHIẾU THỰC TẾ & DOMAIN CV (BẮT BUỘC): Luôn đối chiếu câu trả lời của ứng viên với bản chất và domain của dự án/công việc trong CV. TUYỆT ĐỐI KHÔNG xem câu trả lời không liên quan hoặc vô lý (ví dụ: làm cơ khí, lái xe trong dự án phần mềm) là một nghiệp vụ có thật trong dự án. Nếu ứng viên trả lời không liên quan, hãy lịch sự chỉ ra sự không phù hợp hoặc nhầm lẫn và yêu cầu ứng viên làm rõ vai trò chuyên môn thực tế trong dự án đó.
 """
 
         if state == InterviewStage.TECHNICAL_SKILL_ASSESSMENT:
@@ -833,7 +837,7 @@ Hỏi trực tiếp vào vai trò cá nhân thực tế và module/hạng mục 
                 elif is_cv_verification_stage(self.current_state):
                     directive = (
                         f"ACTION: ASK FOLLOW-UP ON CV PROJECT.\n"
-                        f"- Candidate's answer was brief or unclear regarding personal contributions.\n"
+                        f"- REALITY & DOMAIN CHECK: Verify candidate's response matches the project domain in CV. DO NOT accept or treat an unrelated/absurd claim (e.g. driving or mechanics in software) as a real module; politely point out the misunderstanding and guide candidate back to actual domain responsibilities.\n"
                         f"- Ask a concise follow-up probe focusing on personal execution, methodologies chosen, or key problem resolution in the project.\n"
                         f"- STRICT REQUIREMENT: MUST SPEAK 100% IN ENGLISH ONLY."
                     )
@@ -988,7 +992,7 @@ Hỏi trực tiếp vào vai trò cá nhân thực tế và module/hạng mục 
                 elif is_cv_verification_stage(self.current_state):
                     directive = (
                         f"HÀNH ĐỘNG: ĐẶT CÂU HỎI ĐÀO SÂU DỰ ÁN CV (FOLLOW-UP).\n"
-                        f"- Câu trả lời vừa rồi của ứng viên về dự án còn ngắn hoặc chưa rõ đóng góp cá nhân.\n"
+                        f"- ĐỐI CHIẾU THỰC TẾ & DOMAIN CV: Đối chiếu câu trả lời với domain dự án trong CV. TUYỆT ĐỐI KHÔNG coi câu trả lời không liên quan hoặc vô lý (như làm cơ khí, lái xe trong dự án phần mềm) là một nghiệp vụ có thật trong dự án; hãy lịch sự chỉ ra nhầm lẫn và định hướng lại.\n"
                         f"- Hãy đặt một câu hỏi đào sâu ngắn gọn, xoáy vào phần việc CÁ NHÂN ứng viên trực tiếp phụ trách/thực hiện, hoặc cách xử lý một thử thách cụ thể trong dự án/chiến dịch.\n"
                         f"- BẮT BUỘC PHÁT NGÔN 100% BẰNG TIẾNG VIỆT, TUYỆT ĐỐI KHÔNG NÓI TIẾNG ANH."
                     )
@@ -1623,12 +1627,12 @@ CHỈ THỊ CỤ THỂ CHO PHÁT NGÔN TIẾP THEO CỦA BẠN:
                 else:
                     directive = (
                         f"ACTION: ASK FOLLOW-UP ON CV BACKGROUND [{target_title}].\n"
-                        f"- Candidate's answer was brief or unclear regarding personal contributions.\n"
+                        f"- REALITY & DOMAIN CHECK: Verify candidate's response matches the project domain in CV. DO NOT accept or treat an unrelated/absurd claim (e.g. driving or mechanics in software) as a real module; politely point out the misunderstanding and guide candidate back to actual domain responsibilities.\n"
                         f"- Ask a concise follow-up probe focusing directly on actual personal role, key module executed, or practical challenge resolved.\n"
                         f"- STRICT REQUIREMENT: MUST SPEAK 100% IN ENGLISH ONLY. Maximum 2 direct sentences."
                         if self.language == "en"
                         else f"HÀNH ĐỘNG: ĐẶT CÂU HỎI ĐÀO SÂU DỰ ÁN CV (FOLLOW-UP).\n"
-                        f"- Ghi nhận câu trả lời vừa rồi trong đúng 1 câu ngắn gọn.\n"
+                        f"- ĐỐI CHIẾU THỰC TẾ & DOMAIN CV: Đối chiếu câu trả lời với domain dự án {target_title} trong CV. TUYỆT ĐỐI KHÔNG coi câu trả lời không liên quan hoặc vô lý (như làm cơ khí, lái xe trong dự án phần mềm) là một nghiệp vụ có thật trong dự án; hãy lịch sự chỉ ra nhầm lẫn và định hướng lại.\n"
                         f"- Đặt một câu hỏi đào sâu ngắn xoáy vào phần việc CÁ NHÂN ứng viên trực tiếp đảm nhận, công nghệ cụ thể ứng viên sử dụng, hoặc cách giải quyết vấn đề khó trong {target_title}.\n"
                         f"- BẮT BUỘC PHÁT NGÔN 100% BẰNG TIẾNG VIỆT, TUYỆT ĐỐI KHÔNG NÓI TIẾNG ANH. Tối đa 2 câu nói, đi thẳng vào bản chất."
                     )

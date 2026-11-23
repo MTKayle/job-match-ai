@@ -1203,6 +1203,66 @@ def test_closing_directive_no_candidate_question_and_no_employer_mention(sample_
     assert "DO NOT say \"the employer will send results\"" in instruction_en
 
 
+def test_cv_verification_reality_domain_check_instruction_and_directive():
+    """Verify that in CV verification stage, AI is instructed to cross-check domain and never accept unrelated roles as real modules."""
+    sample_snapshot = {
+        "job": {
+            "title": "Backend Engineer",
+            "level": "SENIOR",
+            "required_skills": ["Java", "Microservices"],
+        },
+        "candidate": {
+            "name": "Nguyen Van B",
+            "projects": [
+                {
+                    "name": "Story Reading Platform",
+                    "technologies": ["Java", "Spring Boot", "Microservices"],
+                    "description": "Hệ thống đọc truyện trực tuyến kiến trúc microservices",
+                }
+            ],
+        },
+    }
+    cm = InterviewContextManager(
+        session_id=uuid.uuid4(),
+        snapshot_data=sample_snapshot,
+        has_cv=True,
+        language="vi",
+        initial_state=InterviewStage.CV_VERIFICATION,
+    )
+
+    # 1. Stage instruction must require reality & domain check
+    stage_instr = cm._build_stage_instruction(InterviewStage.CV_VERIFICATION)
+    assert "ĐỐI CHIẾU THỰC TẾ & DOMAIN CV" in stage_instr
+    assert "TUYỆT ĐỐI KHÔNG xem câu trả lời không liên quan hoặc vô lý" in stage_instr
+
+    # 2. English stage instruction
+    cm_en = InterviewContextManager(
+        session_id=uuid.uuid4(),
+        snapshot_data=sample_snapshot,
+        has_cv=True,
+        language="en",
+        initial_state=InterviewStage.CV_VERIFICATION,
+    )
+    stage_instr_en = cm_en._build_stage_instruction(InterviewStage.CV_VERIFICATION)
+    assert "REALITY & DOMAIN CHECK" in stage_instr_en
+    assert "NEVER treat an unrelated or absurd claim" in stage_instr_en
+
+    # 3. Follow-up directive on unrelated claim (e.g. 'Tôi phụ trách phần cơ khí')
+    prev, next_st, dec, directive = cm.evaluate_turn_proposal(
+        proposal={
+            "action": "ASK_FOLLOW_UP",
+            "answer_quality": "POOR",
+            "evidence_quote": "",
+        },
+        candidate_answer="Tôi phụ trách phần cơ khí.",
+    )
+    assert dec.action == AssessmentAction.ASK_FOLLOW_UP
+    assert "ĐỐI CHIẾU THỰC TẾ & DOMAIN CV" in directive
+    assert "TUYỆT ĐỐI KHÔNG coi câu trả lời không liên quan hoặc vô lý" in directive
+    assert "CÁ NHÂN" in directive
+
+
+
 
 
 
