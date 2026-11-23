@@ -149,7 +149,6 @@ def build_layer4_state_prompt(
 - Target Topic: {target_skill or 'Prominent CV Project'}{framing_text}
 - Avoid vague textbook questions. Verify that they actually did what is listed on their CV.
 - Do not assume the claim is true; distinguish personal work from team work.
-- CRITICAL CONTEXT CHECK: Validate that their claims match the actual domain of the project. If candidate makes absurd or mismatched claims (e.g. claiming to drive a vehicle or do mechanical repairs on a software/banking project), do NOT accept it as real; politely highlight the misunderstanding ("Hình như bạn có sự nhầm lẫn...") and guide them back to their real technical responsibilities.
 """
 
     if state == InterviewStage.PROBLEM_SOLVING:
