@@ -86,6 +86,8 @@ def test_context_manager_full_6_stage_lifecycle_with_cv(sample_snapshot: dict) -
         snapshot_data=sample_snapshot,
         has_cv=True,
         language="vi",
+        cv_questions_target=1,
+        main_questions_per_skill=1,
     )
 
     # Turn 1: INTRODUCTION greeting
@@ -292,6 +294,7 @@ def test_linear_skill_progression_with_followup_and_no_backtracking(sample_snaps
         has_cv=False,
         language="vi",
         initial_state=InterviewStage.TECHNICAL_SKILL_ASSESSMENT,
+        main_questions_per_skill=1,
     )
     # Skill 1 is Java
     assert cm.current_objective == "Java"
@@ -1260,6 +1263,63 @@ def test_cv_verification_reality_domain_check_instruction_and_directive():
     assert "ĐỐI CHIẾU THỰC TẾ & DOMAIN CV" in directive
     assert "TUYỆT ĐỐI KHÔNG coi câu trả lời không liên quan hoặc vô lý" in directive
     assert "CÁ NHÂN" in directive
+
+
+def test_local_fallback_preserves_cv_question_2_and_does_not_prematurely_advance() -> None:
+    """Verify that when fallback triggers during CV Question 2, state does NOT jump to TECHNICAL_SKILL_ASSESSMENT."""
+    snapshot = {
+        "job": {"title": "Backend Developer", "level": "FRESHER", "required_skills": ["Java", "Docker"]},
+        "candidate": {"name": "Tan"},
+        "cv": {
+            "projects": [
+                {"name": "Story Reading Platform", "description": "Microservices"},
+                {"name": "iBanking Mobile System", "description": "Banking app"},
+            ]
+        },
+    }
+    cm = InterviewContextManager(
+        session_id=uuid.uuid4(),
+        snapshot_data=snapshot,
+        has_cv=True,
+        language="vi",
+    )
+    # Turn 1: Greeting
+    cm.process_candidate_answer("Sẵn sàng.")
+    assert cm.current_state == InterviewStage.CV_VERIFICATION
+    assert cm.cv_question_index == 1
+
+    # Turn 2, 3, 4: Story Reading Platform completes
+    cm.evaluate_turn_proposal({"action": "ASK_FOLLOW_UP", "answer_quality": "POOR"}, "Cơ khí 1")
+    cm.evaluate_turn_proposal({"action": "ASK_FOLLOW_UP", "answer_quality": "POOR"}, "Cơ khí 2")
+    cm.evaluate_turn_proposal({"action": "ASK_NEW_QUESTION", "answer_quality": "POOR"}, "Cơ khí 3")
+    assert cm.cv_question_index == 2  # Advanced to iBanking Mobile System
+
+    # Turn 5: Question 2 on iBanking
+    cm.evaluate_turn_proposal({"action": "ASK_FOLLOW_UP", "answer_quality": "POOR"}, "Tôi thiết kế core banking.")
+    assert cm.cv_question_index == 2
+    assert cm.cv_followups_for_current_q == 1
+
+    # Turn 6: Candidate answers, watchdog fallback triggers via process_candidate_answer
+    prev, next_st, dec = cm.process_candidate_answer("Tôi làm toàn bộ phần core banking.")
+    # State MUST remain CV_VERIFICATION and probe iBanking further
+    assert prev == InterviewStage.CV_VERIFICATION
+    assert next_st == InterviewStage.CV_VERIFICATION
+    assert dec.action == AssessmentAction.ASK_FOLLOW_UP
+    assert cm.cv_question_index == 2
+    assert cm.cv_followups_for_current_q == 2
+    assert "iBanking Mobile System" in getattr(cm, "last_spoken_directive", "")
+
+
+def test_it_vocabulary_includes_locking_mechanisms() -> None:
+    """Verify that IT baseline dictionary includes pessimistic and optimistic locking terms."""
+    from app.voice.domain_vocabulary import DOMAIN_BASELINE_DICTIONARIES
+    it_dict = DOMAIN_BASELINE_DICTIONARIES.get("IT", [])
+    assert "pessimistic locking" in it_dict
+    assert "optimistic locking" in it_dict
+    assert "distributed locking" in it_dict
+    assert "concurrency control" in it_dict
+    assert "SELECT FOR UPDATE" in it_dict
+
 
 
 

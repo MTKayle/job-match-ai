@@ -367,6 +367,7 @@ async def test_live_s2s_local_fallback_watchdog():
         },
         has_cv=True,
         initial_state=InterviewStage.CV_VERIFICATION,
+        cv_questions_target=1,
     )
 
     cand_answer = "Trong dự án này em phụ trách thiết kế database và viết API backend."

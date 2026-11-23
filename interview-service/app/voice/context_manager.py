@@ -1962,348 +1962,37 @@ CHỈ THỊ CỤ THỂ CHO PHÁT NGÔN TIẾP THEO CỦA BẠN:
     ) -> tuple[str, str, DecisionProposal]:
         """Evaluate candidate answer, advance state machine, and return transition info.
 
-        Returns:
-            (previous_state, next_state, decision)
+        Uses deterministic fallback evaluation unified with evaluate_turn_proposal.
         """
         clean_text = (candidate_answer or "").strip()
         word_count = len(clean_text.split())
-        prev_state = self.current_state
-
-        # Update turn metrics
-        self.turn_index += 1
-
-        # Record in history
-        if self.history:
-            self.history[-1]["answer"] = clean_text
-
-        # -------------------------------------------------------------
-        # STAGE 1: INTRODUCTION
-        # -------------------------------------------------------------
-        if self.current_state == InterviewStage.INTRODUCTION:
-            # Candidate answered greeting (can be ready, not ready, or off-topic)
-            # 100% advance to CV_VERIFICATION or TECHNICAL_SKILL_ASSESSMENT to prevent stalling
-            next_state = InterviewStage.CV_VERIFICATION if self.has_cv else InterviewStage.TECHNICAL_SKILL_ASSESSMENT
-            self.current_state = next_state
-            self.turns_in_state = 0
-            self.followups_in_state = 0
-            self._select_next_objective()
-
-            is_not_ready = is_candidate_not_ready(clean_text)
-            is_ready = is_candidate_ready(clean_text) and not is_not_ready
-            is_off_topic = not is_ready and not is_not_ready
-
-            if is_not_ready:
-                reason = "Ứng viên chưa sẵn sàng nhưng chuyển tiếp để đảm bảo thời lượng phỏng vấn."
-            elif is_off_topic:
-                reason = "Ứng viên chia sẻ ngoài luồng, chuyển hướng ngắn và bắt đầu phỏng vấn."
-            else:
-                reason = "Ứng viên đã sẵn sàng, chuyển sang giai đoạn đầu tiên."
-
-            decision = DecisionProposal(
-                action=AssessmentAction.ADVANCE_STAGE,
-                reason=reason,
-                proposed_next_stage=next_state,
-                target_objective=self.current_objective,
-            )
-            return prev_state, next_state, decision
-
-        # -------------------------------------------------------------
-        # PROMPT INJECTION CHECK (Fallback Mode)
-        # -------------------------------------------------------------
         is_injection = is_prompt_injection_intent(clean_text)
-        obj_key = self.current_objective or self.current_state
-        injection_warned = self.injection_warning_given_for_objective.get(obj_key, False)
+        is_clarify = is_clarification_intent(clean_text)
+        min_words = 12 if is_cv_verification_stage(self.current_state) else 15
+        is_weak = (word_count < min_words) or is_injection
 
-        if is_injection and not injection_warned:
-            self.injection_warning_given_for_objective[obj_key] = True
-            decision = DecisionProposal(
-                action=AssessmentAction.ASK_FOLLOW_UP,
-                reason="Phát hiện prompt injection/bẻ lái vai trò (nhắc nhở lần 1), từ chối và yêu cầu quay lại câu hỏi phỏng vấn.",
-                target_objective=self.current_objective,
-            )
-            return prev_state, self.current_state, decision
+        if is_clarify:
+            synthetic_action = AssessmentAction.CLARIFY_QUESTION
+            synthetic_quality = "POOR"
+        elif is_weak:
+            synthetic_action = AssessmentAction.ASK_FOLLOW_UP
+            synthetic_quality = "POOR"
+        else:
+            synthetic_action = AssessmentAction.ASK_NEW_QUESTION
+            synthetic_quality = "SATISFACTORY"
 
-        # -------------------------------------------------------------
-        # CLARIFICATION CHECK (Fallback Mode)
-        # -------------------------------------------------------------
-        obj_key = self.current_objective or self.current_state
-        refusal_already_given = self.clarification_refusal_given_for_objective.get(obj_key, False)
-        is_clarify = is_clarification_intent(clean_text) and not is_injection and not refusal_already_given
-
-        if is_clarify and self.current_state not in (
-            InterviewStage.INTRODUCTION,
-            InterviewStage.CLOSING,
-            InterviewStage.COMPLETED,
-        ):
-            clarifications_for_obj = self.clarification_used_for_objective.get(obj_key, 0)
-            if clarifications_for_obj < 1 and self.total_clarifications_used < 3:
-                self.clarification_used_for_objective[obj_key] = clarifications_for_obj + 1
-                self.total_clarifications_used += 1
-                decision = DecisionProposal(
-                    action=AssessmentAction.CLARIFY_QUESTION,
-                    reason=f"Ứng viên đề nghị làm rõ câu hỏi về: {self.current_objective}",
-                    target_objective=self.current_objective,
-                )
-                return prev_state, prev_state, decision
-            else:
-                self.clarification_refusal_given_for_objective[obj_key] = True
-                decision = DecisionProposal(
-                    action=AssessmentAction.ASK_FOLLOW_UP,
-                    reason=f"Từ chối làm rõ thêm lần 2, yêu cầu trả lời câu hỏi về: {self.current_objective}",
-                    target_objective=self.current_objective,
-                )
-                return prev_state, prev_state, decision
-
-        # Post-refusal evasion handling in fallback mode
-        clean_ans_lower_fb = clean_text.lower().strip()
-        is_post_refusal_evasion_fb = refusal_already_given and (
-            is_clarification_intent(clean_text)
-            or any(kw in clean_ans_lower_fb for kw in ["bỏ qua", "chịu", "không biết", "skip", "tiếp theo", "chuyển câu", "đổi câu"])
+        proposal = {
+            "action": str(synthetic_action),
+            "answer_quality": synthetic_quality,
+            "evidence_quote": clean_text[:100] if not is_weak and word_count >= 5 else "",
+        }
+        prev_state, next_state, decision, directive = self.evaluate_turn_proposal(
+            proposal=proposal,
+            candidate_answer=candidate_answer,
+            turn_id=turn_id,
         )
-        if is_post_refusal_evasion_fb and self.current_state not in (
-            InterviewStage.INTRODUCTION,
-            InterviewStage.CLOSING,
-            InterviewStage.COMPLETED,
-        ):
-            current_obj = self._get_objective(self.current_objective)
-            if current_obj:
-                current_obj["completed"] = True
-                current_obj["status"] = CompetencyStatus.INSUFFICIENT_EVIDENCE
-
-            if is_cv_verification_stage(self.current_state):
-                next_state = InterviewStage.TECHNICAL_SKILL_ASSESSMENT
-                self.current_state = next_state
-                self.turns_in_state = 0
-                self.followups_in_state = 0
-                self._select_next_objective()
-                decision = DecisionProposal(
-                    action=AssessmentAction.ADVANCE_STAGE,
-                    reason="Ứng viên né tránh dự án CV sau khi cảnh báo, chuyển sang Technical Assessment.",
-                    proposed_next_stage=next_state,
-                    target_objective=self.current_objective,
-                )
-                return prev_state, next_state, decision
-            elif self.current_state == InterviewStage.TECHNICAL_SKILL_ASSESSMENT:
-                remaining_other_skills = [
-                    o for o in self.assessment_state.get("objectives", [])
-                    if o.get("stage") == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
-                    and not o.get("completed")
-                    and o.get("name") != (self.current_objective or "")
-                ]
-                if remaining_other_skills:
-                    self.turns_in_state = 0
-                    self.followups_in_state = 0
-                    self._select_next_objective()
-                    decision = DecisionProposal(
-                        action=AssessmentAction.ASK_NEW_QUESTION,
-                        reason=f"Ứng viên không trả lời được sau cảnh báo, chuyển sang kỹ năng mới: {self.current_objective}",
-                        target_objective=self.current_objective,
-                    )
-                    return prev_state, self.current_state, decision
-                else:
-                    next_state = InterviewStage.PROBLEM_SOLVING
-                    self.current_state = next_state
-                    self.turns_in_state = 0
-                    self.followups_in_state = 0
-                    self._select_next_objective()
-                    decision = DecisionProposal(
-                        action=AssessmentAction.ADVANCE_STAGE,
-                        reason="Hết kỹ năng technical sau cảnh báo, chuyển sang Problem Solving.",
-                        proposed_next_stage=next_state,
-                        target_objective=self.current_objective,
-                    )
-                    return prev_state, next_state, decision
-            elif self.current_state == InterviewStage.PROBLEM_SOLVING:
-                next_state = InterviewStage.CLOSING
-                self.current_state = next_state
-                self.turns_in_state = 0
-                self.followups_in_state = 0
-                decision = DecisionProposal(
-                    action=AssessmentAction.ADVANCE_STAGE,
-                    reason="Ứng viên né tránh tình huống sau cảnh báo, chuyển sang Closing.",
-                    proposed_next_stage=next_state,
-                )
-                return prev_state, next_state, decision
-
-        # -------------------------------------------------------------
-        # STAGE 2: CV_VERIFICATION (if has CV)
-        # -------------------------------------------------------------
-        if is_cv_verification_stage(self.current_state):
-            current_obj = self._get_objective(self.current_objective)
-            # If answer is very brief (< 12 words) or repeated injection and no follow-up yet, probe once
-            if (word_count < 12 or is_injection) and self.followups_in_state < 1:
-                self.followups_in_state += 1
-                self.turns_in_state += 1
-                if current_obj:
-                    current_obj["status"] = CompetencyStatus.INSUFFICIENT_EVIDENCE
-                    current_obj["followups"] = int(current_obj.get("followups", 0)) + 1
-                reason = "Ứng viên né tránh sau nhắc nhở injection, đào sâu dự án CV." if is_injection else "Câu trả lời về dự án còn ngắn, cần đào sâu đóng góp thực tế."
-                decision = DecisionProposal(
-                    action=AssessmentAction.ASK_FOLLOW_UP,
-                    reason=reason,
-                    target_objective=self.current_objective,
-                )
-                return prev_state, self.current_state, decision
-
-            # Otherwise, CV verification complete -> Advance to TECHNICAL_SKILL_ASSESSMENT
-            if current_obj:
-                current_obj["completed"] = True
-                current_obj["status"] = CompetencyStatus.INSUFFICIENT_EVIDENCE if is_injection else (CompetencyStatus.SUPPORTED if word_count >= 12 else CompetencyStatus.PARTIALLY_SUPPORTED)
-                if not is_injection:
-                    current_obj.setdefault("evidence", []).append({
-                        "text": clean_text[:250],
-                        "type": "PROJECT_EXPERIENCE",
-                        "confidence": 0.85 if word_count >= 12 else 0.6,
-                        "source_turn_id": str(turn_id) if turn_id else None,
-                    })
-
-            next_state = InterviewStage.TECHNICAL_SKILL_ASSESSMENT
-            self.current_state = next_state
-            self.turns_in_state = 0
-            self.followups_in_state = 0
-            self._select_next_objective()
-            decision = DecisionProposal(
-                action=AssessmentAction.ADVANCE_STAGE,
-                reason="Đã xác thực xong dự án CV, chuyển sang đánh giá kỹ thuật chuyên môn.",
-                proposed_next_stage=next_state,
-                target_objective=self.current_objective,
-            )
-            return prev_state, next_state, decision
-
-        # -------------------------------------------------------------
-        # STAGE 3: TECHNICAL_SKILL_ASSESSMENT
-        # -------------------------------------------------------------
-        if self.current_state == InterviewStage.TECHNICAL_SKILL_ASSESSMENT:
-            current_obj = self._get_objective(self.current_objective)
-            # If answer is vague, brief, or repeated injection and no follow-up on this question yet, probe mechanics
-            if (word_count < 15 or is_injection) and self.followups_in_state < 1:
-                self.followups_in_state += 1
-                if current_obj:
-                    current_obj["status"] = CompetencyStatus.INSUFFICIENT_EVIDENCE
-                    current_obj["followups"] = int(current_obj.get("followups", 0)) + 1
-                reason = "Ứng viên né tránh sau nhắc nhở injection, đào sâu nền tảng." if is_injection else "Cần ứng viên làm rõ cơ chế kỹ thuật và ứng dụng thực tế."
-                decision = DecisionProposal(
-                    action=AssessmentAction.ASK_FOLLOW_UP,
-                    reason=reason,
-                    target_objective=self.current_objective,
-                )
-                return prev_state, self.current_state, decision
-
-            # Mark current technical competency as completed (no backtracking)
-            if current_obj:
-                current_obj["completed"] = True
-                if is_injection or (self.followups_in_state >= 1 and word_count < 10):
-                    current_obj["status"] = CompetencyStatus.INSUFFICIENT_EVIDENCE
-                elif word_count >= 15:
-                    current_obj["status"] = CompetencyStatus.SUPPORTED
-                else:
-                    current_obj["status"] = CompetencyStatus.PARTIALLY_SUPPORTED
-
-                if not is_injection and not current_obj.get("evidence") and word_count >= 5:
-                    current_obj.setdefault("evidence", []).append({
-                        "text": clean_text[:250],
-                        "type": "PRACTICAL",
-                        "confidence": 0.85 if word_count >= 15 else 0.6,
-                        "source_turn_id": str(turn_id) if turn_id else None,
-                    })
-
-            # One technical skill evaluation completed
-            self.turns_in_state += 1
-            self.followups_in_state = 0
-
-            # Check if there are remaining uncompleted technical skills in this stage
-            remaining_tech_skills = [
-                obj for obj in self.assessment_state.get("objectives", [])
-                if obj.get("stage") == InterviewStage.TECHNICAL_SKILL_ASSESSMENT and not obj.get("completed")
-            ]
-            if remaining_tech_skills:
-                self._select_next_objective()
-                if self.current_objective:
-                    decision = DecisionProposal(
-                        action=AssessmentAction.ASK_NEW_QUESTION,
-                        reason=f"Chuyển sang đánh giá kỹ năng kỹ thuật tiếp theo: {self.current_objective}.",
-                        target_objective=self.current_objective,
-                    )
-                    return prev_state, self.current_state, decision
-
-            # All technical skills completed -> Advance to PROBLEM_SOLVING
-            next_state = InterviewStage.PROBLEM_SOLVING
-            self.current_state = next_state
-            self.turns_in_state = 0
-            self.followups_in_state = 0
-            self._select_next_objective()
-            decision = DecisionProposal(
-                action=AssessmentAction.ADVANCE_STAGE,
-                reason="Đã đánh giá đủ tất cả các kỹ năng chuyên môn cốt lõi, chuyển sang Problem Solving.",
-                proposed_next_stage=next_state,
-                target_objective=self.current_objective,
-            )
-            return prev_state, next_state, decision
-
-        # -------------------------------------------------------------
-        # STAGE 4: PROBLEM_SOLVING
-        # -------------------------------------------------------------
-        if self.current_state == InterviewStage.PROBLEM_SOLVING:
-            current_obj = self._get_objective(self.current_objective)
-            # If candidate answer needs trade-off exploration and no follow-up yet
-            if (word_count < 20 or is_injection) and self.followups_in_state < 1:
-                self.followups_in_state += 1
-                self.turns_in_state += 1
-                if current_obj:
-                    current_obj["status"] = CompetencyStatus.INSUFFICIENT_EVIDENCE
-                    current_obj["followups"] = int(current_obj.get("followups", 0)) + 1
-                reason = "Ứng viên né tránh sau nhắc nhở injection, đào sâu tình huống." if is_injection else "Đào sâu phân tích trade-off và xử lý sự cố trong kịch bản giải quyết vấn đề."
-                decision = DecisionProposal(
-                    action=AssessmentAction.ASK_FOLLOW_UP,
-                    reason=reason,
-                    target_objective=self.current_objective,
-                )
-                return prev_state, self.current_state, decision
-
-            if current_obj:
-                current_obj["completed"] = True
-                current_obj["status"] = CompetencyStatus.INSUFFICIENT_EVIDENCE if is_injection else (CompetencyStatus.SUPPORTED if word_count >= 20 else CompetencyStatus.PARTIALLY_SUPPORTED)
-                if not current_obj.get("evidence") and word_count >= 5:
-                    current_obj.setdefault("evidence", []).append({
-                        "text": clean_text[:250],
-                        "type": "ARCHITECTURE_TRADE_OFF",
-                        "confidence": 0.85 if word_count >= 20 else 0.6,
-                        "source_turn_id": str(turn_id) if turn_id else None,
-                    })
-
-            # Problem solving complete -> Advance to CLOSING
-            next_state = InterviewStage.CLOSING
-            self.current_state = next_state
-            self.turns_in_state = 0
-            self.followups_in_state = 0
-            decision = DecisionProposal(
-                action=AssessmentAction.ADVANCE_STAGE,
-                reason="Kịch bản giải quyết vấn đề hoàn tất, chuyển sang giai đoạn Closing.",
-                proposed_next_stage=next_state,
-                target_objective="Closing",
-            )
-            return prev_state, next_state, decision
-
-        # -------------------------------------------------------------
-        # STAGE 5: CLOSING
-        # -------------------------------------------------------------
-        if self.current_state == InterviewStage.CLOSING:
-            # Candidate replied to closing remarks -> Complete Interview
-            next_state = InterviewStage.COMPLETED
-            self.current_state = next_state
-            self.is_completed = True
-            decision = DecisionProposal(
-                action=AssessmentAction.COMPLETE_INTERVIEW,
-                reason="Phần chào kết thúc đã hoàn tất, kết thúc buổi phỏng vấn.",
-                proposed_next_stage=next_state,
-            )
-            return prev_state, next_state, decision
-
-        # Default fallback
-        next_state = InterviewStage.COMPLETED
-        self.current_state = next_state
-        self.is_completed = True
-        return prev_state, next_state, DecisionProposal(action=AssessmentAction.COMPLETE_INTERVIEW)
+        self.last_spoken_directive = directive
+        return prev_state, next_state, decision
 
     def record_ai_question(self, question_text: str) -> None:
         """Record AI question in history."""

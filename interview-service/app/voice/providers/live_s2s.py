@@ -129,8 +129,13 @@ class LiveS2SProvider(VoiceProvider):
             norm_lang = "en" if str(context.language).strip().lower() in ("en", "english") else "vi"
             stt_lang_codes = ["en-US", "vi-VN"] if norm_lang == "en" else ["vi-VN", "en-US"]
 
+            stt_mode = (
+                context.provider_config.get("stt_mode")
+                if context and context.provider_config
+                else getattr(settings, "gemini_stt_mode", "verbatim")
+            )
             self._stt = GeminiTranscribeLiveAdapter(
-                stt_mode="smart",
+                stt_mode=stt_mode,
                 custom_vocabulary=vocab_data["custom_vocabulary"],
                 adaptation_phrases=vocab_data["adaptation_phrases"],
                 system_instruction=vocab_data["system_instruction"],
@@ -354,13 +359,13 @@ class LiveS2SProvider(VoiceProvider):
             except Exception as send_err:
                 logger.error("Failed to prompt Gemini Live with candidate answer: %s", send_err)
 
-        # 6. Watchdog: wait up to 4.5s for Gemini Live's propose_turn_decision tool call
+        # 6. Watchdog: wait up to 6.0s for Gemini Live's propose_turn_decision tool call
         try:
-            await asyncio.wait_for(self._pending_tool_call_event.wait(), timeout=4.5)
+            await asyncio.wait_for(self._pending_tool_call_event.wait(), timeout=6.0)
         except asyncio.TimeoutError:
             if not self._pending_tool_call_event.is_set():
                 logger.warning(
-                    "[FALLBACK_WATCHDOG] Gemini Live did not emit propose_turn_decision within 4.5s. Triggering Local Fallback for turn %d.",
+                    "[FALLBACK_WATCHDOG] Gemini Live did not emit propose_turn_decision within 6.0s. Triggering Local Fallback for turn %d.",
                     evaluating_turn,
                 )
                 await self._trigger_local_fallback(candidate_answer, fallback_turn=evaluating_turn)
@@ -397,13 +402,13 @@ class LiveS2SProvider(VoiceProvider):
         except Exception as exc:
             logger.error("Failed to send text input to Gemini Live: %s", exc)
 
-        # Watchdog: wait up to 4.5s for Gemini Live's propose_turn_decision tool call
+        # Watchdog: wait up to 6.0s for Gemini Live's propose_turn_decision tool call
         try:
-            await asyncio.wait_for(self._pending_tool_call_event.wait(), timeout=4.5)
+            await asyncio.wait_for(self._pending_tool_call_event.wait(), timeout=6.0)
         except asyncio.TimeoutError:
             if not self._pending_tool_call_event.is_set():
                 logger.warning(
-                    "[FALLBACK_WATCHDOG] Gemini Live text input did not emit tool call within 4.5s. Triggering fallback for turn %d.",
+                    "[FALLBACK_WATCHDOG] Gemini Live text input did not emit tool call within 6.0s. Triggering fallback for turn %d.",
                     evaluating_turn,
                 )
                 await self._trigger_local_fallback(candidate_answer, fallback_turn=evaluating_turn)
@@ -716,10 +721,21 @@ class LiveS2SProvider(VoiceProvider):
                 initial_state=self.current_state,
             )
 
+        # Stop any stale in-flight generation or speech from the old turn
+        if self._gemini is not None and hasattr(self._gemini, "send_activity_start"):
+            try:
+                res = self._gemini.send_activity_start()
+                if asyncio.iscoroutine(res):
+                    await res
+            except Exception as exc:
+                logger.debug("send_activity_start on fallback error: %s", exc)
+
         prev_state, next_state, decision = self.context_manager.process_candidate_answer(
             candidate_answer=candidate_answer,
             turn_id=self._tracker.current_turn_id if self._tracker else None,
         )
+        spoken_directive = getattr(self.context_manager, "last_spoken_directive", "")
+        self._last_fallback_directive = spoken_directive
         self.current_state = next_state
         self.turns_in_state = self.context_manager.turns_in_state
         self.followups_in_state = self.context_manager.followups_in_state

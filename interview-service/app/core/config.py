@@ -36,7 +36,7 @@ class Settings(BaseSettings):
 
     # Cascaded Voice Provider STT Settings
     gemini_stt_model: str = "gemini-3.5-transcribe-live"
-    gemini_stt_mode: str = "smart"
+    gemini_stt_mode: str = "verbatim"
     gemini_stt_language: str = "vi"
 
     # Voice Provider Settings
