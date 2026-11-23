@@ -88,6 +88,7 @@ def test_context_manager_full_6_stage_lifecycle_with_cv(sample_snapshot: dict) -
         language="vi",
         cv_questions_target=1,
         main_questions_per_skill=1,
+        problem_solving_questions_target=1,
     )
 
     # Turn 1: INTRODUCTION greeting
@@ -1347,9 +1348,8 @@ def test_admission_of_ignorance_detection() -> None:
 
 def test_candidate_admits_ignorance_in_problem_solving_advances_to_closing_without_hallucinating_solution(sample_snapshot: dict) -> None:
     """Verify that when a candidate answers 'Tôi không biết' in PROBLEM_SOLVING:
-    - It does NOT ask follow-up probing a non-existent solution.
-    - It immediately advances to CLOSING.
-    - The directive explicitly forbids assuming a solution or saying 'phương án xử lý trên'.
+    - On Question 1: Advances to Problem Solving Question 2 without hallucinating a solution or saying 'phương án xử lý trên'.
+    - On Question 2: Advances to CLOSING without hallucinating a solution or saying 'phương án xử lý trên'.
     """
     cm = InterviewContextManager(
         session_id=uuid.uuid4(),
@@ -1365,15 +1365,28 @@ def test_candidate_admits_ignorance_in_problem_solving_advances_to_closing_witho
         "answer_quality": "POOR",
         "evidence_quote": "",
     }
+    # Turn 1: Candidate admits ignorance on Question 1 -> Advances to Question 2 of Problem Solving
     prev_st, next_st, dec, directive = cm.evaluate_turn_proposal(prop, "Tôi không biết.")
 
     assert prev_st == InterviewStage.PROBLEM_SOLVING
-    assert next_st == InterviewStage.CLOSING
-    assert cm.current_state == InterviewStage.CLOSING
-    assert dec.action == AssessmentAction.ADVANCE_STAGE
+    assert next_st == InterviewStage.PROBLEM_SOLVING
+    assert cm.current_state == InterviewStage.PROBLEM_SOLVING
+    assert cm.problem_solving_question_index == 2
+    assert dec.action == AssessmentAction.ASK_NEW_QUESTION
     assert "KHÔNG giả định ứng viên đã nêu giải pháp" in directive
     assert "KHÔNG nói 'phương án xử lý trên'" in directive
-    assert "Cảm ơn bạn đã tham gia buổi phỏng vấn hôm nay" in directive
+    assert "HÀNH ĐỘNG: ĐẶT CÂU HỎI TÌNH HUỐNG THỰC TẾ THỨ 2" in directive
+
+    # Turn 2: Candidate admits ignorance on Question 2 -> Advances to CLOSING
+    prev_st2, next_st2, dec2, directive2 = cm.evaluate_turn_proposal(prop, "Tôi không biết.")
+
+    assert prev_st2 == InterviewStage.PROBLEM_SOLVING
+    assert next_st2 == InterviewStage.CLOSING
+    assert cm.current_state == InterviewStage.CLOSING
+    assert dec2.action == AssessmentAction.ADVANCE_STAGE
+    assert "KHÔNG giả định ứng viên đã nêu giải pháp" in directive2
+    assert "KHÔNG nói 'phương án xử lý trên'" in directive2
+    assert "Cảm ơn bạn đã tham gia buổi phỏng vấn hôm nay" in directive2
 
 
 def test_candidate_admits_ignorance_in_technical_assessment_advances_to_q2_without_looping_or_praise(sample_snapshot: dict) -> None:
@@ -1439,6 +1452,106 @@ def test_admission_of_ignorance_not_hijacked_as_clarify_question(sample_snapshot
     assert "Câu hỏi này đã được làm rõ ở lượt trước rồi" not in directive
     assert dec.action == AssessmentAction.ASK_FOLLOW_UP
     assert "hạ thấp độ khó hoặc gợi ý một tình huống/câu hỏi cơ bản nền tảng hơn" in directive
+
+
+def test_clarification_phrase_with_chua_ro_not_treated_as_ignorance(sample_snapshot: dict) -> None:
+    """Verify that when a candidate asks: 'cái này tôi chưa rõ có thể làm rõ câu hỏi hơn được không?',
+    it is detected as a clarification intent, NOT as ignorance/admission of not knowing,
+    and returns CLARIFY_QUESTION without exhausting follow-up quotas.
+    """
+    from app.voice.context_manager import is_admission_of_ignorance, is_clarification_intent
+
+    query = "cái này tôi chưa rõ có thể làm rõ câu hỏi hơn được không?"
+    assert is_clarification_intent(query) is True
+    assert is_admission_of_ignorance(query) is False
+
+    cm = InterviewContextManager(
+        session_id=uuid.uuid4(),
+        snapshot_data=sample_snapshot,
+        has_cv=False,
+        language="vi",
+        required_skills=["Java"],
+        initial_state=InterviewStage.TECHNICAL_SKILL_ASSESSMENT,
+    )
+    cm.current_state = InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+
+    prev_st, next_st, dec = cm.process_candidate_answer(query)
+    assert dec.action == AssessmentAction.CLARIFY_QUESTION
+    assert prev_st == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    assert next_st == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    assert "LÀM RÕ CÂU HỎI THEO YÊU CẦU CỦA ỨNG VIÊN" in cm.last_spoken_directive
+    assert "ĐỌC LẠI CÂU HỎI ĐÃ ĐƯỢC LÀM RÕ" in cm.last_spoken_directive
+
+
+def test_problem_solving_two_main_questions_flow(sample_snapshot: dict) -> None:
+    """Verify that PROBLEM_SOLVING conducts 2 independent situational problem questions:
+    - Main Question 1 -> answered satisfactorily -> advances to Main Question 2.
+    - Main Question 2 -> answered satisfactorily -> advances to CLOSING.
+    """
+    cm = InterviewContextManager(
+        session_id=uuid.uuid4(),
+        snapshot_data=sample_snapshot,
+        has_cv=False,
+        language="vi",
+        initial_state=InterviewStage.PROBLEM_SOLVING,
+        problem_solving_questions_target=2,
+    )
+    cm.current_state = InterviewStage.PROBLEM_SOLVING
+    assert cm.problem_solving_question_index == 1
+
+    # Question 1: Good answer
+    cm.record_ai_question("Giả sử hệ thống bị spike traffic gấp 10 lần trong 5 phút, bạn xử lý thế nào?")
+    ans1 = "Tôi sẽ áp dụng rate limiting ở API Gateway, bật auto-scaling pods Kubernetes và kích hoạt circuit breaker để bảo vệ DB."
+    prev1, next1, dec1 = cm.process_candidate_answer(ans1)
+
+    assert prev1 == InterviewStage.PROBLEM_SOLVING
+    assert next1 == InterviewStage.PROBLEM_SOLVING
+    assert cm.current_state == InterviewStage.PROBLEM_SOLVING
+    assert cm.problem_solving_question_index == 2
+    assert dec1.action == AssessmentAction.ASK_NEW_QUESTION
+    assert "ĐẶT CÂU HỎI TÌNH HUỐNG THỰC TẾ THỨ 2" in cm.last_spoken_directive
+
+    # Question 2: Good answer
+    cm.record_ai_question("Trong kịch bản hệ thống gặp xung đột dữ liệu giữa hai giao dịch đồng thời lớn, bạn thiết kế locking thế nào?")
+    ans2 = "Tôi sử dụng Distributed Lock với Redlock hoặc pessimistic locking với SELECT FOR UPDATE trong phạm vi transaction ngắn nhất."
+    prev2, next2, dec2 = cm.process_candidate_answer(ans2)
+
+    assert prev2 == InterviewStage.PROBLEM_SOLVING
+    assert next2 == InterviewStage.CLOSING
+    assert cm.current_state == InterviewStage.CLOSING
+    assert dec2.action == AssessmentAction.ADVANCE_STAGE
+    assert cm.is_completed is True
+    assert "KẾT THÚC BUỔI PHỎNG VẤN" in cm.last_spoken_directive
+
+
+def test_unable_to_answer_action_tool_proposal_handling(sample_snapshot: dict) -> None:
+    """Verify AI tool proposal with action='UNABLE_TO_ANSWER' is processed correctly:
+    - Triggers ignorance handling without needing string heuristic matching.
+    - Moves appropriately without hallucinating candidate solutions.
+    """
+    cm = InterviewContextManager(
+        session_id=uuid.uuid4(),
+        snapshot_data=sample_snapshot,
+        has_cv=False,
+        language="vi",
+        initial_state=InterviewStage.PROBLEM_SOLVING,
+        problem_solving_questions_target=2,
+    )
+    cm.current_state = InterviewStage.PROBLEM_SOLVING
+
+    prop = {
+        "action": "UNABLE_TO_ANSWER",
+        "answer_quality": "POOR",
+        "evidence_quote": "",
+    }
+    prev_st, next_st, dec, directive = cm.evaluate_turn_proposal(prop, "Tôi chịu câu này.")
+    assert prev_st == InterviewStage.PROBLEM_SOLVING
+    assert next_st == InterviewStage.PROBLEM_SOLVING
+    assert cm.problem_solving_question_index == 2
+    assert dec.action == AssessmentAction.ASK_NEW_QUESTION
+    assert "KHÔNG giả định ứng viên đã nêu giải pháp" in directive
+    assert "KHÔNG nói 'phương án xử lý trên'" in directive
+
 
 
 
