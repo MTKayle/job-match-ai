@@ -4,6 +4,7 @@ import com.jobmatch.core.client.AiServiceClient;
 import com.jobmatch.core.event.EventPublisher;
 import com.jobmatch.core.event.JobPublishedEvent;
 import com.jobmatch.core.event.JobUpdatedEvent;
+import com.jobmatch.core.exception.BadRequestException;
 import com.jobmatch.core.exception.ConflictException;
 import com.jobmatch.core.exception.ForbiddenException;
 import com.jobmatch.core.exception.ResourceNotFoundException;
@@ -19,6 +20,7 @@ import com.jobmatch.module.recruitment.dto.RecruiterProfileRequest;
 import com.jobmatch.module.recruitment.dto.RecruiterProfileResponse;
 import com.jobmatch.module.recruitment.entity.Company;
 import com.jobmatch.module.recruitment.entity.Job;
+import com.jobmatch.module.recruitment.entity.JobLevel;
 import com.jobmatch.module.recruitment.entity.JobRequirement;
 import com.jobmatch.module.recruitment.entity.JobStatus;
 import com.jobmatch.module.recruitment.entity.RecruiterProfile;
@@ -136,6 +138,14 @@ public class RecruitmentService {
         User creator = recruiter.getUser();
         Company company = recruiter.getCompany();
 
+        validateExperienceRange(request.getExperienceMin(), request.getExperienceMax());
+        Integer expMin = request.getExperienceMin();
+        Integer expMax = request.getExperienceMax();
+
+        JobLevel resolvedLevel = request.getJobLevel() != null
+                ? request.getJobLevel()
+                : resolveJobLevel(expMin, expMax, request.getTitle(), null);
+
         Job job = Job.builder()
                 .company(company)
                 .createdBy(creator)
@@ -143,7 +153,9 @@ public class RecruitmentService {
                 .description(request.getDescription())
                 .location(request.getLocation())
                 .jobType(request.getJobType())
-                .jobLevel(request.getJobLevel())
+                .jobLevel(resolvedLevel)
+                .experienceMin(expMin)
+                .experienceMax(expMax)
                 .salaryMin(request.getSalaryMin())
                 .salaryMax(request.getSalaryMax())
                 .salaryCurrency(request.getSalaryCurrency())
@@ -202,7 +214,19 @@ public class RecruitmentService {
         job.setDescription(request.getDescription());
         job.setLocation(request.getLocation());
         job.setJobType(request.getJobType());
-        job.setJobLevel(request.getJobLevel());
+        if (request.getExperienceMin() != null) {
+            validateExperienceRange(request.getExperienceMin(), request.getExperienceMax());
+            Integer expMin = request.getExperienceMin();
+            Integer expMax = request.getExperienceMax();
+            job.setExperienceMin(expMin);
+            job.setExperienceMax(expMax);
+            if (request.getJobLevel() == null) {
+                job.setJobLevel(resolveJobLevel(expMin, expMax, request.getTitle(), job.getJobLevel()));
+            }
+        }
+        if (request.getJobLevel() != null) {
+            job.setJobLevel(request.getJobLevel());
+        }
         job.setSalaryMin(request.getSalaryMin());
         job.setSalaryMax(request.getSalaryMax());
         job.setSalaryCurrency(request.getSalaryCurrency());
@@ -223,6 +247,7 @@ public class RecruitmentService {
                     .title(job.getTitle())
                     .description(job.getDescription())
                     .requiredSkills(requiredSkillNames)
+                    .minExperienceYears(job.getExperienceMin())
                     .location(job.getLocation())
                     .build();
             eventPublisher.publishJobUpdated(event);
@@ -246,6 +271,14 @@ public class RecruitmentService {
             );
         }
 
+        if (job.getExperienceMin() == null) {
+            throw new BadRequestException("Job must specify required experience before publishing", "MISSING_EXPERIENCE_RANGE");
+        }
+        validateExperienceRange(job.getExperienceMin(), job.getExperienceMax());
+        if (job.getJobLevel() == null) {
+            job.setJobLevel(resolveJobLevel(job.getExperienceMin(), job.getExperienceMax(), job.getTitle(), null));
+        }
+
         job.setJobStatus(JobStatus.PUBLISHED);
         job.setAiProcessingStatus("PENDING");
         job = jobRepository.save(job);
@@ -264,6 +297,7 @@ public class RecruitmentService {
                 .title(job.getTitle())
                 .description(job.getDescription())
                 .requiredSkills(requiredSkillNames)
+                .minExperienceYears(job.getExperienceMin())
                 .location(job.getLocation())
                 .build();
         eventPublisher.publishJobPublished(event);
@@ -392,5 +426,83 @@ public class RecruitmentService {
 
         return jobRepository.findByIdAndCompanyId(jobId, companyId)
                 .orElseThrow(() -> new ForbiddenException("You do not have permission to manage this job"));
+    }
+
+    public void validateExperienceRange(Integer min, Integer max) {
+        if (min == null) {
+            throw new BadRequestException("Minimum years of experience is required", "INVALID_EXPERIENCE_RANGE");
+        }
+        if (min < 0) {
+            throw new BadRequestException("Minimum years of experience must be non-negative", "INVALID_EXPERIENCE_RANGE");
+        }
+        if (max != null) {
+            if (max < min) {
+                throw new BadRequestException(
+                        "Maximum experience (" + max + ") cannot be less than minimum experience (" + min + ")",
+                        "INVALID_EXPERIENCE_RANGE"
+                );
+            }
+            if ((max - min) > 2) {
+                throw new BadRequestException(
+                        "Experience range cannot span more than 2 years (e.g., 1-3 years). Given: " + min + "-" + max + " years",
+                        "INVALID_EXPERIENCE_RANGE"
+                );
+            }
+        }
+    }
+
+    public static JobLevel resolveJobLevel(Integer minExp, Integer maxExp, String title, JobLevel existingLevel) {
+        if (minExp == null && maxExp == null) {
+            return existingLevel != null ? existingLevel : JobLevel.MID_LEVEL;
+        }
+        int min = minExp != null ? minExp : 0;
+        int max = maxExp != null ? maxExp : min;
+        String t = title != null ? title.toLowerCase() : "";
+
+        // Check title for explicit level keywords
+        JobLevel titleLevel = null;
+        if (t.contains("intern") || t.contains("thực tập")) {
+            titleLevel = JobLevel.INTERN;
+        } else if (t.contains("fresher")) {
+            titleLevel = JobLevel.FRESHER;
+        } else if (t.contains("junior")) {
+            titleLevel = JobLevel.JUNIOR;
+        } else if (t.contains("senior")) {
+            titleLevel = JobLevel.SENIOR;
+        } else if (t.contains("lead") || t.contains("trưởng nhóm") || t.contains("principal")) {
+            titleLevel = JobLevel.LEAD;
+        } else if (t.contains("manager") || t.contains("quản lý")) {
+            titleLevel = JobLevel.MANAGER;
+        } else if (t.contains("mid") || t.contains("middle")) {
+            titleLevel = JobLevel.MID_LEVEL;
+        }
+
+        // If title explicitly has a level keyword and it's plausible with experience
+        if (titleLevel != null) {
+            if (!(min >= 4 && (titleLevel == JobLevel.INTERN || titleLevel == JobLevel.FRESHER))
+                    && !(max <= 1 && (titleLevel == JobLevel.SENIOR || titleLevel == JobLevel.LEAD || titleLevel == JobLevel.MANAGER))) {
+                return titleLevel;
+            }
+        }
+
+        // Map primarily from years of experience
+        if (min == 0 && max == 0) {
+            return titleLevel != null ? titleLevel : JobLevel.FRESHER;
+        }
+        if (max <= 1) {
+            return min == 0 ? JobLevel.FRESHER : JobLevel.JUNIOR;
+        }
+        double avg = (min + max) / 2.0;
+        if (avg < 1.0) {
+            return JobLevel.FRESHER;
+        } else if (avg < 2.0) {
+            return JobLevel.JUNIOR;
+        } else if (avg < 4.5) {
+            return JobLevel.MID_LEVEL;
+        } else if (avg < 6.5) {
+            return JobLevel.SENIOR;
+        } else {
+            return JobLevel.LEAD;
+        }
     }
 }

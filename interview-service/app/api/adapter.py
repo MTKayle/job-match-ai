@@ -290,6 +290,40 @@ def adapt_snapshot_data(snapshot_data: dict[str, Any] | None) -> dict[str, Any]:
                 if name:
                     pref_skills.append(str(name).strip())
 
+    exp_min = (
+        j_dict.get("experience_min")
+        if j_dict.get("experience_min") is not None
+        else (
+            j_dict.get("experienceMin")
+            if j_dict.get("experienceMin") is not None
+            else (
+                j_dict.get("min_experience_years")
+                if j_dict.get("min_experience_years") is not None
+                else j_dict.get("minimumExperienceYears")
+            )
+        )
+    )
+    exp_max = (
+        j_dict.get("experience_max")
+        if j_dict.get("experience_max") is not None
+        else j_dict.get("experienceMax")
+    )
+
+    raw_level = str(
+        j_dict.get("job_level")
+        or j_dict.get("jobLevel")
+        or j_dict.get("level")
+        or ""
+    )
+
+    from app.ai.scenario_resolver import ScenarioResolver
+    resolved_level = ScenarioResolver.resolve_level(
+        level=raw_level,
+        exp_min=exp_min,
+        exp_max=exp_max,
+        title=job_title,
+    )
+
     jd_context = {
         "job_title": job_title,
         "company_name": str(
@@ -301,18 +335,12 @@ def adapt_snapshot_data(snapshot_data: dict[str, Any] | None) -> dict[str, Any]:
         "description": str(j_dict.get("description") or ""),
         "required_skills": required_skills,
         "preferred_skills": pref_skills,
-        "job_level": str(
-            j_dict.get("job_level")
-            or j_dict.get("jobLevel")
-            or j_dict.get("level")
-            or ""
-        ),
+        "job_level": resolved_level,
         "job_type": str(j_dict.get("job_type") or j_dict.get("jobType") or ""),
-        "min_experience_years": (
-            j_dict.get("min_experience_years")
-            or j_dict.get("minimumExperienceYears")
-            or 0
-        ),
+        "min_experience_years": exp_min if exp_min is not None else 0,
+        "max_experience_years": exp_max if exp_max is not None else (exp_min if exp_min is not None else 0),
+        "experience_min": exp_min if exp_min is not None else 0,
+        "experience_max": exp_max if exp_max is not None else (exp_min if exp_min is not None else 0),
     }
 
     return {

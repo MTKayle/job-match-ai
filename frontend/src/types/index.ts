@@ -2,7 +2,7 @@ export type UserRole = "candidate" | "recruiter";
 
 export type WorkplaceType = "On-site" | "Hybrid" | "Remote";
 export type EmploymentType = "Full-time" | "Part-time" | "Contract" | "Internship";
-export type ExperienceLevel = "Intern / Fresher" | "Junior (1-2 năm)" | "Middle (2-4 năm)" | "Senior (5+ năm)" | "Lead / Manager";
+export type ExperienceLevel = string;
 
 export interface Job {
   id: string;
@@ -14,6 +14,8 @@ export interface Job {
   workplaceType: WorkplaceType;
   employmentType: EmploymentType;
   experienceLevel: ExperienceLevel;
+  experienceMin?: number;
+  experienceMax?: number;
   minSalary?: number;
   maxSalary?: number;
   currency: string;

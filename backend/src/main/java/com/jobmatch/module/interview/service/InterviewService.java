@@ -23,9 +23,11 @@ import com.jobmatch.module.interview.dto.InterviewReportResponse;
 import com.jobmatch.module.interview.dto.InterviewSessionResponse;
 import com.jobmatch.module.interview.dto.InterviewSessionStatus;
 import com.jobmatch.module.recruitment.entity.Job;
+import com.jobmatch.module.recruitment.entity.JobLevel;
 import com.jobmatch.module.recruitment.entity.JobStatus;
 import com.jobmatch.module.recruitment.repository.JobRepository;
 import com.jobmatch.module.recruitment.repository.JobRequirementRepository;
+import com.jobmatch.module.recruitment.service.RecruitmentService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -277,7 +279,7 @@ public class InterviewService {
             cvMap.put("projects", cvProjects);
 
             // Extract CV-specific experiences with full details (title, company, description, dates, technologies)
-            List<Map<String, Object>> cvExperiences = extractExperiences(cvMeta, candidate.getId());
+            List<Map<String, Object>> cvExperiences = extractExperiences(cvMeta);
             cvMap.put("experiences", cvExperiences);
 
             // Extract educations & certifications
@@ -304,7 +306,13 @@ public class InterviewService {
                 ? job.getCompany().getName() : "");
         jobMap.put("description", job.getDescription() != null ? job.getDescription() : "");
         jobMap.put("location", job.getLocation() != null ? job.getLocation() : "");
-        jobMap.put("level", job.getJobLevel() != null ? job.getJobLevel().name() : "MID_LEVEL");
+        JobLevel level = job.getJobLevel();
+        if (level == null) {
+            level = RecruitmentService.resolveJobLevel(job.getExperienceMin(), job.getExperienceMax(), job.getTitle(), JobLevel.MID_LEVEL);
+        }
+        jobMap.put("level", level != null ? level.name() : "MID_LEVEL");
+        jobMap.put("experience_min", job.getExperienceMin() != null ? job.getExperienceMin() : 0);
+        jobMap.put("experience_max", job.getExperienceMax() != null ? job.getExperienceMax() : (job.getExperienceMin() != null ? job.getExperienceMin() : 0));
         jobMap.put("job_type", job.getJobType() != null ? job.getJobType().name() : "");
 
         var requirements = jobRequirementRepository.findByJobIdOrderByCategoryAscNameAsc(job.getId()).stream()
@@ -417,7 +425,7 @@ public class InterviewService {
         return projects;
     }
 
-    private List<Map<String, Object>> extractExperiences(Map<String, Object> cvMeta, UUID candidateId) {
+    private List<Map<String, Object>> extractExperiences(Map<String, Object> cvMeta) {
         Object rawExps = cvMeta.get("experiences");
         if (!(rawExps instanceof List<?>)) {
             rawExps = cvMeta.get("experience");
@@ -484,19 +492,8 @@ public class InterviewService {
             }
         }
 
-        // Fallback to database experiences
-        return experienceRepository.findByCandidateIdOrderByStartedOnDesc(candidateId).stream()
-                .map(e -> {
-                    Map<String, Object> map = new HashMap<>();
-                    map.put("title", e.getTitle() != null ? e.getTitle() : "");
-                    map.put("company", e.getCompanyName() != null ? e.getCompanyName() : "");
-                    map.put("description", e.getDescription() != null ? e.getDescription() : "");
-                    map.put("start_date", e.getStartedOn() != null ? e.getStartedOn().toString() : null);
-                    map.put("end_date", e.getEndedOn() != null ? e.getEndedOn().toString() : null);
-                    map.put("skills_used", Collections.emptyList());
-                    return map;
-                })
-                .collect(Collectors.toList());
+        // Kinh nghiệm chỉ được lấy từ CV, nếu CV không có thì để trống (không lấy từ candidate profile)
+        return Collections.emptyList();
     }
 
     private List<Map<String, Object>> extractEducations(Map<String, Object> cvMeta, UUID candidateId) {

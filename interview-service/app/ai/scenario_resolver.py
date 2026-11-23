@@ -54,6 +54,61 @@ class ScenarioResolver:
         return "MID_LEVEL"
 
     @classmethod
+    def resolve_level(
+        cls,
+        level: str | None = None,
+        exp_min: int | float | None = None,
+        exp_max: int | float | None = None,
+        title: str = "",
+    ) -> str:
+        """Resolve canonical seniority level using experience years, title keywords, and raw level."""
+        if exp_min is not None or exp_max is not None:
+            min_y = float(exp_min) if exp_min is not None else 0.0
+            max_y = float(exp_max) if exp_max is not None else min_y
+            t = (title or "").lower()
+
+            title_level = None
+            if "intern" in t or "thực tập" in t:
+                title_level = "INTERN"
+            elif "fresher" in t:
+                title_level = "FRESHER"
+            elif "junior" in t:
+                title_level = "JUNIOR"
+            elif "senior" in t:
+                title_level = "SENIOR"
+            elif "lead" in t or "trưởng nhóm" in t or "principal" in t:
+                title_level = "LEAD"
+            elif "architect" in t or "kiến trúc sư" in t:
+                title_level = "ARCHITECT"
+            elif "manager" in t or "quản lý" in t:
+                title_level = "LEAD"
+            elif "mid" in t or "middle" in t:
+                title_level = "MID_LEVEL"
+
+            if title_level:
+                if not (min_y >= 4 and title_level in ("INTERN", "FRESHER")) and not (max_y <= 1 and title_level in ("SENIOR", "LEAD", "ARCHITECT")):
+                    return title_level
+
+            if min_y == 0 and max_y == 0:
+                return title_level or "FRESHER"
+            if max_y <= 1:
+                return "FRESHER" if min_y == 0 else "JUNIOR"
+
+            avg = (min_y + max_y) / 2.0
+            if avg < 1.0:
+                return "FRESHER"
+            elif avg < 2.0:
+                return "JUNIOR"
+            elif avg < 4.5:
+                return "MID_LEVEL"
+            elif avg < 6.5:
+                return "SENIOR"
+            else:
+                return "LEAD"
+
+        return cls.normalize_level(level)
+
+    @classmethod
     def resolve(
         cls,
         level: str | None,

@@ -334,8 +334,11 @@ class InterviewContextManager:
         self.cv_ctx = self.adapted.get("cv_context", {})
         self.job_title = self.jd_ctx.get("job_title") or "Professional"
         self.company_name = self.jd_ctx.get("company_name") or "the Company"
-        self.norm_level = ScenarioResolver.normalize_level(
-            self.jd_ctx.get("job_level") or self.snapshot_data.get("job", {}).get("level")
+        self.norm_level = ScenarioResolver.resolve_level(
+            level=self.jd_ctx.get("job_level") or self.snapshot_data.get("job", {}).get("level"),
+            exp_min=self.jd_ctx.get("experience_min"),
+            exp_max=self.jd_ctx.get("experience_max"),
+            title=self.job_title,
         )
         self.candidate_name = self.cv_ctx.get("candidate_name") or "Candidate"
 
@@ -859,7 +862,7 @@ class InterviewContextManager:
         if self.language == "en":
             if state == InterviewStage.INTRODUCTION:
                 return f"""STAGE: INTRODUCTION (OPENING)
-- INITIAL KICKOFF: Welcome candidate, introduce yourself as AI Professional Interviewer ({self.job_title}), ask if ready (2-3 sentences in English). Do not ask assessment questions in this turn.
+- INITIAL KICKOFF: Welcome candidate warmly, introduce yourself as AI Professional Interviewer for the target position ({self.job_title}), ask if ready (2-3 sentences in English). STRICT PROHIBITION: DO NOT mention the company name. Do not ask assessment questions in this turn.
 - UPON CANDIDATE RESPONSE (ready, not ready, or off-topic): Immediately call `propose_turn_decision` with action='ADVANCE_STAGE' to transition. Do not engage in chatter or re-ask readiness.
 """
             if is_cv_verification_stage(state) and self.has_cv:
@@ -903,7 +906,7 @@ Probe directly into candidate's actual personal role, most critical module or in
         # Vietnamese
         if state == InterviewStage.INTRODUCTION:
             return f"""STAGE: INTRODUCTION (MỞ ĐẦU)
-- LƯỢT KHỞI ĐẦU: Chào mừng ứng viên, giới thiệu Chuyên gia phỏng vấn AI ({self.job_title}), hỏi đã sẵn sàng chưa (2-3 câu). Không hỏi chuyên môn ở lượt này.
+- LƯỢT KHỞI ĐẦU: Chào mừng ứng viên nồng nhiệt, giới thiệu là Chuyên gia phỏng vấn AI cho vị trí ({self.job_title}), hỏi ứng viên đã sẵn sàng bắt đầu chưa (2-3 câu). TUYỆT ĐỐI KHÔNG nhắc tên công ty trong lời chào. Không hỏi câu hỏi chuyên môn ở lượt này.
 - KHI ỨNG VIÊN PHẢN HỒI (sẵn sàng, chưa sẵn sàng, hoặc hỏi ngoài luồng): Gọi ngay tool `propose_turn_decision` với action='ADVANCE_STAGE' để chuyển stage. Không buôn chuyện ngoài luồng hay hỏi lại 'sẵn sàng chưa'.
 """
 

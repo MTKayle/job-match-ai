@@ -16,6 +16,8 @@ export interface BackendJobResponse {
   jobStatus: BackendJobStatus;
   jobType: BackendJobType;
   jobLevel: BackendJobLevel;
+  experienceMin?: number;
+  experienceMax?: number;
   salaryMin?: number;
   salaryMax?: number;
   salaryCurrency?: string;
@@ -44,6 +46,8 @@ export interface BackendJobRequest {
   location?: string;
   jobType?: BackendJobType;
   jobLevel?: BackendJobLevel;
+  experienceMin?: number;
+  experienceMax?: number;
   salaryMin?: number;
   salaryMax?: number;
   salaryCurrency?: string;

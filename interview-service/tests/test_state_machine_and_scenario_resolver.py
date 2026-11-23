@@ -110,6 +110,19 @@ class TestScenarioResolver:
         assert framing.follow_up_allowed is True
         assert "high availability" in framing.framing_instruction.lower() or "sla" in framing.framing_instruction.lower()
 
+    def test_resolve_level_with_zero_experience(self):
+        """0 years maps to INTERN if title has intern, else FRESHER."""
+        assert ScenarioResolver.resolve_level(exp_min=0, exp_max=0, title="Intern Backend Developer") == "INTERN"
+        assert ScenarioResolver.resolve_level(exp_min=0, exp_max=0, title="Backend Developer") == "FRESHER"
+
+    def test_resolve_level_with_range_and_title_keywords(self):
+        """When experience is a range (e.g. 1-3), title keywords determine seniority calibration."""
+        assert ScenarioResolver.resolve_level(exp_min=1, exp_max=3, title="Junior Java Developer") == "JUNIOR"
+        assert ScenarioResolver.resolve_level(exp_min=1, exp_max=3, title="Middle Java Developer") == "MID_LEVEL"
+        assert ScenarioResolver.resolve_level(exp_min=1, exp_max=3, title="Java Developer") == "MID_LEVEL"
+        assert ScenarioResolver.resolve_level(exp_min=4, exp_max=6, title="Senior Software Engineer") == "SENIOR"
+        assert ScenarioResolver.resolve_level(exp_min=5, exp_max=7, title="Tech Lead Engineer") == "LEAD"
+
 
 # ---------------------------------------------------------------------------
 # 2. Dynamic State Transition Engine Tests

@@ -3,14 +3,40 @@
 import React, { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { createJobApi, addJobRequirementApi, publishJobApi } from "@/lib/api/job";
-import { mapFrontendJobTypeToBackend, mapFrontendExperienceLevelToBackend } from "@/lib/adapters/jobAdapter";
+import { createJobApi, addJobRequirementApi, publishJobApi, BackendJobLevel } from "@/lib/api/job";
+import { mapFrontendJobTypeToBackend, formatExperience } from "@/lib/adapters/jobAdapter";
 import { listCompaniesApi, createCompanyApi } from "@/lib/api/company";
 import { getRecruiterProfileApi, updateRecruiterProfileApi } from "@/lib/api/recruiter";
 import { useAppStore } from "@/store/useAppStore";
-import { WorkplaceType, EmploymentType, ExperienceLevel } from "@/types";
+import { WorkplaceType, EmploymentType } from "@/types";
 import { formatSalary } from "@/lib/utils";
 import { ArrowLeft, Loader2, X, AlertCircle, Upload, Image as ImageIcon, Trash2, Check } from "lucide-react";
+
+export interface ExperienceOption {
+  id: string;
+  label: string;
+  min: number;
+  max?: number;
+  level: BackendJobLevel;
+}
+
+export const EXPERIENCE_OPTIONS: ExperienceOption[] = [
+  { id: "0-0", label: "Không yêu cầu kinh nghiệm (0 năm)", min: 0, max: 0, level: "FRESHER" },
+  { id: "0-1", label: "Dưới 1 năm kinh nghiệm (0 - 1 năm)", min: 0, max: 1, level: "FRESHER" },
+  { id: "1-1", label: "1 năm kinh nghiệm", min: 1, max: 1, level: "JUNIOR" },
+  { id: "1-2", label: "1 - 2 năm kinh nghiệm", min: 1, max: 2, level: "JUNIOR" },
+  { id: "1-3", label: "1 - 3 năm kinh nghiệm", min: 1, max: 3, level: "JUNIOR" },
+  { id: "2-2", label: "2 năm kinh nghiệm", min: 2, max: 2, level: "MID_LEVEL" },
+  { id: "2-3", label: "2 - 3 năm kinh nghiệm", min: 2, max: 3, level: "MID_LEVEL" },
+  { id: "2-4", label: "2 - 4 năm kinh nghiệm", min: 2, max: 4, level: "MID_LEVEL" },
+  { id: "3-3", label: "3 năm kinh nghiệm", min: 3, max: 3, level: "MID_LEVEL" },
+  { id: "3-5", label: "3 - 5 năm kinh nghiệm", min: 3, max: 5, level: "SENIOR" },
+  { id: "4-5", label: "4 - 5 năm kinh nghiệm", min: 4, max: 5, level: "SENIOR" },
+  { id: "4-6", label: "4 - 6 năm kinh nghiệm", min: 4, max: 6, level: "SENIOR" },
+  { id: "5-7", label: "5 - 7 năm kinh nghiệm", min: 5, max: 7, level: "LEAD" },
+  { id: "7-9", label: "7 - 9 năm kinh nghiệm", min: 7, max: 9, level: "LEAD" },
+  { id: "over-7", label: "Trên 7 năm kinh nghiệm (7+ năm)", min: 7, level: "LEAD" },
+];
 
 const PRESET_LOGOS = [
   { name: "FPT Software", url: "/images/companies/fpt.svg" },
@@ -31,7 +57,7 @@ export default function NewJobPostingPage() {
   const [customLogoUrl, setCustomLogoUrl] = useState<string>("");
   const [workplaceType, setWorkplaceType] = useState<WorkplaceType>("Hybrid");
   const [employmentType, setEmploymentType] = useState<EmploymentType>("Full-time");
-  const [experienceLevel, setExperienceLevel] = useState<ExperienceLevel>("Middle (2-4 năm)");
+  const [selectedExpId, setSelectedExpId] = useState<string>("2-4");
   const [location, setLocation] = useState("TP. Hồ Chí Minh");
   const [minSalary, setMinSalary] = useState<number>(25000000);
   const [maxSalary, setMaxSalary] = useState<number>(40000000);
@@ -39,6 +65,11 @@ export default function NewJobPostingPage() {
   const [description, setDescription] = useState("");
   const [responsibilities, setResponsibilities] = useState<string>("");
   const [requirements, setRequirements] = useState<string>("");
+
+  const selectedExp = useMemo(
+    () => EXPERIENCE_OPTIONS.find((o) => o.id === selectedExpId) || EXPERIENCE_OPTIONS[7],
+    [selectedExpId]
+  );
 
   // Skills
   const [skillInput, setSkillInput] = useState("");
@@ -83,31 +114,31 @@ export default function NewJobPostingPage() {
     {
       name: "Senior Frontend Engineer",
       title: "Senior Frontend Engineer (React, Next.js)",
-      level: "Middle (2-4 năm)" as ExperienceLevel,
+      expId: "3-5",
       workplace: "Hybrid" as WorkplaceType,
       minSal: 28000000,
       maxSal: 45000000,
       skills: ["React", "Next.js", "TypeScript", "Tailwind CSS", "RESTful API"],
       desc: "Tìm kiếm kỹ sư Frontend đam mê phát triển sản phẩm Web chất lượng cao, tối ưu hóa trải nghiệm người dùng và hiệu năng ứng dụng.",
       resp: "• Xây dựng và duy trì kiến trúc giao diện người dùng bằng Next.js và TypeScript.\n• Phối hợp với đội ngũ Backend và Product để hiện thực hóa tính năng sản phẩm.\n• Đảm bảo tiêu chuẩn code sạch, viết unit test và rà soát mã nguồn.",
-      req: "• Tối thiểu 2 năm kinh nghiệm lập trình với React/Next.js.\n• Thành thạo TypeScript, quản lý trạng thái và tối ưu hóa CSS.\n• Khả năng tự chủ trong công việc và kỹ năng giao tiếp tốt."
+      req: "• Tối thiểu 3 năm kinh nghiệm lập trình với React/Next.js.\n• Thành thạo TypeScript, quản lý trạng thái và tối ưu hóa CSS.\n• Khả năng tự chủ trong công việc và kỹ năng giao tiếp tốt."
     },
     {
       name: "AI Application Engineer",
       title: "AI Web Application Engineer (LLM Integration)",
-      level: "Junior (1-2 năm)" as ExperienceLevel,
+      expId: "1-2",
       workplace: "Hybrid" as WorkplaceType,
       minSal: 22000000,
       maxSal: 38000000,
       skills: ["React", "TypeScript", "FastAPI", "Python", "Docker"],
       desc: "Tham gia xây dựng các giải pháp ứng dụng trí tuệ nhân tạo thế hệ mới, kết nối các mô hình ngôn ngữ lớn vào dịch vụ doanh nghiệp.",
       resp: "• Phát triển giao diện tương tác thông minh hỗ trợ streaming phản hồi AI.\n• Tích hợp API mô hình ngôn ngữ và xử lý lưu trữ dữ liệu vector.\n• Đo lường và tối ưu hóa độ trễ phản hồi của hệ thống.",
-      req: "• Có kinh nghiệm lập trình Web và tích hợp RESTful API.\n• Hiểu biết về cơ chế hoạt động của mô hình ngôn ngữ lớn (LLM).\n• Tinh thần ham học hỏi công nghệ mới và tư duy logic vững vàng."
+      req: "• Có 1-2 năm kinh nghiệm lập trình Web và tích hợp RESTful API.\n• Hiểu biết về cơ chế hoạt động của mô hình ngôn ngữ lớn (LLM).\n• Tinh thần ham học hỏi công nghệ mới và tư duy logic vững vàng."
     },
     {
       name: "Fullstack Developer",
       title: "Fullstack Developer (Node.js & React)",
-      level: "Middle (2-4 năm)" as ExperienceLevel,
+      expId: "2-4",
       workplace: "On-site" as WorkplaceType,
       minSal: 25000000,
       maxSal: 42000000,
@@ -142,7 +173,7 @@ export default function NewJobPostingPage() {
 
   const handleApplyTemplate = (tmpl: typeof JD_TEMPLATES[0]) => {
     setTitle(tmpl.title);
-    setExperienceLevel(tmpl.level);
+    setSelectedExpId(tmpl.expId);
     setWorkplaceType(tmpl.workplace);
     setMinSalary(tmpl.minSal);
     setMaxSalary(tmpl.maxSal);
@@ -156,6 +187,15 @@ export default function NewJobPostingPage() {
     setIsAiGenerating(true);
     setTimeout(() => {
       const jobTitle = title || "Frontend Engineer";
+      const expRequirementText =
+        selectedExp.min === 0 && selectedExp.max === 0
+          ? "Không yêu cầu kinh nghiệm trước đó (chấp nhận sinh viên mới tốt nghiệp)"
+          : selectedExp.max === undefined || selectedExp.max === null
+          ? `Tối thiểu từ ${selectedExp.min} năm kinh nghiệm trở lên`
+          : selectedExp.min === selectedExp.max
+          ? `Tối thiểu ${selectedExp.min} năm kinh nghiệm thực tế`
+          : `Từ ${selectedExp.min} đến ${selectedExp.max} năm kinh nghiệm thực tế`;
+
       setDescription(
         `Chúng tôi tìm kiếm vị trí ${jobTitle} đồng hành cùng đội ngũ kỹ thuật tại ${recruiter.companyName}. Vai trò này đóng góp trực tiếp vào việc xây dựng nền tảng dịch vụ cốt lõi, đảm bảo độ ổn định và trải nghiệm tối ưu cho người dùng.`
       );
@@ -163,7 +203,7 @@ export default function NewJobPostingPage() {
         `• Tham gia thiết kế, phát triển và vận hành các module tính năng chính.\n• Phối hợp chặt chẽ với các bộ phận liên quan để giải quyết bài toán nghiệp vụ.\n• Tuân thủ quy chuẩn mã nguồn, rà soát code và tối ưu hóa hiệu năng ứng dụng.\n• Viết tài liệu kỹ thuật và hỗ trợ đồng nghiệp trong nhóm.`
       );
       setRequirements(
-        `• Tối thiểu kinh nghiệm tương đương cấp bậc ${experienceLevel}.\n• Thành thạo các kỹ năng cốt lõi: ${skillsRequired.join(", ")}.\n• Tư duy giải quyết vấn đề logic, độc lập và có tinh thần trách nhiệm.\n• Khả năng đọc hiểu tài liệu chuyên ngành và giao tiếp hiệu quả.`
+        `• Yêu cầu kinh nghiệm: ${expRequirementText}.\n• Thành thạo các kỹ năng cốt lõi: ${skillsRequired.join(", ")}.\n• Tư duy giải quyết vấn đề logic, độc lập và có tinh thần trách nhiệm.\n• Khả năng đọc hiểu tài liệu chuyên ngành và giao tiếp hiệu quả.`
       );
       setIsAiGenerating(false);
     }, 500);
@@ -239,7 +279,9 @@ export default function NewJobPostingPage() {
         description: fullDescription,
         location,
         jobType: mapFrontendJobTypeToBackend(employmentType),
-        jobLevel: mapFrontendExperienceLevelToBackend(experienceLevel),
+        jobLevel: selectedExp.level,
+        experienceMin: selectedExp.min,
+        experienceMax: selectedExp.max,
         salaryMin: isSalaryNegotiable ? undefined : minSalary,
         salaryMax: isSalaryNegotiable ? undefined : maxSalary,
         salaryCurrency: "VND",
@@ -443,19 +485,22 @@ export default function NewJobPostingPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
-                  Cấp bậc kinh nghiệm
+                  Yêu cầu kinh nghiệm *
                 </label>
                 <select
-                  value={experienceLevel}
-                  onChange={(e) => setExperienceLevel(e.target.value as ExperienceLevel)}
+                  value={selectedExpId}
+                  onChange={(e) => setSelectedExpId(e.target.value)}
                   className="w-full px-3 py-2 text-sm bg-white border border-zinc-300 rounded-md focus:outline-none focus:border-zinc-900"
                 >
-                  <option value="Intern / Fresher">Intern / Fresher</option>
-                  <option value="Junior (1-2 năm)">Junior (1-2 năm)</option>
-                  <option value="Middle (2-4 năm)">Middle (2-4 năm)</option>
-                  <option value="Senior (5+ năm)">Senior (5+ năm)</option>
-                  <option value="Lead / Manager">Lead / Manager</option>
+                  {EXPERIENCE_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
                 </select>
+                <p className="text-[11px] text-zinc-500 mt-1">
+                  Khoảng số năm kinh nghiệm giúp AI định tuyến phỏng vấn và câu hỏi đúng cấp độ.
+                </p>
               </div>
 
               <div>
@@ -760,8 +805,8 @@ export default function NewJobPostingPage() {
               <span className="px-2 py-0.5 bg-zinc-100 rounded border border-zinc-200">
                 {employmentType}
               </span>
-              <span className="px-2 py-0.5 bg-zinc-100 rounded border border-zinc-200">
-                {experienceLevel}
+              <span className="px-2 py-0.5 bg-zinc-100 rounded border border-zinc-200 font-medium text-zinc-800">
+                {formatExperience(selectedExp.min, selectedExp.max, selectedExp.level)}
               </span>
               <span className="px-2 py-0.5 bg-zinc-100 rounded border border-zinc-200">
                 {location}

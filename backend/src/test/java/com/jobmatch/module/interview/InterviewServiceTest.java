@@ -125,7 +125,6 @@ class InterviewServiceTest {
         when(candidateProfileRepository.findByUserId(userId)).thenReturn(Optional.of(candidate));
         when(jobRepository.findById(jobId)).thenReturn(Optional.of(job));
         when(cvRepository.findById(cvId)).thenReturn(Optional.of(cv));
-        when(experienceRepository.findByCandidateIdOrderByStartedOnDesc(candidateId)).thenReturn(Collections.emptyList());
         when(educationRepository.findByCandidateIdOrderByStartedOnDesc(candidateId)).thenReturn(Collections.emptyList());
         when(skillRepository.findByCandidateIdOrderByNameAsc(candidateId)).thenReturn(Collections.emptyList());
         when(certificateRepository.findByCandidateIdOrderByIssuedOnDesc(candidateId)).thenReturn(Collections.emptyList());
@@ -170,7 +169,6 @@ class InterviewServiceTest {
         when(candidateProfileRepository.findByUserId(userId)).thenReturn(Optional.of(candidate));
         when(jobRepository.findById(jobId)).thenReturn(Optional.of(job));
         when(applicationRepository.findByCandidateIdAndJobId(candidateId, jobId)).thenReturn(Optional.of(app));
-        when(experienceRepository.findByCandidateIdOrderByStartedOnDesc(candidateId)).thenReturn(Collections.emptyList());
         when(educationRepository.findByCandidateIdOrderByStartedOnDesc(candidateId)).thenReturn(Collections.emptyList());
         when(skillRepository.findByCandidateIdOrderByNameAsc(candidateId)).thenReturn(Collections.emptyList());
         when(certificateRepository.findByCandidateIdOrderByIssuedOnDesc(candidateId)).thenReturn(Collections.emptyList());
@@ -241,7 +239,6 @@ class InterviewServiceTest {
         when(jobRepository.findById(jobId)).thenReturn(Optional.of(job));
         when(applicationRepository.findByCandidateIdAndJobId(candidateId, jobId)).thenReturn(Optional.empty());
         when(cvRepository.findById(cvId)).thenReturn(Optional.of(cv));
-        when(experienceRepository.findByCandidateIdOrderByStartedOnDesc(candidateId)).thenReturn(Collections.emptyList());
         when(educationRepository.findByCandidateIdOrderByStartedOnDesc(candidateId)).thenReturn(Collections.emptyList());
         when(certificateRepository.findByCandidateIdOrderByIssuedOnDesc(candidateId)).thenReturn(Collections.emptyList());
         when(jobRequirementRepository.findByJobIdOrderByCategoryAscNameAsc(jobId)).thenReturn(Collections.emptyList());

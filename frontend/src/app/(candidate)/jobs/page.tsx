@@ -647,10 +647,12 @@ function JobsPageContent() {
                         <p className="text-xs text-zinc-600 truncate mt-0.5 font-medium">
                           {job.company}
                         </p>
-                        <p className="text-xs text-zinc-400 mt-1 flex items-center gap-1.5">
+                        <p className="text-xs text-zinc-400 mt-1 flex items-center gap-1.5 flex-wrap">
                           <span>{job.location}</span>
                           <span>•</span>
                           <span>{job.workplaceType}</span>
+                          <span>•</span>
+                          <span className="text-zinc-600 font-medium">{job.experienceLevel}</span>
                         </p>
                       </div>
                     </div>
