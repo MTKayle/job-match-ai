@@ -535,3 +535,87 @@ class TestSnapshotDataAdapter:
         assert "CV_Luong_Minh_Tan_BA.pdf" in instruction
         assert "BRD" in instruction
         assert "STAGE 1 INSTRUCTION" in instruction
+
+    def test_adapt_standardized_snapshot_without_candidate_block(self):
+        """Standardized snapshot without redundant candidate block extracts all CV, project, and experience details cleanly."""
+        snapshot = {
+            "hasCv": True,
+            "cvId": str(uuid4()),
+            "candidate_name": "Lương Minh Tân",
+            "cv": {
+                "id": str(uuid4()),
+                "originalFilename": "CV_LuongMinhTan.pdf",
+                "candidate_name": "Lương Minh Tân",
+                "email": "tan@example.com",
+                "phone": "0776583827",
+                "summary": "Detail-oriented Backend Developer with microservices expertise.",
+                "skills": ["Java", "Spring Boot", "RabbitMQ", "PostgreSQL", "Docker"],
+                "programming_languages": ["Java", "Python"],
+                "projects": [
+                    {
+                        "name": "Story Reading Platform",
+                        "role": "Backend Lead",
+                        "description": "Designed microservices-based story reading platform handling authentication, payments, notifications, and automated ingestion using RabbitMQ and distributed locking.",
+                        "technologies": ["Java", "Spring Boot", "RabbitMQ", "PostgreSQL"],
+                        "url": "https://github.com/example/story-reading",
+                    }
+                ],
+                "experiences": [
+                    {
+                        "company": "Tech Corp",
+                        "title": "Backend Intern",
+                        "start_date": "2023-01",
+                        "end_date": "2023-06",
+                        "description": "Developed high-concurrency payment APIs and optimized database indexes, reducing P99 latency by 35%.",
+                        "skills_used": ["Java", "Spring Boot", "PostgreSQL"],
+                    }
+                ],
+                "educations": [
+                    {"institution": "Ton Duc Thang University", "degree": "Bachelor", "field": "Software Engineering"}
+                ],
+                "certifications": ["AWS Certified Cloud Practitioner"],
+            },
+            "job": {
+                "id": str(uuid4()),
+                "title": "Intern Backend Developer",
+                "company_name": "Tech Innovations",
+                "description": "Develop and maintain core banking and payment microservices.",
+                "requirements": [
+                    {"name": "Java", "category": "TECHNICAL", "minimumYears": 1, "isRequired": True},
+                    {"name": "Spring Boot", "category": "TECHNICAL", "minimumYears": 1, "isRequired": True},
+                ],
+            },
+        }
+
+        # 1. Candidate name extracted correctly without candidate block
+        cand_name = extract_candidate_name(snapshot)
+        assert cand_name == "Lương Minh Tân"
+
+        # 2. Adapted data extracts clean cv context
+        adapted = adapt_snapshot_data(snapshot)
+        assert adapted["has_cv"] is True
+        assert adapted["cv_context"]["candidate_name"] == "Lương Minh Tân"
+        assert adapted["cv_context"]["filename"] == "CV_LuongMinhTan.pdf"
+        assert adapted["cv_context"]["skills"] == ["Java", "Spring Boot", "RabbitMQ", "PostgreSQL", "Docker"]
+        assert "microservices expertise" in adapted["cv_context"]["summary"]
+
+        # 3. Rich project details preserved without truncation
+        assert len(adapted["cv_context"]["projects"]) == 1
+        proj = adapted["cv_context"]["projects"][0]
+        assert proj["name"] == "Story Reading Platform"
+        assert proj["role"] == "Backend Lead"
+        assert "distributed locking" in proj["description"]
+        assert "RabbitMQ" in proj["technologies"]
+
+        # 4. Rich experience details preserved without truncation
+        assert len(adapted["cv_context"]["experiences"]) == 1
+        exp = adapted["cv_context"]["experiences"][0]
+        assert exp["company"] == "Tech Corp"
+        assert exp["title"] == "Backend Intern"
+        assert "reducing P99 latency by 35%" in exp["description"]
+        assert "PostgreSQL" in exp["skills_used"]
+
+        # 5. Job details
+        assert adapted["jd_context"]["job_title"] == "Intern Backend Developer"
+        assert adapted["jd_context"]["company_name"] == "Tech Innovations"
+        assert "Java" in adapted["jd_context"]["required_skills"]

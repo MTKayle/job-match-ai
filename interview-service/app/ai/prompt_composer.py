@@ -65,14 +65,25 @@ def build_layer2_session_context(
     skills_text = ", ".join(cv.get("skills", [])[:15]) or "Not specified"
 
     projects_text = ""
-    for p in cv.get("projects", [])[:3]:
-        techs = ", ".join(p.get("technologies", []))
-        projects_text += f"  * Project '{p.get('name')}': {p.get('description')} (Tech: {techs}, Role: {p.get('role')})\n"
+    for p in (cv.get("projects") or [])[:3]:
+        if not isinstance(p, dict):
+            continue
+        techs = ", ".join(p.get("technologies") or [])
+        p_name = p.get("name") or "Project"
+        p_desc = p.get("description") or ""
+        p_role = p.get("role") or ""
+        role_part = f", Role: {p_role}" if p_role else ""
+        projects_text += f"  * Project '{p_name}': {p_desc} (Tech: {techs}{role_part})\n"
 
     experiences_text = ""
-    for e in cv.get("experiences", [])[:3]:
+    for e in (cv.get("experiences") or [])[:3]:
+        if not isinstance(e, dict):
+            continue
+        e_title = e.get("title") or ""
+        e_comp = e.get("company") or ""
+        e_desc = e.get("description") or ""
         experiences_text += (
-            f"  * Role '{e.get('title')}' at '{e.get('company')}': {e.get('description')}\n"
+            f"  * Role '{e_title}' at '{e_comp}': {e_desc}\n"
         )
 
     return f"""SESSION CONTEXT:

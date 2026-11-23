@@ -203,10 +203,6 @@ class InterviewServiceTest {
         when(candidateProfileRepository.findByUserId(userId)).thenReturn(Optional.of(candidate));
         when(jobRepository.findById(jobId)).thenReturn(Optional.of(job));
         when(applicationRepository.findByCandidateIdAndJobId(candidateId, jobId)).thenReturn(Optional.empty());
-        when(experienceRepository.findByCandidateIdOrderByStartedOnDesc(candidateId)).thenReturn(Collections.emptyList());
-        when(educationRepository.findByCandidateIdOrderByStartedOnDesc(candidateId)).thenReturn(Collections.emptyList());
-        when(skillRepository.findByCandidateIdOrderByNameAsc(candidateId)).thenReturn(Collections.emptyList());
-        when(certificateRepository.findByCandidateIdOrderByIssuedOnDesc(candidateId)).thenReturn(Collections.emptyList());
         when(jobRequirementRepository.findByJobIdOrderByCategoryAscNameAsc(jobId)).thenReturn(Collections.emptyList());
 
         InterviewSessionResponse clientResponse = new InterviewSessionResponse(
@@ -232,13 +228,14 @@ class InterviewServiceTest {
         com.fasterxml.jackson.databind.JsonNode json = objectMapper.readTree(captor.getValue().snapshotData());
         assertThat(json.path("hasCv").asBoolean()).isFalse();
         assertThat(json.path("cv").isNull()).isTrue();
-        assertThat(json.path("candidate").path("name").asText()).isEqualTo("Nguyen Van A");
+        assertThat(json.path("candidate_name").asText()).isEqualTo("Nguyen Van A");
+        assertThat(json.has("candidate")).isFalse();
     }
 
     @Test
-    @DisplayName("createSession: with CV isolates CV metadata and Candidate Profile in snapshotData")
+    @DisplayName("createSession: with CV standardizes CV and removes redundant candidate block in snapshotData")
     void createSession_withCv_isolatesCvAndCandidateProfile() throws Exception {
-        cv.setMetadata("{\"skills\":[\"Kotlin\",\"Kafka\"],\"summary\":\"Experienced backend\",\"projects\":[{\"name\":\"PaymentGateway\"}]}");
+        cv.setMetadata("{\"skills\":[\"Kotlin\",\"Kafka\"],\"summary\":\"Experienced backend\",\"projects\":[{\"name\":\"PaymentGateway\",\"description\":\"Payment microservice with Kafka\"}]}");
 
         when(candidateProfileRepository.findByUserId(userId)).thenReturn(Optional.of(candidate));
         when(jobRepository.findById(jobId)).thenReturn(Optional.of(job));
@@ -246,7 +243,6 @@ class InterviewServiceTest {
         when(cvRepository.findById(cvId)).thenReturn(Optional.of(cv));
         when(experienceRepository.findByCandidateIdOrderByStartedOnDesc(candidateId)).thenReturn(Collections.emptyList());
         when(educationRepository.findByCandidateIdOrderByStartedOnDesc(candidateId)).thenReturn(Collections.emptyList());
-        when(skillRepository.findByCandidateIdOrderByNameAsc(candidateId)).thenReturn(Collections.emptyList());
         when(certificateRepository.findByCandidateIdOrderByIssuedOnDesc(candidateId)).thenReturn(Collections.emptyList());
         when(jobRequirementRepository.findByJobIdOrderByCategoryAscNameAsc(jobId)).thenReturn(Collections.emptyList());
 
@@ -277,7 +273,10 @@ class InterviewServiceTest {
         assertThat(json.path("cv").path("skills").get(1).asText()).isEqualTo("Kafka");
         assertThat(json.path("cv").path("summary").asText()).isEqualTo("Experienced backend");
         assertThat(json.path("cv").path("projects").get(0).path("name").asText()).isEqualTo("PaymentGateway");
-        assertThat(json.path("candidate").path("name").asText()).isEqualTo("Nguyen Van A");
+        assertThat(json.path("cv").path("projects").get(0).path("description").asText()).isEqualTo("Payment microservice with Kafka");
+        assertThat(json.path("cv").has("metadata")).isFalse();
+        assertThat(json.has("candidate")).isFalse();
+        assertThat(json.path("candidate_name").asText()).isEqualTo("Nguyen Van A");
     }
 
     @Test
@@ -289,10 +288,6 @@ class InterviewServiceTest {
         when(candidateProfileRepository.findByUserId(userId)).thenReturn(Optional.of(candidate));
         when(jobRepository.findById(jobId)).thenReturn(Optional.of(job));
         when(applicationRepository.findByCandidateIdAndJobId(candidateId, jobId)).thenReturn(Optional.of(appMock));
-        when(experienceRepository.findByCandidateIdOrderByStartedOnDesc(candidateId)).thenReturn(Collections.emptyList());
-        when(educationRepository.findByCandidateIdOrderByStartedOnDesc(candidateId)).thenReturn(Collections.emptyList());
-        when(skillRepository.findByCandidateIdOrderByNameAsc(candidateId)).thenReturn(Collections.emptyList());
-        when(certificateRepository.findByCandidateIdOrderByIssuedOnDesc(candidateId)).thenReturn(Collections.emptyList());
         when(jobRequirementRepository.findByJobIdOrderByCategoryAscNameAsc(jobId)).thenReturn(Collections.emptyList());
 
         InterviewSessionResponse clientResponse = new InterviewSessionResponse(
@@ -318,7 +313,8 @@ class InterviewServiceTest {
         com.fasterxml.jackson.databind.JsonNode json = objectMapper.readTree(captor.getValue().snapshotData());
         assertThat(json.path("hasCv").asBoolean()).isFalse();
         assertThat(json.path("cv").isNull()).isTrue();
-        assertThat(json.path("candidate").path("name").asText()).isEqualTo("Nguyen Van A");
+        assertThat(json.path("candidate_name").asText()).isEqualTo("Nguyen Van A");
+        assertThat(json.has("candidate")).isFalse();
     }
 
     @Test

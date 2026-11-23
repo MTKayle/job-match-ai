@@ -417,7 +417,7 @@ class InterviewContextManager:
                 "title": f"{comp0} ({pos0})",
                 "company": comp0,
                 "position": pos0,
-                "description": exp0.get("description", ""),
+                "description": exp0.get("description") or "",
                 "focus_vi": f"kinh nghiệm thực tế tại {comp0} với vai trò {pos0} (hỏi trực tiếp vào vai trò cá nhân thực tế và module/hạng mục quan trọng nhất ứng viên trực tiếp đảm nhận)",
                 "focus_en": f"hands-on experience at {comp0} as {pos0} (probe directly into actual personal role and the most critical module/initiative personally executed)",
             })
@@ -431,7 +431,7 @@ class InterviewContextManager:
                     "type": "PROJECT",
                     "title": pname0,
                     "technologies": ptech0,
-                    "description": proj0.get("description", ""),
+                    "description": proj0.get("description") or "",
                     "focus_vi": f"dự án cá nhân {pname0}{' (' + ptech0 + ')' if ptech0 else ''} (hỏi trực tiếp vào vai trò cá nhân thực tế và module/hạng mục quan trọng nhất ứng viên trực tiếp đảm nhận)",
                     "focus_en": f"personal project {pname0}{' (' + ptech0 + ')' if ptech0 else ''} (probe directly into actual personal role and key module personally executed)",
                 })
@@ -445,7 +445,7 @@ class InterviewContextManager:
                     "title": f"{comp1} ({pos1})",
                     "company": comp1,
                     "position": pos1,
-                    "description": exp1.get("description", ""),
+                    "description": exp1.get("description") or "",
                     "focus_vi": f"kinh nghiệm thực tế tại {comp1} với vai trò {pos1} (hỏi trực tiếp vào vai trò cá nhân và hạng mục trực tiếp phụ trách)",
                     "focus_en": f"hands-on experience at {comp1} as {pos1} (probe personal role and directly executed tasks)",
                 })
@@ -456,7 +456,7 @@ class InterviewContextManager:
                     "title": f"{comp0} - Thử thách chuyên sâu",
                     "company": comp0,
                     "position": pos0,
-                    "description": exp0.get("description", ""),
+                    "description": exp0.get("description") or "",
                     "focus_vi": f"thử thách khó khăn nhất, sự cố vận hành hoặc bài toán phức tạp nhất đã tự tay giải quyết tại {comp0}",
                     "focus_en": f"hardest challenge, operational crisis, or complex problem personally resolved at {comp0}",
                 })
@@ -471,7 +471,7 @@ class InterviewContextManager:
                     "type": "PROJECT",
                     "title": pname0,
                     "technologies": ptech0,
-                    "description": proj0.get("description", ""),
+                    "description": proj0.get("description") or "",
                     "focus_vi": f"dự án {pname0}{' (' + ptech0 + ')' if ptech0 else ''} (hỏi trực tiếp vào vai trò cá nhân thực tế và module/hạng mục quan trọng nhất ứng viên trực tiếp đảm nhận)",
                     "focus_en": f"project {pname0}{' (' + ptech0 + ')' if ptech0 else ''} (probe directly into actual personal role and key module personally executed)",
                 })
@@ -480,7 +480,7 @@ class InterviewContextManager:
                     "type": "PROJECT_DEEP_DIVE",
                     "title": f"{pname0} - Thử thách & Trade-offs",
                     "technologies": ptech0,
-                    "description": proj0.get("description", ""),
+                    "description": proj0.get("description") or "",
                     "focus_vi": f"thử thách kỹ thuật/nghiệp vụ lớn nhất, sự cố hoặc trade-off phức tạp nhất ứng viên đã tự tay giải quyết trong dự án {pname0}",
                     "focus_en": f"hardest challenge, technical bottleneck, or architecture trade-off personally resolved in project {pname0}",
                 })
@@ -493,7 +493,7 @@ class InterviewContextManager:
                     "type": "PROJECT",
                     "title": pname0,
                     "technologies": ptech0,
-                    "description": proj0.get("description", ""),
+                    "description": proj0.get("description") or "",
                     "focus_vi": f"dự án {pname0}{' (' + ptech0 + ')' if ptech0 else ''} (hỏi trực tiếp vào vai trò cá nhân thực tế và module/hạng mục quan trọng nhất ứng viên trực tiếp đảm nhận)",
                     "focus_en": f"project {pname0}{' (' + ptech0 + ')' if ptech0 else ''} (probe directly into actual personal role and key module personally executed)",
                 })
@@ -505,7 +505,7 @@ class InterviewContextManager:
                     "type": "PROJECT",
                     "title": pname1,
                     "technologies": ptech1,
-                    "description": proj1.get("description", ""),
+                    "description": proj1.get("description") or "",
                     "focus_vi": f"dự án {pname1}{' (' + ptech1 + ')' if ptech1 else ''} (hỏi trực tiếp vào vai trò cá nhân thực tế và module/hạng mục quan trọng nhất ứng viên trực tiếp đảm nhận)",
                     "focus_en": f"project {pname1}{' (' + ptech1 + ')' if ptech1 else ''} (probe directly into actual personal role and key module personally executed)",
                 })
@@ -798,8 +798,16 @@ class InterviewContextManager:
             projects_summary = ""
             for p in self.cv_ctx.get("projects", [])[:2]:
                 p_name = p.get("name", "Project")
-                p_tech = ", ".join(p.get("technologies", []))
-                projects_summary += f"  + Project '{p_name}' (Tech: {p_tech}): {p.get('description', '')}\n"
+                p_tech = ", ".join(p.get("technologies") or [])
+                p_desc = p.get("description") or ""
+                projects_summary += f"  + Project '{p_name}' (Tech: {p_tech}): {p_desc}\n"
+
+            experiences_summary = ""
+            for e in self.cv_ctx.get("experiences", [])[:2]:
+                e_comp = e.get("company", "Company")
+                e_pos = e.get("title") or e.get("position", "Role")
+                e_desc = e.get("description") or ""
+                experiences_summary += f"  + {e_pos} at {e_comp}: {e_desc}\n"
 
             return f"""SESSION CONTEXT:
 - Candidate: {self.candidate_name}
@@ -808,6 +816,8 @@ class InterviewContextManager:
 - Candidate Stated Skills: {skills_claimed}
 - Prominent Projects in CV:
 {projects_summary or '  (No prominent projects listed)'}
+- Work History in CV:
+{experiences_summary or '  (No detailed work history listed)'}
 """
 
         # Vietnamese
@@ -822,8 +832,16 @@ class InterviewContextManager:
         projects_summary = ""
         for p in self.cv_ctx.get("projects", [])[:2]:
             p_name = p.get("name", "Project")
-            p_tech = ", ".join(p.get("technologies", []))
-            projects_summary += f"  + Dự án '{p_name}' (Tech: {p_tech}): {p.get('description', '')}\n"
+            p_tech = ", ".join(p.get("technologies") or [])
+            p_desc = p.get("description") or ""
+            projects_summary += f"  + Dự án '{p_name}' (Tech: {p_tech}): {p_desc}\n"
+
+        experiences_summary = ""
+        for e in self.cv_ctx.get("experiences", [])[:2]:
+            e_comp = e.get("company", "Công ty")
+            e_pos = e.get("title") or e.get("position", "Vị trí")
+            e_desc = e.get("description") or ""
+            experiences_summary += f"  + {e_pos} tại {e_comp}: {e_desc}\n"
 
         return f"""BỐI CẢNH BUỔI PHỎNG VẤN:
 - Ứng viên: {self.candidate_name}
@@ -832,6 +850,8 @@ class InterviewContextManager:
 - Kỹ năng ứng viên nêu trong CV: {skills_claimed}
 - Dự án nổi bật trong CV:
 {projects_summary or '  (Không có dự án cụ thể)'}
+- Kinh nghiệm làm việc thực tế trong CV:
+{experiences_summary or '  (Không có kinh nghiệm cụ thể)'}
 """
 
     def _build_stage_instruction(self, state: str) -> str:

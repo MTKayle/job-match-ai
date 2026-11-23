@@ -9,6 +9,13 @@ def extract_candidate_name(snapshot_data: dict[str, Any] | None) -> str:
     """Extract candidate name from snapshot data, checking both nested and flat structures."""
     if not snapshot_data or not isinstance(snapshot_data, dict):
         return ""
+    # 1. Check cv (modern standardized schema)
+    cv = snapshot_data.get("cv")
+    if isinstance(cv, dict):
+        name = cv.get("candidate_name") or cv.get("full_name") or cv.get("name")
+        if name:
+            return str(name).strip()
+    # 2. Check candidate (legacy backward compatibility)
     cand = snapshot_data.get("candidate")
     if isinstance(cand, dict):
         name = (
@@ -16,6 +23,7 @@ def extract_candidate_name(snapshot_data: dict[str, Any] | None) -> str:
         )
         if name:
             return str(name).strip()
+    # 3. Flat root structure
     return str(
         snapshot_data.get("candidate_name")
         or snapshot_data.get("candidateName")
@@ -122,7 +130,15 @@ def adapt_snapshot_data(snapshot_data: dict[str, Any] | None) -> dict[str, Any]:
         }
 
     cand = snapshot_data.get("candidate")
-    c_dict = cand if isinstance(cand, dict) else snapshot_data
+    cv_dict = snapshot_data.get("cv") if isinstance(snapshot_data.get("cv"), dict) else None
+
+    # Determine fallback dictionary for candidate profile if candidate block is omitted
+    if isinstance(cand, dict):
+        c_dict = cand
+    elif cv_dict is not None:
+        c_dict = cv_dict
+    else:
+        c_dict = snapshot_data
 
     job = snapshot_data.get("job")
     j_dict = job if isinstance(job, dict) else snapshot_data
@@ -143,7 +159,7 @@ def adapt_snapshot_data(snapshot_data: dict[str, Any] | None) -> dict[str, Any]:
     else:
         # Fallback heuristic for legacy mocks: True only if cv dict exists or candidate skills are provided
         has_cv = bool(
-            snapshot_data.get("cv")
+            cv_dict
             or (isinstance(cand, dict) and (cand.get("skills") or cand.get("experiences")))
         )
 
@@ -208,10 +224,33 @@ def adapt_snapshot_data(snapshot_data: dict[str, Any] | None) -> dict[str, Any]:
                 cv_skills = list(cand_skills)
 
             cv_summary = str(cv_dict.get("summary") or candidate_context["summary"])
-            cv_exps = cv_dict.get("experiences")
-            cv_experiences = cv_exps if isinstance(cv_exps, list) else candidate_context["experiences"]
-            cv_projs = cv_dict.get("projects")
-            cv_projects = cv_projs if isinstance(cv_projs, list) else candidate_context["projects"]
+            raw_exps = cv_dict.get("experiences")
+            source_exps = raw_exps if isinstance(raw_exps, list) else candidate_context["experiences"]
+            cv_experiences: list[dict[str, Any]] = []
+            for e in source_exps:
+                if isinstance(e, dict):
+                    cv_experiences.append({
+                        "company": str(e.get("company") or "").strip(),
+                        "title": str(e.get("title") or "").strip(),
+                        "description": str(e.get("description") or "").strip(),
+                        "start_date": str(e.get("start_date") or "").strip() if e.get("start_date") is not None else None,
+                        "end_date": str(e.get("end_date") or "").strip() if e.get("end_date") is not None else None,
+                        "skills_used": [str(s).strip() for s in (e.get("skills_used") or e.get("technologies") or []) if s],
+                    })
+
+            raw_projs = cv_dict.get("projects")
+            source_projs = raw_projs if isinstance(raw_projs, list) else candidate_context["projects"]
+            cv_projects: list[dict[str, Any]] = []
+            for p in source_projs:
+                if isinstance(p, dict):
+                    cv_projects.append({
+                        "name": str(p.get("name") or "").strip(),
+                        "role": str(p.get("role") or "").strip() if p.get("role") is not None else None,
+                        "description": str(p.get("description") or "").strip(),
+                        "technologies": [str(t).strip() for t in (p.get("technologies") or []) if t],
+                        "url": str(p.get("url") or "").strip() if p.get("url") is not None else None,
+                    })
+
             cv_edus = cv_dict.get("educations")
             cv_educations = cv_edus if isinstance(cv_edus, list) else candidate_context["educations"]
             cv_fname = str(cv_dict.get("originalFilename") or cv_dict.get("filename") or "")
