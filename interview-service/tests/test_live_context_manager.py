@@ -1321,6 +1321,127 @@ def test_it_vocabulary_includes_locking_mechanisms() -> None:
     assert "SELECT FOR UPDATE" in it_dict
 
 
+def test_admission_of_ignorance_detection() -> None:
+    """Verify is_admission_of_ignorance helper correctly identifies ignorance admissions while avoiding false positives."""
+    from app.voice.context_manager import is_admission_of_ignorance
+
+    # True positives (Ignorance / Skip)
+    assert is_admission_of_ignorance("Tôi không biết.") is True
+    assert is_admission_of_ignorance("Em chưa biết.") is True
+    assert is_admission_of_ignorance("Dạ em chưa có kinh nghiệm về phần này.") is True
+    assert is_admission_of_ignorance("Phần này tôi chưa từng làm qua.") is True
+    assert is_admission_of_ignorance("Chịu thôi.") is True
+    assert is_admission_of_ignorance("chịu") is True
+    assert is_admission_of_ignorance("Bỏ qua câu này đi.") is True
+    assert is_admission_of_ignorance("Tôi không nhớ rõ.") is True
+    assert is_admission_of_ignorance("I don't know.") is True
+    assert is_admission_of_ignorance("No idea.") is True
+    assert is_admission_of_ignorance("I have no experience with this.") is True
+
+    # False positives (Domain engineering words like 'chịu tải', 'chịu trách nhiệm')
+    assert is_admission_of_ignorance("Tôi chịu trách nhiệm thiết kế database PostgreSQL.") is False
+    assert is_admission_of_ignorance("Hệ thống chịu tải lên tới 10000 req/s.") is False
+    assert is_admission_of_ignorance("Java là một ngôn ngữ lập trình hướng đối tượng có tính đa hình.") is False
+    assert is_admission_of_ignorance("") is False
+
+
+def test_candidate_admits_ignorance_in_problem_solving_advances_to_closing_without_hallucinating_solution(sample_snapshot: dict) -> None:
+    """Verify that when a candidate answers 'Tôi không biết' in PROBLEM_SOLVING:
+    - It does NOT ask follow-up probing a non-existent solution.
+    - It immediately advances to CLOSING.
+    - The directive explicitly forbids assuming a solution or saying 'phương án xử lý trên'.
+    """
+    cm = InterviewContextManager(
+        session_id=uuid.uuid4(),
+        snapshot_data=sample_snapshot,
+        has_cv=False,
+        language="vi",
+        initial_state=InterviewStage.PROBLEM_SOLVING,
+    )
+    cm.current_state = InterviewStage.PROBLEM_SOLVING
+
+    prop = {
+        "action": "ASK_FOLLOW_UP",
+        "answer_quality": "POOR",
+        "evidence_quote": "",
+    }
+    prev_st, next_st, dec, directive = cm.evaluate_turn_proposal(prop, "Tôi không biết.")
+
+    assert prev_st == InterviewStage.PROBLEM_SOLVING
+    assert next_st == InterviewStage.CLOSING
+    assert cm.current_state == InterviewStage.CLOSING
+    assert dec.action == AssessmentAction.ADVANCE_STAGE
+    assert "KHÔNG giả định ứng viên đã nêu giải pháp" in directive
+    assert "KHÔNG nói 'phương án xử lý trên'" in directive
+    assert "Cảm ơn bạn đã tham gia buổi phỏng vấn hôm nay" in directive
+
+
+def test_candidate_admits_ignorance_in_technical_assessment_advances_to_q2_without_looping_or_praise(sample_snapshot: dict) -> None:
+    """Verify that when candidate answers 'Tôi không biết' in TECHNICAL_SKILL_ASSESSMENT:
+    - First attempt asks a foundational/simpler question (gợi mở nền tảng).
+    - When repeated, follow-up quota is exhausted and advances to Main Question 2 without praise.
+    """
+    cm = InterviewContextManager(
+        session_id=uuid.uuid4(),
+        snapshot_data=sample_snapshot,
+        has_cv=False,
+        language="vi",
+        required_skills=["Java"],
+        initial_state=InterviewStage.TECHNICAL_SKILL_ASSESSMENT,
+        max_followups_per_question=1,
+    )
+    cm.current_state = InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+
+    prop = {
+        "action": "ASK_FOLLOW_UP",
+        "answer_quality": "POOR",
+        "evidence_quote": "",
+    }
+    # Turn 1: offers 1 simpler foundational question
+    prev_st1, next_st1, dec1, dir1 = cm.evaluate_turn_proposal(prop, "Tôi không biết.")
+    assert dec1.action == AssessmentAction.ASK_FOLLOW_UP
+    assert "hạ thấp độ khó hoặc gợi ý một tình huống/câu hỏi cơ bản nền tảng hơn" in dir1
+
+    # Turn 2: candidate again does not know -> advances to Question 2 of Java without praise
+    prev_st2, next_st2, dec2, dir2 = cm.evaluate_turn_proposal(prop, "Tôi không biết.")
+    assert prev_st2 == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    assert next_st2 == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    assert dec2.action == AssessmentAction.ASK_NEW_QUESTION
+    assert "CHUYỂN GÓC NHÌN - ĐẶT CÂU HỎI CHÍNH 2" in dir2
+    assert "KHÔNG khen ngợi" in dir2
+    assert "KHÔNG nói 'sau khi bạn đã nắm vững cơ chế'" in dir2
+
+
+def test_admission_of_ignorance_not_hijacked_as_clarify_question(sample_snapshot: dict) -> None:
+    """Verify that when candidate says 'Tôi không biết', even if proposal passes action=CLARIFY_QUESTION,
+    it is NOT treated as a clarification request or clarification refusal.
+    """
+    cm = InterviewContextManager(
+        session_id=uuid.uuid4(),
+        snapshot_data=sample_snapshot,
+        has_cv=False,
+        language="vi",
+        required_skills=["Java"],
+        initial_state=InterviewStage.TECHNICAL_SKILL_ASSESSMENT,
+    )
+    cm.current_state = InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    cm.total_clarifications_used = 3  # Quota exhausted
+
+    prop = {
+        "action": "CLARIFY_QUESTION",
+        "answer_quality": "POOR",
+        "evidence_quote": "",
+    }
+    prev_st, next_st, dec, directive = cm.evaluate_turn_proposal(prop, "Tôi không biết.")
+
+    # Must NOT be treated as clarify refusal!
+    assert "TỪ CHỐI LÀM RÕ THÊM" not in directive
+    assert "Câu hỏi này đã được làm rõ ở lượt trước rồi" not in directive
+    assert dec.action == AssessmentAction.ASK_FOLLOW_UP
+    assert "hạ thấp độ khó hoặc gợi ý một tình huống/câu hỏi cơ bản nền tảng hơn" in directive
+
+
+
 
 
 
