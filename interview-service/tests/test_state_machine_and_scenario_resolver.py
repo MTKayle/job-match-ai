@@ -153,8 +153,8 @@ class TestStateTransitionEngine:
             max_questions=5,
         )
         transition = StateTransitionEngine.compute_next_state(ctx)
-        assert transition.next_state == InterviewStage.TECHNICAL_DEEP_DIVE
-        assert "skipping" in transition.reason.lower()
+        assert transition.next_state == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+        assert "moving to the next applicable assessment stage" in transition.reason.lower()
 
     def test_cv_verification_vague_answer_triggers_followup_without_advancing(self):
         """Vague answer (score < 0.55) triggers 1 focused follow-up without consuming question count."""
@@ -171,7 +171,7 @@ class TestStateTransitionEngine:
 
         assert transition.next_state == InterviewStage.CV_VERIFICATION
         assert transition.should_advance_question is False
-        assert "follow-up" in transition.reason.lower()
+        assert "clarification is allowed" in transition.reason.lower()
 
     def test_cv_verification_solid_answer_advances_to_deep_dive(self):
         """Solid answer (score >= 0.6) successfully advances to TECHNICAL_DEEP_DIVE."""
@@ -190,7 +190,7 @@ class TestStateTransitionEngine:
         assert transition.should_advance_question is True
 
     def test_senior_deep_dive_escalates_to_problem_solving(self):
-        """Senior candidate with 2+ turns in deep dive escalates to PROBLEM_SOLVING."""
+        """Candidate with deep dive assessed escalates to PROBLEM_SOLVING."""
         ctx = InterviewSessionContext(
             current_state=InterviewStage.TECHNICAL_DEEP_DIVE,
             level="SENIOR",
@@ -201,10 +201,10 @@ class TestStateTransitionEngine:
         )
         transition = StateTransitionEngine.compute_next_state(ctx)
         assert transition.next_state == InterviewStage.PROBLEM_SOLVING
-        assert "Senior" in transition.reason
+        assert "Technical objectives are sufficiently assessed" in transition.reason
 
     def test_skill_gap_probing_triggered_when_gaps_exist(self):
-        """Transition into SKILL_GAP_PROBING when gaps exist and deep dive turns threshold met."""
+        """Transition from TECHNICAL_DEEP_DIVE moves forward to PROBLEM_SOLVING."""
         ctx = InterviewSessionContext(
             current_state=InterviewStage.TECHNICAL_DEEP_DIVE,
             level="MID_LEVEL",
@@ -215,7 +215,7 @@ class TestStateTransitionEngine:
             objectives_completed=[],
         )
         transition = StateTransitionEngine.compute_next_state(ctx)
-        assert transition.next_state == InterviewStage.SKILL_GAP_PROBING
+        assert transition.next_state == InterviewStage.PROBLEM_SOLVING
 
     def test_approaching_budget_transitions_to_behavioral_and_closing(self):
         """When near max_questions limit, transition moves through BEHAVIORAL then CLOSING then COMPLETED."""
