@@ -15,6 +15,7 @@ services:
       retries: 5
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init-multi-db.sh:/docker-entrypoint-initdb.d/init-multi-db.sh:ro
     networks:
       - jobmatch-network
 
@@ -64,6 +65,8 @@ services:
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-default-secret-key-at-least-32-characters-jobmatch}
       AI_SERVICE_URL: http://ai-service:8001
       AI_INTERNAL_KEY: ${AI_INTERNAL_KEY:-dev-internal-key-change-in-prod}
+      INTERVIEW_SERVICE_URL: http://interview-service:8002
+      INTERVIEW_INTERNAL_KEY: ${AI_INTERNAL_KEY:-dev-internal-key-change-in-prod}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
     depends_on:
       postgres:
@@ -94,6 +97,27 @@ services:
       postgres:
         condition: service_healthy
       kafka:
+        condition: service_healthy
+    networks:
+      - jobmatch-network
+
+  interview-service:
+    build:
+      context: ./interview-service
+      dockerfile: Dockerfile
+    container_name: jobmatch-interview-service
+    ports:
+      - "8202:8002"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-jobmatch}:${POSTGRES_PASSWORD:-jobmatch}@postgres:5432/jobmatch_interview
+      AI_INTERNAL_KEY: ${AI_INTERNAL_KEY:-dev-internal-key-change-in-prod}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-default-secret-key-at-least-32-characters-jobmatch}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_LIVE_MODEL: ${GEMINI_LIVE_MODEL:-gemini-3.8-live}
+      CORE_BACKEND_URL: http://backend:8080
+      CORS_ORIGINS: http://localhost:3000,http://localhost:8080,http://localhost:8202
+    depends_on:
+      postgres:
         condition: service_healthy
     networks:
       - jobmatch-network

@@ -70,7 +70,6 @@ function JobsPageContent() {
   const [appliedSuccess, setAppliedSuccess] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [previewCvId, setPreviewCvId] = useState<string | null>(null);
-  const [refreshingScore, setRefreshingScore] = useState(false);
 
   const { language, savedJobIds, toggleSaveJob, appliedJobIds, syncAppliedJobs, cvs } = useAppStore();
   const isEn = language === "en";
@@ -228,25 +227,8 @@ function JobsPageContent() {
               ? matchResult.missingSkills
               : (Array.isArray((matchResult as any).missing_skills) ? (matchResult as any).missing_skills : []);
 
-            const subSkill = matchResult.skillScore !== undefined && matchResult.skillScore !== null
-              ? Math.round(Number(matchResult.skillScore) <= 1 ? Number(matchResult.skillScore) * 100 : Number(matchResult.skillScore))
-              : normalizedScore;
-            const subExp = matchResult.experienceScore !== undefined && matchResult.experienceScore !== null
-              ? Math.round(Number(matchResult.experienceScore) <= 1 ? Number(matchResult.experienceScore) * 100 : Number(matchResult.experienceScore))
-              : normalizedScore;
-            const subEdu = matchResult.educationScore !== undefined && matchResult.educationScore !== null
-              ? Math.round(Number(matchResult.educationScore) <= 1 ? Number(matchResult.educationScore) * 100 : Number(matchResult.educationScore))
-              : undefined;
-
             const breakdown: MatchBreakdown = {
               overallScore: normalizedScore,
-              categoryScores: {
-                skills: subSkill,
-                experience: subExp,
-                education: subEdu ?? 100,
-                certifications: 100,
-                language: 100,
-              },
               matchedSkills: realMatched,
               missingSkills: realMissing,
               relevantExperienceSummary: isEn
@@ -306,76 +288,6 @@ function JobsPageContent() {
       navigator.clipboard?.writeText(window.location.href);
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 2000);
-    }
-  };
-
-  const handleRefreshMatchScore = async () => {
-    if (!selectedJob) return;
-    setRefreshingScore(true);
-    try {
-      const isAlreadyApplied = appliedJobIds.includes(selectedJob.id);
-      const effectiveCvId = isAlreadyApplied ? undefined : (previewCvId || undefined);
-      const matchResult = await getJobMatchApi(selectedJob.id, effectiveCvId, true, language);
-      if (matchResult && matchResult.overallScore !== undefined) {
-        const overall = Number(matchResult.overallScore);
-        const normalizedScore = overall <= 1 ? Math.round(overall * 100) : Math.round(overall);
-        const realMatched: string[] = Array.isArray(matchResult.matchedSkills)
-          ? matchResult.matchedSkills
-          : (Array.isArray((matchResult as any).matched_skills) ? (matchResult as any).matched_skills : []);
-        const realMissing: string[] = Array.isArray(matchResult.missingSkills)
-          ? matchResult.missingSkills
-          : (Array.isArray((matchResult as any).missing_skills) ? (matchResult as any).missing_skills : []);
-
-        const subSkill = matchResult.skillScore !== undefined && matchResult.skillScore !== null
-          ? Math.round(Number(matchResult.skillScore) <= 1 ? Number(matchResult.skillScore) * 100 : Number(matchResult.skillScore))
-          : normalizedScore;
-        const subExp = matchResult.experienceScore !== undefined && matchResult.experienceScore !== null
-          ? Math.round(Number(matchResult.experienceScore) <= 1 ? Number(matchResult.experienceScore) * 100 : Number(matchResult.experienceScore))
-          : normalizedScore;
-        const subEdu = matchResult.educationScore !== undefined && matchResult.educationScore !== null
-          ? Math.round(Number(matchResult.educationScore) <= 1 ? Number(matchResult.educationScore) * 100 : Number(matchResult.educationScore))
-          : undefined;
-
-        const breakdown: MatchBreakdown = {
-          overallScore: normalizedScore,
-          categoryScores: {
-            skills: subSkill,
-            experience: subExp,
-            education: subEdu ?? 100,
-            certifications: 100,
-            language: 100,
-          },
-          matchedSkills: realMatched,
-          missingSkills: realMissing,
-          relevantExperienceSummary: isEn
-            ? "Your experience and skills have been matched via AI Vector Matching & Explainable Fast Match."
-            : "Kinh nghiệm và kỹ năng của bạn đã được đối sánh qua AI Vector Matching & Explainable Fast Match.",
-          explanation: matchResult.explanation || (isEn ? `Match score reaches ${normalizedScore}%.` : `Độ tương thích đạt ${normalizedScore}%.`),
-          skillGapAnalysis: realMissing.map((s) => ({
-            missingSkill: s,
-            importance: "Medium",
-            recommendation: isEn
-              ? `Acquire hands-on knowledge of ${s} to optimize your match score.`
-              : `Bổ sung kiến thức thực tế về ${s} để đạt điểm tương thích tối đa.`,
-          })),
-          interviewPreparationTips: isEn
-            ? [
-                "Review architecture and hands-on experience with core required skills.",
-                "Focus on situational questions related to performance optimization and system design.",
-              ]
-            : [
-                "Chuẩn bị kỹ phần kiến trúc và kinh nghiệm thực chiến với các kỹ năng cốt lõi.",
-                "Tập trung trả lời các câu hỏi tình huống liên quan đến tối ưu hóa hiệu năng.",
-              ],
-        };
-        setMatchAnalysis(breakdown);
-        setSelectedJob((prev) => (prev ? { ...prev, matchScore: normalizedScore } : null));
-        setJobs((prevJobs) =>
-          prevJobs.map((j) => (j.id === selectedJob.id ? { ...j, matchScore: normalizedScore } : j))
-        );
-      }
-    } finally {
-      setRefreshingScore(false);
     }
   };
 
@@ -643,13 +555,9 @@ function JobsPageContent() {
 
       {/* Main Split-View Layout (LinkedIn & TopCV Pro Style) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1 items-start">
-        {/* Left Column: Job Cards List (5 cols) - Independent Scroll */}
-        <div
-          className={`lg:col-span-5 space-y-3 lg:max-h-[calc(100vh-170px)] lg:overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-zinc-300 scrollbar-track-transparent ${
-            mobileView === "detail" ? "hidden lg:block" : "block"
-          }`}
-        >
-          <div className="flex items-center justify-between px-1 mb-1 sticky top-0 bg-white/95 backdrop-blur-xs py-1 z-10">
+        {/* Left Column: Job Cards List (5 cols) */}
+        <div className={`lg:col-span-5 space-y-3 ${mobileView === "detail" ? "hidden lg:block" : "block"}`}>
+          <div className="flex items-center justify-between px-1 mb-1">
             <span className="text-xs font-bold text-zinc-700 flex items-center gap-1.5 flex-wrap">
               <span>Tìm thấy</span>
               <span className="px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-900 border border-zinc-200 font-bold text-[11px]">
@@ -657,15 +565,8 @@ function JobsPageContent() {
               </span>
               <span>việc làm phù hợp</span>
             </span>
-
-            <div className="flex items-center gap-2">
-              <Link
-                href="/jobs/all"
-                className="text-[11px] font-bold text-zinc-900 hover:text-black flex items-center gap-1 hover:underline"
-              >
-                <span>Xem dạng lưới ({jobs.length})</span>
-                <ArrowRight className="w-3 h-3" />
-              </Link>
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] text-zinc-500 font-medium hidden sm:inline">Sắp xếp:</span>
               <div className="relative inline-flex items-center">
                 <select
                   value={scoreSortOrder}
@@ -710,137 +611,117 @@ function JobsPageContent() {
               )}
             </div>
           ) : (
-            <>
-              {jobs.slice(0, 10).map((job) => {
-                const isSelected = selectedJob?.id === job.id;
-                const isSaved = savedJobIds.includes(job.id);
-                const isApplied = appliedJobIds.includes(job.id);
-                const score = job.matchScore;
+            jobs.map((job) => {
+              const isSelected = selectedJob?.id === job.id;
+              const isSaved = savedJobIds.includes(job.id);
+              const isApplied = appliedJobIds.includes(job.id);
+              const score = job.matchScore;
 
-                return (
-                  <div
-                    key={job.id}
-                    onClick={() => {
-                      setSelectedJob(job);
-                      setMobileView("detail");
-                      if (typeof window !== "undefined" && window.innerWidth < 1024) {
-                        window.scrollTo({ top: 160, behavior: "smooth" });
-                      }
-                    }}
-                    className={`p-4 rounded-xl border cursor-pointer transition-all ${
-                      isSelected
-                        ? "bg-zinc-50 border-zinc-900 shadow-xs ring-1 ring-zinc-900/10"
-                        : "bg-white border-zinc-200 hover:border-zinc-300 hover:shadow-2xs"
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-start gap-3 min-w-0">
-                        <img
-                          src={job.companyLogo}
-                          alt={job.company}
-                          className="w-10 h-10 rounded-lg object-contain p-1 border border-zinc-200 bg-white shrink-0"
-                        />
-                        <div className="min-w-0">
-                          <h3 className="font-bold text-sm text-zinc-900 truncate hover:text-black transition">
-                            {job.title}
-                          </h3>
-                          <p className="text-xs text-zinc-600 truncate mt-0.5 font-medium">
-                            {job.company}
-                          </p>
-                          <p className="text-xs text-zinc-400 mt-1 flex items-center gap-1.5">
-                            <span>{job.location}</span>
-                            <span>•</span>
-                            <span>{job.workplaceType}</span>
-                          </p>
-                        </div>
+              return (
+                <div
+                  key={job.id}
+                  onClick={() => {
+                    setSelectedJob(job);
+                    setMobileView("detail");
+                    if (typeof window !== "undefined" && window.innerWidth < 1024) {
+                      window.scrollTo({ top: 160, behavior: "smooth" });
+                    }
+                  }}
+                  className={`p-4 rounded-xl border cursor-pointer transition-all ${
+                    isSelected
+                      ? "bg-zinc-50 border-zinc-900 shadow-xs ring-1 ring-zinc-900/10"
+                      : "bg-white border-zinc-200 hover:border-zinc-300 hover:shadow-2xs"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <img
+                        src={job.companyLogo}
+                        alt={job.company}
+                        className="w-10 h-10 rounded-lg object-contain p-1 border border-zinc-200 bg-white shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <h3 className="font-bold text-sm text-zinc-900 truncate hover:text-black transition">
+                          {job.title}
+                        </h3>
+                        <p className="text-xs text-zinc-600 truncate mt-0.5 font-medium">
+                          {job.company}
+                        </p>
+                        <p className="text-xs text-zinc-400 mt-1 flex items-center gap-1.5 flex-wrap">
+                          <span>{job.location}</span>
+                          <span>•</span>
+                          <span>{job.workplaceType}</span>
+                          <span>•</span>
+                          <span className="text-zinc-600 font-medium">{job.experienceLevel}</span>
+                        </p>
                       </div>
-
-                      {/* Bookmark Button */}
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleSaveJob(job.id);
-                        }}
-                        className="text-zinc-400 hover:text-zinc-950 p-1.5 rounded-lg hover:bg-zinc-100 transition cursor-pointer shrink-0"
-                        title={isSaved ? "Bỏ lưu tin" : "Lưu tin tuyển dụng"}
-                      >
-                        <Bookmark className={`w-4 h-4 ${isSaved ? "fill-zinc-900 text-zinc-900" : ""}`} />
-                      </button>
                     </div>
 
-                    {/* Skills tags preview */}
-                    <div className="flex flex-wrap gap-1.5 mt-2.5">
-                      {job.skillsRequired.slice(0, 3).map((s) => (
-                        <span
-                          key={s}
-                          className="px-2 py-0.5 bg-zinc-100 text-zinc-700 text-[11px] font-medium rounded-md"
-                        >
-                          {s}
-                        </span>
-                      ))}
-                      {job.skillsRequired.length > 3 && (
-                        <span className="text-[11px] text-zinc-400 self-center">
-                          +{job.skillsRequired.length - 3}
+                    {/* Bookmark Button */}
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleSaveJob(job.id);
+                      }}
+                      className="text-zinc-400 hover:text-zinc-950 p-1.5 rounded-lg hover:bg-zinc-100 transition cursor-pointer shrink-0"
+                      title={isSaved ? "Bỏ lưu tin" : "Lưu tin tuyển dụng"}
+                    >
+                      <Bookmark className={`w-4 h-4 ${isSaved ? "fill-zinc-900 text-zinc-900" : ""}`} />
+                    </button>
+                  </div>
+
+                  {/* Skills tags preview */}
+                  <div className="flex flex-wrap gap-1.5 mt-2.5">
+                    {job.skillsRequired.slice(0, 3).map((s) => (
+                      <span
+                        key={s}
+                        className="px-2 py-0.5 bg-zinc-100 text-zinc-700 text-[11px] font-medium rounded-md"
+                      >
+                        {s}
+                      </span>
+                    ))}
+                    {job.skillsRequired.length > 3 && (
+                      <span className="text-[11px] text-zinc-400 self-center">
+                        +{job.skillsRequired.length - 3}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Bottom Footer with Salary & Match Badge */}
+                  <div className="flex items-center justify-between mt-3 pt-2.5 border-t border-zinc-100 text-xs">
+                    <span className="font-bold text-zinc-950 text-xs">
+                      {formatSalary(job.minSalary, job.maxSalary)} / tháng
+                    </span>
+
+                    <div className="flex items-center gap-1.5">
+                      {isApplied && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          <Check className="w-3 h-3 text-emerald-600" />
+                          Đã nộp
                         </span>
                       )}
-                    </div>
-
-                    {/* Bottom Footer with Salary & Match Badge */}
-                    <div className="flex items-center justify-between mt-3 pt-2.5 border-t border-zinc-100 text-xs">
-                      <span className="font-bold text-zinc-950 text-xs">
-                        {formatSalary(job.minSalary, job.maxSalary)} / tháng
+                      <span
+                        className={`inline-flex items-center gap-1 font-bold px-2 py-0.5 rounded-md text-xs border ${
+                          score >= 85
+                            ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                            : score >= 70
+                            ? "bg-sky-50 text-sky-800 border-sky-200"
+                            : "bg-zinc-50 text-zinc-700 border-zinc-200"
+                        }`}
+                      >
+                        <Sparkles className="w-3 h-3 text-amber-500" />
+                        <span>{score}% Match</span>
                       </span>
-
-                      <div className="flex items-center gap-1.5">
-                        {isApplied && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            <Check className="w-3 h-3 text-emerald-600" />
-                            Đã nộp
-                          </span>
-                        )}
-                        <span
-                          className={`inline-flex items-center gap-1 font-bold px-2 py-0.5 rounded-md text-xs border ${
-                            score >= 85
-                              ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                              : score >= 70
-                              ? "bg-sky-50 text-sky-800 border-sky-200"
-                              : "bg-zinc-50 text-zinc-700 border-zinc-200"
-                          }`}
-                        >
-                          <Sparkles className="w-3 h-3 text-amber-500" />
-                          <span>{score}% Match</span>
-                        </span>
-                      </div>
                     </div>
                   </div>
-                );
-              })}
-
-              {/* View All Button */}
-              <div className="pt-2 pb-6">
-                <Link
-                  href="/jobs/all"
-                  className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-zinc-900 hover:bg-black text-white text-xs sm:text-sm font-bold shadow-xs hover:shadow transition cursor-pointer group"
-                >
-                  <span>Xem tất cả {jobs.length} việc làm</span>
-                  <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-                </Link>
-                {jobs.length > 10 && (
-                  <p className="text-center text-[11px] text-zinc-500 mt-2 font-medium">
-                    Đang hiển thị 10 / {jobs.length} việc làm phù hợp AI nhất
-                  </p>
-                )}
-              </div>
-            </>
+                </div>
+              );
+            })
           )}
         </div>
 
-        {/* Right Column: Sticky Job Details View (7 cols) - Fixed / Stationary */}
-        <div
-          className={`lg:col-span-7 lg:sticky lg:top-20 lg:max-h-[calc(100vh-120px)] lg:overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-zinc-300 scrollbar-track-transparent ${
-            mobileView === "list" ? "hidden lg:block" : "block"
-          }`}
-        >
+        {/* Right Column: Sticky Job Details View (7 cols) */}
+        <div className={`lg:col-span-7 lg:sticky lg:top-24 ${mobileView === "list" ? "hidden lg:block" : "block"}`}>
           {/* Mobile Back Button to return to list */}
           <button
             type="button"
@@ -1238,8 +1119,6 @@ function JobsPageContent() {
                           jobId={selectedJob.id}
                           jobTitle={selectedJob.title}
                           match={matchAnalysis}
-                          onRefresh={handleRefreshMatchScore}
-                          refreshing={refreshingScore}
                         />
                         <CareerCoachingCard
                           jobId={selectedJob.id}

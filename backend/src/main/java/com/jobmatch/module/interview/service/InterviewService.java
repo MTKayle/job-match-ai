@@ -1,325 +1,551 @@
 package com.jobmatch.module.interview.service;
 
-import com.jobmatch.core.client.AiServiceClient;
-import com.jobmatch.core.client.dto.*;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jobmatch.core.exception.ConflictException;
+import com.jobmatch.core.exception.ForbiddenException;
 import com.jobmatch.core.exception.ResourceNotFoundException;
-import com.jobmatch.module.auth.entity.User;
-import com.jobmatch.module.auth.repository.UserRepository;
+import com.jobmatch.module.application.entity.Application;
+import com.jobmatch.module.application.repository.ApplicationRepository;
 import com.jobmatch.module.candidate.entity.CV;
 import com.jobmatch.module.candidate.entity.CandidateProfile;
 import com.jobmatch.module.candidate.repository.CVRepository;
 import com.jobmatch.module.candidate.repository.CandidateProfileRepository;
-import com.jobmatch.module.interview.dto.InterviewResponse;
-import com.jobmatch.module.interview.dto.StartInterviewRequest;
-import com.jobmatch.module.interview.dto.SubmitAnswerRequest;
-import com.jobmatch.module.interview.entity.InterviewExchange;
-import com.jobmatch.module.interview.entity.InterviewSession;
-import com.jobmatch.module.interview.repository.InterviewExchangeRepository;
-import com.jobmatch.module.interview.repository.InterviewSessionRepository;
+import com.jobmatch.module.candidate.repository.CandidateSkillRepository;
+import com.jobmatch.module.candidate.repository.CertificateRepository;
+import com.jobmatch.module.candidate.repository.EducationRepository;
+import com.jobmatch.module.candidate.repository.ExperienceRepository;
+import com.jobmatch.module.interview.client.InterviewServiceClient;
+import com.jobmatch.module.interview.dto.CreateInternalSessionRequest;
+import com.jobmatch.module.interview.dto.CreateInterviewSessionRequest;
+import com.jobmatch.module.interview.dto.InterviewEvaluationCallbackRequest;
+import com.jobmatch.module.interview.dto.InterviewReportResponse;
+import com.jobmatch.module.interview.dto.InterviewSessionResponse;
+import com.jobmatch.module.interview.dto.InterviewSessionStatus;
 import com.jobmatch.module.recruitment.entity.Job;
+import com.jobmatch.module.recruitment.entity.JobLevel;
+import com.jobmatch.module.recruitment.entity.JobStatus;
 import com.jobmatch.module.recruitment.repository.JobRepository;
+import com.jobmatch.module.recruitment.repository.JobRequirementRepository;
+import com.jobmatch.module.recruitment.service.RecruitmentService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.*;
 import java.util.stream.Collectors;
 
+/**
+ * Service acting as Lean Business Gatekeeper for AI Mock / Practice Interviews.
+ * Validates candidate, job, and CV permissions, packages snapshot data,
+ * and delegates session lifecycle to interview-service.
+ *
+ * NOTE: At this stage, AI Interview is purely for candidate job practice/coaching.
+ * It is NOT an official recruiter evaluation stage; it does NOT advance Application status
+ * or fire ApplicationStatusChangedEvent.
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class InterviewService {
 
-    private final InterviewSessionRepository sessionRepository;
-    private final InterviewExchangeRepository exchangeRepository;
-    private final CandidateProfileRepository candidateRepository;
-    private final UserRepository userRepository;
+    private final CandidateProfileRepository candidateProfileRepository;
     private final JobRepository jobRepository;
     private final CVRepository cvRepository;
-    private final AiServiceClient aiServiceClient;
+    private final ExperienceRepository experienceRepository;
+    private final EducationRepository educationRepository;
+    private final CandidateSkillRepository skillRepository;
+    private final CertificateRepository certificateRepository;
+    private final JobRequirementRepository jobRequirementRepository;
+    private final ApplicationRepository applicationRepository;
+    private final ObjectMapper objectMapper;
+    private final InterviewServiceClient interviewServiceClient;
 
+    /**
+     * Create a new interview practice session for a candidate on a specific job.
+     * Enforces domain validation, compiles snapshot data, and delegates to interview-service.
+     */
     @Transactional
-    public InterviewResponse startSession(UUID userId, StartInterviewRequest request) {
-        CandidateProfile candidate = candidateRepository.findByUserId(userId)
-                .orElseGet(() -> {
-                    User u = userRepository.findById(userId)
-                            .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
-                    CandidateProfile p = CandidateProfile.builder()
-                            .user(u)
-                            .headline("Ứng viên")
-                            .build();
-                    return candidateRepository.save(p);
-                });
+    public InterviewSessionResponse createSession(UUID userId, CreateInterviewSessionRequest request) {
+        CandidateProfile candidate = candidateProfileRepository.findByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Candidate profile not found for user: " + userId));
 
-        Job job = jobRepository.findById(request.getJobId())
-                .orElseThrow(() -> new ResourceNotFoundException("Job not found: " + request.getJobId()));
+        Job job = jobRepository.findById(request.jobId())
+                .orElseThrow(() -> new ResourceNotFoundException("Job", "id", request.jobId()));
 
+        if (job.getJobStatus() != JobStatus.PUBLISHED) {
+            throw new ConflictException("Job is not currently published");
+        }
+
+        // Check if candidate already has an Application for this Job
+        Optional<Application> existingApp = applicationRepository.findByCandidateIdAndJobId(candidate.getId(), job.getId());
+        UUID applicationId = existingApp.map(Application::getId).orElse(null);
+
+        // Resolve CV based on domain cases:
         CV cv = null;
-        if (request.getCvId() != null) {
-            cv = cvRepository.findById(request.getCvId()).orElse(null);
-        }
-        if (cv == null) {
-            List<CV> cvs = cvRepository.findByCandidateIdOrderByCreatedAtDesc(candidate.getId());
-            if (!cvs.isEmpty()) {
-                cv = cvs.get(0);
+        if (Boolean.TRUE.equals(request.withoutCv())) {
+            // Case 4: Explicitly practicing without CV (pure JD requirements)
+            cv = null;
+            applicationId = null;
+        } else if (request.cvId() != null) {
+            // Case 2/3: Specific CV selected by candidate
+            cv = cvRepository.findById(request.cvId())
+                    .orElseThrow(() -> new ResourceNotFoundException("CV", "id", request.cvId()));
+            if (!cv.getCandidate().getId().equals(candidate.getId())) {
+                throw new ForbiddenException("You don't have permission to use this CV");
             }
+        } else if (existingApp.isPresent() && existingApp.get().getCv() != null) {
+            // Case 2: Candidate applied to this job -> Auto-link the applied CV for personalized practice
+            cv = existingApp.get().getCv();
+        } else {
+            // Case 1: Candidate has not applied and did not choose a CV -> practice based on JD
+            cv = null;
         }
 
-        InterviewSession session = InterviewSession.builder()
-                .candidate(candidate)
-                .job(job)
-                .cv(cv)
-                .status("IN_PROGRESS")
-                .currentQuestionNumber(1)
-                .maxQuestions(4)
-                .build();
+        // Idempotency Key resolution
+        String idempotencyKey = (request.idempotencyKey() != null && !request.idempotencyKey().isBlank())
+                ? request.idempotencyKey()
+                : UUID.randomUUID().toString();
 
-        session = sessionRepository.save(session);
+        // Compile immutable snapshot data
+        String snapshotJson = buildSnapshotData(candidate, job, cv);
 
-        CvAiData cvData = buildCvAiData(cv, candidate);
-        JdAiData jdData = buildJdAiData(job);
+        CreateInternalSessionRequest internalRequest = new CreateInternalSessionRequest(
+                candidate.getId(),
+                job.getId(),
+                cv != null ? cv.getId() : null,
+                applicationId,
+                "PRACTICE",
+                idempotencyKey,
+                request.mode() != null ? request.mode().name() : "TEXT",
+                request.language() != null ? request.language().name() : "flexible",
+                request.maxQuestions(),
+                snapshotJson,
+                request.voiceProvider() != null ? request.voiceProvider() : "LIVE_S2S"
+        );
 
-        InterviewQuestion question = aiServiceClient.generateOpeningQuestion(cvData, jdData, session.getId());
-        if (question == null || question.getContent() == null || question.getContent().isBlank()) {
-            question = InterviewQuestion.builder()
-                    .questionId(UUID.randomUUID())
-                    .content("Chào bạn! Dựa trên vị trí " + job.getTitle()
-                            + " bạn đang ứng tuyển, bạn có thể chia sẻ một dự án thực tế bạn từng tham gia và vai trò cốt lõi của bạn trong dự án đó?")
-                    .type("TECHNICAL")
-                    .sequenceNumber(1)
-                    .build();
-        }
-
-        InterviewExchange exchange = InterviewExchange.builder()
-                .session(session)
-                .sequenceNumber(1)
-                .stage("VERIFY_CV_PROJECTS")
-                .questionText(question.getContent())
-                .questionType(question.getType())
-                .relatedSkill(question.getRelatedSkill())
-                .build();
-
-        exchangeRepository.save(exchange);
-
-        return mapToResponse(session, List.of(exchange), question, null);
+        InterviewSessionResponse response = interviewServiceClient.createSession(internalRequest);
+        log.info("[Interview Practice] Created practice session via interview-service: sessionId={}, candidateId={}, jobId={}",
+                response.id(), candidate.getId(), job.getId());
+        return response;
     }
 
+    /**
+     * Get interview practice session by ID for the logged-in candidate.
+     */
+    @Transactional(readOnly = true)
+    public InterviewSessionResponse getSession(UUID userId, UUID sessionId) {
+        CandidateProfile candidate = candidateProfileRepository.findByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Candidate profile not found"));
+
+        InterviewSessionResponse session = interviewServiceClient.getSession(sessionId);
+        if (session == null) {
+            throw new ResourceNotFoundException("InterviewSession", "id", sessionId);
+        }
+
+        if (!candidate.getId().equals(session.candidateId())) {
+            throw new ForbiddenException("You don't have permission to view this interview session");
+        }
+
+        return session;
+    }
+
+    /**
+     * Get paginated interview practice sessions for the logged-in candidate.
+     */
+    @Transactional(readOnly = true)
+    public Page<InterviewSessionResponse> getMySessions(UUID userId, Pageable pageable) {
+        CandidateProfile candidate = candidateProfileRepository.findByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Candidate profile not found"));
+
+        return interviewServiceClient.getCandidateSessions(candidate.getId(), pageable);
+    }
+
+    /**
+     * Get full post-interview practice evaluation report.
+     */
+    @Transactional(readOnly = true)
+    public InterviewReportResponse getInterviewReport(UUID userId, UUID sessionId) {
+        CandidateProfile candidate = candidateProfileRepository.findByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Candidate profile not found"));
+
+        InterviewReportResponse report = interviewServiceClient.getReport(sessionId);
+        if (report == null) {
+            throw new ResourceNotFoundException("InterviewReport", "sessionId", sessionId);
+        }
+
+        if (!candidate.getId().equals(report.candidateId())) {
+            throw new ForbiddenException("You don't have permission to view this interview report");
+        }
+
+        return report;
+    }
+
+    /**
+     * Record post-interview evaluation callback from Python interview-service.
+     * Note: This is an AI practice interview; it does NOT alter candidate Application recruitment status.
+     */
     @Transactional
-    public InterviewResponse submitAnswer(UUID sessionId, UUID userId, SubmitAnswerRequest request) {
-        InterviewSession session = sessionRepository.findById(sessionId)
-                .orElseThrow(() -> new ResourceNotFoundException("Interview session not found: " + sessionId));
+    public void recordEvaluation(UUID sessionId, InterviewEvaluationCallbackRequest request) {
+        log.info("[Interview Practice] Completed practice session: sessionId={}, score={}",
+                sessionId, request.overallScore());
+    }
 
-        List<InterviewExchange> exchanges = exchangeRepository.findBySessionIdOrderBySequenceNumberAsc(sessionId);
-        if (exchanges.isEmpty()) {
-            throw new IllegalStateException("No exchanges found for session: " + sessionId);
-        }
+    /**
+     * Update session status callback from Python interview-service.
+     */
+    @Transactional
+    public void updateStatus(UUID sessionId, InterviewSessionStatus status) {
+        log.info("[Interview Practice] Practice session status update received: sessionId={}, status={}", sessionId, status);
+    }
 
-        InterviewExchange currentExchange = exchanges.get(exchanges.size() - 1);
-        currentExchange.setAnswerText(request.getAnswer());
+    // =========================================================================
+    // Helpers
+    // =========================================================================
 
-        InterviewSessionContext context = buildSessionContext(session, exchanges, request.getAnswer());
+    private String buildSnapshotData(CandidateProfile candidate, Job job, CV cv) {
+        Map<String, Object> snapshot = new HashMap<>();
 
-        InterviewQuestion questionModel = InterviewQuestion.builder()
-                .questionId(currentExchange.getId())
-                .content(currentExchange.getQuestionText())
-                .type(currentExchange.getQuestionType())
-                .sequenceNumber(currentExchange.getSequenceNumber())
-                .build();
+        String candidateName = candidate.getUser() != null && candidate.getUser().getFullName() != null
+                ? candidate.getUser().getFullName() : "";
+        snapshot.put("candidate_name", candidateName);
 
-        AnswerEvaluation eval = aiServiceClient.evaluateAnswer(questionModel, request.getAnswer(), context);
-        if (eval == null) {
-            eval = AnswerEvaluation.builder()
-                    .score(0.85)
-                    .feedback("Câu trả lời đầy đủ ý, thể hiện được kinh nghiệm thực tế.")
-                    .strengthNoted("Trình bày mạch lạc, giải pháp rõ ràng.")
-                    .improvementArea("Có thể bổ sung thêm các số liệu định lượng về hiệu quả công việc.")
-                    .build();
-        }
+        // 1. Specific CV Document (if provided)
+        if (cv != null) {
+            Map<String, Object> cvMap = new HashMap<>();
+            cvMap.put("id", cv.getId().toString());
+            cvMap.put("originalFilename", cv.getOriginalFilename() != null ? cv.getOriginalFilename() : "");
+            cvMap.put("contentType", cv.getContentType() != null ? cv.getContentType() : "application/pdf");
 
-        currentExchange.setScore(BigDecimal.valueOf(eval.getScore()));
-        currentExchange.setFeedback(eval.getFeedback());
-        currentExchange.setStrengthNoted(eval.getStrengthNoted());
-        currentExchange.setImprovementArea(eval.getImprovementArea());
-        exchangeRepository.save(currentExchange);
+            // Parse CV metadata JSON
+            Map<String, Object> cvMeta = Collections.emptyMap();
+            if (cv.getMetadata() != null && !cv.getMetadata().isBlank()) {
+                try {
+                    cvMeta = objectMapper.readValue(
+                            cv.getMetadata(),
+                            new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {}
+                    );
+                } catch (Exception e) {
+                    log.warn("[Interview Practice] Could not parse CV metadata JSON for CV {}: {}", cv.getId(), e.getMessage());
+                }
+            }
 
-        if (currentExchange.getSequenceNumber() >= session.getMaxQuestions()) {
-            session.setStatus("COMPLETED");
+            // Extract candidate name & contact info from CV (fallback to profile)
+            String cvCandidateName = extractString(cvMeta, "full_name", "candidate_name", "name");
+            if (cvCandidateName.isBlank()) {
+                cvCandidateName = candidateName;
+            }
+            cvMap.put("candidate_name", cvCandidateName);
+            if (!cvCandidateName.isBlank() && candidateName.isBlank()) {
+                snapshot.put("candidate_name", cvCandidateName);
+            }
 
-            double avgScore = exchanges.stream()
-                    .mapToDouble(e -> e.getScore() != null ? e.getScore().doubleValue() : 0.85)
-                    .average()
-                    .orElse(0.85);
+            String cvEmail = extractStringOrNull(cvMeta, "email");
+            if (cvEmail == null && candidate.getUser() != null && candidate.getUser().getEmail() != null) {
+                cvEmail = candidate.getUser().getEmail();
+            }
+            cvMap.put("email", cvEmail);
 
-            session.setOverallScore(BigDecimal.valueOf(avgScore * 100).setScale(1, RoundingMode.HALF_UP));
+            String cvPhone = extractStringOrNull(cvMeta, "phone");
+            cvMap.put("phone", cvPhone);
 
-            InterviewSummary summary = aiServiceClient.generateSummary(sessionId);
-            if (summary != null) {
-                session.setOverallAssessment(summary.getOverallAssessment());
-                session.setStrengths(summary.getStrengths() != null ? String.join("; ", summary.getStrengths()) : null);
-                session.setWeaknesses(
-                        summary.getWeaknesses() != null ? String.join("; ", summary.getWeaknesses()) : null);
-                session.setRecommendation(summary.getRecommendation());
-                session.setRecruiterNote(summary.getRecruiterNote());
+            // Extract CV-specific summary (prefer metadata, fallback to profile summary)
+            String cvSummary = extractString(cvMeta, "summary", "professional_summary");
+            if (cvSummary.isBlank() && candidate.getSummary() != null) {
+                cvSummary = candidate.getSummary();
+            }
+            cvMap.put("summary", cvSummary);
+
+            // Extract CV-specific skills
+            List<String> cvSkills = new ArrayList<>();
+            if (cvMeta.get("skills") instanceof List<?> list && !list.isEmpty()) {
+                cvSkills = list.stream().filter(Objects::nonNull).map(Object::toString).toList();
             } else {
-                session.setOverallAssessment(
-                        "Ứng viên thể hiện năng lực chuyên môn tốt và phong thái tự tin trong suốt buổi phỏng vấn.");
-                session.setStrengths("Nắm vững kiến thức nền tảng, tư duy giải quyết vấn đề thực tế.");
-                session.setWeaknesses("Cần chia sẻ sâu hơn về kiến trúc hệ thống và khả năng mở rộng.");
-                session.setRecommendation("RECOMMEND");
+                cvSkills = skillRepository.findByCandidateIdOrderByNameAsc(candidate.getId()).stream()
+                        .map(s -> s.getName())
+                        .collect(Collectors.toList());
+            }
+            cvMap.put("skills", cvSkills);
+
+            if (cvMeta.get("programming_languages") instanceof List<?> list && !list.isEmpty()) {
+                cvMap.put("programming_languages", list.stream().filter(Objects::nonNull).map(Object::toString).toList());
             }
 
-            sessionRepository.save(session);
-            return mapToResponse(session, exchanges, null, eval);
+            // Extract CV-specific projects with full details (name, description, technologies, role, url)
+            List<Map<String, Object>> cvProjects = extractProjects(cvMeta);
+            cvMap.put("projects", cvProjects);
+
+            // Extract CV-specific experiences with full details (title, company, description, dates, technologies)
+            List<Map<String, Object>> cvExperiences = extractExperiences(cvMeta);
+            cvMap.put("experiences", cvExperiences);
+
+            // Extract educations & certifications
+            List<Map<String, Object>> cvEducations = extractEducations(cvMeta, candidate.getId());
+            cvMap.put("educations", cvEducations);
+
+            List<String> cvCerts = extractCertifications(cvMeta, candidate.getId());
+            cvMap.put("certifications", cvCerts);
+
+            snapshot.put("cv", cvMap);
+            snapshot.put("hasCv", true);
+            snapshot.put("cvId", cv.getId().toString());
+        } else {
+            snapshot.put("cv", null);
+            snapshot.put("hasCv", false);
+            snapshot.put("cvId", null);
         }
 
-        int nextSeq = currentExchange.getSequenceNumber() + 1;
-        session.setCurrentQuestionNumber(nextSeq);
-        sessionRepository.save(session);
-
-        context.setCurrentQuestionNumber(nextSeq);
-        InterviewQuestion nextQuestion = aiServiceClient.generateNextQuestion(context);
-        if (nextQuestion == null || nextQuestion.getContent() == null || nextQuestion.getContent().isBlank()) {
-            nextQuestion = InterviewQuestion.builder()
-                    .questionId(UUID.randomUUID())
-                    .content(
-                            "Khi gặp sự cố hiệu năng hoặc xung đột logic phức tạp trong dự án, bạn thường sử dụng những phương pháp và công cụ nào để debug và tối ưu hóa?")
-                    .type("TECHNICAL")
-                    .sequenceNumber(nextSeq)
-                    .build();
+        // 2. Job Target Snapshot
+        Map<String, Object> jobMap = new HashMap<>();
+        jobMap.put("id", job.getId().toString());
+        jobMap.put("title", job.getTitle() != null ? job.getTitle() : "");
+        jobMap.put("company_name", job.getCompany() != null && job.getCompany().getName() != null
+                ? job.getCompany().getName() : "");
+        jobMap.put("description", job.getDescription() != null ? job.getDescription() : "");
+        jobMap.put("location", job.getLocation() != null ? job.getLocation() : "");
+        JobLevel level = job.getJobLevel();
+        if (level == null) {
+            level = RecruitmentService.resolveJobLevel(job.getExperienceMin(), job.getExperienceMax(), job.getTitle(), JobLevel.MID_LEVEL);
         }
+        jobMap.put("level", level != null ? level.name() : "MID_LEVEL");
+        jobMap.put("experience_min", job.getExperienceMin() != null ? job.getExperienceMin() : 0);
+        jobMap.put("experience_max", job.getExperienceMax() != null ? job.getExperienceMax() : (job.getExperienceMin() != null ? job.getExperienceMin() : 0));
+        jobMap.put("job_type", job.getJobType() != null ? job.getJobType().name() : "");
 
-        String nextStage = nextSeq <= 2 ? "TECHNICAL_DEEP_DIVE" : "SKILL_GAP_PROBING";
-        InterviewExchange nextExchange = InterviewExchange.builder()
-                .session(session)
-                .sequenceNumber(nextSeq)
-                .stage(nextStage)
-                .questionText(nextQuestion.getContent())
-                .questionType(nextQuestion.getType())
-                .relatedSkill(nextQuestion.getRelatedSkill())
-                .build();
-
-        exchangeRepository.save(nextExchange);
-        exchanges.add(nextExchange);
-
-        return mapToResponse(session, exchanges, nextQuestion, eval);
-    }
-
-    @Transactional(readOnly = true)
-    public InterviewResponse getSession(UUID sessionId, UUID userId) {
-        InterviewSession session = sessionRepository.findById(sessionId)
-                .orElseThrow(() -> new ResourceNotFoundException("Session not found: " + sessionId));
-
-        List<InterviewExchange> exchanges = exchangeRepository.findBySessionIdOrderBySequenceNumberAsc(sessionId);
-        InterviewQuestion pendingQuestion = null;
-        if (!"COMPLETED".equals(session.getStatus()) && !exchanges.isEmpty()) {
-            InterviewExchange last = exchanges.get(exchanges.size() - 1);
-            if (last.getAnswerText() == null) {
-                pendingQuestion = InterviewQuestion.builder()
-                        .questionId(last.getId())
-                        .content(last.getQuestionText())
-                        .type(last.getQuestionType())
-                        .sequenceNumber(last.getSequenceNumber())
-                        .build();
-            }
-        }
-
-        return mapToResponse(session, exchanges, pendingQuestion, null);
-    }
-
-    @Transactional(readOnly = true)
-    public List<InterviewResponse> getCandidateSessions(UUID userId) {
-        CandidateProfile candidate = candidateRepository.findByUserId(userId).orElse(null);
-        if (candidate == null)
-            return Collections.emptyList();
-
-        List<InterviewSession> sessions = sessionRepository.findByCandidateId(candidate.getId());
-        return sessions.stream().map(s -> {
-            List<InterviewExchange> ex = exchangeRepository.findBySessionIdOrderBySequenceNumberAsc(s.getId());
-            return mapToResponse(s, ex, null, null);
-        }).collect(Collectors.toList());
-    }
-
-    private CvAiData buildCvAiData(CV cv, CandidateProfile candidate) {
-        return CvAiData.builder()
-                .candidateName(candidate.getUser() != null ? candidate.getUser().getFullName() : "Ứng viên")
-                .summary(candidate.getSummary() != null ? candidate.getSummary() : "Lập trình viên phần mềm")
-                .skills(List.of("Software Development", "Problem Solving", "Teamwork"))
-                .build();
-    }
-
-    private JdAiData buildJdAiData(Job job) {
-        return JdAiData.builder()
-                .jobTitle(job.getTitle())
-                .companyName(job.getCompany() != null ? job.getCompany().getName() : "JobMatch")
-                .description(job.getDescription())
-                .requiredSkills(List.of("Chuyên môn", "Kỹ thuật", "Tư duy hệ thống"))
-                .jobLevel(job.getJobLevel() != null ? job.getJobLevel().name() : "MID_LEVEL")
-                .jobType(job.getJobType() != null ? job.getJobType().name() : "FULL_TIME")
-                .build();
-    }
-
-    private InterviewSessionContext buildSessionContext(InterviewSession session, List<InterviewExchange> exchanges,
-            String latestAnswer) {
-        List<InterviewSessionContext.QaExchange> history = exchanges.stream()
-                .filter(e -> e.getAnswerText() != null
-                        || e.getSequenceNumber().equals(session.getCurrentQuestionNumber()))
-                .map(e -> {
-                    InterviewSessionContext.QaExchange qae = new InterviewSessionContext.QaExchange();
-                    qae.setQuestion(e.getQuestionText());
-                    qae.setAnswer(e.getAnswerText() != null ? e.getAnswerText() : latestAnswer);
-                    qae.setScore(e.getScore() != null ? e.getScore().doubleValue() : 0.85);
-                    qae.setQuestionType(e.getQuestionType() != null ? e.getQuestionType() : "TECHNICAL");
-                    return qae;
+        var requirements = jobRequirementRepository.findByJobIdOrderByCategoryAscNameAsc(job.getId()).stream()
+                .map(r -> {
+                    Map<String, Object> req = new HashMap<>();
+                    req.put("category", r.getCategory() != null ? r.getCategory() : "");
+                    req.put("name", r.getName() != null ? r.getName() : "");
+                    req.put("minimumYears", r.getMinimumYears() != null ? r.getMinimumYears() : 0);
+                    req.put("isRequired", Boolean.TRUE.equals(r.getIsRequired()));
+                    return req;
                 })
                 .collect(Collectors.toList());
+        jobMap.put("requirements", requirements);
 
-        return InterviewSessionContext.builder()
-                .sessionId(session.getId())
-                .candidateId(session.getCandidate().getId())
-                .jobId(session.getJob().getId())
-                .currentQuestionNumber(session.getCurrentQuestionNumber())
-                .maxQuestions(session.getMaxQuestions())
-                .history(history)
-                .build();
+        snapshot.put("job", jobMap);
+
+        try {
+            return objectMapper.writeValueAsString(snapshot);
+        } catch (JsonProcessingException e) {
+            log.error("[Interview Practice] Failed to serialize snapshot data", e);
+            return "{}";
+        }
     }
 
-    private InterviewResponse mapToResponse(InterviewSession s, List<InterviewExchange> ex,
-            InterviewQuestion currQ, AnswerEvaluation lastEval) {
-        List<InterviewResponse.ExchangeDto> dtos = ex.stream().map(e -> InterviewResponse.ExchangeDto.builder()
-                .id(e.getId())
-                .sequenceNumber(e.getSequenceNumber())
-                .stage(e.getStage())
-                .questionText(e.getQuestionText())
-                .questionType(e.getQuestionType())
-                .relatedSkill(e.getRelatedSkill())
-                .answerText(e.getAnswerText())
-                .score(e.getScore())
-                .feedback(e.getFeedback())
-                .strengthNoted(e.getStrengthNoted())
-                .improvementArea(e.getImprovementArea())
-                .build()).collect(Collectors.toList());
+    private String extractString(Map<?, ?> map, String... keys) {
+        if (map == null) return "";
+        for (String k : keys) {
+            Object val = map.get(k);
+            if (val != null && !val.toString().isBlank()) {
+                return val.toString().trim();
+            }
+        }
+        return "";
+    }
 
-        return InterviewResponse.builder()
-                .sessionId(s.getId())
-                .jobId(s.getJob().getId())
-                .jobTitle(s.getJob().getTitle())
-                .companyName(s.getJob().getCompany() != null ? s.getJob().getCompany().getName() : "")
-                .status(s.getStatus())
-                .currentQuestionNumber(s.getCurrentQuestionNumber())
-                .maxQuestions(s.getMaxQuestions())
-                .currentQuestion(currQ)
-                .lastEvaluation(lastEval)
-                .overallScore(s.getOverallScore())
-                .overallAssessment(s.getOverallAssessment())
-                .strengths(s.getStrengths())
-                .weaknesses(s.getWeaknesses())
-                .recommendation(s.getRecommendation())
-                .recruiterNote(s.getRecruiterNote())
-                .history(dtos)
-                .createdAt(s.getCreatedAt())
-                .build();
+    private String extractStringOrNull(Map<?, ?> map, String... keys) {
+        if (map == null) return null;
+        for (String k : keys) {
+            Object val = map.get(k);
+            if (val != null && !val.toString().isBlank()) {
+                return val.toString().trim();
+            }
+        }
+        return null;
+    }
+
+    private List<Map<String, Object>> extractProjects(Map<String, Object> cvMeta) {
+        Object rawProjects = cvMeta.get("projects");
+        if (!(rawProjects instanceof List<?> list) || list.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<Map<String, Object>> projects = new ArrayList<>();
+        for (Object item : list) {
+            if (item instanceof Map<?, ?> map) {
+                Map<String, Object> proj = new HashMap<>();
+                String name = "";
+                if (map.get("name") != null) name = map.get("name").toString().trim();
+                else if (map.get("title") != null) name = map.get("title").toString().trim();
+                else if (map.get("project_name") != null) name = map.get("project_name").toString().trim();
+                proj.put("name", name);
+
+                String role = extractStringOrNull(map, "role", "position");
+                proj.put("role", role);
+
+                StringBuilder descBuilder = new StringBuilder();
+                if (map.get("description") != null) {
+                    descBuilder.append(map.get("description").toString().trim());
+                }
+                if (map.get("responsibilities") != null) {
+                    String resp = map.get("responsibilities").toString().trim();
+                    if (!resp.isBlank() && !descBuilder.toString().contains(resp)) {
+                        if (descBuilder.length() > 0) descBuilder.append("\n");
+                        descBuilder.append("Responsibilities: ").append(resp);
+                    }
+                }
+                if (map.get("details") != null) {
+                    String details = map.get("details").toString().trim();
+                    if (!details.isBlank() && !descBuilder.toString().contains(details)) {
+                        if (descBuilder.length() > 0) descBuilder.append("\n");
+                        descBuilder.append("Details: ").append(details);
+                    }
+                }
+                if (map.get("contributions") != null) {
+                    String contrib = map.get("contributions").toString().trim();
+                    if (!contrib.isBlank() && !descBuilder.toString().contains(contrib)) {
+                        if (descBuilder.length() > 0) descBuilder.append("\n");
+                        descBuilder.append("Contributions: ").append(contrib);
+                    }
+                }
+                proj.put("description", descBuilder.toString());
+
+                List<String> techs = new ArrayList<>();
+                Object rawTech = map.get("technologies");
+                if (rawTech instanceof List<?> techList) {
+                    techs = techList.stream().filter(Objects::nonNull).map(Object::toString).toList();
+                } else if (rawTech instanceof String techStr && !techStr.isBlank()) {
+                    techs = Arrays.stream(techStr.split(","))
+                            .map(String::trim)
+                            .filter(s -> !s.isEmpty())
+                            .toList();
+                }
+                proj.put("technologies", techs);
+
+                String url = extractStringOrNull(map, "url", "link", "github");
+                proj.put("url", url);
+
+                projects.add(proj);
+            }
+        }
+        return projects;
+    }
+
+    private List<Map<String, Object>> extractExperiences(Map<String, Object> cvMeta) {
+        Object rawExps = cvMeta.get("experiences");
+        if (!(rawExps instanceof List<?>)) {
+            rawExps = cvMeta.get("experience");
+        }
+        if (!(rawExps instanceof List<?>)) {
+            rawExps = cvMeta.get("work_experience");
+        }
+
+        if (rawExps instanceof List<?> list && !list.isEmpty()) {
+            List<Map<String, Object>> exps = new ArrayList<>();
+            for (Object item : list) {
+                if (item instanceof Map<?, ?> map) {
+                    Map<String, Object> exp = new HashMap<>();
+                    String comp = "";
+                    if (map.get("company") != null) comp = map.get("company").toString().trim();
+                    else if (map.get("company_name") != null) comp = map.get("company_name").toString().trim();
+                    exp.put("company", comp);
+
+                    String title = "";
+                    if (map.get("title") != null) title = map.get("title").toString().trim();
+                    else if (map.get("position") != null) title = map.get("position").toString().trim();
+                    else if (map.get("role") != null) title = map.get("role").toString().trim();
+                    exp.put("title", title);
+
+                    StringBuilder descBuilder = new StringBuilder();
+                    if (map.get("description") != null) {
+                        descBuilder.append(map.get("description").toString().trim());
+                    }
+                    if (map.get("responsibilities") != null) {
+                        String resp = map.get("responsibilities").toString().trim();
+                        if (!resp.isBlank() && !descBuilder.toString().contains(resp)) {
+                            if (descBuilder.length() > 0) descBuilder.append("\n");
+                            descBuilder.append("Responsibilities: ").append(resp);
+                        }
+                    }
+                    if (map.get("achievements") != null) {
+                        String ach = map.get("achievements").toString().trim();
+                        if (!ach.isBlank() && !descBuilder.toString().contains(ach)) {
+                            if (descBuilder.length() > 0) descBuilder.append("\n");
+                            descBuilder.append("Achievements: ").append(ach);
+                        }
+                    }
+                    exp.put("description", descBuilder.toString());
+
+                    String startDate = extractStringOrNull(map, "start_date", "startDate", "started_on");
+                    exp.put("start_date", startDate);
+
+                    String endDate = extractStringOrNull(map, "end_date", "endDate", "ended_on");
+                    exp.put("end_date", endDate);
+
+                    List<String> skillsUsed = new ArrayList<>();
+                    Object rawSkills = map.get("skills_used");
+                    if (rawSkills == null) rawSkills = map.get("technologies");
+                    if (rawSkills instanceof List<?> sList) {
+                        skillsUsed = sList.stream().filter(Objects::nonNull).map(Object::toString).toList();
+                    }
+                    exp.put("skills_used", skillsUsed);
+
+                    exps.add(exp);
+                }
+            }
+            if (!exps.isEmpty()) {
+                return exps;
+            }
+        }
+
+        // Kinh nghiệm chỉ được lấy từ CV, nếu CV không có thì để trống (không lấy từ candidate profile)
+        return Collections.emptyList();
+    }
+
+    private List<Map<String, Object>> extractEducations(Map<String, Object> cvMeta, UUID candidateId) {
+        Object rawEdu = cvMeta.get("educations");
+        if (rawEdu instanceof List<?> list && !list.isEmpty()) {
+            List<Map<String, Object>> edus = new ArrayList<>();
+            for (Object item : list) {
+                if (item instanceof Map<?, ?> map) {
+                    Map<String, Object> edu = new HashMap<>();
+                    edu.put("institution", map.get("institution") != null ? map.get("institution").toString() : "");
+                    edu.put("degree", extractStringOrNull(map, "degree"));
+                    edu.put("field", extractStringOrNull(map, "field_of_study", "field"));
+                    edu.put("start_date", extractStringOrNull(map, "start_date", "startDate"));
+                    edu.put("end_date", extractStringOrNull(map, "end_date", "endDate"));
+                    edu.put("gpa", extractStringOrNull(map, "gpa"));
+                    edus.add(edu);
+                }
+            }
+            if (!edus.isEmpty()) return edus;
+        }
+
+        return educationRepository.findByCandidateIdOrderByStartedOnDesc(candidateId).stream()
+                .map(ed -> {
+                    Map<String, Object> map = new HashMap<>();
+                    map.put("degree", ed.getDegree() != null && !ed.getDegree().isBlank() ? ed.getDegree() : null);
+                    map.put("institution", ed.getInstitution() != null ? ed.getInstitution() : "");
+                    map.put("field", ed.getFieldOfStudy() != null && !ed.getFieldOfStudy().isBlank() ? ed.getFieldOfStudy() : null);
+                    map.put("start_date", ed.getStartedOn() != null ? ed.getStartedOn().toString() : null);
+                    map.put("end_date", ed.getEndedOn() != null ? ed.getEndedOn().toString() : null);
+                    map.put("gpa", null);
+                    return map;
+                })
+                .collect(Collectors.toList());
+    }
+
+    private List<String> extractCertifications(Map<String, Object> cvMeta, UUID candidateId) {
+        Object rawCerts = cvMeta.get("certifications");
+        if (rawCerts == null) rawCerts = cvMeta.get("certificates");
+        if (rawCerts instanceof List<?> list && !list.isEmpty()) {
+            List<String> certs = new ArrayList<>();
+            for (Object item : list) {
+                if (item instanceof Map<?, ?> map) {
+                    if (map.get("name") != null) certs.add(map.get("name").toString());
+                } else if (item != null) {
+                    certs.add(item.toString());
+                }
+            }
+            if (!certs.isEmpty()) return certs;
+        }
+
+        return certificateRepository.findByCandidateIdOrderByIssuedOnDesc(candidateId).stream()
+                .map(c -> c.getName())
+                .collect(Collectors.toList());
     }
 }

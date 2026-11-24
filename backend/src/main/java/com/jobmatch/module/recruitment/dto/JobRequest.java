@@ -31,6 +31,12 @@ public class JobRequest {
     private JobType jobType;
     private JobLevel jobLevel;
 
+    @Min(value = 0, message = "Minimum experience must be non-negative")
+    private Integer experienceMin;
+
+    @Min(value = 0, message = "Maximum experience must be non-negative")
+    private Integer experienceMax;
+
     @Min(value = 0, message = "Salary min must be non-negative")
     private Integer salaryMin;
 

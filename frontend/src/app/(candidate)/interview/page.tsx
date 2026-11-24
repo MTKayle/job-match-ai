@@ -10,12 +10,10 @@ import {
   BrainCircuit,
   Target,
   BarChart3,
-  CheckCircle2,
   Clock,
   Play,
   Layers,
   Flame,
-  Zap,
   Code,
   TrendingUp,
   Megaphone,
@@ -23,9 +21,9 @@ import {
   UserCheck,
   Crown,
   ChevronDown,
-  Globe2,
   Building2,
-  Briefcase
+  Briefcase,
+  History,
 } from "lucide-react";
 
 interface InterviewTrack {
@@ -293,6 +291,13 @@ export default function InterviewHubPage() {
                 <Play className="w-4 h-4 fill-white" />
                 <span>Bắt đầu buổi phỏng vấn mới</span>
               </Link>
+              <Link
+                href="/interview/history"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white hover:bg-zinc-50 text-slate-700 text-xs sm:text-sm font-semibold rounded-full border border-slate-200/90 shadow-2xs transition cursor-pointer"
+              >
+                <History className="w-4 h-4 text-zinc-900" />
+                <span>Lịch sử phỏng vấn</span>
+              </Link>
               <a
                 href="#how-it-works"
                 className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white hover:bg-zinc-50 text-slate-700 text-xs sm:text-sm font-semibold rounded-full border border-slate-200/90 shadow-2xs transition cursor-pointer"
@@ -342,7 +347,7 @@ export default function InterviewHubPage() {
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setSelectedCategory(tab.id as any)}
+                  onClick={() => setSelectedCategory(tab.id as InterviewTrack["category"])}
                   className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                     isActive
                       ? "bg-zinc-900 text-white shadow-md"

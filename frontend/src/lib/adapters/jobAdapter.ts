@@ -33,40 +33,71 @@ export function mapFrontendJobTypeToBackend(type?: EmploymentType): BackendJobTy
   }
 }
 
-export function mapBackendJobLevel(level?: BackendJobLevel): ExperienceLevel {
+/**
+ * Formats experience requirements in years (e.g. "Không yêu cầu kinh nghiệm", "1 năm", "1 - 2 năm", "3 - 5 năm").
+ * Prioritizes experienceMin & experienceMax. Never displays level names like Intern/Fresher.
+ */
+export function formatExperience(
+  min?: number,
+  max?: number,
+  level?: BackendJobLevel
+): string {
+  if (min !== undefined && min !== null) {
+    if (max !== undefined && max !== null) {
+      if (min === 0 && max === 0) return "Không yêu cầu kinh nghiệm";
+      if (min === 0 && max === 1) return "Dưới 1 năm";
+      if (min === max) return `${min} năm`;
+      return `${min} - ${max} năm`;
+    }
+    if (min === 0) return "Không yêu cầu kinh nghiệm";
+    return `${min}+ năm`;
+  }
+  if (max !== undefined && max !== null) {
+    if (max === 0) return "Không yêu cầu kinh nghiệm";
+    return `Tối đa ${max} năm`;
+  }
+  // Fallback to year ranges if min/max not present
   switch (level) {
     case "INTERN":
     case "FRESHER":
-      return "Intern / Fresher";
+      return "Không yêu cầu kinh nghiệm";
     case "JUNIOR":
-      return "Junior (1-2 năm)";
+      return "1 - 2 năm";
     case "MID_LEVEL":
-      return "Middle (2-4 năm)";
+      return "2 - 4 năm";
     case "SENIOR":
-      return "Senior (5+ năm)";
+      return "3 - 5 năm";
     case "LEAD":
     case "MANAGER":
-      return "Lead / Manager";
+      return "5 - 7 năm";
     default:
-      return "Middle (2-4 năm)";
+      return "Không yêu cầu kinh nghiệm";
   }
 }
 
-export function mapFrontendExperienceLevelToBackend(level?: ExperienceLevel): BackendJobLevel {
-  switch (level) {
-    case "Intern / Fresher":
-      return "FRESHER";
-    case "Junior (1-2 năm)":
-      return "JUNIOR";
-    case "Middle (2-4 năm)":
-      return "MID_LEVEL";
-    case "Senior (5+ năm)":
-      return "SENIOR";
-    case "Lead / Manager":
-      return "LEAD";
-    default:
-      return "MID_LEVEL";
+export function mapBackendJobLevel(level?: BackendJobLevel): ExperienceLevel {
+  return formatExperience(undefined, undefined, level);
+}
+
+export function mapFrontendExperienceLevelToBackend(level?: string): BackendJobLevel {
+  if (!level) return "MID_LEVEL";
+  const l = level.toLowerCase();
+  if (l.includes("intern") || l.includes("fresher") || l.includes("không yêu cầu") || l.includes("dưới 1")) {
+    return "FRESHER";
   }
+  if (l.includes("junior") || l.includes("1 - 2") || l.includes("1-2") || l.includes("1 - 3") || l.includes("1 năm")) {
+    return "JUNIOR";
+  }
+  if (l.includes("middle") || l.includes("2 - 3") || l.includes("2 - 4") || l.includes("2-4") || l.includes("2 năm") || l.includes("3 năm")) {
+    return "MID_LEVEL";
+  }
+  if (l.includes("senior") || l.includes("3 - 5") || l.includes("3-5") || l.includes("4 - 5") || l.includes("4 - 6") || l.includes("5 năm")) {
+    return "SENIOR";
+  }
+  if (l.includes("lead") || l.includes("manager") || l.includes("5 - 7") || l.includes("5+") || l.includes("trên 5")) {
+    return "LEAD";
+  }
+  return "MID_LEVEL";
 }
 
 export function inferWorkplaceType(location: string = ""): WorkplaceType {
@@ -268,7 +299,9 @@ export function adaptBackendJob(
     location: backendJob.location || "Toàn quốc",
     workplaceType: inferWorkplaceType(backendJob.location),
     employmentType: mapBackendJobType(backendJob.jobType),
-    experienceLevel: mapBackendJobLevel(backendJob.jobLevel),
+    experienceMin: backendJob.experienceMin,
+    experienceMax: backendJob.experienceMax,
+    experienceLevel: formatExperience(backendJob.experienceMin, backendJob.experienceMax, backendJob.jobLevel),
     minSalary: backendJob.salaryMin,
     maxSalary: backendJob.salaryMax,
     currency: backendJob.salaryCurrency || "VND",

@@ -578,12 +578,6 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   // Real Backend Auth Flow
   initAuth: async () => {
-    const token = getStoredAccessToken();
-    if (!token) {
-      set({ isAuthenticated: false, isLoadingAuth: false, backendConnected: false });
-      return;
-    }
-
     try {
       set({ isLoadingAuth: true });
       const user = await getMeApi();
@@ -698,7 +692,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       get().syncNotifications().catch(() => {});
     } catch {
       // Offline / invalid token -> graceful fallback
-      set({ isLoadingAuth: false, backendConnected: false });
+      set({ isAuthenticated: false, isLoadingAuth: false, backendConnected: false });
     }
   },
 

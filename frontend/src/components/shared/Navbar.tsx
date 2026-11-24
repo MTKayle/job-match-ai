@@ -40,7 +40,8 @@ import {
   FileSignature,
   UserCog,
   ArrowLeftRight,
-  ShieldCheck
+  ShieldCheck,
+  History,
 } from "lucide-react";
 import { JobMatchLogo } from "@/components/shared/Logo";
 import { RealtimeSearch } from "@/components/shared/RealtimeSearch";
@@ -587,6 +588,21 @@ export function Navbar() {
                             <p className="text-[11px] text-zinc-500 mt-0.5">Sinh câu hỏi bám sát tiêu chí tuyển dụng của từng vị trí</p>
                           </div>
                         </Link>
+                        <Link
+                          href="/interview/history"
+                          onClick={() => setActiveDropdown(null)}
+                          className="flex items-start gap-3 p-2.5 rounded-lg hover:bg-zinc-100 transition-colors group border-t border-zinc-100/80 pt-2"
+                        >
+                          <div className="p-2 bg-zinc-100 text-zinc-900 rounded-lg shrink-0 mt-0.5">
+                            <History className="w-4 h-4 text-zinc-700" />
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-1.5">
+                              <p className="font-bold text-zinc-950 group-hover:text-zinc-700">Lịch sử phỏng vấn</p>
+                            </div>
+                            <p className="text-[11px] text-zinc-500 mt-0.5">Xem lại danh sách phỏng vấn, điểm số & báo cáo đánh giá</p>
+                          </div>
+                        </Link>
                       </div>
                     </div>
                   )}
@@ -882,6 +898,17 @@ export function Navbar() {
                             <MessageSquareCode className="w-3.5 h-3.5" />
                           </div>
                           <span>{isVi ? "Giả lập phỏng vấn AI" : "AI Adaptive Interview"}</span>
+                        </Link>
+
+                        <Link
+                          href="/interview/history"
+                          className="px-3.5 py-2 mx-1 rounded-lg text-zinc-700 hover:bg-zinc-100 hover:text-zinc-950 flex items-center gap-2.5 cursor-pointer transition font-medium group"
+                          onClick={() => setShowUserMenu(false)}
+                        >
+                          <div className="p-1.5 rounded-md bg-zinc-100 text-zinc-700 group-hover:bg-zinc-950 group-hover:text-white transition shrink-0">
+                            <History className="w-3.5 h-3.5" />
+                          </div>
+                          <span>{isVi ? "Lịch sử phỏng vấn" : "Interview History"}</span>
                         </Link>
 
                         <div className="border-t border-zinc-100 my-1.5 pt-1.5 space-y-1">

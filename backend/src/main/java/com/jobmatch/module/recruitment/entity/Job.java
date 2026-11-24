@@ -70,6 +70,12 @@ public class Job {
     @Column(name = "job_level", length = 30)
     private JobLevel jobLevel;
 
+    @Column(name = "experience_min")
+    private Integer experienceMin;
+
+    @Column(name = "experience_max")
+    private Integer experienceMax;
+
     @Column(name = "salary_min")
     private Integer salaryMin;
 

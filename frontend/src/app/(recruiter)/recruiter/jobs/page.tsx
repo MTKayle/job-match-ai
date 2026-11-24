@@ -550,7 +550,7 @@ export default function RecruiterJobsPage() {
                     </div>
                   </div>
 
-                  {/* Metadata Chips: Location, Workplace, Salary, Deadline */}
+                  {/* Metadata Chips: Location, Workplace, Salary, Experience, Deadline */}
                   <div className="grid grid-cols-2 gap-2 text-xs pt-1">
                     <div className="flex items-center gap-1.5 text-zinc-600 bg-zinc-50 px-2.5 py-1.5 rounded-xl border border-zinc-100">
                       <MapPin className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
@@ -562,9 +562,14 @@ export default function RecruiterJobsPage() {
                       <span className="truncate">{formatSalary(job.minSalary, job.maxSalary)}</span>
                     </div>
 
-                    <div className="flex items-center gap-1.5 text-zinc-500 bg-zinc-50 px-2.5 py-1.5 rounded-xl border border-zinc-100 col-span-2">
+                    <div className="flex items-center gap-1.5 text-zinc-600 bg-zinc-50 px-2.5 py-1.5 rounded-xl border border-zinc-100">
+                      <Briefcase className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                      <span className="truncate">KN: {job.experienceLevel}</span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 text-zinc-500 bg-zinc-50 px-2.5 py-1.5 rounded-xl border border-zinc-100">
                       <Clock className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
-                      <span className="truncate">Hạn nộp hồ sơ: <strong>{formatDate(job.deadline)}</strong></span>
+                      <span className="truncate">Hạn: <strong>{formatDate(job.deadline)}</strong></span>
                     </div>
                   </div>
 
@@ -698,7 +703,8 @@ export default function RecruiterJobsPage() {
                       </td>
 
                       <td className="py-4 px-4 text-zinc-700 font-medium">
-                        {job.location} ({job.workplaceType})
+                        <div>{job.location} ({job.workplaceType})</div>
+                        <div className="text-[11px] text-zinc-500 font-normal">KN: {job.experienceLevel}</div>
                       </td>
 
                       <td className="py-4 px-4 text-emerald-700 font-bold">
@@ -804,7 +810,7 @@ export default function RecruiterJobsPage() {
                     {previewJob.backendStatus === "PUBLISHED" ? "Đang tuyển" : "Bản nháp"}
                   </span>
                 </div>
-                <p className="text-xs text-zinc-500 mt-0.5">{previewJob.company} • {previewJob.location}</p>
+                <p className="text-xs text-zinc-500 mt-0.5">{previewJob.company} • {previewJob.location} • Kinh nghiệm: {previewJob.experienceLevel}</p>
                 <p className="text-xs text-emerald-700 font-bold mt-1">
                   Mức lương: {formatSalary(previewJob.minSalary, previewJob.maxSalary)}
                 </p>
