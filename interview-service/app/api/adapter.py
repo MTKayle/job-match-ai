@@ -9,6 +9,13 @@ def extract_candidate_name(snapshot_data: dict[str, Any] | None) -> str:
     """Extract candidate name from snapshot data, checking both nested and flat structures."""
     if not snapshot_data or not isinstance(snapshot_data, dict):
         return ""
+    # 1. Check cv (modern standardized schema)
+    cv = snapshot_data.get("cv")
+    if isinstance(cv, dict):
+        name = cv.get("candidate_name") or cv.get("full_name") or cv.get("name")
+        if name:
+            return str(name).strip()
+    # 2. Check candidate (legacy backward compatibility)
     cand = snapshot_data.get("candidate")
     if isinstance(cand, dict):
         name = (
@@ -16,6 +23,7 @@ def extract_candidate_name(snapshot_data: dict[str, Any] | None) -> str:
         )
         if name:
             return str(name).strip()
+    # 3. Flat root structure
     return str(
         snapshot_data.get("candidate_name")
         or snapshot_data.get("candidateName")
@@ -122,7 +130,15 @@ def adapt_snapshot_data(snapshot_data: dict[str, Any] | None) -> dict[str, Any]:
         }
 
     cand = snapshot_data.get("candidate")
-    c_dict = cand if isinstance(cand, dict) else snapshot_data
+    cv_dict = snapshot_data.get("cv") if isinstance(snapshot_data.get("cv"), dict) else None
+
+    # Determine fallback dictionary for candidate profile if candidate block is omitted
+    if isinstance(cand, dict):
+        c_dict = cand
+    elif cv_dict is not None:
+        c_dict = cv_dict
+    else:
+        c_dict = snapshot_data
 
     job = snapshot_data.get("job")
     j_dict = job if isinstance(job, dict) else snapshot_data
@@ -143,7 +159,7 @@ def adapt_snapshot_data(snapshot_data: dict[str, Any] | None) -> dict[str, Any]:
     else:
         # Fallback heuristic for legacy mocks: True only if cv dict exists or candidate skills are provided
         has_cv = bool(
-            snapshot_data.get("cv")
+            cv_dict
             or (isinstance(cand, dict) and (cand.get("skills") or cand.get("experiences")))
         )
 
@@ -208,10 +224,33 @@ def adapt_snapshot_data(snapshot_data: dict[str, Any] | None) -> dict[str, Any]:
                 cv_skills = list(cand_skills)
 
             cv_summary = str(cv_dict.get("summary") or candidate_context["summary"])
-            cv_exps = cv_dict.get("experiences")
-            cv_experiences = cv_exps if isinstance(cv_exps, list) else candidate_context["experiences"]
-            cv_projs = cv_dict.get("projects")
-            cv_projects = cv_projs if isinstance(cv_projs, list) else candidate_context["projects"]
+            raw_exps = cv_dict.get("experiences")
+            source_exps = raw_exps if isinstance(raw_exps, list) else candidate_context["experiences"]
+            cv_experiences: list[dict[str, Any]] = []
+            for e in source_exps:
+                if isinstance(e, dict):
+                    cv_experiences.append({
+                        "company": str(e.get("company") or "").strip(),
+                        "title": str(e.get("title") or "").strip(),
+                        "description": str(e.get("description") or "").strip(),
+                        "start_date": str(e.get("start_date") or "").strip() if e.get("start_date") is not None else None,
+                        "end_date": str(e.get("end_date") or "").strip() if e.get("end_date") is not None else None,
+                        "skills_used": [str(s).strip() for s in (e.get("skills_used") or e.get("technologies") or []) if s],
+                    })
+
+            raw_projs = cv_dict.get("projects")
+            source_projs = raw_projs if isinstance(raw_projs, list) else candidate_context["projects"]
+            cv_projects: list[dict[str, Any]] = []
+            for p in source_projs:
+                if isinstance(p, dict):
+                    cv_projects.append({
+                        "name": str(p.get("name") or "").strip(),
+                        "role": str(p.get("role") or "").strip() if p.get("role") is not None else None,
+                        "description": str(p.get("description") or "").strip(),
+                        "technologies": [str(t).strip() for t in (p.get("technologies") or []) if t],
+                        "url": str(p.get("url") or "").strip() if p.get("url") is not None else None,
+                    })
+
             cv_edus = cv_dict.get("educations")
             cv_educations = cv_edus if isinstance(cv_edus, list) else candidate_context["educations"]
             cv_fname = str(cv_dict.get("originalFilename") or cv_dict.get("filename") or "")
@@ -251,6 +290,40 @@ def adapt_snapshot_data(snapshot_data: dict[str, Any] | None) -> dict[str, Any]:
                 if name:
                     pref_skills.append(str(name).strip())
 
+    exp_min = (
+        j_dict.get("experience_min")
+        if j_dict.get("experience_min") is not None
+        else (
+            j_dict.get("experienceMin")
+            if j_dict.get("experienceMin") is not None
+            else (
+                j_dict.get("min_experience_years")
+                if j_dict.get("min_experience_years") is not None
+                else j_dict.get("minimumExperienceYears")
+            )
+        )
+    )
+    exp_max = (
+        j_dict.get("experience_max")
+        if j_dict.get("experience_max") is not None
+        else j_dict.get("experienceMax")
+    )
+
+    raw_level = str(
+        j_dict.get("job_level")
+        or j_dict.get("jobLevel")
+        or j_dict.get("level")
+        or ""
+    )
+
+    from app.ai.scenario_resolver import ScenarioResolver
+    resolved_level = ScenarioResolver.resolve_level(
+        level=raw_level,
+        exp_min=exp_min,
+        exp_max=exp_max,
+        title=job_title,
+    )
+
     jd_context = {
         "job_title": job_title,
         "company_name": str(
@@ -262,18 +335,12 @@ def adapt_snapshot_data(snapshot_data: dict[str, Any] | None) -> dict[str, Any]:
         "description": str(j_dict.get("description") or ""),
         "required_skills": required_skills,
         "preferred_skills": pref_skills,
-        "job_level": str(
-            j_dict.get("job_level")
-            or j_dict.get("jobLevel")
-            or j_dict.get("level")
-            or ""
-        ),
+        "job_level": resolved_level,
         "job_type": str(j_dict.get("job_type") or j_dict.get("jobType") or ""),
-        "min_experience_years": (
-            j_dict.get("min_experience_years")
-            or j_dict.get("minimumExperienceYears")
-            or 0
-        ),
+        "min_experience_years": exp_min if exp_min is not None else 0,
+        "max_experience_years": exp_max if exp_max is not None else (exp_min if exp_min is not None else 0),
+        "experience_min": exp_min if exp_min is not None else 0,
+        "experience_max": exp_max if exp_max is not None else (exp_min if exp_min is not None else 0),
     }
 
     return {

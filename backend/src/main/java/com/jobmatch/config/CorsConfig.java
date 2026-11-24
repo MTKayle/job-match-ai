@@ -43,7 +43,7 @@ public class CorsConfig {
                 "X-Internal-Key",
                 "*"
         ));
-        configuration.setExposedHeaders(List.of("Authorization", "Idempotency-Key"));
+        configuration.setExposedHeaders(List.of("Authorization", "Idempotency-Key", "Set-Cookie"));
         configuration.setAllowCredentials(true);
         configuration.setMaxAge(3600L);
 

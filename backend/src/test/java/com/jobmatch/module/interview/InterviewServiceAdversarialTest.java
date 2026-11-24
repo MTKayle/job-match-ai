@@ -112,10 +112,6 @@ class InterviewServiceAdversarialTest {
 
         when(candidateProfileRepository.findByUserId(userId)).thenReturn(Optional.of(candidate));
         when(jobRepository.findById(jobId)).thenReturn(Optional.of(job));
-        when(experienceRepository.findByCandidateIdOrderByStartedOnDesc(candidateId)).thenReturn(List.of(expWithNulls));
-        when(educationRepository.findByCandidateIdOrderByStartedOnDesc(candidateId)).thenReturn(List.of(eduWithNulls));
-        when(skillRepository.findByCandidateIdOrderByNameAsc(candidateId)).thenReturn(Collections.emptyList());
-        when(certificateRepository.findByCandidateIdOrderByIssuedOnDesc(candidateId)).thenReturn(Collections.emptyList());
         when(jobRequirementRepository.findByJobIdOrderByCategoryAscNameAsc(jobId)).thenReturn(List.of(reqWithNulls));
 
         InterviewSessionResponse dummyRes = new InterviewSessionResponse(
@@ -144,11 +140,9 @@ class InterviewServiceAdversarialTest {
 
         // Verify snapshotData is strictly valid JSON
         JsonNode jsonNode = objectMapper.readTree(internalReq.snapshotData());
-        assertThat(jsonNode.has("candidate")).isTrue();
+        assertThat(jsonNode.has("candidate")).isFalse();
         assertThat(jsonNode.has("job")).isTrue();
-        assertThat(jsonNode.path("candidate").path("name").asText()).isEqualTo("");
-        assertThat(jsonNode.path("candidate").path("experiences").get(0).path("title").asText()).isEqualTo("");
-        assertThat(jsonNode.path("candidate").path("educations").get(0).path("degree").asText()).isEqualTo("");
+        assertThat(jsonNode.path("candidate_name").asText()).isEqualTo("");
         assertThat(jsonNode.path("job").path("requirements").get(0).path("minimumYears").asInt()).isEqualTo(0);
         assertThat(jsonNode.path("job").path("requirements").get(0).path("isRequired").asBoolean()).isFalse();
     }
@@ -187,10 +181,6 @@ class InterviewServiceAdversarialTest {
 
         when(candidateProfileRepository.findByUserId(userId)).thenReturn(Optional.of(candidate));
         when(jobRepository.findById(jobId)).thenReturn(Optional.of(job));
-        when(experienceRepository.findByCandidateIdOrderByStartedOnDesc(candidateId)).thenReturn(Collections.emptyList());
-        when(educationRepository.findByCandidateIdOrderByStartedOnDesc(candidateId)).thenReturn(Collections.emptyList());
-        when(skillRepository.findByCandidateIdOrderByNameAsc(candidateId)).thenReturn(Collections.emptyList());
-        when(certificateRepository.findByCandidateIdOrderByIssuedOnDesc(candidateId)).thenReturn(Collections.emptyList());
         when(jobRequirementRepository.findByJobIdOrderByCategoryAscNameAsc(jobId)).thenReturn(Collections.emptyList());
 
         when(interviewServiceClient.createSession(any(CreateInternalSessionRequest.class)))
@@ -213,10 +203,6 @@ class InterviewServiceAdversarialTest {
 
         when(candidateProfileRepository.findByUserId(userId)).thenReturn(Optional.of(candidate));
         when(jobRepository.findById(jobId)).thenReturn(Optional.of(job));
-        when(experienceRepository.findByCandidateIdOrderByStartedOnDesc(candidateId)).thenReturn(Collections.emptyList());
-        when(educationRepository.findByCandidateIdOrderByStartedOnDesc(candidateId)).thenReturn(Collections.emptyList());
-        when(skillRepository.findByCandidateIdOrderByNameAsc(candidateId)).thenReturn(Collections.emptyList());
-        when(certificateRepository.findByCandidateIdOrderByIssuedOnDesc(candidateId)).thenReturn(Collections.emptyList());
         when(jobRequirementRepository.findByJobIdOrderByCategoryAscNameAsc(jobId)).thenReturn(Collections.emptyList());
 
         when(interviewServiceClient.createSession(any(CreateInternalSessionRequest.class)))

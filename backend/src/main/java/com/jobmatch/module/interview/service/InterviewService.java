@@ -23,9 +23,11 @@ import com.jobmatch.module.interview.dto.InterviewReportResponse;
 import com.jobmatch.module.interview.dto.InterviewSessionResponse;
 import com.jobmatch.module.interview.dto.InterviewSessionStatus;
 import com.jobmatch.module.recruitment.entity.Job;
+import com.jobmatch.module.recruitment.entity.JobLevel;
 import com.jobmatch.module.recruitment.entity.JobStatus;
 import com.jobmatch.module.recruitment.repository.JobRepository;
 import com.jobmatch.module.recruitment.repository.JobRequirementRepository;
+import com.jobmatch.module.recruitment.service.RecruitmentService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -207,46 +209,11 @@ public class InterviewService {
     private String buildSnapshotData(CandidateProfile candidate, Job job, CV cv) {
         Map<String, Object> snapshot = new HashMap<>();
 
-        // 1. Candidate Platform Profile (Hồ sơ ứng viên)
-        Map<String, Object> candidateMap = new HashMap<>();
-        candidateMap.put("id", candidate.getId().toString());
-        candidateMap.put("name", candidate.getUser() != null && candidate.getUser().getFullName() != null
-                ? candidate.getUser().getFullName() : "");
-        candidateMap.put("headline", candidate.getHeadline() != null ? candidate.getHeadline() : "");
-        candidateMap.put("summary", candidate.getSummary() != null ? candidate.getSummary() : "");
+        String candidateName = candidate.getUser() != null && candidate.getUser().getFullName() != null
+                ? candidate.getUser().getFullName() : "";
+        snapshot.put("candidate_name", candidateName);
 
-        var profileExperiences = experienceRepository.findByCandidateIdOrderByStartedOnDesc(candidate.getId()).stream()
-                .map(e -> Map.of(
-                        "title", e.getTitle() != null ? e.getTitle() : "",
-                        "company", e.getCompanyName() != null ? e.getCompanyName() : "",
-                        "description", e.getDescription() != null ? e.getDescription() : ""
-                ))
-                .collect(Collectors.toList());
-        candidateMap.put("experiences", profileExperiences);
-
-        var profileEducations = educationRepository.findByCandidateIdOrderByStartedOnDesc(candidate.getId()).stream()
-                .map(ed -> Map.of(
-                        "degree", ed.getDegree() != null ? ed.getDegree() : "",
-                        "institution", ed.getInstitution() != null ? ed.getInstitution() : "",
-                        "field", ed.getFieldOfStudy() != null ? ed.getFieldOfStudy() : ""
-                ))
-                .collect(Collectors.toList());
-        candidateMap.put("educations", profileEducations);
-
-        var profileSkills = skillRepository.findByCandidateIdOrderByNameAsc(candidate.getId()).stream()
-                .map(s -> s.getName())
-                .collect(Collectors.toList());
-        candidateMap.put("skills", profileSkills);
-
-        var profileCerts = certificateRepository.findByCandidateIdOrderByIssuedOnDesc(candidate.getId()).stream()
-                .map(c -> c.getName())
-                .collect(Collectors.toList());
-        candidateMap.put("certificates", profileCerts);
-        candidateMap.put("projects", Collections.emptyList());
-
-        snapshot.put("candidate", candidateMap);
-
-        // 2. Specific CV Document (Tài liệu CV đính kèm)
+        // 1. Specific CV Document (if provided)
         if (cv != null) {
             Map<String, Object> cvMap = new HashMap<>();
             cvMap.put("id", cv.getId().toString());
@@ -265,43 +232,62 @@ public class InterviewService {
                     log.warn("[Interview Practice] Could not parse CV metadata JSON for CV {}: {}", cv.getId(), e.getMessage());
                 }
             }
-            cvMap.put("metadata", cvMeta);
 
-            // Extract CV-specific skills (prefer metadata, fallback to profile skills)
-            List<String> cvSkills = Collections.emptyList();
-            if (cvMeta.get("skills") instanceof List<?> list) {
-                cvSkills = list.stream().map(Object::toString).toList();
-            } else {
-                cvSkills = profileSkills;
+            // Extract candidate name & contact info from CV (fallback to profile)
+            String cvCandidateName = extractString(cvMeta, "full_name", "candidate_name", "name");
+            if (cvCandidateName.isBlank()) {
+                cvCandidateName = candidateName;
             }
-            cvMap.put("skills", cvSkills);
+            cvMap.put("candidate_name", cvCandidateName);
+            if (!cvCandidateName.isBlank() && candidateName.isBlank()) {
+                snapshot.put("candidate_name", cvCandidateName);
+            }
+
+            String cvEmail = extractStringOrNull(cvMeta, "email");
+            if (cvEmail == null && candidate.getUser() != null && candidate.getUser().getEmail() != null) {
+                cvEmail = candidate.getUser().getEmail();
+            }
+            cvMap.put("email", cvEmail);
+
+            String cvPhone = extractStringOrNull(cvMeta, "phone");
+            cvMap.put("phone", cvPhone);
 
             // Extract CV-specific summary (prefer metadata, fallback to profile summary)
-            String cvSummary = "";
-            if (cvMeta.get("summary") != null) {
-                cvSummary = cvMeta.get("summary").toString();
-            } else if (candidate.getSummary() != null) {
+            String cvSummary = extractString(cvMeta, "summary", "professional_summary");
+            if (cvSummary.isBlank() && candidate.getSummary() != null) {
                 cvSummary = candidate.getSummary();
             }
             cvMap.put("summary", cvSummary);
 
-            // Extract CV-specific projects
-            List<?> cvProjects = Collections.emptyList();
-            if (cvMeta.get("projects") instanceof List<?> list) {
-                cvProjects = list;
+            // Extract CV-specific skills
+            List<String> cvSkills = new ArrayList<>();
+            if (cvMeta.get("skills") instanceof List<?> list && !list.isEmpty()) {
+                cvSkills = list.stream().filter(Objects::nonNull).map(Object::toString).toList();
+            } else {
+                cvSkills = skillRepository.findByCandidateIdOrderByNameAsc(candidate.getId()).stream()
+                        .map(s -> s.getName())
+                        .collect(Collectors.toList());
             }
+            cvMap.put("skills", cvSkills);
+
+            if (cvMeta.get("programming_languages") instanceof List<?> list && !list.isEmpty()) {
+                cvMap.put("programming_languages", list.stream().filter(Objects::nonNull).map(Object::toString).toList());
+            }
+
+            // Extract CV-specific projects with full details (name, description, technologies, role, url)
+            List<Map<String, Object>> cvProjects = extractProjects(cvMeta);
             cvMap.put("projects", cvProjects);
 
-            // Extract CV-specific experiences (prefer metadata, fallback to profile experiences)
-            List<?> cvExperiences = Collections.emptyList();
-            if (cvMeta.get("experiences") instanceof List<?> list) {
-                cvExperiences = list;
-            } else if (cvMeta.get("experience") instanceof List<?> list) {
-                cvExperiences = list;
-            } else {
-                cvExperiences = profileExperiences;
-            }
+            // Extract CV-specific experiences with full details (title, company, description, dates, technologies)
+            List<Map<String, Object>> cvExperiences = extractExperiences(cvMeta);
             cvMap.put("experiences", cvExperiences);
+
+            // Extract educations & certifications
+            List<Map<String, Object>> cvEducations = extractEducations(cvMeta, candidate.getId());
+            cvMap.put("educations", cvEducations);
+
+            List<String> cvCerts = extractCertifications(cvMeta, candidate.getId());
+            cvMap.put("certifications", cvCerts);
 
             snapshot.put("cv", cvMap);
             snapshot.put("hasCv", true);
@@ -312,21 +298,32 @@ public class InterviewService {
             snapshot.put("cvId", null);
         }
 
-        // 3. Job snapshot
+        // 2. Job Target Snapshot
         Map<String, Object> jobMap = new HashMap<>();
         jobMap.put("id", job.getId().toString());
-        jobMap.put("title", job.getTitle());
-        jobMap.put("description", job.getDescription());
-        jobMap.put("location", job.getLocation());
-        jobMap.put("level", job.getJobLevel() != null ? job.getJobLevel().name() : "MID_LEVEL");
+        jobMap.put("title", job.getTitle() != null ? job.getTitle() : "");
+        jobMap.put("company_name", job.getCompany() != null && job.getCompany().getName() != null
+                ? job.getCompany().getName() : "");
+        jobMap.put("description", job.getDescription() != null ? job.getDescription() : "");
+        jobMap.put("location", job.getLocation() != null ? job.getLocation() : "");
+        JobLevel level = job.getJobLevel();
+        if (level == null) {
+            level = RecruitmentService.resolveJobLevel(job.getExperienceMin(), job.getExperienceMax(), job.getTitle(), JobLevel.MID_LEVEL);
+        }
+        jobMap.put("level", level != null ? level.name() : "MID_LEVEL");
+        jobMap.put("experience_min", job.getExperienceMin() != null ? job.getExperienceMin() : 0);
+        jobMap.put("experience_max", job.getExperienceMax() != null ? job.getExperienceMax() : (job.getExperienceMin() != null ? job.getExperienceMin() : 0));
+        jobMap.put("job_type", job.getJobType() != null ? job.getJobType().name() : "");
 
         var requirements = jobRequirementRepository.findByJobIdOrderByCategoryAscNameAsc(job.getId()).stream()
-                .map(r -> Map.of(
-                        "category", r.getCategory() != null ? r.getCategory() : "",
-                        "name", r.getName() != null ? r.getName() : "",
-                        "minimumYears", r.getMinimumYears() != null ? r.getMinimumYears() : 0,
-                        "isRequired", Boolean.TRUE.equals(r.getIsRequired())
-                ))
+                .map(r -> {
+                    Map<String, Object> req = new HashMap<>();
+                    req.put("category", r.getCategory() != null ? r.getCategory() : "");
+                    req.put("name", r.getName() != null ? r.getName() : "");
+                    req.put("minimumYears", r.getMinimumYears() != null ? r.getMinimumYears() : 0);
+                    req.put("isRequired", Boolean.TRUE.equals(r.getIsRequired()));
+                    return req;
+                })
                 .collect(Collectors.toList());
         jobMap.put("requirements", requirements);
 
@@ -338,5 +335,217 @@ public class InterviewService {
             log.error("[Interview Practice] Failed to serialize snapshot data", e);
             return "{}";
         }
+    }
+
+    private String extractString(Map<?, ?> map, String... keys) {
+        if (map == null) return "";
+        for (String k : keys) {
+            Object val = map.get(k);
+            if (val != null && !val.toString().isBlank()) {
+                return val.toString().trim();
+            }
+        }
+        return "";
+    }
+
+    private String extractStringOrNull(Map<?, ?> map, String... keys) {
+        if (map == null) return null;
+        for (String k : keys) {
+            Object val = map.get(k);
+            if (val != null && !val.toString().isBlank()) {
+                return val.toString().trim();
+            }
+        }
+        return null;
+    }
+
+    private List<Map<String, Object>> extractProjects(Map<String, Object> cvMeta) {
+        Object rawProjects = cvMeta.get("projects");
+        if (!(rawProjects instanceof List<?> list) || list.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<Map<String, Object>> projects = new ArrayList<>();
+        for (Object item : list) {
+            if (item instanceof Map<?, ?> map) {
+                Map<String, Object> proj = new HashMap<>();
+                String name = "";
+                if (map.get("name") != null) name = map.get("name").toString().trim();
+                else if (map.get("title") != null) name = map.get("title").toString().trim();
+                else if (map.get("project_name") != null) name = map.get("project_name").toString().trim();
+                proj.put("name", name);
+
+                String role = extractStringOrNull(map, "role", "position");
+                proj.put("role", role);
+
+                StringBuilder descBuilder = new StringBuilder();
+                if (map.get("description") != null) {
+                    descBuilder.append(map.get("description").toString().trim());
+                }
+                if (map.get("responsibilities") != null) {
+                    String resp = map.get("responsibilities").toString().trim();
+                    if (!resp.isBlank() && !descBuilder.toString().contains(resp)) {
+                        if (descBuilder.length() > 0) descBuilder.append("\n");
+                        descBuilder.append("Responsibilities: ").append(resp);
+                    }
+                }
+                if (map.get("details") != null) {
+                    String details = map.get("details").toString().trim();
+                    if (!details.isBlank() && !descBuilder.toString().contains(details)) {
+                        if (descBuilder.length() > 0) descBuilder.append("\n");
+                        descBuilder.append("Details: ").append(details);
+                    }
+                }
+                if (map.get("contributions") != null) {
+                    String contrib = map.get("contributions").toString().trim();
+                    if (!contrib.isBlank() && !descBuilder.toString().contains(contrib)) {
+                        if (descBuilder.length() > 0) descBuilder.append("\n");
+                        descBuilder.append("Contributions: ").append(contrib);
+                    }
+                }
+                proj.put("description", descBuilder.toString());
+
+                List<String> techs = new ArrayList<>();
+                Object rawTech = map.get("technologies");
+                if (rawTech instanceof List<?> techList) {
+                    techs = techList.stream().filter(Objects::nonNull).map(Object::toString).toList();
+                } else if (rawTech instanceof String techStr && !techStr.isBlank()) {
+                    techs = Arrays.stream(techStr.split(","))
+                            .map(String::trim)
+                            .filter(s -> !s.isEmpty())
+                            .toList();
+                }
+                proj.put("technologies", techs);
+
+                String url = extractStringOrNull(map, "url", "link", "github");
+                proj.put("url", url);
+
+                projects.add(proj);
+            }
+        }
+        return projects;
+    }
+
+    private List<Map<String, Object>> extractExperiences(Map<String, Object> cvMeta) {
+        Object rawExps = cvMeta.get("experiences");
+        if (!(rawExps instanceof List<?>)) {
+            rawExps = cvMeta.get("experience");
+        }
+        if (!(rawExps instanceof List<?>)) {
+            rawExps = cvMeta.get("work_experience");
+        }
+
+        if (rawExps instanceof List<?> list && !list.isEmpty()) {
+            List<Map<String, Object>> exps = new ArrayList<>();
+            for (Object item : list) {
+                if (item instanceof Map<?, ?> map) {
+                    Map<String, Object> exp = new HashMap<>();
+                    String comp = "";
+                    if (map.get("company") != null) comp = map.get("company").toString().trim();
+                    else if (map.get("company_name") != null) comp = map.get("company_name").toString().trim();
+                    exp.put("company", comp);
+
+                    String title = "";
+                    if (map.get("title") != null) title = map.get("title").toString().trim();
+                    else if (map.get("position") != null) title = map.get("position").toString().trim();
+                    else if (map.get("role") != null) title = map.get("role").toString().trim();
+                    exp.put("title", title);
+
+                    StringBuilder descBuilder = new StringBuilder();
+                    if (map.get("description") != null) {
+                        descBuilder.append(map.get("description").toString().trim());
+                    }
+                    if (map.get("responsibilities") != null) {
+                        String resp = map.get("responsibilities").toString().trim();
+                        if (!resp.isBlank() && !descBuilder.toString().contains(resp)) {
+                            if (descBuilder.length() > 0) descBuilder.append("\n");
+                            descBuilder.append("Responsibilities: ").append(resp);
+                        }
+                    }
+                    if (map.get("achievements") != null) {
+                        String ach = map.get("achievements").toString().trim();
+                        if (!ach.isBlank() && !descBuilder.toString().contains(ach)) {
+                            if (descBuilder.length() > 0) descBuilder.append("\n");
+                            descBuilder.append("Achievements: ").append(ach);
+                        }
+                    }
+                    exp.put("description", descBuilder.toString());
+
+                    String startDate = extractStringOrNull(map, "start_date", "startDate", "started_on");
+                    exp.put("start_date", startDate);
+
+                    String endDate = extractStringOrNull(map, "end_date", "endDate", "ended_on");
+                    exp.put("end_date", endDate);
+
+                    List<String> skillsUsed = new ArrayList<>();
+                    Object rawSkills = map.get("skills_used");
+                    if (rawSkills == null) rawSkills = map.get("technologies");
+                    if (rawSkills instanceof List<?> sList) {
+                        skillsUsed = sList.stream().filter(Objects::nonNull).map(Object::toString).toList();
+                    }
+                    exp.put("skills_used", skillsUsed);
+
+                    exps.add(exp);
+                }
+            }
+            if (!exps.isEmpty()) {
+                return exps;
+            }
+        }
+
+        // Kinh nghiệm chỉ được lấy từ CV, nếu CV không có thì để trống (không lấy từ candidate profile)
+        return Collections.emptyList();
+    }
+
+    private List<Map<String, Object>> extractEducations(Map<String, Object> cvMeta, UUID candidateId) {
+        Object rawEdu = cvMeta.get("educations");
+        if (rawEdu instanceof List<?> list && !list.isEmpty()) {
+            List<Map<String, Object>> edus = new ArrayList<>();
+            for (Object item : list) {
+                if (item instanceof Map<?, ?> map) {
+                    Map<String, Object> edu = new HashMap<>();
+                    edu.put("institution", map.get("institution") != null ? map.get("institution").toString() : "");
+                    edu.put("degree", extractStringOrNull(map, "degree"));
+                    edu.put("field", extractStringOrNull(map, "field_of_study", "field"));
+                    edu.put("start_date", extractStringOrNull(map, "start_date", "startDate"));
+                    edu.put("end_date", extractStringOrNull(map, "end_date", "endDate"));
+                    edu.put("gpa", extractStringOrNull(map, "gpa"));
+                    edus.add(edu);
+                }
+            }
+            if (!edus.isEmpty()) return edus;
+        }
+
+        return educationRepository.findByCandidateIdOrderByStartedOnDesc(candidateId).stream()
+                .map(ed -> {
+                    Map<String, Object> map = new HashMap<>();
+                    map.put("degree", ed.getDegree() != null && !ed.getDegree().isBlank() ? ed.getDegree() : null);
+                    map.put("institution", ed.getInstitution() != null ? ed.getInstitution() : "");
+                    map.put("field", ed.getFieldOfStudy() != null && !ed.getFieldOfStudy().isBlank() ? ed.getFieldOfStudy() : null);
+                    map.put("start_date", ed.getStartedOn() != null ? ed.getStartedOn().toString() : null);
+                    map.put("end_date", ed.getEndedOn() != null ? ed.getEndedOn().toString() : null);
+                    map.put("gpa", null);
+                    return map;
+                })
+                .collect(Collectors.toList());
+    }
+
+    private List<String> extractCertifications(Map<String, Object> cvMeta, UUID candidateId) {
+        Object rawCerts = cvMeta.get("certifications");
+        if (rawCerts == null) rawCerts = cvMeta.get("certificates");
+        if (rawCerts instanceof List<?> list && !list.isEmpty()) {
+            List<String> certs = new ArrayList<>();
+            for (Object item : list) {
+                if (item instanceof Map<?, ?> map) {
+                    if (map.get("name") != null) certs.add(map.get("name").toString());
+                } else if (item != null) {
+                    certs.add(item.toString());
+                }
+            }
+            if (!certs.isEmpty()) return certs;
+        }
+
+        return certificateRepository.findByCandidateIdOrderByIssuedOnDesc(candidateId).stream()
+                .map(c -> c.getName())
+                .collect(Collectors.toList());
     }
 }

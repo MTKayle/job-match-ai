@@ -98,6 +98,7 @@ export function useAudioRecorder(options: AudioRecorderOptions = {}): AudioRecor
 
     if (processorNodeRef.current) {
       try {
+        processorNodeRef.current.onaudioprocess = null;
         processorNodeRef.current.disconnect();
       } catch {}
       processorNodeRef.current = null;
@@ -229,7 +230,8 @@ export function useAudioRecorder(options: AudioRecorderOptions = {}): AudioRecor
 
         if (timestamp - lastLevelUpdate >= 66) {
           lastLevelUpdate = timestamp;
-          setAudioLevel(isMutedRef.current ? 0 : normalized);
+          const targetLevel = isMutedRef.current || normalized < 0.02 ? 0 : normalized;
+          setAudioLevel((prev) => (prev === 0 && targetLevel === 0 ? 0 : targetLevel));
         }
 
         animFrameRef.current = requestAnimationFrame(updateLevel);

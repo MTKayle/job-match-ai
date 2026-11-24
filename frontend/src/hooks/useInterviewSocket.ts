@@ -22,6 +22,7 @@ export interface InterviewSocketOptions {
   enabled?: boolean;
   onAiAudioChunk?: (chunk: ArrayBuffer, responseId?: string) => void;
   onInterrupt?: () => void;
+  onSessionFinalizing?: () => void;
   onSessionCompleted?: (report?: RubricEvaluationReport, score?: number, verdict?: InterviewVerdict) => void;
   onError?: (errorMsg: string) => void;
   // Protocol v2 optional callbacks
@@ -78,6 +79,7 @@ export function useInterviewSocket({
   enabled = true,
   onAiAudioChunk,
   onInterrupt,
+  onSessionFinalizing,
   onSessionCompleted,
   onError,
   onSessionReady,
@@ -111,6 +113,7 @@ export function useInterviewSocket({
   // Callbacks refs updated in useEffect to satisfy React 19 rules-of-hooks
   const onAiAudioChunkRef = useRef(onAiAudioChunk);
   const onInterruptRef = useRef(onInterrupt);
+  const onSessionFinalizingRef = useRef(onSessionFinalizing);
   const onSessionCompletedRef = useRef(onSessionCompleted);
   const onErrorRef = useRef(onError);
   const onSessionReadyRef = useRef(onSessionReady);
@@ -125,6 +128,7 @@ export function useInterviewSocket({
   useEffect(() => {
     onAiAudioChunkRef.current = onAiAudioChunk;
     onInterruptRef.current = onInterrupt;
+    onSessionFinalizingRef.current = onSessionFinalizing;
     onSessionCompletedRef.current = onSessionCompleted;
     onErrorRef.current = onError;
     onSessionReadyRef.current = onSessionReady;
@@ -138,6 +142,7 @@ export function useInterviewSocket({
   }, [
     onAiAudioChunk,
     onInterrupt,
+    onSessionFinalizing,
     onSessionCompleted,
     onError,
     onSessionReady,
@@ -209,19 +214,27 @@ export function useInterviewSocket({
 
           switch (data.type) {
             // Protocol v2: Session handshake ready
-            case "SESSION_READY":
+            case "SESSION_READY": {
               activeResponseIdRef.current = null;
-              if (data.state) {
-                setCurrentState(data.state);
+              const raw = data as unknown as Record<string, unknown>;
+              const readyState =
+                (typeof data.state === "string" ? data.state : "") ||
+                (typeof data.stage === "string" ? data.stage : "") ||
+                (typeof raw.current_state === "string" ? raw.current_state : "") ||
+                (typeof raw.currentState === "string" ? raw.currentState : "");
+              if (readyState) {
+                console.log(`[useInterviewSocket] SESSION_READY -> initial state: ${readyState}`);
+                setCurrentState(readyState);
               }
               if (onSessionReadyRef.current) {
                 onSessionReadyRef.current(
                   data.provider || "LIVE_S2S",
-                  data.state || "INTRODUCTION",
+                  readyState || "INTRODUCTION",
                   data.turn || 1
                 );
               }
               break;
+            }
 
             // Protocol v2: AI reasoning / generation phase
             case "AI_THINKING":
@@ -272,10 +285,19 @@ export function useInterviewSocket({
               break;
 
             // Protocol v2: Full AI response completion
-            case "AI_RESPONSE_COMPLETED":
+            case "AI_RESPONSE_COMPLETED": {
               activeResponseIdRef.current = null;
               setIsThinking(false);
               setCurrentAiStream("");
+              const raw = data as unknown as Record<string, unknown>;
+              const stageInResponse =
+                (typeof data.stage === "string" ? data.stage : "") ||
+                (typeof data.state === "string" ? data.state : "") ||
+                (typeof raw.current_state === "string" ? raw.current_state : "") ||
+                (typeof raw.currentState === "string" ? raw.currentState : "");
+              if (stageInResponse) {
+                setCurrentState(stageInResponse);
+              }
               setMessages((prev) => {
                 const finalAiText = typeof data.text === "string" ? data.text.trim() : "";
                 const lastIdx = prev.length - 1;
@@ -294,6 +316,7 @@ export function useInterviewSocket({
                 onAiResponseCompletedRef.current(data.responseId);
               }
               break;
+            }
 
             // Protocol v2: AI response interrupted (barge-in)
             case "AI_RESPONSE_INTERRUPTED":
@@ -324,27 +347,52 @@ export function useInterviewSocket({
               break;
 
             // Protocol v2: Canonical interview state machine transition
-            case "STATE_UPDATED":
-              if (data.state) {
-                setCurrentState(data.state);
+            case "STATE_UPDATED": {
+              const raw = data as unknown as Record<string, unknown>;
+              const nextState =
+                (typeof data.state === "string" ? data.state : "") ||
+                (typeof data.stage === "string" ? data.stage : "") ||
+                (typeof raw.current_state === "string" ? raw.current_state : "") ||
+                (typeof raw.currentState === "string" ? raw.currentState : "") ||
+                (typeof raw.next_state === "string" ? raw.next_state : "") ||
+                (typeof raw.proposed_next_stage === "string" ? raw.proposed_next_stage : "");
+              if (nextState) {
+                console.log(`[useInterviewSocket] STATE_UPDATED -> transition to: ${nextState}`);
+                setCurrentState(nextState);
               }
-              if (data.objective !== undefined) {
-                setCurrentObjective(data.objective);
+              const nextObjective =
+                data.objective ??
+                (typeof raw.current_objective === "string" ? raw.current_objective : undefined) ??
+                (typeof raw.currentObjective === "string" ? raw.currentObjective : undefined);
+              if (nextObjective !== undefined) {
+                setCurrentObjective(nextObjective);
               }
               if (onStateUpdatedRef.current) {
-                onStateUpdatedRef.current(data.state || "", data.objective);
+                onStateUpdatedRef.current(nextState || "", nextObjective);
               }
               break;
+            }
 
             // Audit & Verification: Gemini Live Context Updated by Backend
-            case "GEMINI_CONTEXT_UPDATED":
+            case "GEMINI_CONTEXT_UPDATED": {
+              const raw = data as unknown as Record<string, unknown>;
+              const ctxStage =
+                (typeof data.stage === "string" ? data.stage : "") ||
+                (typeof data.state === "string" ? data.state : "") ||
+                (typeof raw.current_state === "string" ? raw.current_state : "") ||
+                (typeof raw.currentState === "string" ? raw.currentState : "");
+              if (ctxStage) {
+                console.log(`[useInterviewSocket] GEMINI_CONTEXT_UPDATED -> sync stage: ${ctxStage}`);
+                setCurrentState(ctxStage);
+              }
               console.log(
-                `%c[GEMINI_CONTEXT_UPDATED]%c Stage: ${data.stage} | Turn: ${data.turn} | Prompt Length: ${data.promptLength} chars`,
+                `%c[GEMINI_CONTEXT_UPDATED]%c Stage: ${data.stage || ctxStage} | Turn: ${data.turn} | Prompt Length: ${data.promptLength} chars`,
                 "background: #7c3aed; color: #ffffff; padding: 2px 6px; border-radius: 4px; font-weight: bold;",
                 "color: #7c3aed; font-weight: bold; margin-left: 6px;",
                 data
               );
               break;
+            }
 
             // Protocol v2: Candidate streaming partial transcript (STT hypothesis)
             case "CANDIDATE_TRANSCRIPT_PARTIAL":
@@ -473,6 +521,14 @@ export function useInterviewSocket({
               setCurrentAiStream("");
               if (onInterruptRef.current) {
                 onInterruptRef.current();
+              }
+              break;
+
+            case "SESSION_FINALIZING":
+              setIsThinking(false);
+              setCurrentState("COMPLETED");
+              if (onSessionFinalizingRef.current) {
+                onSessionFinalizingRef.current();
               }
               break;
 

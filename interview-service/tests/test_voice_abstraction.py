@@ -277,7 +277,9 @@ class TestLiveS2SProviderWrapper:
 
             # Verify text forwarding
             await provider.handle_text_input("Chào AI")
-            mock_gemini_session.send_text.assert_called_with("Chào AI", end_of_turn=True)
+            call_args, call_kwargs = mock_gemini_session.send_text.call_args
+            assert "Chào AI" in call_args[0]
+            assert call_kwargs.get("end_of_turn") is True
 
             # Verify candidate speech ended prompts Gemini
             provider._final_candidate_parts = ["Tôi", "sẵn", "sàng"]

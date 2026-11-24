@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import json
 from functools import lru_cache
+from typing import Any
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -15,6 +18,13 @@ class Settings(BaseSettings):
     java_core_url: str = "http://localhost:8080"
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_fallback_models: list[str] = [
+        "gemini-3.8-flash",
+        "gemini-3.6-flash",
+        "gemini-3.1-flash-lite",
+    ]
+    gemini_max_retries: int = 3
+    gemini_retry_delay: float = 1.5
     gemini_embedding_model: str = "gemini-embedding-001"
     gemini_timeout_seconds: float = 30.0
     jwt_secret_key: str = "default-secret-key-at-least-32-characters-long"
@@ -22,6 +32,21 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 15
     refresh_token_expire_days: int = 14
     cors_origins: list[str] = []
+
+    @field_validator("gemini_fallback_models", mode="before")
+    @classmethod
+    def parse_fallback_models(cls, v: Any) -> list[str]:
+        if isinstance(v, str):
+            v = v.strip()
+            if not v:
+                return []
+            if v.startswith("[") and v.endswith("]"):
+                try:
+                    return json.loads(v)
+                except Exception:
+                    pass
+            return [item.strip() for item in v.split(",") if item.strip()]
+        return v or []
 
     # Kafka consumer settings
     kafka_bootstrap_servers: str = "localhost:9092"

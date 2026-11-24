@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import json
 from functools import lru_cache
+from typing import Any
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -30,13 +33,35 @@ class Settings(BaseSettings):
     # Gemini API Settings
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_fallback_models: list[str] = [
+        "gemini-3.6-flash",
+        "gemini-3.8-flash",
+        "gemini-3.1-flash-lite",
+    ]
+    gemini_max_retries: int = 3
+    gemini_retry_delay: float = 1.5
     gemini_live_model: str = "gemini-3.8-live"
     gemini_embedding_model: str = "gemini-embedding-001"
     gemini_timeout_seconds: float = 30.0
 
+    @field_validator("gemini_fallback_models", mode="before")
+    @classmethod
+    def parse_fallback_models(cls, v: Any) -> list[str]:
+        if isinstance(v, str):
+            v = v.strip()
+            if not v:
+                return []
+            if v.startswith("[") and v.endswith("]"):
+                try:
+                    return json.loads(v)
+                except Exception:
+                    pass
+            return [item.strip() for item in v.split(",") if item.strip()]
+        return v or []
+
     # Cascaded Voice Provider STT Settings
     gemini_stt_model: str = "gemini-3.5-transcribe-live"
-    gemini_stt_mode: str = "smart"
+    gemini_stt_mode: str = "verbatim"
     gemini_stt_language: str = "vi"
 
     # Voice Provider Settings

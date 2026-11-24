@@ -12,6 +12,7 @@ from typing import Any
 
 from fastapi import WebSocketDisconnect
 
+from app.core.config import settings
 from app.ai.evaluator import InterviewEvaluator
 from app.ai.live_client import GeminiLiveSession
 from app.ai.prompt_composer import build_live_system_instruction_for_state
@@ -83,6 +84,7 @@ class LiveS2SProvider(VoiceProvider):
         self._awaiting_decision_turn: int = -1
         self._fallback_executed_for_turn: int = -1
         self._last_fallback_directive: str = ""
+        self._is_finalizing: bool = False
 
     @property
     def is_active(self) -> bool:
@@ -119,39 +121,29 @@ class LiveS2SProvider(VoiceProvider):
 
         try:
             from app.voice.adapters.stt.gemini_transcribe import GeminiTranscribeLiveAdapter
+            from app.voice.domain_vocabulary import extract_domain_vocabulary
 
-            # Domain technical vocabulary: prevents STT confusing tech terms
-            # (e.g. "cache" misheard as "catch", "đa hình" as "đa hình hài", "rate limit" as "với limit")
-            tech_vocab = [
-                "cache", "caching", "Redis", "Kafka", "RabbitMQ", "Memcached",
-                "đa hình", "kế thừa", "đóng gói", "trừu tượng", "tính đa hình",
-                "polymorphism", "inheritance", "encapsulation", "abstraction",
-                "rate limit", "rate limiter", "rate limiting", "throttling", "token bucket", "leaky bucket",
-                "deadlock", "transaction", "ACID", "indexing", "B-tree", "hash index",
-                "microservices", "Docker", "Kubernetes", "container", "RESTful API", "REST API", "gRPC", "GraphQL",
-                "Spring Boot", "Spring Data JPA", "Hibernate", "PostgreSQL", "MySQL", "MongoDB", "NoSQL",
-                "ORM", "JPA", "CI/CD", "Git", "GitHub", "GitLab", "unit test", "integration test",
-                "OOP", "SOLID", "Clean Architecture", "design pattern", "singleton", "factory",
-            ]
-            if context.required_skills:
-                for skill in context.required_skills:
-                    s_clean = (skill or "").strip()
-                    if s_clean and s_clean not in tech_vocab:
-                        tech_vocab.append(s_clean)
-
-            stt_si = (
-                "Bạn là bộ nhận diện giọng nói (STT) chuyên ngành CNTT và kỹ thuật phần mềm tiếng Việt. "
-                "Hãy nhận diện chính xác các thuật ngữ kỹ thuật lập trình bằng tiếng Anh hoặc tiếng Việt "
-                "(ví dụ: cache, Redis, Kafka, đa hình, polymorphism, kế thừa, rate limit, Docker, OOP, Java, Spring Boot, PostgreSQL...). "
-                "Khi ứng viên phát âm các từ tương tự nhau, luôn ưu tiên thuật ngữ kỹ thuật phần mềm (ví dụ: 'cache' thay vì 'catch')."
+            vocab_data = extract_domain_vocabulary(
+                snapshot_data=context.snapshot_data,
+                language=context.language,
             )
 
+            norm_lang = "en" if str(context.language).strip().lower() in ("en", "english") else "vi"
+            stt_lang_codes = ["en-US", "vi-VN"] if norm_lang == "en" else ["vi-VN", "en-US"]
+
+            stt_mode = (
+                context.provider_config.get("stt_mode")
+                if context and context.provider_config
+                else getattr(settings, "gemini_stt_mode", "verbatim")
+            )
             self._stt = GeminiTranscribeLiveAdapter(
-                stt_mode="smart",
-                custom_vocabulary=tech_vocab,
-                adaptation_phrases=tech_vocab,
-                system_instruction=stt_si,
+                stt_mode=stt_mode,
+                custom_vocabulary=vocab_data["custom_vocabulary"],
+                adaptation_phrases=vocab_data["adaptation_phrases"],
+                system_instruction=vocab_data["system_instruction"],
             )
+            self._stt._language = norm_lang
+            self._stt._language_codes = stt_lang_codes
         except Exception as exc:
             logger.warning("Could not initialize parallel STT adapter: %s", exc)
             self._stt = None
@@ -369,13 +361,13 @@ class LiveS2SProvider(VoiceProvider):
             except Exception as send_err:
                 logger.error("Failed to prompt Gemini Live with candidate answer: %s", send_err)
 
-        # 6. Watchdog: wait up to 4.5s for Gemini Live's propose_turn_decision tool call
+        # 6. Watchdog: wait up to 6.0s for Gemini Live's propose_turn_decision tool call
         try:
-            await asyncio.wait_for(self._pending_tool_call_event.wait(), timeout=4.5)
+            await asyncio.wait_for(self._pending_tool_call_event.wait(), timeout=6.0)
         except asyncio.TimeoutError:
             if not self._pending_tool_call_event.is_set():
                 logger.warning(
-                    "[FALLBACK_WATCHDOG] Gemini Live did not emit propose_turn_decision within 4.5s. Triggering Local Fallback for turn %d.",
+                    "[FALLBACK_WATCHDOG] Gemini Live did not emit propose_turn_decision within 6.0s. Triggering Local Fallback for turn %d.",
                     evaluating_turn,
                 )
                 await self._trigger_local_fallback(candidate_answer, fallback_turn=evaluating_turn)
@@ -412,13 +404,13 @@ class LiveS2SProvider(VoiceProvider):
         except Exception as exc:
             logger.error("Failed to send text input to Gemini Live: %s", exc)
 
-        # Watchdog: wait up to 4.5s for Gemini Live's propose_turn_decision tool call
+        # Watchdog: wait up to 6.0s for Gemini Live's propose_turn_decision tool call
         try:
-            await asyncio.wait_for(self._pending_tool_call_event.wait(), timeout=4.5)
+            await asyncio.wait_for(self._pending_tool_call_event.wait(), timeout=6.0)
         except asyncio.TimeoutError:
             if not self._pending_tool_call_event.is_set():
                 logger.warning(
-                    "[FALLBACK_WATCHDOG] Gemini Live text input did not emit tool call within 4.5s. Triggering fallback for turn %d.",
+                    "[FALLBACK_WATCHDOG] Gemini Live text input did not emit tool call within 6.0s. Triggering fallback for turn %d.",
                     evaluating_turn,
                 )
                 await self._trigger_local_fallback(candidate_answer, fallback_turn=evaluating_turn)
@@ -439,6 +431,9 @@ class LiveS2SProvider(VoiceProvider):
 
     async def complete_session(self) -> dict[str, Any] | None:
         """Evaluate and finalize session upon client COMPLETE request."""
+        if hasattr(self, "_completed_report") and self._completed_report is not None:
+            return self._completed_report
+
         if self._tracker is not None:
             await self._tracker.flush_ai_transcript()
             await self._tracker.flush_candidate_transcript()
@@ -446,6 +441,7 @@ class LiveS2SProvider(VoiceProvider):
         if self.context is not None:
             evaluator = InterviewEvaluator()
             report = await evaluator.evaluate_session(self.context.db_session_id)
+            self._completed_report = report
             return report
         return None
 
@@ -731,10 +727,21 @@ class LiveS2SProvider(VoiceProvider):
                 initial_state=self.current_state,
             )
 
+        # Stop any stale in-flight generation or speech from the old turn
+        if self._gemini is not None and hasattr(self._gemini, "send_activity_start"):
+            try:
+                res = self._gemini.send_activity_start()
+                if asyncio.iscoroutine(res):
+                    await res
+            except Exception as exc:
+                logger.debug("send_activity_start on fallback error: %s", exc)
+
         prev_state, next_state, decision = self.context_manager.process_candidate_answer(
             candidate_answer=candidate_answer,
             turn_id=self._tracker.current_turn_id if self._tracker else None,
         )
+        spoken_directive = getattr(self.context_manager, "last_spoken_directive", "")
+        self._last_fallback_directive = spoken_directive
         self.current_state = next_state
         self.turns_in_state = self.context_manager.turns_in_state
         self.followups_in_state = self.context_manager.followups_in_state
@@ -954,21 +961,29 @@ class LiveS2SProvider(VoiceProvider):
 
                     # If interview reached COMPLETED stage and AI has finished speaking the closing remarks, finalize session!
                     if self.context_manager is not None and self.context_manager.is_completed:
-                        logger.info(
-                            "Session %s reached COMPLETED stage and AI completed closing speech. Finalizing interview report.",
-                            self.context.session_id if self.context else "",
-                        )
-                        report = await self.complete_session()
-                        if self._on_event is not None and report:
-                            await self._on_event(VoiceEvent(
-                                type=VoiceEventType.SESSION_COMPLETED,
-                                data={
-                                    "type": "SESSION_COMPLETED",
-                                    "overallScore": report.get("overall_score", 0.0),
-                                    "verdict": report.get("verdict", "REJECT"),
-                                    "report": report,
-                                },
-                            ))
+                        if not self._is_finalizing:
+                            self._is_finalizing = True
+                            logger.info(
+                                "Session %s reached COMPLETED stage and AI completed closing speech. Finalizing interview report.",
+                                self.context.session_id if self.context else "",
+                            )
+                            if self._on_event is not None:
+                                await self._on_event(VoiceEvent(
+                                    type="SESSION_FINALIZING",
+                                    data={"type": "SESSION_FINALIZING", "stage": "COMPLETED"},
+                                ))
+
+                            report = await self.complete_session()
+                            if self._on_event is not None and report:
+                                await self._on_event(VoiceEvent(
+                                    type=VoiceEventType.SESSION_COMPLETED,
+                                    data={
+                                        "type": "SESSION_COMPLETED",
+                                        "overallScore": report.get("overall_score", 0.0),
+                                        "verdict": report.get("verdict", "REJECT"),
+                                        "report": report,
+                                    },
+                                ))
 
         except (asyncio.CancelledError, WebSocketDisconnect):
             pass
