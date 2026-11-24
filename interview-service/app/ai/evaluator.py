@@ -444,22 +444,51 @@ class InterviewEvaluator:
     ) -> EvaluationOutputSchema:
         """Conservative fallback when semantic assessment is unavailable.
 
-        Answer length is deliberately not used as a proxy for competence. Without
-        a semantic assessment we record limited confidence instead of rewarding a
-        long answer or penalising a concise but accurate one.
+        Intelligently matches candidate turns to the evaluated skills instead of
+        blindly picking the first turn.
         """
-        base_score = 0.50
+        base_score = 0.45
 
-        fallback_evidences = [
-            EvaluatedEvidenceItem(
-                skill_name=skill,
-                claim=f"Chưa có đủ dữ liệu đánh giá ngữ nghĩa chuyên sâu cho kỹ năng {skill}.",
-                evidence_quote=answered_turns[0]["answer"][:120] if answered_turns else "",
-                turn_index=answered_turns[0]["turn_index"] if answered_turns else 1,
-                confidence_score=base_score,
-            )
-            for skill in req_skills[:3]
-        ]
+        fallback_evidences: list[EvaluatedEvidenceItem] = []
+        for skill in req_skills[:6]:
+            skill_lower = skill.lower()
+            matched_turn = None
+            for t in answered_turns:
+                q_text = (t.get("question") or "").lower()
+                a_text = (t.get("answer") or "").lower()
+                if skill_lower in q_text or skill_lower in a_text:
+                    matched_turn = t
+                    break
+
+            if matched_turn and matched_turn.get("answer", "").strip():
+                ans_snippet = matched_turn["answer"].strip()
+                is_unknown = any(
+                    phrase in ans_snippet.lower()
+                    for phrase in ["không biết", "chưa từng", "chưa bao giờ", "hoàn toàn không"]
+                )
+                fallback_evidences.append(
+                    EvaluatedEvidenceItem(
+                        skill_name=skill,
+                        claim=(
+                            f"Ứng viên chưa nắm vững hoặc chưa có kinh nghiệm thực tế với {skill}."
+                            if is_unknown
+                            else f"Ghi nhận phản hồi thực tế của ứng viên đối với câu hỏi về {skill}."
+                        ),
+                        evidence_quote=ans_snippet[:200],
+                        turn_index=matched_turn.get("turn_index"),
+                        confidence_score=0.35 if is_unknown else base_score,
+                    )
+                )
+            else:
+                fallback_evidences.append(
+                    EvaluatedEvidenceItem(
+                        skill_name=skill,
+                        claim=f"Chưa ghi nhận câu trả lời phân tích chuyên sâu cho kỹ năng {skill}.",
+                        evidence_quote="",
+                        turn_index=None,
+                        confidence_score=0.40,
+                    )
+                )
 
         return EvaluationOutputSchema(
             technical_competence=RubricItemScore(
