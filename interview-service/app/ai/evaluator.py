@@ -92,6 +92,47 @@ class EvaluationOutputSchema(BaseModel):
     )
 
 
+def format_cv_for_evaluation(cv_context: dict[str, Any] | None) -> str:
+    """Format structured CV context for the LLM evaluation prompt."""
+    if not cv_context:
+        return "(Không có dữ liệu CV)"
+    lines: list[str] = []
+    if cv_context.get("summary"):
+        lines.append(f"- Tóm tắt hồ sơ CV: {cv_context['summary']}")
+    skills = cv_context.get("skills") or []
+    if skills:
+        lines.append(f"- Kỹ năng đã khai báo trong CV: {', '.join(skills)}")
+    exps = cv_context.get("experiences") or []
+    if exps:
+        lines.append("- Kinh nghiệm làm việc ghi trong CV:")
+        for e in exps:
+            comp = e.get("company") or "Công ty"
+            title = e.get("title") or "Vị trí"
+            desc = e.get("description") or ""
+            techs = ", ".join(e.get("skills_used") or [])
+            lines.append(f"  + {title} tại {comp}: {desc} (Công nghệ: {techs})")
+    projs = cv_context.get("projects") or []
+    if projs:
+        lines.append("- Dự án nổi bật ghi trong CV:")
+        for p in projs:
+            name = p.get("name") or "Dự án"
+            desc = p.get("description") or ""
+            techs = ", ".join(p.get("technologies") or [])
+            lines.append(f"  + {name}: {desc} (Công nghệ: {techs})")
+    edus = cv_context.get("educations") or []
+    if edus:
+        lines.append("- Học vấn & Bằng cấp:")
+        for ed in edus:
+            if isinstance(ed, dict):
+                lines.append(f"  + {ed.get('school', '')} - {ed.get('major', '')} ({ed.get('degree', '')})")
+            elif isinstance(ed, str):
+                lines.append(f"  + {ed}")
+    certs = cv_context.get("certifications") or []
+    if certs:
+        lines.append(f"- Chứng chỉ: {', '.join(certs) if isinstance(certs, list) else certs}")
+    return "\n".join(lines) if lines else "(Không có thông tin chi tiết trong CV)"
+
+
 def build_evaluation_prompt(
     job_title: str,
     job_level: str,
@@ -99,6 +140,7 @@ def build_evaluation_prompt(
     candidate_name: str,
     has_cv: bool,
     qa_history: list[dict[str, Any]],
+    cv_context: dict[str, Any] | None = None,
     evidence_ledger: list[dict[str, Any]] | None = None,
 ) -> str:
     """Build evaluation prompt for structured LLM grading."""
@@ -111,14 +153,37 @@ def build_evaluation_prompt(
 
     history_str = "\n".join(history_lines) if history_lines else "(No Q&A turns recorded)"
     skills_str = ", ".join(required_skills) if required_skills else "General software engineering competencies"
-    mode_str = "with attached CV" if has_cv else "pure JD practice without CV"
+    mode_str = "Có đối chiếu hồ sơ CV (with attached CV)" if has_cv else "Phỏng vấn thuần túy theo JD (pure JD practice without CV)"
+
+    cv_section = ""
+    if has_cv and cv_context:
+        formatted_cv = format_cv_for_evaluation(cv_context)
+        cv_section = f"""
+CANDIDATE ATTACHED CV DATA (DỮ LIỆU CV GỐC ĐÃ KHAI BÁO CỦA ỨNG VIÊN):
+--------------------------------------------------------------------------------
+{formatted_cv}
+--------------------------------------------------------------------------------
+
+QUY TẮC ĐỐI CHIẾU VÀ ĐÁNH GIÁ CV (BẮT BUỘC TUÂN THỦ NGHIÊM NGẶT):
+1. ĐỐI CHIẾU CV DUY NHẤT TRONG GIAI ĐOẠN CV (CV_ASSESSMENT / CV_VERIFICATION):
+   - Khi đánh giá và chấm điểm các lượt hỏi đáp (turns) thuộc giai đoạn CV, BẮT BUỘC phải đối chiếu trực tiếp câu trả lời của ứng viên với thông tin đã khai báo trong CV ở trên.
+   - Kiểm tra tính xác thực, độ hiểu sâu về các công nghệ, dự án và vai trò mà ứng viên đã ghi trong CV. Đánh giá xem ứng viên có trả lời nhất quán và đúng thực chất năng lực như mô tả trong CV hay không. Nếu có mâu thuẫn hoặc phóng đại, hãy phản ánh rõ trong điểm số kỹ năng và evidence claim.
+2. TUYỆT ĐỐI KHÔNG DÙNG CV ĐỂ ĐỐI CHIẾU HAY CHẤM Ở CÁC GIAI ĐOẠN KHÁC:
+   - Trong các giai đoạn khác (như TECHNICAL_CHALLENGE / TECHNICAL_SKILL_ASSESSMENT, PROBLEM_SOLVING, SITUATIONAL, SYSTEM_DESIGN, BEHAVIORAL, CLOSING):
+     TUYỆT ĐỐI KHÔNG đem thông tin trong CV ra so sánh hoặc trừ điểm nếu ứng viên giải quyết bài toán bằng cách khác trong CV.
+   - Ở các giai đoạn này, phải chấm điểm 100% dựa trên chính tư duy, kiến thức kỹ thuật, chất lượng câu trả lời trong transcript so với yêu cầu của vị trí tuyển dụng (JD).
+"""
+    else:
+        cv_section = """
+PRACTICE MODE: Phỏng vấn thuần túy theo Job Description (Không có CV đính kèm). Đánh giá 100% dựa trên câu trả lời thực tế của ứng viên so với tiêu chuẩn vị trí tuyển dụng.
+"""
 
     return f"""You are an objective hiring bar-raiser evaluating an AI Mock Practice Interview for:
 Candidate: {candidate_name}
 Target Role: {job_title} (Level: {job_level})
 Required Role Skills: {skills_str}
 Practice Mode: {mode_str}
-
+{cv_section}
 CONVERSATION TRANSCRIPT:
 --------------------------------------------------------------------------------
 {history_str}
@@ -134,7 +199,7 @@ EVALUATION CRITERIA (Score each between 0.00 and 1.00):
 EXPLAINABLE EVIDENCE EXTRACTION RULES (RẤT QUAN TRỌNG):
 - Đối với từng kỹ năng yêu cầu ({skills_str}) và các tình huống thực tế đã thảo luận:
   Hãy trích xuất danh sách `evidences` làm căn cứ minh chứng rõ ràng cho ứng viên:
-  - `skill_name`: Tên kỹ năng hoặc chủ đề tương ứng (ví dụ: Java, Docker, PostgreSQL, Problem Solving).
+  - `skill_name`: Tên kỹ năng hoặc chủ đề tương ứng (ví dụ: Java, Docker, PostgreSQL, Problem Solving, CV Verification).
   - `claim`: Nhận định/lập luận cụ thể giải thích vì sao bạn chấm điểm như vậy (khen ngợi kiến thức đúng hoặc chỉ rõ điểm thiếu sót/chưa đạt).
   - `evidence_quote`: Trích dẫn NGUYÊN VĂN câu nói của ứng viên từ transcript làm căn cứ xác thực (Ground Truth).
   - `turn_index`: Số thứ tự Turn mà ứng viên đưa ra câu nói đó.
@@ -178,6 +243,7 @@ class InterviewEvaluator:
             competency_ledger = snapshot.get("adaptive_assessment", {})
             adapted = adapt_snapshot_data(snapshot)
             jd_ctx = adapted["jd_context"]
+            cv_ctx = adapted.get("cv_context") or {}
             cand_name = extract_candidate_name(snapshot) or "Candidate"
             job_title = extract_job_title(snapshot) or "Target Role"
             job_level = jd_ctx.get("job_level") or "MID_LEVEL"
@@ -194,6 +260,27 @@ class InterviewEvaluator:
                 for t in turns
             ]
 
+            # Fetch all transcripts for this session
+            transcripts_stmt = (
+                select(InterviewTranscript)
+                .where(InterviewTranscript.session_id == session_id)
+                .order_by(InterviewTranscript.created_at.asc())
+            )
+            transcripts_res = await session.execute(transcripts_stmt)
+            transcripts = list(transcripts_res.scalars().all())
+
+            transcript_items = [
+                {
+                    "id": str(tr.id),
+                    "speaker": tr.speaker,
+                    "content": tr.content,
+                    "created_at": tr.created_at.isoformat() if tr.created_at else None,
+                    "start_time_ms": tr.start_time_ms,
+                    "end_time_ms": tr.end_time_ms,
+                }
+                for tr in transcripts
+            ]
+
             # Check if candidate provided spoken answers
             answered_turns = [t for t in qa_history if t["answer"].strip()]
 
@@ -206,6 +293,7 @@ class InterviewEvaluator:
                     candidate_name=cand_name,
                     has_cv=has_cv,
                     qa_history=qa_history,
+                    cv_context=cv_ctx,
                 )
                 try:
                     structured_res = await self.provider.generate_structured(
@@ -297,6 +385,8 @@ class InterviewEvaluator:
                 "total_turns": len(turns),
                 "evidence_count": len(evidence_items),
                 "evidences": evidence_items,
+                "transcripts": transcript_items,
+                "qa_history": qa_history,
                 "competency_assessments": competency_ledger.get("objectives", []),
                 "completed_at": datetime.now(UTC).isoformat(),
             }

@@ -21,7 +21,12 @@ from app.api.schemas import (
     InterviewSessionResponse,
 )
 from app.core.config import settings
-from app.db.models import InterviewSession
+from app.db.models import (
+    InterviewEvidence,
+    InterviewSession,
+    InterviewTranscript,
+    InterviewTurn,
+)
 from app.db.session import get_db_session
 
 router = APIRouter(dependencies=[Depends(validate_internal_key)])
@@ -263,6 +268,66 @@ async def get_internal_session_report(
             detail=f"InterviewReport not found for session: {sessionId}",
         )
 
+    report_data = dict(session.final_report) if isinstance(session.final_report, dict) else {}
+
+    # Dynamically inject transcripts if not already embedded
+    if not report_data.get("transcripts"):
+        trans_res = await db.execute(
+            select(InterviewTranscript)
+            .where(InterviewTranscript.session_id == sessionId)
+            .order_by(InterviewTranscript.created_at.asc())
+        )
+        transcripts = trans_res.scalars().all()
+        if transcripts:
+            report_data["transcripts"] = [
+                {
+                    "id": str(tr.id),
+                    "speaker": tr.speaker,
+                    "content": tr.content,
+                    "created_at": tr.created_at.isoformat() if tr.created_at else None,
+                    "start_time_ms": tr.start_time_ms,
+                    "end_time_ms": tr.end_time_ms,
+                }
+                for tr in transcripts
+            ]
+
+    # Dynamically inject qa_history if not already embedded
+    if not report_data.get("qa_history"):
+        turns_res = await db.execute(
+            select(InterviewTurn)
+            .where(InterviewTurn.session_id == sessionId)
+            .order_by(InterviewTurn.turn_index.asc())
+        )
+        turns = turns_res.scalars().all()
+        if turns:
+            report_data["qa_history"] = [
+                {
+                    "turn_index": t.turn_index,
+                    "stage": t.stage,
+                    "question": t.question_text,
+                    "answer": t.candidate_transcript or "",
+                }
+                for t in turns
+            ]
+
+    # Dynamically inject evidences if not already embedded
+    if not report_data.get("evidences"):
+        ev_res = await db.execute(
+            select(InterviewEvidence)
+            .where(InterviewEvidence.session_id == sessionId)
+        )
+        ev_rows = ev_res.scalars().all()
+        if ev_rows:
+            report_data["evidences"] = [
+                {
+                    "skill_name": e.skill_name,
+                    "claim": e.claim,
+                    "evidence_quote": e.evidence_quote,
+                    "score": float(e.confidence_score) if e.confidence_score is not None else 0.8,
+                }
+                for e in ev_rows
+            ]
+
     job_title = extract_job_title(session.snapshot_data)
     return InterviewReportResponse(
         sessionId=session.id,
@@ -271,7 +336,7 @@ async def get_internal_session_report(
         jobTitle=job_title,
         status=session.status,
         overallScore=session.overall_score,
-        finalReport=session.final_report,
+        finalReport=report_data if report_data else session.final_report,
         completedAt=session.completed_at,
         createdAt=session.created_at,
     )

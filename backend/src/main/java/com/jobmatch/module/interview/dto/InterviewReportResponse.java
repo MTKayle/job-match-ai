@@ -1,6 +1,7 @@
 package com.jobmatch.module.interview.dto;
 
-import com.fasterxml.jackson.annotation.JsonRawValue;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
 import java.time.ZonedDateTime;
@@ -17,10 +18,42 @@ public record InterviewReportResponse(
         String jobTitle,
         InterviewSessionStatus status,
         BigDecimal overallScore,
-
-        @JsonRawValue
-        String finalReport,
-
+        JsonNode finalReport,
         ZonedDateTime completedAt,
         ZonedDateTime createdAt
-) {}
+) {
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+
+    public InterviewReportResponse(
+            UUID sessionId,
+            UUID candidateId,
+            UUID jobId,
+            String jobTitle,
+            InterviewSessionStatus status,
+            BigDecimal overallScore,
+            String finalReportJson,
+            ZonedDateTime completedAt,
+            ZonedDateTime createdAt
+    ) {
+        this(
+                sessionId,
+                candidateId,
+                jobId,
+                jobTitle,
+                status,
+                overallScore,
+                parseJson(finalReportJson),
+                completedAt,
+                createdAt
+        );
+    }
+
+    private static JsonNode parseJson(String json) {
+        if (json == null || json.isBlank()) return null;
+        try {
+            return OBJECT_MAPPER.readTree(json);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+}

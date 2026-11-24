@@ -62,6 +62,23 @@ export interface EvidenceReportItem {
   score?: number;
 }
 
+export interface TranscriptReportItem {
+  id?: string;
+  speaker: "AI" | "CANDIDATE" | string;
+  content: string;
+  stage?: string;
+  created_at?: string;
+  start_time_ms?: number | null;
+  end_time_ms?: number | null;
+}
+
+export interface QaHistoryReportItem {
+  turn_index: number;
+  stage: string;
+  question: string;
+  answer: string;
+}
+
 export interface RubricEvaluationReport {
   overall_score: number; // 0.0 - 1.0 (or 0 - 100)
   verdict: InterviewVerdict;
@@ -76,6 +93,16 @@ export interface RubricEvaluationReport {
   criteria_feedback?: Record<string, string>;
   evidences?: EvidenceReportItem[];
   evidence_count?: number;
+  total_turns?: number;
+  rubric_scores?: Record<string, { score: number; weight: number; feedback: string }>;
+  skill_gap_analysis?: {
+    met_skills: string[];
+    missing_skills: string[];
+  };
+  transcripts?: TranscriptReportItem[];
+  qa_history?: QaHistoryReportItem[];
+  competency_assessments?: any[];
+  completed_at?: string;
 }
 
 export interface InterviewReportResponse {
