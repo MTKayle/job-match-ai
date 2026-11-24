@@ -22,7 +22,8 @@ import {
   Crown,
   ChevronDown,
   Building2,
-  Briefcase
+  Briefcase,
+  History,
 } from "lucide-react";
 
 interface InterviewTrack {
@@ -289,6 +290,13 @@ export default function InterviewHubPage() {
               >
                 <Play className="w-4 h-4 fill-white" />
                 <span>Bắt đầu buổi phỏng vấn mới</span>
+              </Link>
+              <Link
+                href="/interview/history"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white hover:bg-zinc-50 text-slate-700 text-xs sm:text-sm font-semibold rounded-full border border-slate-200/90 shadow-2xs transition cursor-pointer"
+              >
+                <History className="w-4 h-4 text-zinc-900" />
+                <span>Lịch sử phỏng vấn</span>
               </Link>
               <a
                 href="#how-it-works"
