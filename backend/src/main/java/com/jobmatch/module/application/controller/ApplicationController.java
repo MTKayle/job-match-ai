@@ -50,7 +50,7 @@ public class ApplicationController {
     @Operation(summary = "Get my applications (Candidate)")
     @GetMapping("/me")
     @SecurityRequirement(name = "BearerAuth")
-    @PreAuthorize("hasRole('CANDIDATE')")
+    @PreAuthorize("hasAnyRole('CANDIDATE', 'ADMIN')")
     public ResponseEntity<Page<ApplicationResponse>> listCandidateApplications(
             @AuthenticationPrincipal UserPrincipal principal,
             @PageableDefault(size = 20, sort = "createdAt") Pageable pageable

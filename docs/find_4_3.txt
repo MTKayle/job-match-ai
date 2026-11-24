@@ -1,0 +1,68 @@
+516: style=normal text=- FR-04.3 (Tầng 2 - Deep Match B2B: Bar Raiser Vetting cho Doanh nghiệp): AI đóng vai trò chuyên gia thẩm định kỹ thuật: Phát hiện cờ đỏ (Red Flags), đánh giá mức độ tương xứng số năm kinh nghiệm, tự động sinh bộ câu hỏi phỏng vấn chuyên sâu cho hội đồng tuyển dụng. Dữ liệu lưu độc lập tại bảng recruiter_application_screenings.
+   p[516]: - FR-04.3 (Tầng 2 - Deep Match B2B: Bar Raiser Vetting cho Doanh nghiệp): AI đóng vai trò chuyên gia thẩm định kỹ thuật: Phát hiện cờ đỏ (Red Flags), đánh giá mức độ tương xứng số năm kinh nghiệm, tự động sinh bộ câu hỏi phỏng vấn chuyên sâu cho hội đồng tuyển dụng. Dữ liệu lưu độc lập tại bảng recruiter_application_screenings.
+   p[517]: - Cam kết Zero Data Leakage: Ứng viên không thể xem dữ liệu thẩm định và bộ câu hỏi phỏng vấn của Nhà tuyển dụng; Nhà tuyển dụng không xem các ghi chú cải thiện riêng tư của ứng viên.
+   p[518]: 3.2.5 FR-M05: Gợi ý Việc làm Cá nhân hóa (Hybrid Recommendation System)
+   p[519]: - FR-05.1 (Gợi ý việc làm thời gian thực): Sử dụng vector đại diện năng lực cá nhân candidate_profile_embeddings để quét tìm và gợi ý Top-K công việc có độ tương đồng cao nhất đang mở tuyển (PUBLISHED).
+   p[520]: - FR-05.2 (Bộ lọc cứng kết hợp): Lọc theo các tiêu chí thực tế: Địa điểm làm việc, hình thức làm việc (Remote/Hybrid), dải lương mong muốn.
+   p[521]: - FR-05.3 (Cập nhật định kỳ Batch Recommender): Tiến trình Cron định kỳ tính toán trước ma trận gợi ý việc làm cho các người dùng thường xuyên hoạt động, lưu vào bảng đệm để thời gian tải trang gợi ý < 300 ms.
+   p[522]: 3.2.6 FR-M06: Quản lý Đơn ứng tuyển & Khóa trạng thái (Application Lifecycle & Status-Based Locking)
+   p[523]: - FR-06.1 (Nộp đơn ứng tuyển): Cho phép ứng viên chọn 1 bản CV cụ thể từ danh sách CV của mình để nộp vào công việc đang mở tuyển. Khi nộp, hệ thống chụp nhanh (Snapshot) điểm Fast Match lưu vào bảng application_matches.
+   p[524]: - FR-06.2 (Máy trạng thái đơn ứng tuyển - ApplicationStatus): Hỗ trợ luồng chuyển đổi trạng thái nghiêm ngặt bám sát logic ApplicationService.java: APPLIED → SCREENING → SHORTLISTED → INTERVIEW → ACCEPTED / REJECTED.
+   p[525]: - FR-06.3 (Cơ chế Khóa trạng thái - Status-Based Locking): Khi đơn ở trạng thái APPLIED, ứng viên được phép đổi file CV đã nộp. Ngay khi Nhà tuyển dụng chuyển trạng thái sang bất kỳ trạng thái nào khác APPLIED (như SCREENING, SHORTLISTED), thuộc tính is_locked lập tức chuyển thành true. Mọi yêu cầu thay đổi file CV sau khi đã bị khóa sẽ bị hệ thống chặn lại và ném ngoại lệ ApplicationLockedException (HTTP 409 Conflict).
+   p[526]: 3.2.7 FR-M07: Giả lập Phỏng vấn Tương tác Thích ứng (Adaptive AI Mock Interview)
+   p[527]: - FR-07.1 (Khởi tạo phiên phỏng vấn thông minh): Thiết lập phiên phỏng vấn tương tác dựa trên: CV ứng viên đã chọn + JD công việc mục tiêu + Danh sách lỗ hổng kỹ năng (Skill Gap) đã phát hiện từ bước so khớp.
+   p[528]: - FR-07.2 (Dẫn dắt câu hỏi thích ứng - Adaptive Questioning): AI sinh câu hỏi đầu tiên theo ngữ cảnh. Dựa trên câu trả lời của ứng viên: Nếu trả lời sơ sài → AI hỏi đào sâu (Drill-down); nếu trả lời tốt → AI nâng cao độ khó hoặc chuyển sang khía cạnh kỹ năng khác.
+   p[529]: - FR-07.3 (Phản hồi đánh giá theo lượt - Per-turn Feedback): Sau mỗi lượt trả lời, hệ thống chấm điểm nhanh và đưa ra nhận xét: Điểm đạt, điểm thiếu sót, gợi ý cách trả lời chuẩn theo mô hình STAR.
+   p[530]: - FR-07.4 (Báo cáo tổng kết phiên phỏng vấn): Khi kết thúc phiên (5-7 câu), AI tổng hợp toàn bộ lịch sử trao đổi, xuất báo cáo điểm số tổng quan (0-100), đánh giá năng lực tư duy, giao tiếp và đề xuất lộ trình ôn tập.
+550: style=Heading 3 text=3.4.3 Sơ đồ Hoạt động (Activity Diagrams) mô tả luồng nghiệp vụ cốt lõi
+   p[550]: 3.4.3 Sơ đồ Hoạt động (Activity Diagrams) mô tả luồng nghiệp vụ cốt lõi
+   p[551]: A. Luồng xử lý So khớp Đa tầng (Two-Tier Matching Pipeline):
+   p[552]: [CHÈN HÌNH 3.3 TẠI ĐÂY]
+Hình 3.3: Sơ đồ Hoạt động luồng xử lý So khớp Đa tầng (Two-Tier Matching Pipeline)
+   p[553]: Mô tả sơ đồ: Sơ đồ Hình 3.3 thể hiện quy trình so khớp 2 tầng: Tầng 1 thực hiện kiểm tra trùng lặp (Deduplication) để tái sử dụng vector trong vòng dưới 2ms, tính điểm Cosine Similarity trên pgvector. Tầng 2 áp dụng kỹ thuật Fast Hint Token Pruning để cắt giảm 70% token đầu vào và phân tách độc lập thành hai luồng dữ liệu riêng biệt: B2C Career Coach cho Ứng viên và B2B Bar Raiser Vetting cho Nhà tuyển dụng, đảm bảo tính bảo mật Zero Data Leakage.
+   p[554]: B. Luồng Quản lý Đơn ứng tuyển và Khóa trạng thái (Status-Based Locking):
+   p[555]: [CHÈN HÌNH 3.4 TẠI ĐÂY]
+Hình 3.4: Sơ đồ Hoạt động luồng Quản lý Đơn ứng tuyển và Khóa trạng thái (Status-Based Locking)
+   p[556]: Mô tả sơ đồ: Sơ đồ Hình 3.4 mô tả quá trình nộp đơn và cơ chế khóa bất biến. Khi đơn ở trạng thái ban đầu (APPLIED), ứng viên vẫn có quyền cập nhật file CV. Tuy nhiên, ngay khi Nhà tuyển dụng chuyển trạng thái sang SCREENING hoặc SHORTLISTED, hệ thống tự động kích hoạt cờ khóa is_locked = true và ném ngoại lệ ApplicationLockedException (HTTP 409 Conflict) nếu có bất kỳ nỗ lực thay đổi CV nào sau đó.
+   p[557]: 3.4.4 Sơ đồ Máy trạng thái (State Machine Diagrams)
+   p[558]: A. Vòng đời Tin tuyển dụng (Job Lifecycle):
+   p[559]: [CHÈN HÌNH 3.5 TẠI ĐÂY]
+Hình 3.5: Sơ đồ Máy trạng thái Vòng đời Tin tuyển dụng (Job Lifecycle)
+   p[560]: Mô tả sơ đồ: Sơ đồ Hình 3.5 thể hiện các trạng thái của tin tuyển dụng: Bắt đầu từ DRAFT (Soạn thảo), chuyển sang PUBLISHED (Công khai nhận hồ sơ), có thể tạm dừng nhận đơn với CLOSED hoặc đưa vào kho lưu trữ với ARCHIVED. Mỗi khi tin tuyển dụng PUBLISHED có sự thay đổi tiêu chuẩn, hệ thống tự động tăng phiên bản jobs.version.
+   p[561]: B. Vòng đời Đơn ứng tuyển (Application Lifecycle) và Ranh giới Khóa:
+   p[562]: [CHÈN HÌNH 3.6 TẠI ĐÂY]
+Hình 3.6: Sơ đồ Máy trạng thái Vòng đời Đơn ứng tuyển (Application Lifecycle) và Ranh giới Khóa
+   p[563]: Mô tả sơ đồ: Sơ đồ Hình 3.6 phản ánh chính xác máy trạng thái được cài đặt trong phương thức isValidTransition tại ApplicationService.java. Hồ sơ bắt đầu ở trạng thái APPLIED (cho phép sửa CV). Khi chuyển sang SCREENING, SHORTLISTED, INTERVIEW hoặc ACCEPTED, hồ sơ bước vào vùng khóa bất biến (Cấm sửa đổi CV). Ứng viên có thể bị từ chối (REJECTED) từ bất kỳ bước nào trong quy trình.
+   p[564]: 3.5 Các yêu cầu đặc thù hệ thống trí tuệ nhân tạo (AI-Specific Requirements)
+731: style=Heading 2 text=4.3 Thiết kế giao diện người dùng (User Interface)
+   p[731]: 4.3 Thiết kế giao diện người dùng (User Interface)
+   p[732]: 
+   p[733]: 4.4 Thiết kế các API và dịch vụ (API and Service Design)
+   p[734]: 4.4.1 Nguyên tắc thiết kế API
+   p[735]: Hệ thống tuân thủ nghiêm ngặt các tiêu chuẩn thiết kế kiến trúc
+   p[736]: Quy chuẩn định danh tài nguyên (Resource-oriented URLs): Sử dụng danh từ số nhiều, phân cấp rõ ràng (VD: /api/v1/jobs, /api/v1/applications/{id}).
+   p[737]: 
+   p[738]: Sử dụng đúng động từ HTTP (HTTP Verbs):
+   p[739]: GET: Truy vấn dữ liệu (Idempotent, Safe).
+   p[740]: POST: Tạo mới tài nguyên hoặc kích hoạt tác vụ tính toán phức tạp.
+   p[741]: PUT: Cập nhật toàn bộ tài nguyên.
+   p[742]: PATCH: Cập nhật cục bộ một phần tài nguyên (VD: cập nhật trạng thái đơn nộp).
+   p[743]: DELETE: Xóa tài nguyên.
+   p[744]: Mã trạng thái HTTP chuẩn mực (HTTP Status Codes): 200 OK, 201 Created, 204 No Content, 400 Bad Request, 401 Unauthorized, 403 Forbidden, 404 Not Found, 409 Conflict, 422 Unprocessable Entity, 500 Internal Server Error.
+   p[745]: 4.4.2 Mô hình truyền tải dữ liệu
+766: style=Heading 3 text=4.4.3 Đặc tả danh mục API cốt lõi của hệ thống
+   p[766]: 4.4.3 Đặc tả danh mục API cốt lõi của hệ thống
+   p[767]: Phân hệ 1: Xác thực & Người dùng (/api/v1/auth)
+   p[768]: Phân hệ 2: Hồ sơ Ứng viên & Quản lý CV (/api/v1/candidates)
+   p[769]: Phân hệ 3: Việc làm & Tuyển dụng (/api/v1/jobs)
+   p[770]: Phân hệ 4: Ứng tuyển & Thẩm định AI (/api/v1/applications)
+   p[771]: Phân hệ 5: API Nội bộ AI Service (/internal/matching - Port 8001)
+   p[772]: 
+   p[773]: 4.5 Thiết kế bảo mật
+   p[774]: 4.5.1 Xác thực và phân quyền (Authentication và Authorization)
+   p[775]: Hệ thống triển khai cơ chế xác thực không trạng thái (Stateless Authentication) dựa trên tiêu chuẩn mã hóa JSON Web Token (JWT) kết hợp bộ lọc bảo mật chặt chẽ của Spring Security:
+   p[776]: Chu trình cấp phát và làm mới Token (Access & Refresh Token Cycle):
+   p[777]: Access Token: Ký bằng thuật toán bất đối xứng HMAC-SHA256 với khóa bí mật. Thời gian sống ngắn (15 phút)  nhằm giảm thiểu rủi ro khi bị lộ lọt. Chứa các Claims tối giản: userId, email, roles.
+   p[778]: Refresh Token: Thời gian sống dài hơn (7 - 30 ngày), được lưu trữ có bảo vệ trong cơ sở dữ liệu (Bảng refresh_tokens). Khi người dùng đăng xuất, Refresh Token bị hủy bỏ (Revoke) ngay lập tức.
+   p[779]: Refresh Token Rotation: Mỗi lần làm mới token thành công, hệ thống thu hồi Refresh Token cũ và cấp cặp Access Token và Refresh Token mới; token cũ không thể tái sử dụng.
+   p[780]: Kiểm soát truy cập dựa trên vai trò (Role-Based Access Control - RBAC):

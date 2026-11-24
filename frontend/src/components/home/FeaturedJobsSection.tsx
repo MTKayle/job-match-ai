@@ -4,6 +4,7 @@ import React, { useState, useMemo, useRef, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAppStore } from "@/store/useAppStore";
+import { listPublicJobsApi, BackendJobResponse } from "@/lib/api/job";
 import {
   Heart,
   ChevronLeft,
@@ -603,10 +604,145 @@ export const FEATURED_JOBS_LIST: FeaturedJobItem[] = [
   }
 ];
 
+export function detectBrandFromCompany(companyName: string = ""): string {
+  const lower = companyName.toLowerCase();
+  if (lower.includes("shopee")) return "shopee";
+  if (lower.includes("momo")) return "momo";
+  if (lower.includes("fpt")) return "fpt";
+  if (lower.includes("viettel")) return "viettel";
+  if (lower.includes("techcombank")) return "techcombank";
+  if (lower.includes("vng") || lower.includes("zalo")) return "vng";
+  if (lower.includes("vinfast") || lower.includes("vingroup")) return "vinfast";
+  if (lower.includes("samsung")) return "samsung";
+  if (lower.includes("grab")) return "grab";
+  if (lower.includes("mbbank") || lower.includes("quân đội")) return "mbbank";
+  if (lower.includes("vietcombank")) return "vietcombank";
+  if (lower.includes("thế giới di động") || lower.includes("mwg") || lower.includes("bách hóa xanh") || lower.includes("điện máy xanh")) return "mwg";
+  if (lower.includes("highlands")) return "highlands";
+  if (lower.includes("unilever")) return "unilever";
+  if (lower.includes("tiki")) return "tiki";
+  if (lower.includes("honda")) return "honda";
+  if (lower.includes("vpbank")) return "vpbank";
+  if (lower.includes("pharmacity")) return "pharmacity";
+  return "";
+}
+
+function detectRegion(location: string = ""): "north" | "south" | "danang" | "hanoi" | "hcm" {
+  const lower = location.toLowerCase();
+  if (lower.includes("hà nội") || lower.includes("hanoi")) return "hanoi";
+  if (lower.includes("hồ chí minh") || lower.includes("hcm") || lower.includes("sài gòn")) return "hcm";
+  if (lower.includes("đà nẵng") || lower.includes("danang")) return "danang";
+  if (lower.includes("hải phòng") || lower.includes("quảng ninh") || lower.includes("bắc ninh")) return "north";
+  return "south";
+}
+
+function detectCategory(title: string = "", desc: string = ""): FeaturedJobItem["category"] {
+  const text = (title + " " + desc).toLowerCase();
+  if (text.includes("developer") || text.includes("engineer") || text.includes("ai") || text.includes("data") || text.includes("software") || text.includes("frontend") || text.includes("backend") || text.includes("it")) return "it";
+  if (text.includes("marketing") || text.includes("seo") || text.includes("content") || text.includes("brand")) return "marketing";
+  if (text.includes("sales") || text.includes("kinh doanh") || text.includes("bán hàng") || text.includes("tín dụng") || text.includes("ngân hàng")) return "sales";
+  if (text.includes("sản xuất") || text.includes("kỹ thuật") || text.includes("bảo dưỡng") || text.includes("cơ khí") || text.includes("qa/qc")) return "manufacturing";
+  if (text.includes("kho") || text.includes("vận hành") || text.includes("logistics") || text.includes("giao hàng") || text.includes("tài xế")) return "logistics";
+  if (text.includes("phục vụ") || text.includes("barista") || text.includes("nhà hàng") || text.includes("khách sạn")) return "hospitality";
+  if (text.includes("nhân sự") || text.includes("hr") || text.includes("tuyển dụng")) return "hr";
+  return "it";
+}
+
+function detectExperience(level?: string): FeaturedJobItem["experience"] {
+  if (!level) return "1to2";
+  if (level === "INTERN" || level === "FRESHER") return "none";
+  if (level === "JUNIOR" || level === "MID_LEVEL") return "1to2";
+  if (level === "SENIOR") return "3to5";
+  if (level === "LEAD" || level === "MANAGER") return "over5";
+  return "1to2";
+}
+
+function detectSalaryRange(min?: number, max?: number): FeaturedJobItem["salaryRange"] {
+  if (!min && !max) return "negotiable";
+  const effective = max || min || 0;
+  if (effective <= 15000000) return "under15";
+  if (effective <= 25000000) return "15to25";
+  if (effective <= 40000000) return "25to40";
+  return "over40";
+}
+
+function formatSalaryRange(min?: number, max?: number, curr: string = "VND"): string {
+  if (!min && !max) return "Thỏa thuận";
+  const minM = min ? Math.round(min / 1000000) : 0;
+  const maxM = max ? Math.round(max / 1000000) : 0;
+  if (minM > 0 && maxM > 0) return `${minM} - ${maxM} triệu`;
+  if (minM > 0) return `Từ ${minM} triệu`;
+  if (maxM > 0) return `Tới ${maxM} triệu`;
+  return "Cạnh tranh";
+}
+
+function formatPostedTime(dateStr?: string): string {
+  if (!dateStr) return "Mới đăng";
+  try {
+    const diffMs = Date.now() - new Date(dateStr).getTime();
+    const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+    if (diffHours < 1) return "Vừa xong";
+    if (diffHours < 24) return `${diffHours} giờ trước`;
+    const diffDays = Math.floor(diffHours / 24);
+    if (diffDays === 1) return "Hôm qua";
+    return `${diffDays} ngày trước`;
+  } catch {
+    return "Gần đây";
+  }
+}
+
 export function FeaturedJobsSection() {
   const router = useRouter();
   const { language, savedJobIds, toggleSaveJob } = useAppStore();
   const isVi = language === "vi";
+
+  // Live Real PostgreSQL Jobs
+  const [liveJobs, setLiveJobs] = useState<FeaturedJobItem[]>(FEATURED_JOBS_LIST);
+
+  useEffect(() => {
+    let isMounted = true;
+    listPublicJobsApi({ size: 100 })
+      .then((res) => {
+        if (!isMounted || !res || !res.content || res.content.length === 0) return;
+        const dbItems: FeaturedJobItem[] = res.content.map((bJob: BackendJobResponse) => {
+          const preset = FEATURED_JOBS_LIST.find((p) => p.id === bJob.id || p.title === bJob.title);
+          const brand = preset?.brand || detectBrandFromCompany(bJob.companyName);
+          const salaryStr = formatSalaryRange(bJob.salaryMin, bJob.salaryMax, bJob.salaryCurrency);
+          const region = detectRegion(bJob.location);
+          const category = preset?.category || detectCategory(bJob.title, bJob.description);
+          const exp = preset?.experience || detectExperience(bJob.jobLevel);
+          const salRange = preset?.salaryRange || detectSalaryRange(bJob.salaryMin, bJob.salaryMax);
+          const type = preset?.type || (bJob.jobLevel === "INTERN" || bJob.jobType === "PART_TIME" || (bJob.salaryMax && bJob.salaryMax <= 20000000) ? "general" : "office");
+
+          return {
+            id: bJob.id,
+            brand: brand || "default",
+            title: bJob.title,
+            company: bJob.companyName,
+            salary: salaryStr,
+            location: bJob.location || "Toàn quốc",
+            region,
+            type,
+            category,
+            salaryRange: salRange,
+            experience: exp,
+            badges: preset?.badges || ["HOT"],
+            aiScore: preset?.aiScore || 95,
+            skills: preset?.skills || ["Kỹ năng chuyên môn", "Giao tiếp", "Làm việc nhóm"],
+            benefits: preset?.benefits || ["Bảo hiểm sức khỏe", "Thưởng hiệu quả công việc", "Môi trường chuyên nghiệp"],
+            postedTime: formatPostedTime(bJob.createdAt),
+          };
+        });
+        setLiveJobs(dbItems);
+      })
+      .catch((err) => {
+        console.error("Failed to fetch live public jobs for homepage:", err);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   // Filter States
   const [officeTab, setOfficeTab] = useState<"office" | "general">("office");
@@ -757,9 +893,9 @@ export function FeaturedJobsSection() {
     }
   }, [filterCriterion, isVi]);
 
-  // Filter jobs by Tab and active filter chip
+  // Filter jobs by Tab and active filter chip (Live PostgreSQL Jobs)
   const filteredJobs = useMemo(() => {
-    return FEATURED_JOBS_LIST.filter((job) => {
+    return liveJobs.filter((job) => {
       // 1. Office vs General Tab
       if (job.type !== officeTab) return false;
 

@@ -26,4 +26,30 @@ public interface ApplicationRepository extends JpaRepository<Application, UUID> 
 
     @Query("SELECT a FROM Application a WHERE a.job.company.id = :companyId ORDER BY a.createdAt DESC")
     Page<Application> findByCompanyId(@Param("companyId") UUID companyId, Pageable pageable);
+
+    Page<Application> findByStatus(com.jobmatch.module.application.entity.ApplicationStatus status, Pageable pageable);
+
+    @Query("SELECT a FROM Application a " +
+           "JOIN a.candidate c " +
+           "JOIN c.user u " +
+           "JOIN a.job j " +
+           "LEFT JOIN j.company comp " +
+           "WHERE a.status = :status AND (" +
+           "LOWER(u.fullName) LIKE CONCAT('%', :search, '%') " +
+           "OR LOWER(j.title) LIKE CONCAT('%', :search, '%') " +
+           "OR LOWER(comp.name) LIKE CONCAT('%', :search, '%'))")
+    Page<Application> findByStatusAndSearch(@Param("status") com.jobmatch.module.application.entity.ApplicationStatus status,
+                                            @Param("search") String search,
+                                            Pageable pageable);
+
+    @Query("SELECT a FROM Application a " +
+           "JOIN a.candidate c " +
+           "JOIN c.user u " +
+           "JOIN a.job j " +
+           "LEFT JOIN j.company comp " +
+           "WHERE LOWER(u.fullName) LIKE CONCAT('%', :search, '%') " +
+           "OR LOWER(j.title) LIKE CONCAT('%', :search, '%') " +
+           "OR LOWER(comp.name) LIKE CONCAT('%', :search, '%')")
+    Page<Application> findBySearch(@Param("search") String search,
+                                   Pageable pageable);
 }

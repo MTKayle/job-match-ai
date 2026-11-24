@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { useAppStore } from "@/store/useAppStore";
 import { formatSalary } from "@/lib/utils";
+import { listPublicJobsApi } from "@/lib/api/job";
 
 // Official Brand Logos
 export const BRAND_LOGOS: Record<string, string> = {
@@ -275,17 +276,70 @@ export function RealtimeSearchDropdownContent({
 }) {
   const cleanQuery = query.toLowerCase().trim();
 
-  // Realtime Filtered Jobs
-  const filteredJobs = useMemo(() => {
-    if (!cleanQuery) return [];
-    return SEARCH_JOBS_POOL.filter((job) => {
-      const matchTitle = job.title.toLowerCase().includes(cleanQuery);
-      const matchCompany = job.company.toLowerCase().includes(cleanQuery);
-      const matchLocation = job.location.toLowerCase().includes(cleanQuery);
-      const matchSkills = job.skills.some((s) => s.toLowerCase().includes(cleanQuery));
-      return matchTitle || matchCompany || matchLocation || matchSkills;
-    }).slice(0, 5);
+  // Live PostgreSQL Jobs via Debounced API
+  const [dbJobs, setDbJobs] = useState<UnifiedSearchJob[]>([]);
+
+  useEffect(() => {
+    if (!cleanQuery) {
+      setDbJobs([]);
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      listPublicJobsApi({ keyword: cleanQuery, size: 8 })
+        .then((res) => {
+          if (!res?.content) return;
+          const mapped: UnifiedSearchJob[] = res.content.map((j) => {
+            const compLower = j.companyName.toLowerCase();
+            let brand = "shopee";
+            if (compLower.includes("momo")) brand = "momo";
+            else if (compLower.includes("fpt")) brand = "fpt";
+            else if (compLower.includes("viettel")) brand = "viettel";
+            else if (compLower.includes("techcombank")) brand = "techcombank";
+            else if (compLower.includes("vng")) brand = "vng";
+            else if (compLower.includes("vinfast")) brand = "vinfast";
+            else if (compLower.includes("samsung")) brand = "samsung";
+            else if (compLower.includes("grab")) brand = "grab";
+            else if (compLower.includes("mbbank")) brand = "mbbank";
+            else if (compLower.includes("vietcombank")) brand = "vietcombank";
+            else if (compLower.includes("vpbank")) brand = "vpbank";
+            else if (compLower.includes("mwg") || compLower.includes("thế giới di động")) brand = "mwg";
+            else if (compLower.includes("tiki")) brand = "tiki";
+
+            const minM = j.salaryMin ? Math.round(j.salaryMin / 1000000) : 0;
+            const maxM = j.salaryMax ? Math.round(j.salaryMax / 1000000) : 0;
+            const salaryStr = minM > 0 && maxM > 0 ? `${minM} - ${maxM} triệu` : minM > 0 ? `Từ ${minM} triệu` : "Thỏa thuận";
+
+            return {
+              id: j.id,
+              title: j.title,
+              company: j.companyName,
+              brand,
+              logo: BRAND_LOGOS[brand] || "/images/companies/shopee.svg",
+              salary: salaryStr,
+              location: j.location || "Toàn quốc",
+              workplaceType: j.jobType === "FULL_TIME" ? "Toàn thời gian" : "Linh hoạt",
+              skills: [j.jobLevel || "Kỹ năng chuyên môn"],
+              isHot: true,
+            };
+          });
+          setDbJobs(mapped);
+        })
+        .catch(() => {
+          // Fallback to local pool if network issue
+          const fallback = SEARCH_JOBS_POOL.filter((job) => {
+            const matchTitle = job.title.toLowerCase().includes(cleanQuery);
+            const matchCompany = job.company.toLowerCase().includes(cleanQuery);
+            return matchTitle || matchCompany;
+          }).slice(0, 5);
+          setDbJobs(fallback);
+        });
+    }, 200);
+
+    return () => clearTimeout(timer);
   }, [cleanQuery]);
+
+  const filteredJobs = dbJobs;
 
   // Realtime Filtered Companies
   const matchingCompanies = useMemo(() => {
@@ -306,9 +360,9 @@ export function RealtimeSearchDropdownContent({
   // Realtime Filtered Skills
   const matchingSkills = useMemo(() => {
     if (!cleanQuery) return [];
-    const allSkills = Array.from(new Set(SEARCH_JOBS_POOL.flatMap((j) => j.skills)));
+    const allSkills = Array.from(new Set(dbJobs.flatMap((j) => j.skills)));
     return allSkills.filter((s) => s.toLowerCase().includes(cleanQuery)).slice(0, 5);
-  }, [cleanQuery]);
+  }, [cleanQuery, dbJobs]);
 
   if (cleanQuery.length > 0) {
     // =========================================================================

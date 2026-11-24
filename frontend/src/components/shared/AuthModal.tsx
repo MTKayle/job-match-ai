@@ -88,7 +88,7 @@ export function AuthModal() {
   // Sync role with currentRole on open
   useEffect(() => {
     if (isAuthModalOpen) {
-      setSelectedRole(currentRole);
+      setSelectedRole(currentRole === "admin" ? "candidate" : currentRole);
       setErrorMsg("");
       setSuccessMsg("");
     }
@@ -107,15 +107,20 @@ export function AuthModal() {
 
   if (!isAuthModalOpen) return null;
 
-  const handleQuickLogin = (role: "candidate" | "recruiter") => {
+  const handleQuickLogin = (role: "candidate" | "recruiter" | "admin") => {
     login(role);
     setSuccessMsg(
-      role === "candidate"
+      role === "admin"
+        ? (isVi ? "Đăng nhập thành công với vai trò Quản trị viên (Admin)!" : "Logged in as Admin!")
+        : role === "candidate"
         ? (isVi ? "Đăng nhập thành công với vai trò Ứng viên!" : "Logged in as Candidate!")
         : (isVi ? "Đăng nhập thành công với vai trò Nhà tuyển dụng!" : "Logged in as Recruiter!")
     );
     setTimeout(() => {
       closeAuthModal();
+      if (role === "admin") {
+        router.push("/admin");
+      }
     }, 600);
   };
 
@@ -151,9 +156,11 @@ export function AuthModal() {
       setSuccessMsg(isVi ? "Đăng nhập thành công qua Backend!" : "Login successful via Backend!");
       setTimeout(() => {
         closeAuthModal();
-        if (result.role === "recruiter") {
+        if (result.role === "admin") {
+          router.push("/admin");
+        } else if (result.role === "recruiter") {
           router.push("/recruiter/jobs");
-        } else if (result.role === "candidate" && typeof window !== "undefined" && window.location.pathname.startsWith("/recruiter")) {
+        } else if (result.role === "candidate" && typeof window !== "undefined" && (window.location.pathname.startsWith("/recruiter") || window.location.pathname.startsWith("/admin"))) {
           router.push("/jobs");
         }
       }, 600);
@@ -320,24 +327,30 @@ export function AuthModal() {
                 Demo
               </span>
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-1.5">
               <button
                 type="button"
                 onClick={() => handleQuickLogin("candidate")}
-                className="px-2 py-1.5 bg-white hover:bg-emerald-50 text-[#009951] rounded-xl text-xs font-bold transition flex items-center justify-center gap-1 shadow-sm cursor-pointer text-center"
+                className="px-2 py-1.5 bg-white hover:bg-emerald-50 text-[#009951] rounded-xl text-[11px] font-bold transition flex items-center justify-center gap-1 shadow-sm cursor-pointer text-center"
                 title="Đăng nhập tài khoản Ứng viên demo"
               >
                 <span>{isVi ? "Ứng viên" : "Candidate"}</span>
-                <ArrowRight className="w-3 h-3 shrink-0" />
               </button>
               <button
                 type="button"
                 onClick={() => handleQuickLogin("recruiter")}
-                className="px-2 py-1.5 bg-white/15 hover:bg-white/25 text-white border border-white/25 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1 cursor-pointer text-center"
+                className="px-2 py-1.5 bg-white/15 hover:bg-white/25 text-white border border-white/25 rounded-xl text-[11px] font-bold transition flex items-center justify-center gap-1 cursor-pointer text-center"
                 title="Đăng nhập ngay vai trò Nhà tuyển dụng FPT Software"
               >
                 <span>{isVi ? "NTD (FPT)" : "Recruiter"}</span>
-                <ArrowRight className="w-3 h-3 shrink-0" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleQuickLogin("admin")}
+                className="px-2 py-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-black rounded-xl text-[11px] transition flex items-center justify-center gap-1 shadow-sm cursor-pointer text-center"
+                title="Đăng nhập tài khoản Quản trị viên hệ thống (Admin)"
+              >
+                <span>Admin</span>
               </button>
             </div>
           </div>

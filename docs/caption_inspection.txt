@@ -1,0 +1,17 @@
+Bảng 2.1: So sánh JobMatch AI với các nền tảng tuyển dụng hiện có | style=normal | align=CENTER (1)
+Hình 2.1: Sơ đồ phân tầng ngăn xếp công nghệ tổng thể (Technology Stack Overview) | style=normal | align=None
+Bảng 2.2: So sánh Next.js với giải pháp React SPA truyền thống (Vite/CRA) | style=normal | align=CENTER (1)
+Bảng 2.3: So sánh lựa chọn nền tảng Backend Core | style=normal | align=CENTER (1)
+Bảng 2.4: So sánh các Python Web Frameworks cho dịch vụ AI | style=normal | align=CENTER (1)
+Bảng 2.5: So sánh giữa Kiến trúc lưu trữ phân tách và Kiến trúc thống nhất (PostgreSQL + pgvector) | style=normal | align=CENTER (1)
+Hình 2.2: Luồng phối hợp nghiệp vụ giữa các dịch vụ trong kiến trúc phân tách | style=normal | align=None
+Bảng 1: users | style=normal | align=None
+Bảng 2: candidate_profiles | style=normal | align=None
+Bảng 3: candidate_skills | style=normal | align=None
+Bảng 4: cvs | style=normal | align=None
+Bảng 5: jobs | style=normal | align=None
+Bảng 6: applications | style=normal | align=None
+Bảng 7: cv_embeddings (Bảng Vector pgvector) | style=normal | align=None
+Bảng 8: match_results & application_matches | style=normal | align=None
+Bảng 9: candidate_job_insights (B2C Career Coach Cache) | style=normal | align=None
+Bảng 10: recruiter_application_screenings (B2B Recruiter Risk Vetting Cache) | style=normal | align=None

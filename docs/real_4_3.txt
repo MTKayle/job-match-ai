@@ -1,0 +1,52 @@
+Match at 226: Chương 4 – Thiết kế hệ thống (System Design): Trình bày thiết kế kiến trúc phân tán tổng thể (Polyglot Microservices), thiết kế đường ống xử lý trí tuệ nhân tạo (AI Pipeline), thiết kế cơ sở dữ liệu quan hệ kết hợp lưu trữ vector, thiết kế giao tiếp API giữa các dịch vụ và thiết kế giao diện người dùng (UI/UX).
+  226: Chương 4 – Thiết kế hệ thống (System Design): Trình bày thiết kế kiến trúc phân tán tổng thể (Polyglot Microservices), thiết kế đường ống xử lý trí tuệ nhân tạo (AI Pipeline), thiết kế cơ sở dữ liệu quan hệ kết hợp lưu trữ vector, thiết kế giao tiếp API giữa các dịch vụ và thiết kế giao diện người dùng (UI/UX).
+  227: Chương 5 – Phát triển và Kiểm thử (Development and Testing): Mô tả chi tiết quá trình hiện thực hóa các chức năng của website trên từng nền tảng công nghệ; xây dựng các kịch bản kiểm thử, thực hiện kiểm thử đơn vị, kiểm thử tích hợp và kiểm thử chức năng nhằm đảm bảo tính ổn định của hệ thống.
+  228: Chương 6 – Triển khai và Đánh giá (Deployment and Evaluation): Trình bày phương án đóng gói và triển khai hệ thống thông qua Docker; thực hiện đánh giá hiệu năng vận hành, độ chính xác của cơ chế so khớp AI và kết quả thu thập phản hồi từ người dùng thực nghiệm.
+  229: Chương 7 – Kết luận (Conclusion): Đánh giá tổng kết các kết quả mà dự án đã hoàn thành so với mục tiêu đề ra, nhìn nhận thẳng thắn các mặt hạn chế còn tồn tại và đề xuất hướng mở rộng, phát triển sản phẩm trong tương lai.
+  230: 
+  231: 
+  232: 
+  233: 
+  234: 
+  235: 
+  236: 
+  237: 
+  238: 
+  239: 
+  240: CHƯƠNG 2: CƠ SỞ LÝ THUYẾT (LITERATURE REVIEW)
+  241: 2.1 Các sản phẩm/công trình tương tự (Related Works)
+  242: Để định vị rõ nét giá trị và sự khác biệt của dự án JobMatch AI, nhóm em đã tiến hành khảo sát, phân tích các nền tảng tuyển dụng và hỗ trợ ứng viên phổ biến hiện nay trên thị trường trong nước và quốc tế.
+  243: 2.1.1 Khảo sát các sản phẩm tiêu biểu
+  244: 1. LinkedIn (Mạng xã hội nghề nghiệp và tuyển dụng toàn cầu)
+  245: Nhà phát triển: Microsoft Corporation.
+  246: Tính năng chính: Cho phép người dùng tạo hồ sơ năng lực cá nhân, kết nối mạng lưới nghề nghiệp; nhà tuyển dụng đăng tin tuyển dụng; hệ thống tự động gợi ý việc làm dựa trên thông tin hồ sơ và kỹ năng được gắn thẻ (Skills tag).
+  247: Công nghệ sử dụng: Kiến trúc phân tán quy mô lớn, thuật toán gợi ý học máy (Machine Learning Recommendation System), Graph Database.
+  248: Ưu điểm: Cơ sở dữ liệu người dùng và việc làm khổng lồ trên toàn thế giới; mạng lưới kết nối nghề nghiệp mạnh mẽ.
+  249: Nhược điểm: Cơ chế so khớp vẫn chủ yếu dựa trên các thẻ kỹ năng cố định hoặc từ khóa; không phân tích chi tiết khoảng cách kỹ năng (Skill Gap) cụ thể cho từng vị trí; không cung cấp môi trường luyện tập phỏng vấn tương tác cho ứng viên.
+  250: 2. HireVue (Nền tảng phỏng vấn và đánh giá nhân sự bằng AI)
+Match at 731: 4.3 Thiết kế giao diện người dùng (User Interface)
+  731: 4.3 Thiết kế giao diện người dùng (User Interface)
+  732: 
+  733: 4.4 Thiết kế các API và dịch vụ (API and Service Design)
+  734: 4.4.1 Nguyên tắc thiết kế API
+  735: Hệ thống tuân thủ nghiêm ngặt các tiêu chuẩn thiết kế kiến trúc 
+  736: Quy chuẩn định danh tài nguyên (Resource-oriented URLs): Sử dụng danh từ số nhiều, phân cấp rõ ràng (VD: /api/v1/jobs, /api/v1/applications/{id}).
+  737: 
+  738: Sử dụng đúng động từ HTTP (HTTP Verbs):
+  739: GET: Truy vấn dữ liệu (Idempotent, Safe).
+  740: POST: Tạo mới tài nguyên hoặc kích hoạt tác vụ tính toán phức tạp.
+  741: PUT: Cập nhật toàn bộ tài nguyên.
+  742: PATCH: Cập nhật cục bộ một phần tài nguyên (VD: cập nhật trạng thái đơn nộp).
+  743: DELETE: Xóa tài nguyên.
+  744: Mã trạng thái HTTP chuẩn mực (HTTP Status Codes): 200 OK, 201 Created, 204 No Content, 400 Bad Request, 401 Unauthorized, 403 Forbidden, 404 Not Found, 409 Conflict, 422 Unprocessable Entity, 500 Internal Server Error. 
+  745: 4.4.2 Mô hình truyền tải dữ liệu
+  746: Định dạng phản hồi thành công chuẩn (Success Envelope): 
+  747: {
+  748:   "success": true,
+  749:   "data": { ... },
+  750:   "message": "Operation completed successfully",
+  751:   "timestamp": "2026-10-23T02:05:02.966Z"
+  752: }
+  753: 
+  754:  Định dạng phản hồi lỗi chuẩn (RFC 7807 Problem Details): 
+  755: {

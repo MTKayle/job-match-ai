@@ -3,16 +3,18 @@
 import React from "react";
 import Link from "next/link";
 import { MatchBreakdown } from "@/types";
-import { Sparkles, CheckCircle2, AlertCircle, ArrowRight, BookOpen } from "lucide-react";
+import { Sparkles, CheckCircle2, AlertCircle, ArrowRight, BookOpen, RotateCw } from "lucide-react";
 
 interface MatchScoreCardProps {
   jobId: string;
   jobTitle: string;
   match: MatchBreakdown;
   onStartInterview?: () => void;
+  onRefresh?: () => void;
+  refreshing?: boolean;
 }
 
-export function MatchScoreCard({ jobId, jobTitle, match }: MatchScoreCardProps) {
+export function MatchScoreCard({ jobId, jobTitle, match, onRefresh, refreshing }: MatchScoreCardProps) {
   const getScoreBadge = (score: number) => {
     if (score >= 80) return { text: "Rất phù hợp", bg: "bg-emerald-500/20 text-emerald-300 border-emerald-500/30" };
     if (score >= 60) return { text: "Phù hợp cơ bản", bg: "bg-blue-500/20 text-blue-300 border-blue-500/30" };
@@ -39,13 +41,48 @@ export function MatchScoreCard({ jobId, jobTitle, match }: MatchScoreCardProps) 
             <p className="text-xs text-zinc-400">Kết quả so khớp tự động theo hồ sơ của bạn</p>
           </div>
         </div>
-        <div className="text-right">
-          <span className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold block">Overall Score</span>
-          <span className="text-2xl sm:text-3xl font-black text-white">{match.overallScore}%</span>
+        <div className="flex items-center gap-3">
+          <div className="text-right">
+            <span className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold block">Overall Score</span>
+            <span className="text-2xl sm:text-3xl font-black text-white">{match.overallScore}%</span>
+          </div>
+
+          {onRefresh && (
+            <button
+              type="button"
+              onClick={onRefresh}
+              disabled={refreshing}
+              className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-zinc-300 hover:text-white border border-white/10 transition cursor-pointer disabled:opacity-50"
+              title="Tính toán lại điểm so khớp AI mới nhất"
+            >
+              <RotateCw className={`w-4 h-4 ${refreshing ? "animate-spin text-amber-400" : ""}`} />
+            </button>
+          )}
         </div>
       </div>
 
       <div className="p-5 space-y-5">
+        {/* Sub-scores (Skill, Experience, Education) if available */}
+        {match.categoryScores && (
+          <div className="grid grid-cols-3 gap-2.5">
+            <div className="bg-zinc-50 border border-zinc-200/90 rounded-xl p-2.5 text-center">
+              <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block">Kỹ năng</span>
+              <span className="text-sm font-extrabold text-zinc-900">{match.categoryScores.skills}%</span>
+            </div>
+            <div className="bg-zinc-50 border border-zinc-200/90 rounded-xl p-2.5 text-center">
+              <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block">Kinh nghiệm</span>
+              <span className="text-sm font-extrabold text-zinc-900">{match.categoryScores.experience}%</span>
+            </div>
+            <div className="bg-zinc-50 border border-zinc-200/90 rounded-xl p-2.5 text-center">
+              <span className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider block">Học vấn</span>
+              <span className="text-sm font-extrabold text-zinc-900">
+                {match.categoryScores.education !== undefined && match.categoryScores.education !== null
+                  ? `${match.categoryScores.education}%`
+                  : "—"}
+              </span>
+            </div>
+          </div>
+        )}
         {/* AI Explanation Box */}
         <div className="bg-zinc-50 rounded-2xl p-4 sm:p-5 border border-zinc-200/90">
           <div className="flex items-center gap-2 text-xs font-bold text-zinc-900 mb-2">

@@ -1,0 +1,12 @@
+Table 0: rows=5, cols=2
+  Style: None
+  Row 0: ['BDT', 'Broadband Digital Terminal']
+  Row 1: ['ĐH TĐT', 'Trường Đại học Tôn Đức Thắng']
+Table 1: rows=7, cols=5
+  Style: None
+  Row 0: ['Tiêu chí so sánh', 'LinkedIn', 'TopCV', 'HireVue']
+  Row 1: ['Phương thức so khớp CV – JD', 'Từ khóa và thẻ kỹ năng', 'Tìm kiếm từ khóa trong nội dung', 'Đánh giá năng lực ứng viên']
+Table 2: rows=5, cols=4
+  Style: None
+  Row 0: ['Tiêu chuẩn kỹ thuật', 'React SPA (Vite / CRA)', 'Next.js (App Router / SSR)', 'Lợi thế đối với JobMatch AI']
+  Row 1: ['Cơ chế kết xuất', '100% Client-Side Rendering', 'Hybrid (SSR + SSG + CSR)', 'Tối ưu hóa FCP và trải nghiệm người dùng']

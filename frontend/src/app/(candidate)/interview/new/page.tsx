@@ -118,23 +118,6 @@ function InterviewSetupContent() {
   }, [jobs, searchQuery, selectedCategory]);
 
   const selectedJob = jobs.find((j) => j.id === selectedJobId) || jobs[0];
-  const selectedCv = cvs.find((c) => c.id === selectedCvId) || cvs[0];
-
-  const estimatedMatchScore = useMemo(() => {
-    if (practiceMode === "without_cv") return 78;
-    if (!selectedJob || !selectedCv) return 85;
-    const jobSkills = selectedJob.skillsRequired || [];
-    const cvSkills = selectedCv.extractedData?.skills || [];
-    if (jobSkills.length === 0 || cvSkills.length === 0) return 80;
-
-    const matchedCount = jobSkills.filter((js) =>
-      cvSkills.some((cs) => cs.toLowerCase().includes(js.toLowerCase()) || js.toLowerCase().includes(cs.toLowerCase()))
-    ).length;
-
-    const ratio = matchedCount / Math.max(jobSkills.length, 1);
-    const score = Math.round(68 + ratio * 28);
-    return Math.min(Math.max(score, 72), 96);
-  }, [selectedJob, selectedCv, practiceMode]);
 
   const handleStart = async () => {
     if (!selectedJobId) {
@@ -280,11 +263,10 @@ function InterviewSetupContent() {
                     <button
                       key={cat.id}
                       onClick={() => setSelectedCategory(cat.id)}
-                      className={`px-3 py-1 rounded-xl font-semibold whitespace-nowrap transition cursor-pointer ${
-                        selectedCategory === cat.id
+                      className={`px-3 py-1 rounded-xl font-semibold whitespace-nowrap transition cursor-pointer ${selectedCategory === cat.id
                           ? "bg-emerald-600 text-white shadow-sm shadow-emerald-600/25"
                           : "bg-white/80 text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200/60"
-                      }`}
+                        }`}
                     >
                       {cat.label}
                     </button>
@@ -310,11 +292,10 @@ function InterviewSetupContent() {
                       <div
                         key={j.id}
                         onClick={() => setSelectedJobId(j.id)}
-                        className={`p-3.5 rounded-2xl border cursor-pointer transition-all flex items-start justify-between gap-3 ${
-                          isSelected
+                        className={`p-3.5 rounded-2xl border cursor-pointer transition-all flex items-start justify-between gap-3 ${isSelected
                             ? "border-emerald-600 bg-emerald-50/60 ring-2 ring-emerald-500/20 shadow-xs"
                             : "border-slate-200/70 bg-white/70 hover:border-slate-300 hover:bg-slate-50/80"
-                        }`}
+                          }`}
                       >
                         <div className="flex items-start gap-3 min-w-0">
                           <img
@@ -356,11 +337,10 @@ function InterviewSetupContent() {
 
                         <div className="shrink-0 pt-1">
                           <div
-                            className={`w-5 h-5 rounded-full flex items-center justify-center transition ${
-                              isSelected
+                            className={`w-5 h-5 rounded-full flex items-center justify-center transition ${isSelected
                                 ? "bg-emerald-600 text-white shadow-xs"
                                 : "border-2 border-slate-300 bg-white"
-                            }`}
+                              }`}
                           >
                             {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
                           </div>
@@ -392,11 +372,10 @@ function InterviewSetupContent() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
                 <div
                   onClick={() => setPracticeMode("with_cv")}
-                  className={`p-4 rounded-2xl border cursor-pointer transition ${
-                    practiceMode === "with_cv"
+                  className={`p-4 rounded-2xl border cursor-pointer transition ${practiceMode === "with_cv"
                       ? "border-emerald-600 bg-emerald-50/60 ring-2 ring-emerald-500/20 shadow-xs"
                       : "border-slate-200/80 hover:border-slate-300 bg-white/70"
-                  }`}
+                    }`}
                 >
                   <div className="flex items-center gap-2 mb-1.5">
                     <FileCheck2 className="w-4 h-4 text-emerald-600" />
@@ -414,11 +393,10 @@ function InterviewSetupContent() {
 
                 <div
                   onClick={() => setPracticeMode("without_cv")}
-                  className={`p-4 rounded-2xl border cursor-pointer transition ${
-                    practiceMode === "without_cv"
+                  className={`p-4 rounded-2xl border cursor-pointer transition ${practiceMode === "without_cv"
                       ? "border-emerald-600 bg-emerald-50/60 ring-2 ring-emerald-500/20 shadow-xs"
                       : "border-slate-200/80 hover:border-slate-300 bg-white/70"
-                  }`}
+                    }`}
                 >
                   <div className="flex items-center gap-2 mb-1.5">
                     <UserX className="w-4 h-4 text-emerald-600" />
@@ -450,17 +428,15 @@ function InterviewSetupContent() {
                         <div
                           key={cv.id}
                           onClick={() => setSelectedCvId(cv.id)}
-                          className={`p-3.5 rounded-2xl border cursor-pointer transition-all flex items-start justify-between gap-3 ${
-                            isSelected
+                          className={`p-3.5 rounded-2xl border cursor-pointer transition-all flex items-start justify-between gap-3 ${isSelected
                               ? "border-emerald-600 bg-emerald-50/60 ring-2 ring-emerald-500/20 shadow-xs"
                               : "border-slate-200/80 bg-white/70 hover:border-slate-300 hover:bg-slate-50/70"
-                          }`}
+                            }`}
                         >
                           <div className="flex items-start gap-2.5 min-w-0">
                             <div
-                              className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-                                isSelected ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-700"
-                              }`}
+                              className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${isSelected ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-700"
+                                }`}
                             >
                               <FileText className="w-4 h-4" />
                             </div>
@@ -476,9 +452,8 @@ function InterviewSetupContent() {
                           </div>
                           <div className="shrink-0 pt-0.5">
                             <div
-                              className={`w-4 h-4 rounded-full flex items-center justify-center transition ${
-                                isSelected ? "bg-emerald-600 text-white" : "border-2 border-slate-300 bg-white"
-                              }`}
+                              className={`w-4 h-4 rounded-full flex items-center justify-center transition ${isSelected ? "bg-emerald-600 text-white" : "border-2 border-slate-300 bg-white"
+                                }`}
                             >
                               {isSelected && <Check className="w-2.5 h-2.5 stroke-[3]" />}
                             </div>
@@ -549,11 +524,10 @@ function InterviewSetupContent() {
                         key={item.id}
                         type="button"
                         onClick={() => setLanguage(item.id as InterviewLanguage)}
-                        className={`p-3 rounded-2xl border text-left transition cursor-pointer ${
-                          isSelected
+                        className={`p-3 rounded-2xl border text-left transition cursor-pointer ${isSelected
                             ? "bg-emerald-600 text-white border-emerald-600 shadow-md shadow-emerald-600/25 ring-2 ring-emerald-500/20"
                             : "bg-white/80 text-slate-700 border-slate-200/80 hover:bg-slate-100"
-                        }`}
+                          }`}
                       >
                         <span className="font-bold text-xs block">{item.label}</span>
                         <span className={`text-[10px] block mt-0.5 ${isSelected ? "text-emerald-100" : "text-slate-400"}`}>
@@ -629,10 +603,6 @@ function InterviewSetupContent() {
                     <span className="font-semibold text-white">
                       {language === "vi" ? "Tiếng Việt" : "English"}
                     </span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs pt-1.5 border-t border-white/10">
-                    <span className="text-slate-400">Độ phù hợp sơ bộ:</span>
-                    <span className="font-extrabold text-emerald-400">~{estimatedMatchScore}%</span>
                   </div>
                 </div>
               </div>

@@ -1,4 +1,4 @@
-export type UserRole = "candidate" | "recruiter";
+export type UserRole = "candidate" | "recruiter" | "admin";
 
 export type WorkplaceType = "On-site" | "Hybrid" | "Remote";
 export type EmploymentType = "Full-time" | "Part-time" | "Contract" | "Internship";
@@ -308,7 +308,7 @@ export interface RecruiterUser {
 
 export interface AppNotification {
   id: string;
-  recipientRole: "candidate" | "recruiter" | "all";
+  recipientRole: "candidate" | "recruiter" | "admin" | "all";
   type: "application_received" | "status_updated" | "match_ready" | "system";
   title: string;
   desc: string;
@@ -324,3 +324,137 @@ export interface AppNotification {
 
 export * from "./interview";
 
+export interface AdminStats {
+  totalUsers: number;
+  totalCandidates: number;
+  totalRecruiters: number;
+  totalAdmins: number;
+  candidateCount?: number;
+  recruiterCount?: number;
+  adminCount?: number;
+  activeUsers: number;
+  totalJobs: number;
+  publishedJobs: number;
+  draftJobs: number;
+  closedJobs: number;
+  totalApplications: number;
+  totalCompanies: number;
+  averageMatchScore: number;
+  recentActivities?: {
+    id: string;
+    type: string;
+    title: string;
+    description: string;
+    timestamp: string;
+  }[];
+}
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  fullName: string;
+  role: UserRole;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+  detail?: string;
+}
+
+export interface AdminJob {
+  id: string;
+  title: string;
+  companyId?: string;
+  companyName: string;
+  createdByName?: string;
+  createdByEmail?: string;
+  location?: string;
+  jobType?: string;
+  jobLevel?: string;
+  salaryMin?: number;
+  salaryMax?: number;
+  salaryCurrency?: string;
+  status: "DRAFT" | "PUBLISHED" | "CLOSED" | "ARCHIVED";
+  isActive: boolean;
+  applicantCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminCompany {
+  id: string;
+  name: string;
+  website?: string;
+  description?: string;
+  totalJobs: number;
+  activeJobs: number;
+  isVerified?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminApplication {
+  id: string;
+  candidateId?: string;
+  candidateName: string;
+  candidateEmail: string;
+  jobId?: string;
+  jobTitle: string;
+  companyId?: string;
+  companyName: string;
+  status: "APPLIED" | "SCREENING" | "SHORTLISTED" | "INTERVIEW" | "ACCEPTED" | "REJECTED";
+  isLocked: boolean;
+  matchScore: number;
+  matchedSkills: string[];
+  missingSkills: string[];
+  cvOriginalName?: string;
+  cvId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminUserProfile {
+  userId: string;
+  email: string;
+  fullName: string;
+  role: UserRole;
+  isActive: boolean;
+  createdAt: string;
+  candidateProfileId?: string;
+  headline?: string;
+  location?: string;
+  summary?: string;
+  phone?: string;
+  skills?: string[];
+  experiences?: {
+    title: string;
+    companyName: string;
+    startedOn?: string;
+    endedOn?: string;
+    description?: string;
+  }[];
+  educations?: {
+    institution: string;
+    degree?: string;
+    fieldOfStudy?: string;
+    startedOn?: string;
+    endedOn?: string;
+  }[];
+  cvs?: {
+    id: string;
+    originalFilename: string;
+    createdAt?: string;
+  }[];
+  recruiterProfileId?: string;
+  companyId?: string;
+  companyName?: string;
+  companyWebsite?: string;
+  companyDescription?: string;
+  totalJobsPosted?: number;
+}
+
+export interface AdminSkillMarket {
+  skillName: string;
+  category: string;
+  demandJobCount: number;
+  supplyCandidateCount: number;
+}

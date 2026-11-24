@@ -45,8 +45,15 @@ interface AppState {
 
   candidate: CandidateUser;
   recruiter: RecruiterUser;
+  admin: {
+    id: string;
+    name: string;
+    email: string;
+    avatar: string;
+  };
   updateCandidate: (data: Partial<CandidateUser>) => void;
   updateRecruiter: (data: Partial<RecruiterUser>) => void;
+  updateAdmin: (data: Partial<{ id: string; name: string; email: string; avatar: string }>) => void;
 
   savedJobIds: string[];
   toggleSaveJob: (jobId: string) => void;
@@ -398,7 +405,7 @@ export const useAppStore = create<AppState>((set, get) => ({
           set({ notifications: [], unreadNotificationCount: 0 });
           return;
         }
-      } else {
+      } else if (role === "candidate") {
         const res = await listCandidateApplicationsApi({ size: 30 });
         if (res && res.content && Array.isArray(res.content)) {
           const candNotifs: AppNotification[] = res.content.map((app) => {
@@ -468,11 +475,21 @@ export const useAppStore = create<AppState>((set, get) => ({
             }
           : state.recruiter;
 
+      const updatedAdmin =
+        targetRole === "admin" && customUser
+          ? {
+              ...state.admin,
+              name: customUser.name || state.admin.name,
+              email: customUser.email || state.admin.email,
+            }
+          : state.admin;
+
       return {
         isAuthenticated: true,
         currentRole: targetRole,
         candidate: updatedCandidate,
         recruiter: updatedRecruiter,
+        admin: updatedAdmin,
         isAuthModalOpen: false,
       };
     }),
@@ -521,6 +538,12 @@ export const useAppStore = create<AppState>((set, get) => ({
           companyLogo: "",
           companyWebsite: "",
         },
+        admin: {
+          id: "",
+          name: "",
+          email: "",
+          avatar: "",
+        },
       });
     }
   },
@@ -558,7 +581,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     try {
       set({ isLoadingAuth: true });
       const user = await getMeApi();
-      const role: UserRole = user.role.toLowerCase() === "recruiter" ? "recruiter" : "candidate";
+      const roleLower = user.role.toLowerCase();
+      const role: UserRole = roleLower === "admin" ? "admin" : roleLower === "recruiter" ? "recruiter" : "candidate";
 
       // If candidate, attempt fetching backend profile
       let candProfile: any = null;
@@ -632,6 +656,15 @@ export const useAppStore = create<AppState>((set, get) => ({
           role === "recruiter"
             ? { ...state.recruiter, id: user.id, name: user.fullName, email: user.email }
             : state.recruiter,
+        admin:
+          role === "admin"
+            ? {
+                id: user.id,
+                name: user.fullName,
+                email: user.email,
+                avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(user.fullName || "Admin")}&background=4F46E5&color=fff`,
+              }
+            : state.admin,
       }));
 
       // If candidate, attempt fetching backend CVs
@@ -667,7 +700,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     try {
       set({ isLoadingAuth: true, authError: null });
       const res = await loginApi({ email, password });
-      const role: UserRole = res.user.role.toLowerCase() === "recruiter" ? "recruiter" : "candidate";
+      const roleLower = res.user.role.toLowerCase();
+      const role: UserRole = roleLower === "admin" ? "admin" : roleLower === "recruiter" ? "recruiter" : "candidate";
 
       let candProfile: any = null;
       if (role === "candidate") {
@@ -747,6 +781,15 @@ export const useAppStore = create<AppState>((set, get) => ({
                   `https://ui-avatars.com/api/?name=${encodeURIComponent(res.user.fullName || "Recruiter")}&background=0D8ABC&color=fff`,
               }
             : state.recruiter,
+        admin:
+          role === "admin"
+            ? {
+                id: res.user.id,
+                name: res.user.fullName,
+                email: res.user.email,
+                avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(res.user.fullName || "Admin")}&background=4F46E5&color=fff`,
+              }
+            : state.admin,
       }));
 
       if (role === "candidate") {
@@ -785,7 +828,16 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   switchDemoRole: async (role) => {
+    if (role === "admin") {
+      try {
+        const res = await get().loginWithApi("admin@jobmatch.ai", "AdminPassword123!");
+        if (res.success) return { success: true };
+      } catch (e) {
+        console.warn("Auto-login admin with backend failed:", e);
+      }
+    }
     get().setRole(role);
+    set({ isAuthenticated: true });
     return { success: true };
   },
 
@@ -906,6 +958,18 @@ export const useAppStore = create<AppState>((set, get) => ({
       recruiter: { ...state.recruiter, ...data },
     })),
 
+  admin: {
+    id: "admin-master",
+    name: "Quản trị viên Hệ thống",
+    email: "admin@jobmatch.ai",
+    avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
+  },
+
+  updateAdmin: (data) =>
+    set((state) => ({
+      admin: { ...state.admin, ...data },
+    })),
+
   savedJobIds: getInitialSavedJobs(),
   toggleSaveJob: (jobId) =>
     set((state) => {
@@ -943,6 +1007,11 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   syncAppliedJobs: async () => {
     try {
+      const role = get().currentRole;
+      if (role !== "candidate") {
+        set({ appliedJobIds: [] });
+        return;
+      }
       const token = typeof window !== "undefined" ? localStorage.getItem("jobmatch_access_token") : null;
       if (!token) {
         set({ appliedJobIds: [] });
@@ -1013,37 +1082,12 @@ export const useAppStore = create<AppState>((set, get) => ({
         backendConnected: true,
       }));
       return { success: true, cv: newCv };
-    } catch {
-      // Seamless fallback when backend is offline or mock mode
-      const newCv: CV = {
-        id: `cv-${Date.now()}`,
-        candidateId: get().candidate.id,
-        title: file.name.replace(/\.pdf$/i, "") || "CV Mới Tải Lên",
-        fileName: file.name,
-        fileSize: `${(file.size / (1024 * 1024)).toFixed(1)} MB` || "1.2 MB",
-        uploadedAt: new Date().toISOString(),
-        isPrimary: get().cvs.length === 0,
-        pdfUrl: localPdfUrl,
-        source: "upload",
-        extractedData: {
-          fullName: get().candidate.name || "Ứng viên",
-          email: get().candidate.email || "",
-          phone: get().candidate.phone || "",
-          title: get().candidate.title || "Ứng viên",
-          location: get().candidate.location || "Việt Nam",
-          summary: get().candidate.bio || "Hồ sơ đã được lưu trữ trên hệ thống JobMatch AI.",
-          skills: [],
-          experience: [],
-          education: [],
-          certifications: [],
-          languages: ["Tiếng Việt"],
-        },
+    } catch (err: any) {
+      console.error("CV upload failed:", err);
+      return {
+        success: false,
+        error: err?.message || "Không thể tải file CV lên hệ thống. Vui lòng thử lại sau.",
       };
-
-      set((state) => ({
-        cvs: [newCv, ...state.cvs],
-      }));
-      return { success: true, cv: newCv };
     }
   },
 
