@@ -73,6 +73,15 @@ export function saveTokens(accessToken: string, refreshToken?: string) {
   if (refreshToken) {
     localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
   }
+
+  // Also sync role-specific keys so role-aware requests (interviews, profile, etc.) use the refreshed token
+  const activeRole = (localStorage.getItem(ACTIVE_ROLE_KEY) as "candidate" | "recruiter") || "candidate";
+  const accessKey = activeRole === "recruiter" ? RECRUITER_ACCESS_TOKEN_KEY : CANDIDATE_ACCESS_TOKEN_KEY;
+  const refreshKey = activeRole === "recruiter" ? RECRUITER_REFRESH_TOKEN_KEY : CANDIDATE_REFRESH_TOKEN_KEY;
+  localStorage.setItem(accessKey, accessToken);
+  if (refreshToken) {
+    localStorage.setItem(refreshKey, refreshToken);
+  }
 }
 
 export function saveRoleTokens(
@@ -140,6 +149,7 @@ export function determineRequiredRole(endpoint: string): "candidate" | "recruite
 
 let isRefreshing = false;
 let refreshSubscribers: ((token: string | null) => void)[] = [];
+let refreshPromise: Promise<string | null> | null = null;
 
 function subscribeTokenRefresh(cb: (token: string | null) => void) {
   refreshSubscribers.push(cb);
@@ -154,28 +164,41 @@ async function refreshAccessToken(): Promise<string | null> {
   const refreshToken = getStoredRefreshToken();
   if (!refreshToken) return null;
 
-  try {
-    const res = await fetch(`${API_BASE_URL}/api/v1/auth/refresh`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refreshToken }),
-    });
-
-    if (!res.ok) {
-      clearStoredTokens();
-      return null;
-    }
-
-    const data = await res.json();
-    if (data.accessToken) {
-      saveTokens(data.accessToken, data.refreshToken);
-      return data.accessToken;
-    }
-    return null;
-  } catch {
-    clearStoredTokens();
-    return null;
+  if (refreshPromise) {
+    return refreshPromise;
   }
+
+  refreshPromise = (async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/v1/auth/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ refreshToken: refreshToken || "" }),
+      });
+
+      if (!res.ok) {
+        if (res.status === 401 || res.status === 403) {
+          clearStoredTokens();
+        }
+        return null;
+      }
+
+      const data = await res.json();
+      if (data.accessToken) {
+        saveTokens(data.accessToken, data.refreshToken);
+        return data.accessToken;
+      }
+      return null;
+    } catch (networkErr) {
+      console.warn("[Auth] Token refresh network failure:", networkErr);
+      return null;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+
+  return refreshPromise;
 }
 
 interface RequestOptions extends RequestInit {
@@ -225,6 +248,7 @@ export async function apiClient<T>(endpoint: string, options: RequestOptions = {
     response = await fetch(url, {
       ...customConfig,
       headers: requestHeaders,
+      credentials: "include",
       body,
     });
   } catch (networkErr: unknown) {
@@ -245,6 +269,7 @@ export async function apiClient<T>(endpoint: string, options: RequestOptions = {
         const retryRes = await fetch(url, {
           ...customConfig,
           headers: requestHeaders,
+          credentials: "include",
           body,
         });
         if (!retryRes.ok) {
@@ -266,6 +291,7 @@ export async function apiClient<T>(endpoint: string, options: RequestOptions = {
             const retryRes = await fetch(url, {
               ...customConfig,
               headers: requestHeaders,
+              credentials: "include",
               body,
             });
             if (!retryRes.ok) {

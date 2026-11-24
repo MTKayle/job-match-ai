@@ -53,8 +53,8 @@ spring:
 app:
   jwt:
     secret: ${JWT_SECRET_KEY:replace-with-a-long-random-secret-at-least-32-characters-jobmatch-ai}
-    access-token-expiry-minutes: 15
-    refresh-token-expiry-days: 14
+    access-token-expiry-minutes: ${JWT_ACCESS_EXPIRY_MINUTES:120}
+    refresh-token-expiry-days: ${JWT_REFRESH_EXPIRY_DAYS:14}
 
   ai-service:
     base-url: ${AI_SERVICE_URL:http://localhost:8201}
