@@ -84,6 +84,7 @@ class LiveS2SProvider(VoiceProvider):
         self._awaiting_decision_turn: int = -1
         self._fallback_executed_for_turn: int = -1
         self._last_fallback_directive: str = ""
+        self._is_finalizing: bool = False
 
     @property
     def is_active(self) -> bool:
@@ -430,6 +431,9 @@ class LiveS2SProvider(VoiceProvider):
 
     async def complete_session(self) -> dict[str, Any] | None:
         """Evaluate and finalize session upon client COMPLETE request."""
+        if hasattr(self, "_completed_report") and self._completed_report is not None:
+            return self._completed_report
+
         if self._tracker is not None:
             await self._tracker.flush_ai_transcript()
             await self._tracker.flush_candidate_transcript()
@@ -437,6 +441,7 @@ class LiveS2SProvider(VoiceProvider):
         if self.context is not None:
             evaluator = InterviewEvaluator()
             report = await evaluator.evaluate_session(self.context.db_session_id)
+            self._completed_report = report
             return report
         return None
 
@@ -956,21 +961,29 @@ class LiveS2SProvider(VoiceProvider):
 
                     # If interview reached COMPLETED stage and AI has finished speaking the closing remarks, finalize session!
                     if self.context_manager is not None and self.context_manager.is_completed:
-                        logger.info(
-                            "Session %s reached COMPLETED stage and AI completed closing speech. Finalizing interview report.",
-                            self.context.session_id if self.context else "",
-                        )
-                        report = await self.complete_session()
-                        if self._on_event is not None and report:
-                            await self._on_event(VoiceEvent(
-                                type=VoiceEventType.SESSION_COMPLETED,
-                                data={
-                                    "type": "SESSION_COMPLETED",
-                                    "overallScore": report.get("overall_score", 0.0),
-                                    "verdict": report.get("verdict", "REJECT"),
-                                    "report": report,
-                                },
-                            ))
+                        if not self._is_finalizing:
+                            self._is_finalizing = True
+                            logger.info(
+                                "Session %s reached COMPLETED stage and AI completed closing speech. Finalizing interview report.",
+                                self.context.session_id if self.context else "",
+                            )
+                            if self._on_event is not None:
+                                await self._on_event(VoiceEvent(
+                                    type="SESSION_FINALIZING",
+                                    data={"type": "SESSION_FINALIZING", "stage": "COMPLETED"},
+                                ))
+
+                            report = await self.complete_session()
+                            if self._on_event is not None and report:
+                                await self._on_event(VoiceEvent(
+                                    type=VoiceEventType.SESSION_COMPLETED,
+                                    data={
+                                        "type": "SESSION_COMPLETED",
+                                        "overallScore": report.get("overall_score", 0.0),
+                                        "verdict": report.get("verdict", "REJECT"),
+                                        "report": report,
+                                    },
+                                ))
 
         except (asyncio.CancelledError, WebSocketDisconnect):
             pass

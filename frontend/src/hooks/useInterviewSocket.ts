@@ -22,6 +22,7 @@ export interface InterviewSocketOptions {
   enabled?: boolean;
   onAiAudioChunk?: (chunk: ArrayBuffer, responseId?: string) => void;
   onInterrupt?: () => void;
+  onSessionFinalizing?: () => void;
   onSessionCompleted?: (report?: RubricEvaluationReport, score?: number, verdict?: InterviewVerdict) => void;
   onError?: (errorMsg: string) => void;
   // Protocol v2 optional callbacks
@@ -78,6 +79,7 @@ export function useInterviewSocket({
   enabled = true,
   onAiAudioChunk,
   onInterrupt,
+  onSessionFinalizing,
   onSessionCompleted,
   onError,
   onSessionReady,
@@ -111,6 +113,7 @@ export function useInterviewSocket({
   // Callbacks refs updated in useEffect to satisfy React 19 rules-of-hooks
   const onAiAudioChunkRef = useRef(onAiAudioChunk);
   const onInterruptRef = useRef(onInterrupt);
+  const onSessionFinalizingRef = useRef(onSessionFinalizing);
   const onSessionCompletedRef = useRef(onSessionCompleted);
   const onErrorRef = useRef(onError);
   const onSessionReadyRef = useRef(onSessionReady);
@@ -125,6 +128,7 @@ export function useInterviewSocket({
   useEffect(() => {
     onAiAudioChunkRef.current = onAiAudioChunk;
     onInterruptRef.current = onInterrupt;
+    onSessionFinalizingRef.current = onSessionFinalizing;
     onSessionCompletedRef.current = onSessionCompleted;
     onErrorRef.current = onError;
     onSessionReadyRef.current = onSessionReady;
@@ -138,6 +142,7 @@ export function useInterviewSocket({
   }, [
     onAiAudioChunk,
     onInterrupt,
+    onSessionFinalizing,
     onSessionCompleted,
     onError,
     onSessionReady,
@@ -516,6 +521,14 @@ export function useInterviewSocket({
               setCurrentAiStream("");
               if (onInterruptRef.current) {
                 onInterruptRef.current();
+              }
+              break;
+
+            case "SESSION_FINALIZING":
+              setIsThinking(false);
+              setCurrentState("COMPLETED");
+              if (onSessionFinalizingRef.current) {
+                onSessionFinalizingRef.current();
               }
               break;
 

@@ -134,6 +134,7 @@ export type WsServerMessageType =
   | "CANDIDATE_TRANSCRIPT"
   | "INTERRUPT"
   | "SESSION_COMPLETED"
+  | "SESSION_FINALIZING"
   | "PING"
   | "PONG"
   | "ERROR"

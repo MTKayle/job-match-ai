@@ -269,7 +269,8 @@ export function useVAD(
   config: VADConfig = {}
 ): UseVADReturn {
   const [isSpeaking, setIsSpeaking] = useState(false);
-  const [vadState, setVadState] = useState<VADState>({
+  const isSpeakingRef = useRef(false);
+  const vadStateRef = useRef<VADState>({
     isSpeaking: false,
     rms: 0,
     zcr: 0,
@@ -287,10 +288,12 @@ export function useVAD(
     engineRef.current = new VADEngine(
       {
         onSpeechStarted: (rms) => {
+          isSpeakingRef.current = true;
           setIsSpeaking(true);
           callbacksRef.current.onSpeechStarted?.(rms);
         },
         onSpeechEnded: (reason) => {
+          isSpeakingRef.current = false;
           setIsSpeaking(false);
           callbacksRef.current.onSpeechEnded?.(reason);
         },
@@ -318,34 +321,42 @@ export function useVAD(
 
   const resetVAD = useCallback(() => {
     engineRef.current?.reset();
+    isSpeakingRef.current = false;
     setIsSpeaking(false);
-    setVadState({
+    vadStateRef.current = {
       isSpeaking: false,
       rms: 0,
       zcr: 0,
       speechDurationMs: 0,
       silenceDurationMs: 0,
-    });
+    };
   }, []);
 
   const forceSpeechEnd = useCallback(() => {
     engineRef.current?.forceSpeechEnd();
+    isSpeakingRef.current = false;
     setIsSpeaking(false);
-    setVadState({
+    vadStateRef.current = {
       isSpeaking: false,
       rms: 0,
       zcr: 0,
       speechDurationMs: 0,
       silenceDurationMs: 0,
-    });
+    };
   }, []);
 
+  // Highly optimized processAudioChunk: does NOT cause state churn 24 times/second
   const processAudioChunk = useCallback((pcmData: Int16Array) => {
     if (!engineRef.current) return;
     engineRef.current.processChunk(pcmData);
     const st = engineRef.current.state;
-    setIsSpeaking(st.isSpeaking);
-    setVadState(st);
+    vadStateRef.current = st;
+
+    // Only trigger React state update if speaking status actually flipped
+    if (st.isSpeaking !== isSpeakingRef.current) {
+      isSpeakingRef.current = st.isSpeaking;
+      setIsSpeaking(st.isSpeaking);
+    }
   }, []);
 
   // Cleanup on unmount
@@ -357,7 +368,7 @@ export function useVAD(
 
   return {
     isSpeaking,
-    state: vadState,
+    state: vadStateRef.current,
     processAudioChunk,
     resetVAD,
     forceSpeechEnd,

@@ -23,6 +23,7 @@ export function useAudioPlayer(targetSampleRate = 24000): AudioPlayerState {
   const analyserNodeRef = useRef<AnalyserNode | null>(null);
   const nextPlayTimeRef = useRef<number>(0);
   const activeSourcesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
+  const sourceEndTimesRef = useRef<Map<AudioBufferSourceNode, number>>(new Map());
   const cancelledResponseIdsRef = useRef<Set<string>>(new Set());
   // A PCM stream must accumulate a small lead before its first source starts.
   // Otherwise jitter between the first model chunks produces audible gaps.
@@ -62,7 +63,8 @@ export function useAudioPlayer(targetSampleRate = 24000): AudioPlayerState {
 
         if (timestamp - lastLevelUpdate >= 66) {
           lastLevelUpdate = timestamp;
-          setAudioLevel(normalized);
+          const targetLevel = normalized < 0.02 ? 0 : normalized;
+          setAudioLevel((prev) => (prev === 0 && targetLevel === 0 ? 0 : targetLevel));
         }
 
         // Check if anything is still active
@@ -96,6 +98,7 @@ export function useAudioPlayer(targetSampleRate = 24000): AudioPlayerState {
       }
     });
     activeSourcesRef.current.clear();
+    sourceEndTimesRef.current.clear();
     startupPcmRef.current.clear();
     startupPcmBytesRef.current.clear();
     startedPcmResponsesRef.current.clear();
@@ -159,6 +162,19 @@ export function useAudioPlayer(targetSampleRate = 24000): AudioPlayerState {
             return;
           }
 
+          const now = ctx.currentTime;
+
+          // Self-pruning leak prevention: Disconnect and purge any sources that have completed
+          sourceEndTimesRef.current.forEach((endTime, s) => {
+            if (now > endTime + 0.1) {
+              try {
+                s.disconnect();
+              } catch {}
+              activeSourcesRef.current.delete(s);
+              sourceEndTimesRef.current.delete(s);
+            }
+          });
+
           const source = ctx.createBufferSource();
           source.buffer = audioBuffer;
 
@@ -168,17 +184,18 @@ export function useAudioPlayer(targetSampleRate = 24000): AudioPlayerState {
             source.connect(ctx.destination);
           }
 
-          const now = ctx.currentTime;
-            if (nextPlayTimeRef.current > 0 && nextPlayTimeRef.current < now) {
-              console.warn(
-                `[Audio] PCM underrun: stream was late by ${((now - nextPlayTimeRef.current) * 1000).toFixed(0)} ms`
-              );
-            }
+          if (nextPlayTimeRef.current > 0 && nextPlayTimeRef.current < now) {
+            console.warn(
+              `[Audio] PCM underrun: stream was late by ${((now - nextPlayTimeRef.current) * 1000).toFixed(0)} ms`
+            );
+          }
           const scheduledTime = Math.max(now + 0.02, nextPlayTimeRef.current);
           source.start(scheduledTime);
 
-          nextPlayTimeRef.current = scheduledTime + audioBuffer.duration;
+          const endTime = scheduledTime + audioBuffer.duration;
+          nextPlayTimeRef.current = endTime;
           activeSourcesRef.current.add(source);
+          sourceEndTimesRef.current.set(source, endTime);
           setIsPlaying(true);
 
           source.onended = () => {
@@ -186,6 +203,7 @@ export function useAudioPlayer(targetSampleRate = 24000): AudioPlayerState {
               source.disconnect();
             } catch {}
             activeSourcesRef.current.delete(source);
+            sourceEndTimesRef.current.delete(source);
             if (activeSourcesRef.current.size === 0) {
               setIsPlaying(false);
             }

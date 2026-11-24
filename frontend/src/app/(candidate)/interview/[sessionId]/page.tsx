@@ -119,6 +119,11 @@ export default function LiveInterviewSessionPage({
     onAiResponseInterrupted: (responseId) => {
       audioPlayer.cancelResponse(responseId);
     },
+    onSessionFinalizing: () => {
+      setIsEvaluating(true);
+      stopRecording();
+      audioPlayer.stopImmediately();
+    },
     onSessionCompleted: (report) => {
       setIsEvaluating(false);
       setEvaluationTimeoutWarning(false);
