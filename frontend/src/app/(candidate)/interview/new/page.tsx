@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAppStore } from "@/store/useAppStore";
 import { listPublicJobsApi } from "@/lib/api/job";
-import { getJobMatchApi } from "@/lib/api/match";
 import { adaptBackendJob } from "@/lib/adapters/jobAdapter";
 import { createInterviewSessionApi } from "@/lib/api/interview";
 import { resolveCompanyLogo } from "@/components/shared/RealtimeSearch";
@@ -119,23 +118,6 @@ function InterviewSetupContent() {
   }, [jobs, searchQuery, selectedCategory]);
 
   const selectedJob = jobs.find((j) => j.id === selectedJobId) || jobs[0];
-  const selectedCv = cvs.find((c) => c.id === selectedCvId) || cvs[0];
-
-  const estimatedMatchScore = useMemo(() => {
-    if (practiceMode === "without_cv") return 78;
-    if (!selectedJob || !selectedCv) return 85;
-    const jobSkills = selectedJob.skillsRequired || [];
-    const cvSkills = selectedCv.extractedData?.skills || [];
-    if (jobSkills.length === 0 || cvSkills.length === 0) return 80;
-
-    const matchedCount = jobSkills.filter((js) =>
-      cvSkills.some((cs) => cs.toLowerCase().includes(js.toLowerCase()) || js.toLowerCase().includes(cs.toLowerCase()))
-    ).length;
-
-    const ratio = matchedCount / Math.max(jobSkills.length, 1);
-    const score = Math.round(68 + ratio * 28);
-    return Math.min(Math.max(score, 72), 96);
-  }, [selectedJob, selectedCv, practiceMode]);
 
   const handleStart = async () => {
     if (!selectedJobId) {
@@ -621,10 +603,6 @@ function InterviewSetupContent() {
                     <span className="font-semibold text-white">
                       {language === "vi" ? "Tiếng Việt" : "English"}
                     </span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs pt-1.5 border-t border-white/10">
-                    <span className="text-slate-400">Độ phù hợp sơ bộ:</span>
-                    <span className="font-extrabold text-emerald-400">~{estimatedMatchScore}%</span>
                   </div>
                 </div>
               </div>
