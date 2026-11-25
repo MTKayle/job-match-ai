@@ -57,6 +57,7 @@ class ApplicationServiceTest {
     @Mock private AiServiceClient aiServiceClient;
     @Mock private NotificationService notificationService;
     @Mock private com.jobmatch.core.event.EventPublisher eventPublisher;
+    @Mock private com.jobmatch.module.billing.service.EntitlementService entitlementService;
 
     @InjectMocks
     private ApplicationService applicationService;

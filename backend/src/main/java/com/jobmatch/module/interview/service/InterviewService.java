@@ -7,6 +7,8 @@ import com.jobmatch.core.exception.ForbiddenException;
 import com.jobmatch.core.exception.ResourceNotFoundException;
 import com.jobmatch.module.application.entity.Application;
 import com.jobmatch.module.application.repository.ApplicationRepository;
+import com.jobmatch.module.billing.entity.QuotaReservation;
+import com.jobmatch.module.billing.service.EntitlementService;
 import com.jobmatch.module.candidate.entity.CV;
 import com.jobmatch.module.candidate.entity.CandidateProfile;
 import com.jobmatch.module.candidate.repository.CVRepository;
@@ -63,6 +65,7 @@ public class InterviewService {
     private final ApplicationRepository applicationRepository;
     private final ObjectMapper objectMapper;
     private final InterviewServiceClient interviewServiceClient;
+    private final EntitlementService entitlementService;
 
     /**
      * Create a new interview practice session for a candidate on a specific job.
@@ -127,7 +130,19 @@ public class InterviewService {
                 request.voiceProvider() != null ? request.voiceProvider() : "LIVE_S2S"
         );
 
+        // Billing gatekeeper: reserve 1 INTERVIEW_S2S quota (rolls back automatically if createSession throws)
+        QuotaReservation quotaReservation = entitlementService.reserveQuota(
+                userId,
+                EntitlementService.FEATURE_INTERVIEW_S2S,
+                "pending:" + idempotencyKey,
+                idempotencyKey,
+                "CANDIDATE_FREE"
+        );
+
         InterviewSessionResponse response = interviewServiceClient.createSession(internalRequest);
+        if (quotaReservation != null && quotaReservation.getId() != null && response != null && response.id() != null) {
+            entitlementService.bindSessionRef(quotaReservation.getId(), response.id().toString());
+        }
         log.info("[Interview Practice] Created practice session via interview-service: sessionId={}, candidateId={}, jobId={}",
                 response.id(), candidate.getId(), job.getId());
         return response;
@@ -190,6 +205,7 @@ public class InterviewService {
      */
     @Transactional
     public void recordEvaluation(UUID sessionId, InterviewEvaluationCallbackRequest request) {
+        entitlementService.commitReservation(sessionId.toString());
         log.info("[Interview Practice] Completed practice session: sessionId={}, score={}",
                 sessionId, request.overallScore());
     }
@@ -199,7 +215,18 @@ public class InterviewService {
      */
     @Transactional
     public void updateStatus(UUID sessionId, InterviewSessionStatus status) {
-        log.info("[Interview Practice] Practice session status update received: sessionId={}, status={}", sessionId, status);
+        updateStatus(sessionId, status, 0);
+    }
+
+    @Transactional
+    public void updateStatus(UUID sessionId, InterviewSessionStatus status, int turnCount) {
+        if (status == InterviewSessionStatus.COMPLETED) {
+            entitlementService.commitReservation(sessionId.toString());
+        } else if (status == InterviewSessionStatus.CANCELLED || status == InterviewSessionStatus.EXPIRED) {
+            entitlementService.refundReservation(sessionId.toString(), turnCount, 1);
+        }
+        log.info("[Interview Practice] Practice session status update received: sessionId={}, status={}, turnCount={}",
+                sessionId, status, turnCount);
     }
 
     // =========================================================================

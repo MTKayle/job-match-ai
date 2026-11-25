@@ -10,6 +10,7 @@ import com.jobmatch.core.exception.ForbiddenException;
 import com.jobmatch.core.exception.ResourceNotFoundException;
 import com.jobmatch.module.auth.entity.User;
 import com.jobmatch.module.auth.repository.UserRepository;
+import com.jobmatch.module.billing.service.EntitlementService;
 import com.jobmatch.module.recruitment.dto.CompanyRequest;
 import com.jobmatch.module.recruitment.dto.CompanyResponse;
 import com.jobmatch.module.recruitment.dto.JobRequest;
@@ -54,6 +55,7 @@ public class RecruitmentService {
     private final AiServiceClient aiServiceClient;
     private final EventPublisher eventPublisher;
     private final com.jobmatch.module.application.repository.ApplicationRepository applicationRepository;
+    private final EntitlementService entitlementService;
 
     // ==========================================
     // COMPANY
@@ -270,6 +272,10 @@ public class RecruitmentService {
                     "INVALID_JOB_TRANSITION"
             );
         }
+
+        // Billing gatekeeper: kiểm tra giới hạn số tin đăng ACTIVE của công ty
+        long activeJobsCount = jobRepository.countByCompanyIdAndJobStatus(job.getCompany().getId(), JobStatus.PUBLISHED);
+        entitlementService.checkCountQuota(userId, EntitlementService.FEATURE_ACTIVE_JOBS, activeJobsCount, "RECRUITER_STARTER");
 
         if (job.getExperienceMin() == null) {
             throw new BadRequestException("Job must specify required experience before publishing", "MISSING_EXPERIENCE_RANGE");

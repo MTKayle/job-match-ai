@@ -25,4 +25,22 @@ public interface MatchResultRepository extends JpaRepository<MatchResult, UUID> 
     @Transactional
     @Query("DELETE FROM MatchResult m WHERE m.candidate.id = :candidateId")
     void deleteByCandidateId(@Param("candidateId") UUID candidateId);
+
+    @Query(value = """
+            SELECT EXISTS(
+                SELECT 1 FROM candidate_job_insights
+                WHERE candidate_id = :candidateId
+                  AND cv_id = :cvId
+                  AND job_id = :jobId
+                  AND jd_version = :jdVersion
+                  AND (locale = :locale OR jsonb_exists(translations, :locale))
+            )
+            """, nativeQuery = true)
+    boolean existsCachedCandidateInsight(
+            @Param("candidateId") UUID candidateId,
+            @Param("cvId") UUID cvId,
+            @Param("jobId") UUID jobId,
+            @Param("jdVersion") int jdVersion,
+            @Param("locale") String locale
+    );
 }

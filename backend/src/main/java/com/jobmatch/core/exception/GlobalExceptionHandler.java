@@ -1,5 +1,6 @@
 package com.jobmatch.core.exception;
 
+import com.jobmatch.module.billing.exception.QuotaExceededException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -17,6 +18,23 @@ import java.util.List;
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    @ExceptionHandler(QuotaExceededException.class)
+    public ResponseEntity<ErrorResponse> handleQuotaExceededException(
+            QuotaExceededException ex, HttpServletRequest request) {
+        log.warn("QuotaExceeded [{}]: {}", ex.getFeatureKey(), ex.getMessage());
+        ErrorResponse response = ErrorResponse.builder()
+                .timestamp(Instant.now())
+                .status(HttpStatus.PAYMENT_REQUIRED.value())
+                .error(HttpStatus.PAYMENT_REQUIRED.getReasonPhrase())
+                .errorCode("QUOTA_EXCEEDED")
+                .message(ex.getMessage())
+                .featureKey(ex.getFeatureKey())
+                .upgradeRequired(ex.isUpgradeRequired())
+                .path(request.getRequestURI())
+                .build();
+        return ResponseEntity.status(HttpStatus.PAYMENT_REQUIRED).body(response);
+    }
 
     @ExceptionHandler(AppException.class)
     public ResponseEntity<ErrorResponse> handleAppException(AppException ex, HttpServletRequest request) {

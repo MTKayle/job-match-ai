@@ -24,6 +24,7 @@ import com.jobmatch.module.application.repository.ApplicationRepository;
 import com.jobmatch.module.application.repository.ApplicationStatusHistoryRepository;
 import com.jobmatch.module.auth.entity.User;
 import com.jobmatch.module.auth.repository.UserRepository;
+import com.jobmatch.module.billing.service.EntitlementService;
 import com.jobmatch.module.candidate.entity.CV;
 import com.jobmatch.module.candidate.entity.CandidateProfile;
 import com.jobmatch.module.candidate.repository.CVRepository;
@@ -63,6 +64,7 @@ public class ApplicationService {
     private final AiServiceClient aiServiceClient;
     private final NotificationService notificationService;
     private final EventPublisher eventPublisher;
+    private final EntitlementService entitlementService;
     private final com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
 
     @Transactional
@@ -441,6 +443,9 @@ public class ApplicationService {
         if (recruiter.getCompany() == null || !application.getJob().getCompany().getId().equals(recruiter.getCompany().getId())) {
             throw new ForbiddenException("You don't have permission to screen applications for this job");
         }
+
+        // Billing gatekeeper: yêu cầu gói có bật feature AI_SCREENING
+        entitlementService.requireFeatureAccess(userId, EntitlementService.FEATURE_AI_SCREENING, "RECRUITER_STARTER");
 
         UUID cvId = application.getCv() != null ? application.getCv().getId() : null;
         return aiServiceClient.computeRecruiterDeepMatch(

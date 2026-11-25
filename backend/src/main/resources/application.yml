@@ -72,6 +72,19 @@ app:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:3000}
 
+payos:
+  client-id: ${PAYOS_CLIENT_ID:}
+  api-key: ${PAYOS_API_KEY:}
+  checksum-key: ${PAYOS_CHECKSUM_KEY:}
+  mock:
+    enabled: ${PAYOS_MOCK_ENABLED:false}
+  return-url: ${PAYOS_RETURN_URL:http://localhost:3000/billing/result}
+  cancel-url: ${PAYOS_CANCEL_URL:http://localhost:3000/billing/cancel}
+
+billing:
+  default-candidate-free-plan: CANDIDATE_FREE
+  default-recruiter-free-plan: RECRUITER_STARTER
+
 server:
   port: ${PORT:8180}
   servlet:
