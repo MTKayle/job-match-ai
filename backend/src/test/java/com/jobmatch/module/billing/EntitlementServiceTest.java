@@ -139,4 +139,112 @@ class EntitlementServiceTest {
         assertThat(balance.getPeriodRemaining()).isEqualTo(4);
         assertThat(balance.getAddonRemaining()).isEqualTo(3);
     }
+
+    @Test
+    @DisplayName("Boundary: CANDIDATE_FREE allows 5 interviews/month and blocks 6th with 402")
+    void boundary_fiveFreeInterviewsPerMonth() {
+        UserQuotaBalance balance = new UserQuotaBalance();
+        balance.setUserId(userId);
+        balance.setFeatureKey("INTERVIEW_S2S");
+        balance.setPeriodRemaining(5);
+        balance.setAddonRemaining(0);
+        balance.setPeriodType("MONTHLY");
+        balance.setPeriodResetAt(Instant.now().plusSeconds(3600));
+
+        when(reservationRepository.findBySessionRef(any())).thenReturn(Optional.empty());
+        when(quotaBalanceRepository.findByUserIdAndFeatureKeyForUpdate(userId, "INTERVIEW_S2S"))
+                .thenReturn(Optional.of(balance));
+        when(reservationRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        for (int i = 1; i <= 5; i++) {
+            entitlementService.reserveQuota(userId, "INTERVIEW_S2S", "int-" + i, null, "CANDIDATE_FREE");
+        }
+        assertThat(balance.getPeriodRemaining()).isEqualTo(0);
+
+        assertThatThrownBy(() -> entitlementService.reserveQuota(userId, "INTERVIEW_S2S", "int-6", null, "CANDIDATE_FREE"))
+                .isInstanceOf(QuotaExceededException.class);
+    }
+
+    @Test
+    @DisplayName("Boundary: CANDIDATE_FREE allows 3 Deep Matches/day and blocks 4th with 402")
+    void boundary_threeDeepMatchPerDay() {
+        UserQuotaBalance balance = new UserQuotaBalance();
+        balance.setUserId(userId);
+        balance.setFeatureKey("DEEP_MATCH");
+        balance.setPeriodRemaining(3);
+        balance.setAddonRemaining(0);
+        balance.setPeriodType("DAILY");
+        balance.setPeriodResetAt(Instant.now().plusSeconds(3600));
+
+        when(reservationRepository.findBySessionRef(any())).thenReturn(Optional.empty());
+        when(quotaBalanceRepository.findByUserIdAndFeatureKeyForUpdate(userId, "DEEP_MATCH"))
+                .thenReturn(Optional.of(balance));
+        when(reservationRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        for (int i = 1; i <= 3; i++) {
+            entitlementService.reserveQuota(userId, "DEEP_MATCH", "dm-" + i, null, "CANDIDATE_FREE");
+        }
+        assertThat(balance.getPeriodRemaining()).isEqualTo(0);
+
+        assertThatThrownBy(() -> entitlementService.reserveQuota(userId, "DEEP_MATCH", "dm-4", null, "CANDIDATE_FREE"))
+                .isInstanceOf(QuotaExceededException.class);
+    }
+
+    @Test
+    @DisplayName("Boundary: RECRUITER_STARTER allows 5 active jobs, blocks 6th; PRO allows unlimited (-1)")
+    void boundary_fiveActiveJobs() {
+        BillingPlan starter = new BillingPlan();
+        starter.setId("RECRUITER_STARTER");
+        starter.setQuotasJson(Map.of("ACTIVE_JOBS", 5));
+
+        when(subscriptionRepository.findActiveByUserId(userId)).thenReturn(Optional.empty());
+        when(planRepository.findById("RECRUITER_STARTER")).thenReturn(Optional.of(starter));
+
+        // 4 active jobs -> can publish 5th
+        entitlementService.checkCountQuota(userId, "ACTIVE_JOBS", 4, "RECRUITER_STARTER");
+
+        // 5 active jobs -> blocks 6th
+        assertThatThrownBy(() -> entitlementService.checkCountQuota(userId, "ACTIVE_JOBS", 5, "RECRUITER_STARTER"))
+                .isInstanceOf(QuotaExceededException.class);
+
+        // Upgrade to Business Pro (-1 unlimited)
+        BillingPlan pro = new BillingPlan();
+        pro.setId("RECRUITER_BUSINESS_PRO");
+        pro.setQuotasJson(Map.of("ACTIVE_JOBS", -1));
+        com.jobmatch.module.billing.entity.UserSubscription sub = new com.jobmatch.module.billing.entity.UserSubscription();
+        sub.setUserId(userId);
+        sub.setPlanId("RECRUITER_BUSINESS_PRO");
+        sub.setPlan(pro);
+        when(subscriptionRepository.findActiveByUserId(userId)).thenReturn(Optional.of(sub));
+
+        entitlementService.checkCountQuota(userId, "ACTIVE_JOBS", 999, "RECRUITER_STARTER");
+    }
+
+    @Test
+    @DisplayName("commitReservation & refundReservation: turnCount >= 1 commits instead of refunding")
+    void commitAndNoRefundWhenTurnsCompleted() {
+        QuotaReservation res = new QuotaReservation();
+        res.setUserId(userId);
+        res.setFeatureKey("INTERVIEW_S2S");
+        res.setSessionRef("s-turns");
+        res.setStatus("RESERVED");
+        res.setReservedCount(1);
+        res.setSource("PERIOD");
+
+        when(reservationRepository.findBySessionRefForUpdate("s-turns")).thenReturn(Optional.of(res));
+
+        entitlementService.refundReservation("s-turns", 2, 1);
+        assertThat(res.getStatus()).isEqualTo("COMMITTED");
+        verifyNoInteractions(quotaBalanceRepository);
+
+        QuotaReservation res2 = new QuotaReservation();
+        res2.setSessionRef("s-commit");
+        res2.setStatus("RESERVED");
+        when(reservationRepository.findBySessionRefForUpdate("s-commit")).thenReturn(Optional.of(res2));
+        entitlementService.commitReservation("s-commit");
+        assertThat(res2.getStatus()).isEqualTo("COMMITTED");
+        // Idempotent second commit
+        entitlementService.commitReservation("s-commit");
+        assertThat(res2.getStatus()).isEqualTo("COMMITTED");
+    }
 }

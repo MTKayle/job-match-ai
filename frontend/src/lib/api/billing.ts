@@ -74,3 +74,9 @@ export async function checkoutPlanApi(data: CheckoutRequest): Promise<CheckoutRe
 export async function getOrderStatusApi(orderCode: number | string): Promise<OrderStatusResponse> {
   return apiClient<OrderStatusResponse>(`/api/v1/payments/orders/${orderCode}/status`);
 }
+
+export async function cancelOrderApi(orderCode: number | string): Promise<OrderStatusResponse> {
+  return apiClient<OrderStatusResponse>(`/api/v1/payments/orders/${orderCode}/cancel`, {
+    method: "POST",
+  });
+}

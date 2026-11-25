@@ -27,6 +27,13 @@ public interface PaymentGatewayProvider {
      */
     PaymentStatusResult getPaymentStatus(Long orderCode);
 
+    /**
+     * Hủy payment link trên gateway khi người dùng bấm hủy thanh toán.
+     */
+    default void cancelPaymentLink(Long orderCode, String reason) {
+        // Optional for mock/other providers
+    }
+
     // ---- Inner DTOs ----
 
     record CreatePaymentRequest(

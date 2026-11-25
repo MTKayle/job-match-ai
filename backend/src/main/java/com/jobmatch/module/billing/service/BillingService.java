@@ -1,5 +1,6 @@
 package com.jobmatch.module.billing.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jobmatch.core.exception.ForbiddenException;
 import com.jobmatch.module.auth.entity.UserRole;
 import com.jobmatch.module.billing.dto.*;
@@ -11,6 +12,7 @@ import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,6 +45,7 @@ public class BillingService {
     private final PaymentWebhookLogRepository webhookLogRepository;
     private final UserSubscriptionRepository subscriptionRepository;
     private final EntitlementService entitlementService;
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     @PersistenceContext
     private EntityManager em;
@@ -180,6 +183,73 @@ public class BillingService {
     }
 
     /**
+     * Đồng bộ trạng thái hủy khi user bấm "Hủy" trên PayOS và quay về /billing/cancel.
+     */
+    @Transactional
+    public OrderStatusResponse cancelOrder(UUID userId, Long orderCode) {
+        PaymentOrder order = orderRepository.findByOrderCodeForUpdate(orderCode)
+                .orElseThrow(() -> new IllegalArgumentException("Order not found: " + orderCode));
+
+        if (!order.getUserId().equals(userId)) {
+            throw new ForbiddenException("You don't have permission to cancel this order");
+        }
+
+        if ("PENDING".equals(order.getStatus())) {
+            PaymentGatewayProvider gateway = gatewayFactory.getProvider(order.getGateway());
+            PaymentGatewayProvider.PaymentStatusResult remote = gateway.getPaymentStatus(orderCode);
+            if ("PAID".equals(remote.status())) {
+                log.info("Order {} was actually PAID on gateway before cancel; activating instead", orderCode);
+                handlePaymentSuccess(order, Map.of("source", "cancel_reconciliation"));
+            } else {
+                gateway.cancelPaymentLink(orderCode, "User cancelled checkout");
+                order.setStatus("CANCELLED");
+                order.setGatewayResponse(Map.of("source", "user_cancel_redirect"));
+                orderRepository.save(order);
+                log.info("Order {} marked CANCELLED by user redirect", orderCode);
+            }
+        }
+
+        return OrderStatusResponse.builder()
+                .orderCode(order.getOrderCode())
+                .status(order.getStatus())
+                .planId(order.getPlanId())
+                .amountVnd(order.getAmountVnd())
+                .paidAt(order.getPaidAt())
+                .build();
+    }
+
+    /**
+     * Quét định kỳ các đơn PENDING đã quá hạn expiresAt để đối soát lại lần cuối với PayOS (PAID hoặc EXPIRED).
+     */
+    @Scheduled(fixedDelay = 300000)
+    @Transactional
+    public void reconcileExpiredOrders() {
+        List<PaymentOrder> expiredCandidates = orderRepository.findByStatusAndExpiresAtBefore("PENDING", Instant.now());
+        if (expiredCandidates.isEmpty()) return;
+
+        for (PaymentOrder candidate : expiredCandidates) {
+            try {
+                PaymentOrder locked = orderRepository.findByOrderCodeForUpdate(candidate.getOrderCode()).orElse(null);
+                if (locked == null || !"PENDING".equals(locked.getStatus())) continue;
+
+                PaymentGatewayProvider gateway = gatewayFactory.getProvider(locked.getGateway());
+                PaymentGatewayProvider.PaymentStatusResult remote = gateway.getPaymentStatus(locked.getOrderCode());
+                if ("PAID".equals(remote.status())) {
+                    handlePaymentSuccess(locked, Map.of("source", "scheduled_reconciliation"));
+                } else if ("CANCELLED".equals(remote.status())) {
+                    locked.setStatus("CANCELLED");
+                    orderRepository.save(locked);
+                } else {
+                    locked.setStatus("EXPIRED");
+                    orderRepository.save(locked);
+                }
+            } catch (Exception ex) {
+                log.warn("Failed scheduled reconciliation for orderCode={}: {}", candidate.getOrderCode(), ex.getMessage());
+            }
+        }
+    }
+
+    /**
      * Xử lý webhook từ PayOS (Idempotent + Pessimistic Lock + Amount Check).
      */
     @Transactional
@@ -209,25 +279,31 @@ public class BillingService {
                 || "PAID".equalsIgnoreCase(String.valueOf(data.get("status")));
         String normalizedStatus = isSuccess ? "PAID" : "FAILED";
 
-        // 1. Idempotency check
-        Optional<PaymentWebhookLog> existingLog = webhookLogRepository
-                .findByGatewayAndTransactionId("PAYOS", transactionId);
+        // 1. Atomic insert-if-absent + PESSIMISTIC_WRITE lock on webhook log (prevents concurrent race 500)
+        String rawPayloadJson;
+        try {
+            rawPayloadJson = objectMapper.writeValueAsString(payload);
+        } catch (Exception e) {
+            rawPayloadJson = "{}";
+        }
+        webhookLogRepository.insertIfAbsent("PAYOS", transactionId, orderCode, normalizedStatus, rawPayloadJson);
 
-        PaymentWebhookLog webhookLog;
-        if (existingLog.isPresent()) {
-            webhookLog = existingLog.get();
-            if (webhookLog.isProcessed()) {
-                log.info("Webhook already processed: transactionId={}", transactionId);
-                return;
-            }
-        } else {
-            webhookLog = new PaymentWebhookLog();
-            webhookLog.setGateway("PAYOS");
-            webhookLog.setTransactionId(transactionId);
-            webhookLog.setOrderCode(orderCode);
-            webhookLog.setStatus(normalizedStatus);
-            webhookLog.setRawPayload(payload);
-            webhookLog = webhookLogRepository.save(webhookLog);
+        PaymentWebhookLog webhookLog = webhookLogRepository
+                .findByGatewayAndTransactionIdForUpdate("PAYOS", transactionId)
+                .orElseGet(() -> webhookLogRepository.findByGatewayAndTransactionId("PAYOS", transactionId)
+                        .orElseGet(() -> {
+                            PaymentWebhookLog fallback = new PaymentWebhookLog();
+                            fallback.setGateway("PAYOS");
+                            fallback.setTransactionId(transactionId);
+                            fallback.setOrderCode(orderCode);
+                            fallback.setStatus(normalizedStatus);
+                            fallback.setRawPayload(payload);
+                            return webhookLogRepository.save(fallback);
+                        }));
+
+        if (webhookLog.isProcessed()) {
+            log.info("Webhook already processed: transactionId={}", transactionId);
+            return;
         }
 
         try {

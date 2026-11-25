@@ -84,6 +84,20 @@ public class BillingController {
     }
 
     /**
+     * POST /api/v1/payments/orders/{orderCode}/cancel - Đồng bộ hủy đơn khi user hủy trên PayOS
+     */
+    @PostMapping("/payments/orders/{orderCode}/cancel")
+    @SecurityRequirement(name = "BearerAuth")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Hủy đơn thanh toán đang PENDING")
+    public ResponseEntity<OrderStatusResponse> cancelOrder(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable Long orderCode) {
+
+        return ResponseEntity.ok(billingService.cancelOrder(principal.getId(), orderCode));
+    }
+
+    /**
      * GET /api/v1/subscriptions/me - Trạng thái subscription & quota của user hiện tại
      */
     @GetMapping("/subscriptions/me")

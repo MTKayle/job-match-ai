@@ -312,22 +312,22 @@ public class EntitlementService {
     // ---- Private helpers ----
 
     private UserQuotaBalance getOrCreateBalance(UUID userId, String featureKey, String defaultFreePlanId) {
-        return quotaBalanceRepository.findByUserIdAndFeatureKeyForUpdate(userId, featureKey)
-                .orElseGet(() -> {
-                    BillingPlan activePlan = getActivePlan(userId, defaultFreePlanId);
-                    int limit = activePlan.getQuotaLimit(featureKey);
-                    String periodType = activePlan.getQuotaPeriod(featureKey);
+        Optional<UserQuotaBalance> existing = quotaBalanceRepository.findByUserIdAndFeatureKeyForUpdate(userId, featureKey);
+        if (existing.isPresent()) {
+            return existing.get();
+        }
 
-                    UserQuotaBalance b = new UserQuotaBalance();
-                    b.setUserId(userId);
-                    b.setFeatureKey(featureKey);
-                    b.setPeriodRemaining(limit);
-                    b.setAddonRemaining(0);
-                    b.setPeriodType(periodType);
-                    b.setPeriodResetAt(calcNextReset(periodType));
-                    b.setPlanIdAtReset(activePlan.getId());
-                    return quotaBalanceRepository.save(b);
-                });
+        BillingPlan activePlan = getActivePlan(userId, defaultFreePlanId);
+        int limit = activePlan.getQuotaLimit(featureKey);
+        String periodType = activePlan.getQuotaPeriod(featureKey);
+        Instant nextReset = calcNextReset(periodType);
+
+        // Atomic insert-if-absent prevents unique constraint failure on concurrent first-time requests
+        quotaBalanceRepository.insertIfAbsent(
+                userId, featureKey, limit, periodType, nextReset, activePlan.getId());
+
+        return quotaBalanceRepository.findByUserIdAndFeatureKeyForUpdate(userId, featureKey)
+                .orElseThrow(() -> new IllegalStateException("Failed to initialize quota balance for user " + userId));
     }
 
     private void applyLazyReset(UserQuotaBalance balance, UUID userId, String featureKey, String defaultFreePlanId) {

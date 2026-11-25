@@ -193,6 +193,30 @@ public class PayOsGatewayProvider implements PaymentGatewayProvider {
         }
     }
 
+    @Override
+    public void cancelPaymentLink(Long orderCode, String reason) {
+        if (clientId.isBlank() || apiKey.isBlank()) {
+            return;
+        }
+        try {
+            Map<String, String> body = Map.of(
+                    "cancellationReason",
+                    (reason != null && !reason.isBlank()) ? reason : "User cancelled checkout"
+            );
+            restClient.post()
+                    .uri("/v2/payment-requests/" + orderCode + "/cancel")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .header("x-client-id", clientId)
+                    .header("x-api-key", apiKey)
+                    .body(body)
+                    .retrieve()
+                    .toBodilessEntity();
+            log.info("Cancelled PayOS payment link orderCode={}", orderCode);
+        } catch (Exception ex) {
+            log.debug("PayOS cancelPaymentLink ignored for orderCode={}: {}", orderCode, ex.getMessage());
+        }
+    }
+
     private String serializeWebhookValue(Object val) {
         if (val == null) {
             return "";
