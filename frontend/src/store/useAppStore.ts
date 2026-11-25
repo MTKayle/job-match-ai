@@ -31,16 +31,17 @@ interface AppState {
   markNotificationRead: (id: string) => void;
   syncNotifications: () => Promise<void>;
 
-  // Sync methods (legacy/mock compatibility)
-  login: (role?: UserRole, customUser?: { name: string; email: string; companyName?: string }) => void;
-  logout: () => Promise<void>;
-  register: (data: { name: string; email: string; role: UserRole; companyName?: string }) => void;
-
   // Real Backend API methods
+  logout: () => Promise<void>;
   initAuth: () => Promise<void>;
   loginWithApi: (email: string, password: string) => Promise<{ success: boolean; role?: UserRole; error?: string }>;
-  switchDemoRole: (role: UserRole) => Promise<{ success: boolean; error?: string }>;
-  registerWithApi: (fullName: string, email: string, password: string, role: UserRole) => Promise<{ success: boolean; error?: string }>;
+  registerWithApi: (
+    fullName: string,
+    email: string,
+    password: string,
+    role: UserRole,
+    companyName?: string
+  ) => Promise<{ success: boolean; error?: string }>;
   logoutWithApi: () => Promise<void>;
 
   candidate: CandidateUser;
@@ -365,6 +366,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   syncNotifications: async () => {
+    if (!get().isAuthenticated) return;
     const role = get().currentRole;
     const readIds = getInitialReadNotifIds();
     const notifKey = getUserNotifStorageKey();
@@ -453,47 +455,6 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 
-  login: (role, customUser) =>
-    set((state) => {
-      const targetRole = role || state.currentRole;
-      const updatedCandidate =
-        targetRole === "candidate" && customUser
-          ? {
-              ...state.candidate,
-              name: customUser.name || state.candidate.name,
-              email: customUser.email || state.candidate.email,
-            }
-          : state.candidate;
-
-      const updatedRecruiter =
-        targetRole === "recruiter" && customUser
-          ? {
-              ...state.recruiter,
-              name: customUser.name || state.recruiter.name,
-              email: customUser.email || state.recruiter.email,
-              companyName: customUser.companyName || state.recruiter.companyName,
-            }
-          : state.recruiter;
-
-      const updatedAdmin =
-        targetRole === "admin" && customUser
-          ? {
-              ...state.admin,
-              name: customUser.name || state.admin.name,
-              email: customUser.email || state.admin.email,
-            }
-          : state.admin;
-
-      return {
-        isAuthenticated: true,
-        currentRole: targetRole,
-        candidate: updatedCandidate,
-        recruiter: updatedRecruiter,
-        admin: updatedAdmin,
-        isAuthModalOpen: false,
-      };
-    }),
-
   logout: async () => {
     try {
       await logoutApi();
@@ -547,34 +508,6 @@ export const useAppStore = create<AppState>((set, get) => ({
       });
     }
   },
-
-  register: (data) =>
-    set((state) => {
-      if (data.role === "candidate") {
-        return {
-          isAuthenticated: true,
-          currentRole: "candidate",
-          candidate: {
-            ...state.candidate,
-            name: data.name,
-            email: data.email,
-          },
-          isAuthModalOpen: false,
-        };
-      } else {
-        return {
-          isAuthenticated: true,
-          currentRole: "recruiter",
-          recruiter: {
-            ...state.recruiter,
-            name: data.name,
-            email: data.email,
-            companyName: data.companyName || "Doanh nghiệp mới",
-          },
-          isAuthModalOpen: false,
-        };
-      }
-    }),
 
   // Real Backend Auth Flow
   initAuth: async () => {
@@ -827,21 +760,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
-  switchDemoRole: async (role) => {
-    if (role === "admin") {
-      try {
-        const res = await get().loginWithApi("admin@jobmatch.ai", "AdminPassword123!");
-        if (res.success) return { success: true };
-      } catch (e) {
-        console.warn("Auto-login admin with backend failed:", e);
-      }
-    }
-    get().setRole(role);
-    set({ isAuthenticated: true });
-    return { success: true };
-  },
-
-  registerWithApi: async (fullName, email, password, role) => {
+  registerWithApi: async (fullName, email, password, role, companyName) => {
     try {
       set({ isLoadingAuth: true, authError: null });
       const backendRole = role === "recruiter" ? "RECRUITER" : "CANDIDATE";
@@ -878,7 +797,7 @@ export const useAppStore = create<AppState>((set, get) => ({
                 name: res.user.fullName,
                 email: res.user.email,
                 avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(res.user.fullName || "User")}&background=0D8ABC&color=fff`,
-                companyName: "",
+                companyName: companyName?.trim() || "",
                 companyLogo: "",
                 companyWebsite: "",
               }
@@ -920,12 +839,12 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   recruiter: {
     id: "",
-    name: "Nhà tuyển dụng",
-    email: "recruiter@jobmatch.ai",
-    avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80",
-    companyName: "TechNova Solutions",
-    companyLogo: "/images/companies/fpt.svg",
-    companyWebsite: "https://technova.io",
+    name: "",
+    email: "",
+    avatar: "",
+    companyName: "",
+    companyLogo: "",
+    companyWebsite: "",
   },
 
   updateCandidate: (data) =>
@@ -959,10 +878,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     })),
 
   admin: {
-    id: "admin-master",
-    name: "Quản trị viên Hệ thống",
-    email: "admin@jobmatch.ai",
-    avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
+    id: "",
+    name: "",
+    email: "",
+    avatar: "",
   },
 
   updateAdmin: (data) =>
@@ -1186,9 +1105,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       await deleteCvApi(id);
       get().deleteCV(id);
       return true;
-    } catch {
-      // Local fallback
-      get().deleteCV(id);
+    } catch (err) {
+      console.error("Failed to delete CV on backend:", err);
       return false;
     }
   },
@@ -1198,8 +1116,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       await activateCvApi(id);
       get().setPrimaryCV(id);
       return true;
-    } catch {
-      get().setPrimaryCV(id);
+    } catch (err) {
+      console.error("Failed to activate CV on backend:", err);
       return false;
     }
   },

@@ -48,6 +48,7 @@ import java.io.IOException;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Slf4j
@@ -71,6 +72,11 @@ public class CandidateService {
     // ==========================================
     // PROFILE
     // ==========================================
+
+    @Transactional(readOnly = true)
+    public Optional<CandidateProfile> findProfileEntity(UUID userId) {
+        return profileRepository.findByUserId(userId);
+    }
 
     @Transactional
     public CandidateProfile getOrCreateProfileEntity(UUID userId) {
@@ -158,16 +164,18 @@ public class CandidateService {
 
     @Transactional(readOnly = true)
     public List<CvResponse> listCvs(UUID userId) {
-        CandidateProfile candidate = getOrCreateProfileEntity(userId);
-        return cvRepository.findByCandidateIdOrderByCreatedAtDesc(candidate.getId())
-                .stream()
-                .map(CvResponse::fromEntity)
-                .toList();
+        return findProfileEntity(userId)
+                .map(candidate -> cvRepository.findByCandidateIdOrderByCreatedAtDesc(candidate.getId())
+                        .stream()
+                        .map(CvResponse::fromEntity)
+                        .toList())
+                .orElseGet(List::of);
     }
 
     @Transactional(readOnly = true)
     public CvResponse getCv(UUID userId, UUID cvId) {
-        CandidateProfile candidate = getOrCreateProfileEntity(userId);
+        CandidateProfile candidate = findProfileEntity(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("CV", "id", cvId));
         CV cv = cvRepository.findByIdAndCandidateId(cvId, candidate.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("CV", "id", cvId));
         return CvResponse.fromEntity(cv);
@@ -175,7 +183,8 @@ public class CandidateService {
 
     @Transactional(readOnly = true)
     public byte[] getCvFile(UUID userId, UUID cvId) {
-        CandidateProfile candidate = getOrCreateProfileEntity(userId);
+        CandidateProfile candidate = findProfileEntity(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("CV", "id", cvId));
         CV cv = cvRepository.findByIdAndCandidateId(cvId, candidate.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("CV", "id", cvId));
         try {
@@ -237,11 +246,12 @@ public class CandidateService {
 
     @Transactional(readOnly = true)
     public List<ExperienceResponse> getExperiences(UUID userId) {
-        CandidateProfile candidate = getOrCreateProfileEntity(userId);
-        return experienceRepository.findByCandidateIdOrderByStartedOnDesc(candidate.getId())
-                .stream()
-                .map(ExperienceResponse::fromEntity)
-                .toList();
+        return findProfileEntity(userId)
+                .map(candidate -> experienceRepository.findByCandidateIdOrderByStartedOnDesc(candidate.getId())
+                        .stream()
+                        .map(ExperienceResponse::fromEntity)
+                        .toList())
+                .orElseGet(List::of);
     }
 
     @Transactional
@@ -301,11 +311,12 @@ public class CandidateService {
 
     @Transactional(readOnly = true)
     public List<EducationResponse> getEducations(UUID userId) {
-        CandidateProfile candidate = getOrCreateProfileEntity(userId);
-        return educationRepository.findByCandidateIdOrderByStartedOnDesc(candidate.getId())
-                .stream()
-                .map(EducationResponse::fromEntity)
-                .toList();
+        return findProfileEntity(userId)
+                .map(candidate -> educationRepository.findByCandidateIdOrderByStartedOnDesc(candidate.getId())
+                        .stream()
+                        .map(EducationResponse::fromEntity)
+                        .toList())
+                .orElseGet(List::of);
     }
 
     @Transactional
@@ -321,6 +332,7 @@ public class CandidateService {
                 .build();
 
         edu = educationRepository.save(edu);
+        publishCandidateProfileUpdatedEvent(candidate);
         return EducationResponse.fromEntity(edu);
     }
 
@@ -337,6 +349,7 @@ public class CandidateService {
         edu.setEndedOn(request.getEndedOn());
 
         edu = educationRepository.save(edu);
+        publishCandidateProfileUpdatedEvent(candidate);
         return EducationResponse.fromEntity(edu);
     }
 
@@ -346,6 +359,7 @@ public class CandidateService {
         Education edu = educationRepository.findByIdAndCandidateId(eduId, candidate.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Education", "id", eduId));
         educationRepository.delete(edu);
+        publishCandidateProfileUpdatedEvent(candidate);
     }
 
     // ==========================================
@@ -354,11 +368,12 @@ public class CandidateService {
 
     @Transactional(readOnly = true)
     public List<SkillResponse> getSkills(UUID userId) {
-        CandidateProfile candidate = getOrCreateProfileEntity(userId);
-        return skillRepository.findByCandidateIdOrderByNameAsc(candidate.getId())
-                .stream()
-                .map(SkillResponse::fromEntity)
-                .toList();
+        return findProfileEntity(userId)
+                .map(candidate -> skillRepository.findByCandidateIdOrderByNameAsc(candidate.getId())
+                        .stream()
+                        .map(SkillResponse::fromEntity)
+                        .toList())
+                .orElseGet(List::of);
     }
 
     @Transactional
@@ -419,11 +434,12 @@ public class CandidateService {
 
     @Transactional(readOnly = true)
     public List<CertificateResponse> getCertificates(UUID userId) {
-        CandidateProfile candidate = getOrCreateProfileEntity(userId);
-        return certificateRepository.findByCandidateIdOrderByIssuedOnDesc(candidate.getId())
-                .stream()
-                .map(CertificateResponse::fromEntity)
-                .toList();
+        return findProfileEntity(userId)
+                .map(candidate -> certificateRepository.findByCandidateIdOrderByIssuedOnDesc(candidate.getId())
+                        .stream()
+                        .map(CertificateResponse::fromEntity)
+                        .toList())
+                .orElseGet(List::of);
     }
 
     @Transactional
@@ -440,6 +456,7 @@ public class CandidateService {
                 .build();
 
         cert = certificateRepository.save(cert);
+        publishCandidateProfileUpdatedEvent(candidate);
         return CertificateResponse.fromEntity(cert);
     }
 
@@ -457,6 +474,7 @@ public class CandidateService {
         cert.setCredentialUrl(request.getCredentialUrl());
 
         cert = certificateRepository.save(cert);
+        publishCandidateProfileUpdatedEvent(candidate);
         return CertificateResponse.fromEntity(cert);
     }
 
@@ -466,6 +484,7 @@ public class CandidateService {
         Certificate cert = certificateRepository.findByIdAndCandidateId(certId, candidate.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Certificate", "id", certId));
         certificateRepository.delete(cert);
+        publishCandidateProfileUpdatedEvent(candidate);
     }
 
     // ==========================================
@@ -474,11 +493,12 @@ public class CandidateService {
 
     @Transactional(readOnly = true)
     public List<LanguageResponse> getLanguages(UUID userId) {
-        CandidateProfile candidate = getOrCreateProfileEntity(userId);
-        return languageRepository.findByCandidateIdOrderByNameAsc(candidate.getId())
-                .stream()
-                .map(LanguageResponse::fromEntity)
-                .toList();
+        return findProfileEntity(userId)
+                .map(candidate -> languageRepository.findByCandidateIdOrderByNameAsc(candidate.getId())
+                        .stream()
+                        .map(LanguageResponse::fromEntity)
+                        .toList())
+                .orElseGet(List::of);
     }
 
     @Transactional
@@ -496,6 +516,7 @@ public class CandidateService {
                 .build();
 
         lang = languageRepository.save(lang);
+        publishCandidateProfileUpdatedEvent(candidate);
         return LanguageResponse.fromEntity(lang);
     }
 
@@ -509,6 +530,7 @@ public class CandidateService {
         lang.setProficiency(request.getProficiency().trim().toUpperCase());
 
         lang = languageRepository.save(lang);
+        publishCandidateProfileUpdatedEvent(candidate);
         return LanguageResponse.fromEntity(lang);
     }
 
@@ -518,6 +540,7 @@ public class CandidateService {
         Language lang = languageRepository.findByIdAndCandidateId(langId, candidate.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Language", "id", langId));
         languageRepository.delete(lang);
+        publishCandidateProfileUpdatedEvent(candidate);
     }
 
     // ==========================================

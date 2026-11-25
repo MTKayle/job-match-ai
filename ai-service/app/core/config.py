@@ -2,10 +2,14 @@ from __future__ import annotations
 
 import json
 from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_SERVICE_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 class Settings(BaseSettings):
@@ -13,9 +17,9 @@ class Settings(BaseSettings):
     app_env: str = "development"
     debug: bool = False
     api_v1_prefix: str = "/api/v1"
-    database_url: str = "postgresql+asyncpg://jobmatch:jobmatch@localhost:5432/jobmatch"
+    database_url: str = "postgresql+asyncpg://jobmatch:jobmatch@localhost:5433/jobmatch"
     ai_internal_key: str = "dev-internal-key-change-in-prod"
-    java_core_url: str = "http://localhost:8080"
+    java_core_url: str = "http://localhost:8180"
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
     gemini_fallback_models: list[str] = [
@@ -70,7 +74,11 @@ class Settings(BaseSettings):
     batch_reco_top_k: int = 50
     batch_reco_candidate_batch_size: int = 200
 
-    model_config = SettingsConfigDict(env_file=".env", env_ignore_empty=True, extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=(str(_REPO_ROOT / ".env"), str(_SERVICE_ROOT / ".env")),
+        env_ignore_empty=True,
+        extra="ignore",
+    )
 
 
 @lru_cache

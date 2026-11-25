@@ -63,6 +63,8 @@ class GeminiTranscribeLiveAdapter(STTAdapter):
         self._language: str = "vi"
         self._language_codes: list[str] = ["vi-VN", "en-US"]
         self._ready_event: asyncio.Event = asyncio.Event()
+        self._connected_at: float = 0.0
+        self._stable_connection_seconds: float = 15.0
 
     def _resolve_client(self) -> genai.Client:
         """Resolve Google GenAI client instance."""
@@ -103,6 +105,7 @@ class GeminiTranscribeLiveAdapter(STTAdapter):
         if self._live_session_factory is not None:
             self._cm = self._live_session_factory(model=self.model_name, config=config)
             self._session = await self._cm.__aenter__()
+            self._connected_at = time.monotonic()
             self._ready_event.set()
             return
 
@@ -111,6 +114,7 @@ class GeminiTranscribeLiveAdapter(STTAdapter):
 
         self._cm = self._client.aio.live.connect(model=self.model_name, config=config)
         self._session = await self._cm.__aenter__()
+        self._connected_at = time.monotonic()
         self._ready_event.set()
         logger.info(
             "Gemini Live Transcribe session opened: model=%s mode=%s languages=%s",
@@ -311,6 +315,14 @@ class GeminiTranscribeLiveAdapter(STTAdapter):
             except Exception as exc:
                 if self._closed:
                     break
+                # If the stream stayed alive past the stability threshold (e.g. a 60s
+                # server idle timeout like 1008), treat this drop as a fresh reconnect
+                # instead of counting it toward consecutive startup failures.
+                if (
+                    self._connected_at > 0.0
+                    and (time.monotonic() - self._connected_at) >= self._stable_connection_seconds
+                ):
+                    attempt = 0
                 attempt += 1
                 if attempt > self.max_retries:
                     logger.error("STT connection exhausted retries: %s", exc)

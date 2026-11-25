@@ -4,6 +4,7 @@ import React, { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createJobApi, addJobRequirementApi, publishJobApi, BackendJobLevel } from "@/lib/api/job";
+import { generateJdApi } from "@/lib/api/assistant";
 import { mapFrontendJobTypeToBackend, formatExperience } from "@/lib/adapters/jobAdapter";
 import { listCompaniesApi, createCompanyApi } from "@/lib/api/company";
 import { getRecruiterProfileApi, updateRecruiterProfileApi } from "@/lib/api/recruiter";
@@ -59,6 +60,10 @@ export default function NewJobPostingPage() {
   const [employmentType, setEmploymentType] = useState<EmploymentType>("Full-time");
   const [selectedExpId, setSelectedExpId] = useState<string>("2-4");
   const [location, setLocation] = useState("TP. Hồ Chí Minh");
+  const [closesOn, setClosesOn] = useState(() => {
+    const d = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    return d.toISOString().slice(0, 10);
+  });
   const [minSalary, setMinSalary] = useState<number>(25000000);
   const [maxSalary, setMaxSalary] = useState<number>(40000000);
   const [isSalaryNegotiable, setIsSalaryNegotiable] = useState(false);
@@ -183,30 +188,57 @@ export default function NewJobPostingPage() {
     setRequirements(tmpl.req);
   };
 
-  const handleAiGenerateJd = () => {
+  const handleAiGenerateJd = async () => {
+    if (!title.trim()) {
+      setErrorMessage("Vui lòng nhập chức danh công việc trước khi dùng AI soạn thảo JD.");
+      return;
+    }
+    setErrorMessage(null);
     setIsAiGenerating(true);
-    setTimeout(() => {
-      const jobTitle = title || "Frontend Engineer";
-      const expRequirementText =
-        selectedExp.min === 0 && selectedExp.max === 0
-          ? "Không yêu cầu kinh nghiệm trước đó (chấp nhận sinh viên mới tốt nghiệp)"
-          : selectedExp.max === undefined || selectedExp.max === null
-          ? `Tối thiểu từ ${selectedExp.min} năm kinh nghiệm trở lên`
-          : selectedExp.min === selectedExp.max
-          ? `Tối thiểu ${selectedExp.min} năm kinh nghiệm thực tế`
-          : `Từ ${selectedExp.min} đến ${selectedExp.max} năm kinh nghiệm thực tế`;
+    try {
+      const res = await generateJdApi({
+        title: title.trim(),
+        level: selectedExp.level,
+        companyName: recruiter.companyName || undefined,
+        skills: skillsRequired,
+        location,
+        language: "vi",
+      });
 
-      setDescription(
-        `Chúng tôi tìm kiếm vị trí ${jobTitle} đồng hành cùng đội ngũ kỹ thuật tại ${recruiter.companyName}. Vai trò này đóng góp trực tiếp vào việc xây dựng nền tảng dịch vụ cốt lõi, đảm bảo độ ổn định và trải nghiệm tối ưu cho người dùng.`
+      if (res.description) {
+        const descParts = res.description.split(/\n{2,}/);
+        if (descParts.length >= 2) {
+          setDescription(descParts[0].trim());
+          setResponsibilities(descParts.slice(1).join("\n").trim());
+        } else {
+          setDescription(res.description.trim());
+        }
+      }
+      if (Array.isArray(res.requirements) && res.requirements.length > 0) {
+        setRequirements(
+          res.requirements
+            .map((r) => (r.startsWith("•") || r.startsWith("-") ? r : `• ${r}`))
+            .join("\n")
+        );
+      }
+      if (Array.isArray(res.suggestedSkills) && res.suggestedSkills.length > 0) {
+        setSkillsRequired((prev) => Array.from(new Set([...prev, ...res.suggestedSkills])).slice(0, 12));
+      }
+      if (Array.isArray(res.benefits) && res.benefits.length > 0) {
+        const benefitLines = res.benefits
+          .map((l) => l.replace(/^[•\-\*\+]\s*/, "").trim())
+          .filter((l) => l.length > 2);
+        if (benefitLines.length > 0) {
+          setSelectedBenefits((prev) => Array.from(new Set([...prev, ...benefitLines])).slice(0, 8));
+        }
+      }
+    } catch (err: any) {
+      setErrorMessage(
+        err?.message || "Không thể gọi trợ lý AI tạo JD lúc này. Vui lòng thử lại hoặc nhập thủ công."
       );
-      setResponsibilities(
-        `• Tham gia thiết kế, phát triển và vận hành các module tính năng chính.\n• Phối hợp chặt chẽ với các bộ phận liên quan để giải quyết bài toán nghiệp vụ.\n• Tuân thủ quy chuẩn mã nguồn, rà soát code và tối ưu hóa hiệu năng ứng dụng.\n• Viết tài liệu kỹ thuật và hỗ trợ đồng nghiệp trong nhóm.`
-      );
-      setRequirements(
-        `• Yêu cầu kinh nghiệm: ${expRequirementText}.\n• Thành thạo các kỹ năng cốt lõi: ${skillsRequired.join(", ")}.\n• Tư duy giải quyết vấn đề logic, độc lập và có tinh thần trách nhiệm.\n• Khả năng đọc hiểu tài liệu chuyên ngành và giao tiếp hiệu quả.`
-      );
+    } finally {
       setIsAiGenerating(false);
-    }, 500);
+    }
   };
 
   const handleAddSkill = (e: React.KeyboardEvent | React.MouseEvent) => {
@@ -285,7 +317,7 @@ export default function NewJobPostingPage() {
         salaryMin: isSalaryNegotiable ? undefined : minSalary,
         salaryMax: isSalaryNegotiable ? undefined : maxSalary,
         salaryCurrency: "VND",
-        closesOn: "2026-12-31",
+        closesOn: closesOn || undefined,
       });
 
       if (newJob?.id && skillsRequired.length > 0) {
@@ -305,7 +337,6 @@ export default function NewJobPostingPage() {
         if (companyLogo) {
           try {
             localStorage.setItem(`job_logo_${newJob.id}`, companyLogo);
-            localStorage.setItem("company_logo_custom", companyLogo);
           } catch {}
         }
       }
@@ -543,6 +574,19 @@ export default function NewJobPostingPage() {
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
                   placeholder="Ví dụ: TP. Hồ Chí Minh"
+                  className="w-full px-3.5 py-2 text-sm bg-white border border-zinc-300 rounded-md focus:outline-none focus:border-zinc-900"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
+                  Hạn nộp hồ sơ
+                </label>
+                <input
+                  type="date"
+                  value={closesOn}
+                  min={new Date().toISOString().slice(0, 10)}
+                  onChange={(e) => setClosesOn(e.target.value)}
                   className="w-full px-3.5 py-2 text-sm bg-white border border-zinc-300 rounded-md focus:outline-none focus:border-zinc-900"
                 />
               </div>
@@ -786,7 +830,7 @@ export default function NewJobPostingPage() {
               </div>
               <div className="min-w-0 flex-1">
                 <div className="text-xs font-mono text-zinc-500 uppercase">
-                  {recruiter.companyName || "FPT Software & AI Hub"}
+                  {recruiter.companyName || "Doanh nghiệp của bạn"}
                 </div>
                 <h3 className="text-lg font-bold text-zinc-950 mt-0.5">
                   {title || "Tiêu đề vị trí tuyển dụng"}

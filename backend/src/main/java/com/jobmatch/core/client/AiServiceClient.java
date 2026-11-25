@@ -18,6 +18,7 @@ import org.springframework.web.client.RestClientException;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
@@ -489,6 +490,55 @@ public class AiServiceClient {
                 log.warn("[AI] Failed to trigger JD processing: jobId={}. Reason: {}", jobId, ex.getMessage());
             }
         });
+    }
+
+    // =========================================================================
+    // AI ASSISTANT (Real Gemini Chat, JD Generation & CV Summary Optimization)
+    // =========================================================================
+
+    public Map<String, Object> assistantChat(Map<String, Object> payload) {
+        try {
+            return restClient.post()
+                    .uri("/internal/assistant/chat")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .header("X-Internal-Key", internalKey)
+                    .body(payload)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<Map<String, Object>>() {});
+        } catch (RestClientException ex) {
+            log.warn("[AI] assistantChat failed. Reason: {}", ex.getMessage());
+            return null;
+        }
+    }
+
+    public Map<String, Object> generateJd(Map<String, Object> payload) {
+        try {
+            return restClient.post()
+                    .uri("/internal/assistant/generate-jd")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .header("X-Internal-Key", internalKey)
+                    .body(payload)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<Map<String, Object>>() {});
+        } catch (RestClientException ex) {
+            log.warn("[AI] generateJd failed. Reason: {}", ex.getMessage());
+            return null;
+        }
+    }
+
+    public Map<String, Object> optimizeCvSummary(Map<String, Object> payload) {
+        try {
+            return restClient.post()
+                    .uri("/internal/assistant/optimize-cv-summary")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .header("X-Internal-Key", internalKey)
+                    .body(payload)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<Map<String, Object>>() {});
+        } catch (RestClientException ex) {
+            log.warn("[AI] optimizeCvSummary failed. Reason: {}", ex.getMessage());
+            return null;
+        }
     }
 
     // =========================================================================

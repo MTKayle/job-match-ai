@@ -5,6 +5,8 @@ import com.jobmatch.module.auth.entity.UserRole;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
@@ -21,9 +23,19 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     long countByRole(UserRole role);
 
+    long countByIsActiveTrue();
+
     Page<User> findByRole(UserRole role, Pageable pageable);
 
     Page<User> findByFullNameContainingIgnoreCaseOrEmailContainingIgnoreCase(String name, String email, Pageable pageable);
 
     Page<User> findByRoleAndFullNameContainingIgnoreCase(UserRole role, String name, Pageable pageable);
+
+    @Query("""
+            SELECT u FROM User u
+            WHERE u.role = :role
+              AND (LOWER(u.fullName) LIKE CONCAT('%', LOWER(:search), '%')
+                   OR LOWER(u.email) LIKE CONCAT('%', LOWER(:search), '%'))
+            """)
+    Page<User> findByRoleAndSearch(@Param("role") UserRole role, @Param("search") String search, Pageable pageable);
 }

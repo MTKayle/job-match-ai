@@ -92,7 +92,7 @@ async def test_02_default_values_and_uuid_generation(session_factory):
         assert sess.status == "PENDING"
         assert sess.mode == "TEXT"
         assert sess.language == "flexible"
-        assert sess.max_questions == 5
+        assert sess.max_questions is None
         assert sess.candidate_id == c_id
         assert sess.job_id == j_id
         assert sess.cv_id is None

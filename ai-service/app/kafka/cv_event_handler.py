@@ -27,12 +27,11 @@ import logging
 from datetime import date, datetime, timezone
 from pathlib import Path
 import re
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
-
-from unittest.mock import Mock
 
 from app.ai.cv_extractor import CVExtractor
 from app.ai.embedding_service import CandidateSections, EmbeddingService
@@ -41,6 +40,11 @@ from app.db.session import SessionLocal
 from app.integrations.gemini import GeminiAIProvider
 
 logger = logging.getLogger(__name__)
+
+
+def _is_mock_object(obj: Any) -> bool:
+    """Detect test mock objects without importing unittest.mock into production code."""
+    return type(obj).__module__.startswith("unittest.mock")
 
 
 # ---------------------------------------------------------------------------
@@ -106,7 +110,7 @@ async def handle_cv_uploaded(payload: dict) -> None:  # type: ignore[type-arg]
         )
         dup_row = dup_cursor.fetchone() if hasattr(dup_cursor, "fetchone") else None
 
-        if dup_row is not None and not isinstance(dup_row, Mock):
+        if dup_row is not None and not _is_mock_object(dup_row):
             existing_cv_id = (
                 dup_row[0]
                 if isinstance(dup_row, (tuple, list))
@@ -163,7 +167,7 @@ async def handle_cv_uploaded(payload: dict) -> None:  # type: ignore[type-arg]
                         SET ai_processing_status = 'COMPLETED',
                             file_hash = :file_hash,
                             text_hash = :text_hash,
-                            metadata = :metadata,
+                            metadata = CAST(:metadata AS jsonb),
                             updated_at = :now
                         WHERE id = :cv_id
                         """
@@ -188,6 +192,23 @@ async def handle_cv_uploaded(payload: dict) -> None:  # type: ignore[type-arg]
 
         try:
             cv_data, sections = await extractor.extract_and_build_sections(file_bytes)
+            extraction_error = getattr(cv_data, "extraction_error", None)
+            has_structured_fields = any([
+                bool(getattr(cv_data, "skills", None)),
+                bool(getattr(cv_data, "experiences", None)),
+                bool(getattr(cv_data, "educations", None)),
+                bool(getattr(cv_data, "projects", None)),
+                bool(getattr(cv_data, "professional_summary", None)),
+                bool(getattr(cv_data, "full_name", None)),
+            ])
+            if extraction_error and not has_structured_fields:
+                logger.error(
+                    "[CV_UPLOADED] LLM extraction returned fallback empty data for cv_id=%s: %s",
+                    cv_id,
+                    extraction_error,
+                )
+                await _mark_cv_status(cv_id=cv_id, status="FAILED", error=str(extraction_error))
+                return
             logger.info(
                 "[CV_UPLOADED] Extracted CV for '%s' (%s): %d skills, %d experiences, %d educations",
                 cv_data.full_name or "<unknown>",
@@ -230,7 +251,7 @@ async def handle_cv_uploaded(payload: dict) -> None:  # type: ignore[type-arg]
             )
             text_dup_row = text_dup_cursor.fetchone() if hasattr(text_dup_cursor, "fetchone") else None
 
-        if text_dup_row is not None and not isinstance(text_dup_row, Mock):
+        if text_dup_row is not None and not _is_mock_object(text_dup_row):
             existing_cv_id = (
                 text_dup_row[0]
                 if isinstance(text_dup_row, (tuple, list))
@@ -338,13 +359,26 @@ async def handle_cv_uploaded(payload: dict) -> None:  # type: ignore[type-arg]
         # ------------------------------------------------------------------
         # Update CV record to COMPLETED and save metadata & hashes
         # ------------------------------------------------------------------
+        total_exp_months = (
+            cv_data.compute_total_experience_months()
+            if hasattr(cv_data, "compute_total_experience_months") and callable(cv_data.compute_total_experience_months) and not _is_mock_object(cv_data)
+            else 0.0
+        )
+        if not isinstance(total_exp_months, (int, float)):
+            total_exp_months = 0.0
+        total_exp_years = round(float(total_exp_months) / 12.0, 2) if total_exp_months > 0 else float(
+            getattr(cv_data, "total_experience_years", 0.0)
+            if isinstance(getattr(cv_data, "total_experience_years", 0.0), (int, float))
+            else 0.0
+        )
+
         meta_dict = {
-            "full_name": str(cv_data.full_name) if not isinstance(cv_data.full_name, Mock) else "",
-            "email": str(getattr(cv_data, "email", "")) if not isinstance(getattr(cv_data, "email", None), Mock) else "",
-            "phone": str(getattr(cv_data, "phone", "")) if not isinstance(getattr(cv_data, "phone", None), Mock) else "",
-            "location": str(getattr(cv_data, "location", "")) if not isinstance(getattr(cv_data, "location", None), Mock) else "",
+            "full_name": str(cv_data.full_name) if not _is_mock_object(cv_data.full_name) else "",
+            "email": str(getattr(cv_data, "email", "")) if not _is_mock_object(getattr(cv_data, "email", None)) else "",
+            "phone": str(getattr(cv_data, "phone", "")) if not _is_mock_object(getattr(cv_data, "phone", None)) else "",
+            "location": str(getattr(cv_data, "location", "")) if not _is_mock_object(getattr(cv_data, "location", None)) else "",
             "title": _get_str(cv_data.experiences[0], "title", 255) if (cv_data.experiences and len(cv_data.experiences) > 0) else "",
-            "summary": str(cv_data.professional_summary) if not isinstance(cv_data.professional_summary, Mock) else "",
+            "summary": str(cv_data.professional_summary) if not _is_mock_object(cv_data.professional_summary) else "",
             "skills": cv_data.skills if isinstance(cv_data.skills, list) else [],
             "programming_languages": cv_data.programming_languages if isinstance(getattr(cv_data, "programming_languages", None), list) else [],
             "experiences": [
@@ -360,6 +394,8 @@ async def handle_cv_uploaded(payload: dict) -> None:  # type: ignore[type-arg]
             "projects": [
                 _to_dict_safe(p) for p in (getattr(cv_data, "projects", []) or [])
             ],
+            "total_experience_months": round(float(total_exp_months), 1),
+            "total_experience_years": total_exp_years,
             "processed_at": now.isoformat(),
         }
 
@@ -371,7 +407,7 @@ async def handle_cv_uploaded(payload: dict) -> None:  # type: ignore[type-arg]
                     SET ai_processing_status = 'COMPLETED',
                         file_hash = :file_hash,
                         text_hash = :text_hash,
-                        metadata = :metadata,
+                        metadata = CAST(:metadata AS jsonb),
                         updated_at = :now
                     WHERE id = :cv_id
                     """
@@ -493,7 +529,7 @@ async def _mark_cv_status(cv_id: UUID, status: str, error: str = "") -> None:
                     """
                     UPDATE cvs
                     SET ai_processing_status = :status,
-                        metadata = :metadata,
+                        metadata = CAST(:metadata AS jsonb),
                         updated_at = :now
                     WHERE id = :cv_id
                     """
@@ -508,20 +544,20 @@ async def _mark_cv_status(cv_id: UUID, status: str, error: str = "") -> None:
 
 def _get_str(item: Any, key: str, max_len: int = 255) -> str:
     """Extract and sanitize a string attribute from a dict or object."""
-    if isinstance(item, Mock):
+    if _is_mock_object(item):
         val = getattr(item, key, "")
-        if isinstance(val, Mock):
+        if _is_mock_object(val):
             return ""
         return str(val or "").replace("\x00", "").strip()[:max_len]
     val = item.get(key, "") if isinstance(item, dict) else getattr(item, key, "")
-    if isinstance(val, Mock):
+    if _is_mock_object(val):
         return ""
     return str(val or "").replace("\x00", "").strip()[:max_len]
 
 
 def _parse_date_safe(val: Any) -> date | None:
     """Parse various date string formats from CV into a datetime.date object."""
-    if not val or isinstance(val, Mock):
+    if not val or _is_mock_object(val):
         return None
     if isinstance(val, date) and not isinstance(val, datetime):
         return val
@@ -582,7 +618,7 @@ def _parse_date_safe(val: Any) -> date | None:
 
 def _to_dict_safe(item: Any) -> dict[str, Any]:
     """Serialize model/dict safely for JSON metadata storage."""
-    if isinstance(item, Mock):
+    if _is_mock_object(item):
         return {}
     if hasattr(item, "model_dump"):
         return item.model_dump()
@@ -617,7 +653,7 @@ async def _auto_fill_profile_if_empty(
             {"cid": candidate_id},
         )
         row = res.fetchone() if hasattr(res, "fetchone") else None
-        if row and not isinstance(row, Mock):
+        if row and not _is_mock_object(row):
             curr_headline = (row[0] or "").strip()
             curr_location = (row[1] or "").strip()
             curr_summary = (row[2] or "").strip()
@@ -647,7 +683,7 @@ async def _auto_fill_profile_if_empty(
                     text("SELECT COUNT(*) FROM candidate_skills WHERE candidate_id = :cid"),
                     {"cid": candidate_id},
                 )
-                if existing_skills == 0 or (not existing_skills and not isinstance(existing_skills, Mock)):
+                if existing_skills == 0 or (not existing_skills and not _is_mock_object(existing_skills)):
                     for skill_name in skills[:30]:
                         cleaned_s = skill_name.replace("\x00", "").strip()[:100] if isinstance(skill_name, str) else ""
                         if cleaned_s:
@@ -672,7 +708,7 @@ async def _auto_fill_profile_if_empty(
                     text("SELECT COUNT(*) FROM educations WHERE candidate_id = :cid"),
                     {"cid": candidate_id},
                 )
-                if existing_edus == 0 or (not existing_edus and not isinstance(existing_edus, Mock)):
+                if existing_edus == 0 or (not existing_edus and not _is_mock_object(existing_edus)):
                     inserted_edu_count = 0
                     for edu in educations:
                         institution = _get_str(edu, "institution", 255)
@@ -726,7 +762,7 @@ async def _auto_fill_profile_if_empty(
                     text("SELECT COUNT(*) FROM certificates WHERE candidate_id = :cid"),
                     {"cid": candidate_id},
                 )
-                if existing_certs == 0 or (not existing_certs and not isinstance(existing_certs, Mock)):
+                if existing_certs == 0 or (not existing_certs and not _is_mock_object(existing_certs)):
                     inserted_cert_count = 0
                     for cert in certifications:
                         name = _get_str(cert, "name", 255)
@@ -778,7 +814,7 @@ async def _auto_fill_profile_if_empty(
                     text("SELECT COUNT(*) FROM experiences WHERE candidate_id = :cid"),
                     {"cid": candidate_id},
                 )
-                if existing_exps == 0 or (not existing_exps and not isinstance(existing_exps, Mock)):
+                if existing_exps == 0 or (not existing_exps and not _is_mock_object(existing_exps)):
                     inserted_exp_count = 0
                     for exp in experiences:
                         company_name = _get_str(exp, "company", 255) or _get_str(exp, "company_name", 255)

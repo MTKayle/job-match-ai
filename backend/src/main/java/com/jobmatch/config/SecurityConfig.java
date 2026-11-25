@@ -49,6 +49,8 @@ public class SecurityConfig {
                         // Billing plans (public) & PayOS webhook (verified by HMAC signature)
                         .requestMatchers(HttpMethod.GET, "/api/v1/billing/plans").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/payments/webhook/**").permitAll()
+                        // Public AI Assistant chat (for visitors, candidates, recruiters)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/ai-assistant/chat").permitAll()
                         // Health + Swagger
                         .requestMatchers("/actuator/health", "/actuator/info").permitAll()
                         .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/api-docs/**").permitAll()

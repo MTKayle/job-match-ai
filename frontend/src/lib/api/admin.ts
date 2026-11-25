@@ -335,7 +335,7 @@ export async function getAdminCompaniesApi(page?: number, size?: number): Promis
     description: c.description || "",
     totalJobs: c.totalJobs || 0,
     activeJobs: c.activeJobs || 0,
-    isVerified: true,
+    isVerified: Boolean(c.isVerified ?? false),
     createdAt: c.createdAt,
     updatedAt: c.updatedAt,
   }));
@@ -390,7 +390,7 @@ export async function updateAdminCompanyApi(
     description: c.description || "",
     totalJobs: c.totalJobs || 0,
     activeJobs: c.activeJobs || 0,
-    isVerified: true,
+    isVerified: Boolean(c.isVerified ?? false),
     createdAt: c.createdAt,
     updatedAt: c.updatedAt,
   };
@@ -411,4 +411,25 @@ export async function deleteAdminCompanyApi(companyId: string): Promise<void> {
 export async function getAdminSkillMarketApi(): Promise<AdminSkillMarket[]> {
   const data = await apiClient<AdminSkillMarket[]>("/api/v1/admin/analytics/skills");
   return Array.isArray(data) ? data : [];
+}
+
+export interface ServiceHealthItem {
+  key: "backend" | "postgres" | "kafka" | "ai-service" | "interview-service" | string;
+  name: string;
+  port: number;
+  status: "UP" | "DOWN";
+  latencyMs: number;
+  detail: string;
+}
+
+export interface AdminSystemHealthResponse {
+  checkedAt: string;
+  services: ServiceHealthItem[];
+}
+
+/**
+ * Kiểm tra trạng thái sức khỏe thực tế của toàn bộ các dịch vụ & hạ tầng
+ */
+export async function getAdminSystemHealthApi(): Promise<AdminSystemHealthResponse> {
+  return apiClient<AdminSystemHealthResponse>("/api/v1/admin/system/health");
 }

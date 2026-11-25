@@ -60,29 +60,28 @@ export function adaptBackendApplication(
     candidateName: backendApp.candidateName || "Ứng viên",
     candidateAvatar:
       extra?.candidateAvatar ||
-      (backendApp.candidateName
-        ? `https://ui-avatars.com/api/?name=${encodeURIComponent(backendApp.candidateName)}&background=0D8ABC&color=fff`
-        : "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80"),
+      `https://ui-avatars.com/api/?name=${encodeURIComponent(backendApp.candidateName || "User")}&background=0D8ABC&color=fff`,
     candidateEmail:
       backendApp.candidateEmail ||
       extra?.candidateEmail ||
-      "ungvien@jobmatch.ai",
-    candidateHeadline: backendApp.candidateHeadline || "Chưa cập nhật chức danh",
-    candidateLocation: backendApp.candidateLocation || "Chưa cập nhật địa điểm",
-    candidateSummary: backendApp.candidateSummary || "Chưa có phần giới thiệu bản thân.",
+      "",
+    candidateHeadline: backendApp.candidateHeadline || "",
+    candidateLocation: backendApp.candidateLocation || "",
+    candidateSummary: backendApp.candidateSummary || "",
     candidateSkills: backendApp.candidateSkills && backendApp.candidateSkills.length > 0
       ? backendApp.candidateSkills
       : [],
     cvId: backendApp.cvId,
-    cvTitle: backendApp.cvOriginalFilename || extra?.cvTitle || "CV_Ung_Tuyen.pdf",
+    cvTitle: backendApp.cvOriginalFilename || extra?.cvTitle || "CV.pdf",
     appliedAt: backendApp.createdAt,
     status: mapBackendApplicationStatus(backendApp.status),
     matchScore: (() => {
       const raw = backendApp.matchScore !== undefined && backendApp.matchScore !== null
         ? backendApp.matchScore
         : extra?.matchScore;
-      if (raw === undefined || raw === null) return 85;
+      if (raw === undefined || raw === null) return 0;
       const num = Number(raw);
+      if (isNaN(num)) return 0;
       return num <= 1 ? Math.round(num * 100) : Math.round(num);
     })(),
     skillScore: backendApp.skillScore !== undefined && backendApp.skillScore !== null ? Number(backendApp.skillScore) : undefined,
@@ -92,6 +91,7 @@ export function adaptBackendApplication(
     matchedSkills: Array.isArray(backendApp.matchedSkills) ? backendApp.matchedSkills : [],
     missingSkills: Array.isArray(backendApp.missingSkills) ? backendApp.missingSkills : [],
     cvMetadata: backendApp.cvMetadata || null,
+    notes: (backendApp as any).coverNote || undefined,
     isLocked: backendApp.isLocked ?? false,
   };
 }

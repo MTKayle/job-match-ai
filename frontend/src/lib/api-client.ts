@@ -141,11 +141,13 @@ export function determineRequiredRole(endpoint: string): "candidate" | "recruite
     endpoint.includes("/api/v1/jobs/my") ||
     endpoint.includes("/api/v1/jobs/company") ||
     endpoint.includes("/api/v1/applications/company") ||
+    endpoint.includes("/api/v1/ai-assistant/generate-jd") ||
     endpoint.includes("/publish") ||
     endpoint.includes("/close") ||
     endpoint.includes("/candidates/ranking") ||
     (endpoint.includes("/api/v1/jobs/") && endpoint.includes("/applications")) ||
-    (endpoint.includes("/api/v1/applications/") && (endpoint.includes("/status") || endpoint.includes("/screening")))
+    (endpoint.includes("/api/v1/applications/") &&
+      (endpoint.includes("/status") || endpoint.includes("/screening") || endpoint.includes("/cv/file")))
   ) {
     return "recruiter";
   }
@@ -154,6 +156,7 @@ export function determineRequiredRole(endpoint: string): "candidate" | "recruite
   if (
     endpoint.includes("/api/v1/candidates/") ||
     endpoint.includes("/api/v1/interviews/") ||
+    endpoint.includes("/api/v1/ai-assistant/optimize-cv-summary") ||
     endpoint.endsWith("/match") ||
     endpoint.includes("/match?") ||
     endpoint.endsWith("/coaching") ||

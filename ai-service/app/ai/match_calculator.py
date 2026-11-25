@@ -628,6 +628,14 @@ def _prune_candidate_profile(cv_data: "CVExtractedData", max_skills: int = 25) -
     exp_block = "\n".join(exp_bullets) if exp_bullets else "  * No detailed roles listed"
     total_exp = getattr(cv_data, "total_experience_years", 0.0) or 0.0
 
+    raw_excerpt_line = ""
+    if not exp_bullets:
+        raw_text = getattr(cv_data, "raw_text", "") or ""
+        if isinstance(raw_text, str) and raw_text.strip():
+            cleaned_raw = " ".join(raw_text.split())
+            excerpt = (cleaned_raw[:600] + "...") if len(cleaned_raw) > 600 else cleaned_raw
+            raw_excerpt_line = f"- Resume Excerpt: {excerpt}\n"
+
     return (
         "PRUNED CANDIDATE DATA:\n"
         f"- Name: {cv_data.full_name or 'Candidate'}\n"
@@ -636,6 +644,7 @@ def _prune_candidate_profile(cv_data: "CVExtractedData", max_skills: int = 25) -
         f"- Recent Roles:\n{exp_block}\n"
         f"- Education: {edu_text}\n"
         f"- Notable Projects: {proj_text}\n"
+        f"{raw_excerpt_line}"
     )
 
 
@@ -829,6 +838,7 @@ class MatchCalculator:
         """Check if the job specifies a minimum experience requirement in years.
 
         Priority order:
+            0. jobs table structured columns (experience_min / experience_max)
             1. job_embeddings table (source_text extracted & structured by AI JDExtractor)
             2. job_requirements table (manually entered or synced requirements)
             3. jobs table (description regex & job_level default)
@@ -859,6 +869,37 @@ class MatchCalculator:
                 r"(?:at least|minimum|min)\s*(\d+(?:\.\d+)?)\s*\+?\s*(?:years?|yrs?)",
                 r"(\d+(?:\.\d+)?)\+?\s*years?\s*in",
             ]
+
+            # 0. Check explicit structured jobs.experience_min / experience_max first
+            try:
+                res_job_exp = await db.execute(
+                    text("SELECT experience_min, experience_max FROM jobs WHERE id = :jid"),
+                    {"jid": job_id},
+                )
+                job_exp_row = res_job_exp.mappings().first() if hasattr(res_job_exp, "mappings") else None
+                if job_exp_row:
+                    exp_min = job_exp_row.get("experience_min")
+                    exp_max = job_exp_row.get("experience_max")
+                    if isinstance(exp_min, (int, float)) and not isinstance(exp_min, bool) and exp_min > 0:
+                        return (float(exp_min), True)
+                    if (
+                        isinstance(exp_min, (int, float))
+                        and not isinstance(exp_min, bool)
+                        and exp_min == 0
+                        and isinstance(exp_max, (int, float))
+                        and not isinstance(exp_max, bool)
+                        and exp_max == 0
+                    ):
+                        return (0.0, False)
+                    if (
+                        exp_min is None
+                        and isinstance(exp_max, (int, float))
+                        and not isinstance(exp_max, bool)
+                        and exp_max > 0
+                    ):
+                        return (float(exp_max), True)
+            except Exception as exc:
+                logger.debug("Structured jobs.experience_min lookup skipped for job_id=%s: %s", job_id, exc)
 
             # 1. Check job_embeddings table (where AI extracted & structured requirements from JD)
             res_emb = await db.execute(
@@ -942,6 +983,7 @@ class MatchCalculator:
                 # Default years based on job level
                 level_defaults = {
                     "JUNIOR": (1.0, True),
+                    "MID_LEVEL": (2.0, True),
                     "MIDDLE": (3.0, True),
                     "MID": (3.0, True),
                     "SENIOR": (5.0, True),
@@ -995,6 +1037,51 @@ class MatchCalculator:
             today = date.today()
 
             # 1. If cv_id is provided, prioritize experiences from that specific CV
+            from app.ai.cv_extractor import compute_duration_months
+            import json as _json
+
+            def _extract_cv_meta_exp(meta_raw: Any) -> tuple[float, float, list[dict[str, Any]]] | None:
+                meta = meta_raw
+                if isinstance(meta, str):
+                    try:
+                        meta = _json.loads(meta)
+                    except Exception:
+                        meta = None
+                if not isinstance(meta, dict):
+                    return None
+                if "experiences" in meta and isinstance(meta["experiences"], list) and meta["experiences"]:
+                    total_m = 0.0
+                    rel_m = 0.0
+                    items: list[dict[str, Any]] = []
+                    for e in meta["experiences"]:
+                        if isinstance(e, dict):
+                            t = e.get("title") or "Position"
+                            c = e.get("company") or e.get("company_name") or ""
+                            d = e.get("description") or ""
+                            raw_m = e.get("duration_months")
+                            if raw_m is None or (isinstance(raw_m, (int, float)) and raw_m <= 0):
+                                raw_m = compute_duration_months(e.get("start_date"), e.get("end_date"))
+                            m = float(raw_m) if raw_m and float(raw_m) > 0 else 12.0
+                            dur_y = round(m / 12.0, 2)
+                            rel = _compute_role_relevance(t, d, job_title, job_desc)
+                            rel_y = round(dur_y * rel, 2)
+                            total_m += m
+                            rel_m += (m * rel)
+                            items.append({
+                                "title": t,
+                                "company": c,
+                                "duration_years": dur_y,
+                                "relevance": rel,
+                                "relevant_years": rel_y,
+                                "description": d,
+                            })
+                    if items:
+                        return (round(total_m / 12.0, 2), round(rel_m / 12.0, 2), items)
+                if "total_experience_months" in meta and meta["total_experience_months"]:
+                    tot_y = round(float(meta["total_experience_months"]) / 12.0, 2)
+                    return (tot_y, round(tot_y * 0.5, 2), [])
+                return None
+
             if cv_id:
                 res_meta = await db.execute(
                     text("SELECT metadata FROM cvs WHERE id = :cv_id"),
@@ -1002,39 +1089,9 @@ class MatchCalculator:
                 )
                 meta_row = res_meta.mappings().first()
                 if meta_row and meta_row.get("metadata"):
-                    meta = meta_row["metadata"]
-                    if isinstance(meta, dict):
-                        if "experiences" in meta and isinstance(meta["experiences"], list):
-                            total_m = 0.0
-                            rel_m = 0.0
-                            for e in meta["experiences"]:
-                                if isinstance(e, dict):
-                                    t = e.get("title") or "Position"
-                                    c = e.get("company") or e.get("company_name") or ""
-                                    d = e.get("description") or ""
-                                    m = float(e.get("duration_months") or 12.0)
-                                    dur_y = round(m / 12.0, 2)
-                                    rel = _compute_role_relevance(t, d, job_title, job_desc)
-                                    rel_y = round(dur_y * rel, 2)
-                                    total_m += m
-                                    rel_m += (m * rel)
-                                    exp_items.append({
-                                        "title": t,
-                                        "company": c,
-                                        "duration_years": dur_y,
-                                        "relevance": rel,
-                                        "relevant_years": rel_y,
-                                        "description": d,
-                                    })
-                            return (
-                                round(total_m / 12.0, 2),
-                                round(rel_m / 12.0, 2),
-                                exp_items,
-                            )
-
-                        if "total_experience_months" in meta and meta["total_experience_months"]:
-                            tot_y = round(float(meta["total_experience_months"]) / 12.0, 2)
-                            return (tot_y, round(tot_y * 0.5, 2), [])
+                    extracted = _extract_cv_meta_exp(meta_row["metadata"])
+                    if extracted is not None:
+                        return extracted
                 return (0.0, 0.0, [])
 
             # 2. Otherwise (Profile match), check candidate profile experiences table

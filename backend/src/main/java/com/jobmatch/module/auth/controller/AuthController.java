@@ -13,6 +13,7 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
@@ -36,6 +37,9 @@ import java.time.Duration;
 public class AuthController {
 
     private final AuthService AuthService;
+
+    @Value("${app.jwt.cookie-secure:false}")
+    private boolean cookieSecure;
 
     @Operation(summary = "Register a new user (Candidate or Recruiter)")
     @PostMapping("/register")
@@ -113,7 +117,7 @@ public class AuthController {
     private ResponseCookie createAccessCookie(String token, long maxAgeSeconds) {
         return ResponseCookie.from("accessToken", token)
                 .httpOnly(true)
-                .secure(false)
+                .secure(cookieSecure)
                 .path("/")
                 .maxAge(maxAgeSeconds > 0 ? maxAgeSeconds : 7200)
                 .sameSite("Lax")
@@ -123,7 +127,7 @@ public class AuthController {
     private ResponseCookie createRefreshCookie(String token) {
         return ResponseCookie.from("refreshToken", token)
                 .httpOnly(true)
-                .secure(false)
+                .secure(cookieSecure)
                 .path("/api/v1/auth")
                 .maxAge(Duration.ofDays(14))
                 .sameSite("Lax")
@@ -133,7 +137,7 @@ public class AuthController {
     private ResponseCookie createDeleteCookie(String name, String path) {
         return ResponseCookie.from(name, "")
                 .httpOnly(true)
-                .secure(false)
+                .secure(cookieSecure)
                 .path(path)
                 .maxAge(0)
                 .sameSite("Lax")

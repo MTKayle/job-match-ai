@@ -166,6 +166,7 @@ class LiveS2SProvider(VoiceProvider):
             language=context.language,
             required_skills=context.required_skills,
             initial_state=context.current_state or InterviewStage.INTRODUCTION,
+            max_questions=context.max_questions,
         )
 
         self.current_state = self.context_manager.current_state
@@ -330,6 +331,7 @@ class LiveS2SProvider(VoiceProvider):
                     language=self.context.language if self.context else "flexible",
                     required_skills=self.context.required_skills if self.context else None,
                     initial_state=self.current_state,
+                    max_questions=self.context.max_questions if self.context else None,
                 )
 
             # Clear transcript buffers for next turn
@@ -384,6 +386,9 @@ class LiveS2SProvider(VoiceProvider):
         evaluating_turn = self.current_question_number
         self._awaiting_decision_turn = evaluating_turn
         self._pending_tool_call_event.clear()
+
+        if self._on_event is not None:
+            await self._on_event(VoiceEvent(type=VoiceEventType.AI_THINKING, data={}))
 
         if self._tracker is not None:
             await self._tracker.on_candidate_transcript(candidate_answer)
@@ -596,6 +601,7 @@ class LiveS2SProvider(VoiceProvider):
                 language=self.context.language if self.context else "flexible",
                 required_skills=self.context.required_skills if self.context else None,
                 initial_state=self.current_state,
+                max_questions=self.context.max_questions if self.context else None,
             )
 
         # 3. Evaluate proposal
@@ -725,6 +731,7 @@ class LiveS2SProvider(VoiceProvider):
                 language=self.context.language if self.context else "flexible",
                 required_skills=self.context.required_skills if self.context else None,
                 initial_state=self.current_state,
+                max_questions=self.context.max_questions if self.context else None,
             )
 
         # Stop any stale in-flight generation or speech from the old turn
@@ -939,7 +946,9 @@ class LiveS2SProvider(VoiceProvider):
                 if content.turn_complete:
                     raw_full = " ".join(current_ai_utterance).strip()
                     full_ai_text = re.sub(r'<\s*no\s+speech\s*>|\{\s*pause\s*\}|<\s*silence\s*>', '', raw_full, flags=re.IGNORECASE)
-                    full_ai_text = re.sub(r'<[^>]+>', '', full_ai_text).strip()
+                    full_ai_text = re.sub(r'<[^>]+>', '', full_ai_text)
+                    full_ai_text = re.sub(r'\s+([,.;:!?])', r'\1', full_ai_text)
+                    full_ai_text = re.sub(r'\s{2,}', ' ', full_ai_text).strip()
                     current_ai_utterance.clear()
 
                     if self._tracker is not None:

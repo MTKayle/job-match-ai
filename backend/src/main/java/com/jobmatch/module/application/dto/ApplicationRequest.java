@@ -18,4 +18,6 @@ public class ApplicationRequest {
 
     @NotNull(message = "CV ID is required")
     private UUID cvId;
+
+    private String coverNote;
 }

@@ -27,7 +27,13 @@ from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.ai.cv_extractor import CVExtractedData
+from app.ai.cv_extractor import (
+    CVExtractedData,
+    EducationEntry,
+    ProjectEntry,
+    WorkExperience,
+    compute_duration_months,
+)
 from app.ai.embedding_service import make_embedding_service
 from app.ai.jd_extractor import JDExtractedData, SkillRequirement
 from app.ai.match_calculator import (
@@ -229,6 +235,8 @@ class JobRecommendationItem(BaseModel):
     job_status: str = Field(default="PUBLISHED", alias="jobStatus")
     job_type: str | None = Field(default="FULL_TIME", alias="jobType")
     job_level: str | None = Field(default="MID_LEVEL", alias="jobLevel")
+    experience_min: int | None = Field(default=None, alias="experienceMin")
+    experience_max: int | None = Field(default=None, alias="experienceMax")
     salary_min: int | None = Field(default=None, alias="salaryMin")
     salary_max: int | None = Field(default=None, alias="salaryMax")
     salary_currency: str | None = Field(default="USD", alias="salaryCurrency")
@@ -237,8 +245,20 @@ class JobRecommendationItem(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Helper: Reconstruct extracted CV & JD data from DB stored embeddings
+# Helper: Reconstruct extracted CV & JD data from DB stored embeddings & tables
 # ---------------------------------------------------------------------------
+
+
+_LEVEL_DEFAULT_YEARS: dict[str, float] = {
+    "INTERN": 0.0,
+    "FRESHER": 0.0,
+    "JUNIOR": 1.0,
+    "MID_LEVEL": 2.0,
+    "MIDDLE": 2.0,
+    "SENIOR": 4.0,
+    "LEAD": 6.0,
+    "MANAGER": 7.0,
+}
 
 
 async def _reconstruct_cv_and_jd(
@@ -247,7 +267,7 @@ async def _reconstruct_cv_and_jd(
     job_id: UUID,
     cv_id: UUID | None = None,
 ) -> tuple[CVExtractedData, JDExtractedData]:
-    """Reconstruct CVExtractedData and JDExtractedData from stored section texts or fallbacks."""
+    """Reconstruct rich CVExtractedData and JDExtractedData from embeddings + relational DB tables."""
     c_map: dict[str, str] = {}
 
     # 1. If cv_id is provided, look up cv_embeddings first
@@ -269,39 +289,326 @@ async def _reconstruct_cv_and_jd(
     j_rows = (await db.execute(j_stmt)).scalars().all()
     j_map = {row.section: row.source_text for row in j_rows}
 
-    # 4. If job_embeddings is empty, fallback to reading jobs table directly
-    if not j_map:
-        try:
-            job_row = (await db.execute(
-                text("SELECT title, description FROM jobs WHERE id = :job_id"),
-                {"job_id": job_id}
-            )).mappings().first()
-            if job_row:
-                j_map["title"] = job_row.get("title") or "Position"
-                j_map["summary"] = job_row.get("description") or ""
-                j_map["full"] = f"{job_row.get('title')}\n{job_row.get('description')}"
-        except Exception as exc:
-            logger.debug("Fallback to jobs table skipped: %s", exc)
+    # 4. Enrich CV from cvs.metadata + candidate_profiles/users/experiences/educations/skills
+    full_name = c_map.get("name", "")
+    summary = c_map.get("summary", "")
+    location = ""
+    skills_seen: set[str] = set()
+    skills_list: list[str] = []
 
-    # Build CVExtractedData
-    skills = [s.strip() for s in c_map.get("skills", "").split(",") if s.strip()]
+    def _add_skill(raw_skill: Any) -> None:
+        if isinstance(raw_skill, str):
+            cleaned = raw_skill.strip()
+            if cleaned and cleaned.lower() not in skills_seen:
+                skills_seen.add(cleaned.lower())
+                skills_list.append(cleaned)
+
+    for s in c_map.get("skills", "").split(","):
+        _add_skill(s)
+
+    experiences: list[WorkExperience] = []
+    educations: list[EducationEntry] = []
+    projects: list[ProjectEntry] = []
+    total_exp_years = 0.0
+
+    if cv_id:
+        try:
+            cv_meta_row = (
+                await db.execute(
+                    text("SELECT metadata FROM cvs WHERE id = :cv_id"),
+                    {"cv_id": cv_id},
+                )
+            ).mappings().first()
+            meta = cv_meta_row.get("metadata") if cv_meta_row else None
+            if isinstance(meta, str):
+                import json as _json
+                try:
+                    meta = _json.loads(meta)
+                except Exception:
+                    meta = None
+            if isinstance(meta, dict):
+                if not full_name and meta.get("full_name"):
+                    full_name = str(meta["full_name"]).strip()
+                if not summary and (meta.get("summary") or meta.get("professional_summary")):
+                    summary = str(meta.get("summary") or meta.get("professional_summary")).strip()
+                if meta.get("location"):
+                    location = str(meta["location"]).strip()
+                for key in ("skills", "programming_languages"):
+                    if isinstance(meta.get(key), list):
+                        for item in meta[key]:
+                            _add_skill(item)
+                if isinstance(meta.get("experiences"), list):
+                    for exp in meta["experiences"]:
+                        if not isinstance(exp, dict):
+                            continue
+                        dur = exp.get("duration_months")
+                        dur_val = float(dur) if isinstance(dur, (int, float)) and dur > 0 else None
+                        experiences.append(
+                            WorkExperience(
+                                company=str(exp.get("company") or exp.get("company_name") or ""),
+                                title=str(exp.get("title") or exp.get("role") or ""),
+                                start_date=str(exp.get("start_date") or exp.get("started_on") or ""),
+                                end_date=str(exp.get("end_date") or exp.get("ended_on") or ""),
+                                duration_months=dur_val,
+                                description=str(exp.get("description") or ""),
+                                skills_used=[str(x) for x in (exp.get("skills_used") or []) if x]
+                                if isinstance(exp.get("skills_used"), list)
+                                else [],
+                            )
+                        )
+                if isinstance(meta.get("educations"), list):
+                    for edu in meta["educations"]:
+                        if not isinstance(edu, dict):
+                            continue
+                        educations.append(
+                            EducationEntry(
+                                institution=str(edu.get("institution") or ""),
+                                degree=str(edu.get("degree") or ""),
+                                field_of_study=str(edu.get("field_of_study") or ""),
+                                start_date=str(edu.get("start_date") or edu.get("started_on") or ""),
+                                end_date=str(edu.get("end_date") or edu.get("ended_on") or ""),
+                                gpa=str(edu.get("gpa") or ""),
+                            )
+                        )
+                if isinstance(meta.get("projects"), list):
+                    for proj in meta["projects"]:
+                        if not isinstance(proj, dict):
+                            continue
+                        techs = proj.get("technologies")
+                        projects.append(
+                            ProjectEntry(
+                                name=str(proj.get("name") or ""),
+                                description=str(proj.get("description") or ""),
+                                technologies=[str(t) for t in techs if t] if isinstance(techs, list) else [],
+                                url=str(proj.get("url") or proj.get("link") or ""),
+                            )
+                        )
+                if isinstance(meta.get("total_experience_months"), (int, float)) and meta["total_experience_months"] > 0:
+                    total_exp_years = round(float(meta["total_experience_months"]) / 12.0, 2)
+                elif isinstance(meta.get("total_experience_years"), (int, float)) and meta["total_experience_years"] > 0:
+                    total_exp_years = float(meta["total_experience_years"])
+        except Exception as exc:
+            logger.debug("CV metadata enrichment skipped for cv_id=%s: %s", cv_id, exc)
+
+    if candidate_id:
+        try:
+            prof_row = (
+                await db.execute(
+                    text(
+                        """
+                        SELECT u.full_name, cp.headline, cp.summary, cp.location
+                        FROM candidate_profiles cp
+                        LEFT JOIN users u ON cp.user_id = u.id
+                        WHERE cp.id = :cid
+                        """
+                    ),
+                    {"cid": candidate_id},
+                )
+            ).mappings().first()
+            if prof_row:
+                if not full_name and prof_row.get("full_name"):
+                    full_name = str(prof_row["full_name"]).strip()
+                if not summary:
+                    parts = [str(prof_row.get("headline") or "").strip(), str(prof_row.get("summary") or "").strip()]
+                    summary = "\n".join(p for p in parts if p)
+                if not location and prof_row.get("location"):
+                    location = str(prof_row["location"]).strip()
+        except Exception as exc:
+            logger.debug("Candidate profile enrichment skipped for candidate_id=%s: %s", candidate_id, exc)
+
+        if not skills_list:
+            try:
+                skill_rows = (
+                    await db.execute(
+                        text("SELECT name FROM candidate_skills WHERE candidate_id = :cid ORDER BY name ASC"),
+                        {"cid": candidate_id},
+                    )
+                ).mappings().all()
+                for sr in skill_rows:
+                    _add_skill(sr.get("name"))
+            except Exception as exc:
+                logger.debug("Candidate skills enrichment skipped: %s", exc)
+
+        if not experiences:
+            try:
+                exp_rows = (
+                    await db.execute(
+                        text(
+                            """
+                            SELECT company_name, title, started_on, ended_on, description
+                            FROM experiences
+                            WHERE candidate_id = :cid
+                            ORDER BY started_on DESC
+                            """
+                        ),
+                        {"cid": candidate_id},
+                    )
+                ).mappings().all()
+                for er in exp_rows:
+                    start_s = er.get("started_on").isoformat() if hasattr(er.get("started_on"), "isoformat") else str(er.get("started_on") or "")
+                    end_s = er.get("ended_on").isoformat() if hasattr(er.get("ended_on"), "isoformat") else (str(er.get("ended_on")) if er.get("ended_on") else "Present")
+                    experiences.append(
+                        WorkExperience(
+                            company=str(er.get("company_name") or ""),
+                            title=str(er.get("title") or ""),
+                            start_date=start_s,
+                            end_date=end_s,
+                            duration_months=compute_duration_months(er.get("started_on"), er.get("ended_on") or "Present"),
+                            description=str(er.get("description") or ""),
+                        )
+                    )
+            except Exception as exc:
+                logger.debug("Candidate experiences enrichment skipped: %s", exc)
+
+        if not educations:
+            try:
+                edu_rows = (
+                    await db.execute(
+                        text(
+                            """
+                            SELECT institution, degree, field_of_study, started_on, ended_on
+                            FROM educations
+                            WHERE candidate_id = :cid
+                            ORDER BY started_on DESC
+                            """
+                        ),
+                        {"cid": candidate_id},
+                    )
+                ).mappings().all()
+                for edr in edu_rows:
+                    start_s = edr.get("started_on").isoformat() if hasattr(edr.get("started_on"), "isoformat") else str(edr.get("started_on") or "")
+                    end_s = edr.get("ended_on").isoformat() if hasattr(edr.get("ended_on"), "isoformat") else str(edr.get("ended_on") or "")
+                    educations.append(
+                        EducationEntry(
+                            institution=str(edr.get("institution") or ""),
+                            degree=str(edr.get("degree") or ""),
+                            field_of_study=str(edr.get("field_of_study") or ""),
+                            start_date=start_s,
+                            end_date=end_s,
+                        )
+                    )
+            except Exception as exc:
+                logger.debug("Candidate educations enrichment skipped: %s", exc)
+
+    if total_exp_years <= 0.0 and experiences:
+        months = sum(
+            float(e.duration_months)
+            for e in experiences
+            if e.duration_months is not None and e.duration_months > 0
+        )
+        if months > 0:
+            total_exp_years = round(months / 12.0, 2)
+
     cv_data = CVExtractedData(
-        full_name=c_map.get("name", "Candidate"),
-        professional_summary=c_map.get("summary", ""),
-        skills=skills,
+        full_name=full_name or "Candidate",
+        location=location,
+        professional_summary=summary,
+        skills=skills_list,
+        experiences=experiences,
+        educations=educations,
+        projects=projects,
+        total_experience_years=total_exp_years,
         raw_text=c_map.get("full", ""),
     )
 
-    # Build JDExtractedData
-    req_skills_raw = [s.strip() for s in j_map.get("requirements", "").split(",") if s.strip()]
-    pref_skills_raw = [s.strip() for s in j_map.get("preferred", "").split(",") if s.strip()]
+    # 5. Enrich JD from jobs + companies + job_requirements tables
+    job_title = j_map.get("title", "")
+    company_name = ""
+    job_location = ""
+    job_type = ""
+    job_level = ""
+    role_summary = j_map.get("summary", "")
+    min_exp_years = 0.0
+    job_raw_text = j_map.get("full", "")
+    required_skills: list[SkillRequirement] = []
+    preferred_skills: list[SkillRequirement] = []
+
+    try:
+        job_row = (
+            await db.execute(
+                text(
+                    """
+                    SELECT j.title, j.description, j.location, j.job_type, j.job_level,
+                           j.experience_min, j.experience_max, c.name AS company_name
+                    FROM jobs j
+                    LEFT JOIN companies c ON j.company_id = c.id
+                    WHERE j.id = :job_id
+                    """
+                ),
+                {"job_id": job_id},
+            )
+        ).mappings().first()
+        if job_row:
+            if not job_title and job_row.get("title"):
+                job_title = str(job_row["title"]).strip()
+            if job_row.get("company_name"):
+                company_name = str(job_row["company_name"]).strip()
+            if job_row.get("location"):
+                job_location = str(job_row["location"]).strip()
+            if job_row.get("job_type"):
+                job_type = str(job_row["job_type"]).strip()
+            if job_row.get("job_level"):
+                job_level = str(job_row["job_level"]).strip()
+            if not role_summary and job_row.get("description"):
+                role_summary = str(job_row["description"]).strip()
+            if not job_raw_text:
+                job_raw_text = f"{job_row.get('title') or ''}\n{job_row.get('description') or ''}".strip()
+            if job_row.get("experience_min") is not None:
+                min_exp_years = float(job_row["experience_min"])
+            elif job_level:
+                min_exp_years = _LEVEL_DEFAULT_YEARS.get(job_level.upper(), 0.0)
+    except Exception as exc:
+        logger.debug("Fallback to jobs table skipped: %s", exc)
+
+    try:
+        req_rows = (
+            await db.execute(
+                text(
+                    """
+                    SELECT name, is_required, minimum_years, minimum_proficiency
+                    FROM job_requirements
+                    WHERE job_id = :job_id
+                    """
+                ),
+                {"job_id": job_id},
+            )
+        ).mappings().all()
+        for rr in req_rows:
+            name = str(rr.get("name") or "").strip()
+            if not name:
+                continue
+            item = SkillRequirement(
+                skill_name=name,
+                is_required=bool(rr.get("is_required", True)),
+                minimum_years=float(rr["minimum_years"]) if rr.get("minimum_years") is not None else 0.0,
+                proficiency_level=str(rr.get("minimum_proficiency") or ""),
+            )
+            if item.is_required:
+                required_skills.append(item)
+            else:
+                preferred_skills.append(item)
+    except Exception as exc:
+        logger.debug("job_requirements enrichment skipped: %s", exc)
+
+    if not required_skills:
+        req_skills_raw = [s.strip() for s in j_map.get("requirements", "").split(",") if s.strip()]
+        required_skills = [SkillRequirement(skill_name=s, is_required=True) for s in req_skills_raw]
+    if not preferred_skills:
+        pref_skills_raw = [s.strip() for s in j_map.get("preferred", "").split(",") if s.strip()]
+        preferred_skills = [SkillRequirement(skill_name=s, is_required=False) for s in pref_skills_raw]
+
     jd_data = JDExtractedData(
-        job_title=j_map.get("title", "Position"),
-        role_summary=j_map.get("summary", ""),
-        required_skills=[SkillRequirement(skill_name=s) for s in req_skills_raw],
-        preferred_skills=[SkillRequirement(skill_name=s) for s in pref_skills_raw],
+        job_title=job_title or "Position",
+        company_name=company_name,
+        location=job_location,
+        job_type=job_type,
+        job_level=job_level,
+        role_summary=role_summary,
+        required_skills=required_skills,
+        preferred_skills=preferred_skills,
+        min_experience_years=min_exp_years,
         responsibilities=j_map.get("responsibilities", ""),
-        raw_text=j_map.get("full", ""),
+        raw_text=job_raw_text,
     )
 
     return cv_data, jd_data
@@ -1491,11 +1798,14 @@ async def get_recommendations(
             """
             SELECT j.id, j.company_id, c.name as company_name, j.created_by as created_by_id,
                    j.title, j.description, j.location, j.job_status, j.job_type, j.job_level,
+                   j.experience_min, j.experience_max,
                    j.salary_min, j.salary_max, j.salary_currency, j.is_active, r.score
             FROM recommendation_results r
             JOIN jobs j ON r.job_id = j.id
             LEFT JOIN companies c ON j.company_id = c.id
-            WHERE r.candidate_id = :candidate_id AND j.is_active = true
+            WHERE r.candidate_id = :candidate_id
+              AND j.is_active = true
+              AND j.job_status = 'PUBLISHED'
             ORDER BY r.score DESC
             LIMIT :limit
             """
@@ -1516,6 +1826,8 @@ async def get_recommendations(
                     job_status=str(r.get("job_status") or "PUBLISHED"),
                     job_type=str(r.get("job_type") or "FULL_TIME"),
                     job_level=str(r.get("job_level") or "MID_LEVEL"),
+                    experience_min=r.get("experience_min"),
+                    experience_max=r.get("experience_max"),
                     salary_min=r.get("salary_min"),
                     salary_max=r.get("salary_max"),
                     salary_currency=r.get("salary_currency"),
@@ -1535,6 +1847,7 @@ async def get_recommendations(
             """
             SELECT j.id, j.company_id, c.name as company_name, j.created_by as created_by_id,
                    j.title, j.description, j.location, j.job_status, j.job_type, j.job_level,
+                   j.experience_min, j.experience_max,
                    j.salary_min, j.salary_max, j.salary_currency, j.is_active,
                    (1 - (je.embedding <=> cpe.embedding)) as score
             FROM candidate_profile_embeddings cpe
@@ -1545,6 +1858,7 @@ async def get_recommendations(
               AND cpe.section = 'full'
               AND je.section = 'full'
               AND j.is_active = true
+              AND j.job_status = 'PUBLISHED'
             ORDER BY cpe.embedding <=> je.embedding ASC
             LIMIT :limit
             """
@@ -1565,6 +1879,8 @@ async def get_recommendations(
                     job_status=str(r.get("job_status") or "PUBLISHED"),
                     job_type=str(r.get("job_type") or "FULL_TIME"),
                     job_level=str(r.get("job_level") or "MID_LEVEL"),
+                    experience_min=r.get("experience_min"),
+                    experience_max=r.get("experience_max"),
                     salary_min=r.get("salary_min"),
                     salary_max=r.get("salary_max"),
                     salary_currency=r.get("salary_currency"),
@@ -1584,10 +1900,12 @@ async def get_recommendations(
             """
             SELECT j.id, j.company_id, c.name as company_name, j.created_by as created_by_id,
                    j.title, j.description, j.location, j.job_status, j.job_type, j.job_level,
+                   j.experience_min, j.experience_max,
                    j.salary_min, j.salary_max, j.salary_currency, j.is_active, 0.50 as score
             FROM jobs j
             LEFT JOIN companies c ON j.company_id = c.id
             WHERE j.is_active = true
+              AND j.job_status = 'PUBLISHED'
             ORDER BY j.created_at DESC
             LIMIT :limit
             """
@@ -1608,6 +1926,8 @@ async def get_recommendations(
                     job_status=str(r.get("job_status") or "PUBLISHED"),
                     job_type=str(r.get("job_type") or "FULL_TIME"),
                     job_level=str(r.get("job_level") or "MID_LEVEL"),
+                    experience_min=r.get("experience_min"),
+                    experience_max=r.get("experience_max"),
                     salary_min=r.get("salary_min"),
                     salary_max=r.get("salary_max"),
                     salary_currency=r.get("salary_currency"),

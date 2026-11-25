@@ -15,8 +15,8 @@ Responsibilities
    - Invalidates stale Deep Match recruiter screenings in ``recruiter_application_screenings``.
 
 3. **APPLICATION_STATUS_CHANGED event**:
-   - Status transitions (APPLIED -> REVIEWING -> SHORTLISTED -> INTERVIEW -> OFFER / REJECTED).
-   - When transitioning into REVIEWING or beyond, automatically sets ``is_locked = TRUE``
+   - Status transitions (APPLIED -> SCREENING -> SHORTLISTED -> INTERVIEW -> ACCEPTED / REJECTED).
+   - When transitioning into SCREENING or beyond, automatically sets ``is_locked = TRUE``
      on the ``applications`` record to prevent subsequent CV modifications.
 """
 
@@ -26,8 +26,6 @@ import json
 import logging
 from datetime import datetime, timezone
 from uuid import UUID
-
-from unittest.mock import Mock
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -39,7 +37,7 @@ from app.integrations.gemini import GeminiAIProvider
 
 logger = logging.getLogger(__name__)
 
-_LOCKED_STATUSES = {"REVIEWING", "SHORTLISTED", "INTERVIEW", "OFFER", "REJECTED"}
+_LOCKED_STATUSES = {"SCREENING", "REVIEWING", "SHORTLISTED", "INTERVIEW", "ACCEPTED", "REJECTED"}
 
 
 # ---------------------------------------------------------------------------
@@ -135,6 +133,7 @@ async def handle_application_created(payload: dict) -> None:  # type: ignore[typ
                     experience_status=fast_result.experience_status,
                     candidate_years=fast_result.candidate_experience_years,
                     candidate_rel_years=fast_result.candidate_relevant_years,
+                    required_years=fast_result.required_experience_years,
                 )
                 total_req = len(matched_skills) + len(missing_skills)
                 overall_score, skill_score = calibrate_skill_compliance(
@@ -293,6 +292,7 @@ async def handle_application_cv_updated(payload: dict) -> None:  # type: ignore[
                     experience_status=fast_result.experience_status,
                     candidate_years=fast_result.candidate_experience_years,
                     candidate_rel_years=fast_result.candidate_relevant_years,
+                    required_years=fast_result.required_experience_years,
                 )
                 total_req = len(matched_skills) + len(missing_skills)
                 overall_score, skill_score = calibrate_skill_compliance(
@@ -386,7 +386,7 @@ async def handle_application_status_changed(payload: dict) -> None:  # type: ign
 
     app_id = UUID(str(app_id_raw))
 
-    # If application enters REVIEWING, SHORTLISTED, etc., lock it in database
+    # If application enters SCREENING, SHORTLISTED, INTERVIEW, ACCEPTED, or REJECTED, lock it in database
     if new_status in _LOCKED_STATUSES:
         async with SessionLocal() as db:
             now = datetime.now(timezone.utc)
@@ -427,8 +427,10 @@ async def _resolve_cv_id_from_application(db: AsyncSession, app_id: UUID) -> UUI
         res = await db.execute(query, {"app_id": app_id})
         if hasattr(res, "fetchone"):
             row = res.fetchone()
-            if row and not isinstance(row, Mock) and not hasattr(row, "_mock_name") and row[0]:
-                return UUID(str(row[0]))
+            if row and (isinstance(row, (tuple, list)) or hasattr(row, "_mapping")):
+                val = row[0]
+                if isinstance(val, (UUID, str)) and val:
+                    return UUID(str(val))
         return None
     except Exception as exc:
         logger.debug("_resolve_cv_id_from_application failed: %s", exc)

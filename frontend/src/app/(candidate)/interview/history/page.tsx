@@ -512,17 +512,26 @@ export default function InterviewHistoryPage() {
               const hasCv = Boolean(session.cvId);
               const isCompleted = session.status === "COMPLETED";
               const isActive = session.status === "ACTIVE" || session.status === "PENDING";
+              const isFailed = session.status === "FAILED";
+              const isCancelled = session.status === "CANCELLED";
+              const targetHref = isActive
+                ? `/interview/${session.id}`
+                : `/interview/${session.id}/report`;
 
               return (
                 <div
                   key={session.id}
-                  onClick={() => router.push(`/interview/${session.id}/report`)}
+                  onClick={() => router.push(targetHref)}
                   className="group relative rounded-3xl bg-white/75 backdrop-blur-xl border border-white/90 hover:border-emerald-300/80 p-5 sm:p-6 shadow-[0_8px_32px_rgba(0,0,0,0.03)] hover:shadow-[0_16px_48px_rgba(16,185,129,0.08)] transition-all duration-300 flex flex-col justify-between cursor-pointer hover:-translate-y-1 overflow-hidden"
                 >
                   {/* Subtle Top Gradient Bar */}
                   <div
                     className={`absolute top-0 left-0 right-0 h-1 transition-colors ${
-                      isCompleted ? "bg-gradient-to-r from-emerald-500 to-teal-400" : "bg-gradient-to-r from-amber-400 to-orange-400"
+                      isCompleted
+                        ? "bg-gradient-to-r from-emerald-500 to-teal-400"
+                        : isFailed || isCancelled
+                        ? "bg-gradient-to-r from-rose-400 to-slate-400"
+                        : "bg-gradient-to-r from-amber-400 to-orange-400"
                     }`}
                   />
 
@@ -534,7 +543,7 @@ export default function InterviewHistoryPage() {
                         <div className="flex items-center gap-2 flex-wrap text-[11px] font-bold text-slate-500 mb-1">
                           <span className="inline-flex items-center gap-1 text-slate-700 bg-slate-100/90 px-2 py-0.5 rounded-md border border-slate-200/60 truncate max-w-[150px]">
                             <Briefcase className="w-3 h-3 text-slate-500 shrink-0" />
-                            <span className="truncate">{job?.companyName || "Tech Company"}</span>
+                            <span className="truncate">{job?.companyName || "Doanh nghiệp"}</span>
                           </span>
                           {job?.jobLevel && (
                             <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 bg-zinc-100 text-zinc-700 rounded border border-zinc-200">
@@ -545,7 +554,7 @@ export default function InterviewHistoryPage() {
 
                         {/* Tên Job (Job Title) */}
                         <h3 className="text-base font-extrabold text-slate-900 group-hover:text-emerald-700 transition line-clamp-2 leading-snug">
-                          {job?.title || "Vị trí tuyển dụng Kỹ thuật"}
+                          {job?.title || `Phiên phỏng vấn #${session.id.slice(0, 8)}`}
                         </h3>
                       </div>
 
@@ -561,7 +570,7 @@ export default function InterviewHistoryPage() {
                             </>
                           ) : (
                             <span className="text-[10px] font-bold text-center leading-tight px-1">
-                              {isActive ? "Đang thi" : "Chưa có"}
+                              {isActive ? "Đang thi" : isFailed ? "Lỗi" : isCancelled ? "Đã hủy" : "Chưa có"}
                             </span>
                           )}
                         </div>
@@ -606,6 +615,10 @@ export default function InterviewHistoryPage() {
                         className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold ${
                           isCompleted
                             ? "bg-teal-50 text-teal-800 border border-teal-200/70"
+                            : isFailed
+                            ? "bg-rose-50 text-rose-800 border border-rose-200/70"
+                            : isCancelled
+                            ? "bg-slate-100 text-slate-700 border border-slate-200/70"
                             : "bg-amber-50 text-amber-800 border border-amber-200/70"
                         }`}
                       >
@@ -613,6 +626,16 @@ export default function InterviewHistoryPage() {
                           <>
                             <CheckCircle2 className="w-3.5 h-3.5 text-teal-600" />
                             <span>Hoàn thành</span>
+                          </>
+                        ) : isFailed ? (
+                          <>
+                            <AlertCircle className="w-3.5 h-3.5 text-rose-600" />
+                            <span>Gặp lỗi</span>
+                          </>
+                        ) : isCancelled ? (
+                          <>
+                            <AlertCircle className="w-3.5 h-3.5 text-slate-500" />
+                            <span>Đã hủy</span>
                           </>
                         ) : (
                           <>
@@ -631,8 +654,14 @@ export default function InterviewHistoryPage() {
                       <span>{formatDate(session.createdAt)}</span>
                     </div>
 
-                    <div className="inline-flex items-center gap-1 text-xs font-extrabold text-emerald-600 group-hover:text-emerald-700 transition">
-                      <span>Xem báo cáo</span>
+                    <div
+                      className={`inline-flex items-center gap-1 text-xs font-extrabold transition ${
+                        isActive
+                          ? "text-amber-600 group-hover:text-amber-700"
+                          : "text-emerald-600 group-hover:text-emerald-700"
+                      }`}
+                    >
+                      <span>{isActive ? "Tiếp tục phỏng vấn" : "Xem báo cáo"}</span>
                       <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
                     </div>
                   </div>

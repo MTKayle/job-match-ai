@@ -198,6 +198,29 @@ class TestHandleApplicationCvUpdated:
 
 class TestHandleApplicationStatusChanged:
     @pytest.mark.asyncio
+    async def test_screening_status_locks_application(self) -> None:
+        app_id = uuid4()
+        payload = {
+            "application_id": str(app_id),
+            "old_status": "APPLIED",
+            "new_status": "SCREENING",
+        }
+
+        mock_db = AsyncMock()
+        mock_db.execute = AsyncMock()
+        mock_db.commit = AsyncMock()
+
+        mock_session_cm = AsyncMock()
+        mock_session_cm.__aenter__ = AsyncMock(return_value=mock_db)
+        mock_session_cm.__aexit__ = AsyncMock(return_value=False)
+
+        with patch("app.kafka.application_event_handler.SessionLocal", return_value=mock_session_cm):
+            await handle_application_status_changed(payload)
+
+            mock_db.execute.assert_awaited_once()
+            mock_db.commit.assert_awaited_once()
+
+    @pytest.mark.asyncio
     async def test_reviewing_status_locks_application(self) -> None:
         app_id = uuid4()
         payload = {

@@ -23,13 +23,14 @@ import com.jobmatch.module.application.repository.ApplicationMatchRepository;
 import com.jobmatch.module.application.repository.ApplicationRepository;
 import com.jobmatch.module.application.repository.ApplicationStatusHistoryRepository;
 import com.jobmatch.module.auth.entity.User;
+import com.jobmatch.module.auth.entity.UserRole;
 import com.jobmatch.module.auth.repository.UserRepository;
 import com.jobmatch.module.billing.service.EntitlementService;
 import com.jobmatch.module.candidate.entity.CV;
 import com.jobmatch.module.candidate.entity.CandidateProfile;
 import com.jobmatch.module.candidate.repository.CVRepository;
 import com.jobmatch.module.candidate.repository.CandidateProfileRepository;
-import com.jobmatch.module.notification.service.NotificationService;
+import com.jobmatch.module.candidate.service.StorageService;
 import com.jobmatch.module.recruitment.entity.Job;
 import com.jobmatch.module.recruitment.entity.JobStatus;
 import com.jobmatch.module.recruitment.entity.RecruiterProfile;
@@ -62,10 +63,12 @@ public class ApplicationService {
     private final RecruiterProfileRepository recruiterProfileRepository;
     
     private final AiServiceClient aiServiceClient;
-    private final NotificationService notificationService;
+    private final StorageService storageService;
     private final EventPublisher eventPublisher;
     private final EntitlementService entitlementService;
     private final com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
+
+    public record CvFileData(byte[] content, String filename, String contentType) {}
 
     @Transactional
     public ApplicationResponse apply(UUID userId, ApplicationRequest request) {
@@ -93,11 +96,16 @@ public class ApplicationService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
+        String normalizedCoverNote = (request.getCoverNote() != null && !request.getCoverNote().isBlank())
+                ? request.getCoverNote().trim()
+                : null;
+
         Application application = Application.builder()
                 .candidate(candidate)
                 .job(job)
                 .cv(cv)
                 .status(ApplicationStatus.APPLIED)
+                .coverNote(normalizedCoverNote)
                 .build();
 
         application = applicationRepository.save(application);
@@ -182,6 +190,12 @@ public class ApplicationService {
 
     @Transactional
     public ApplicationResponse updateCv(UUID userId, UUID applicationId, UpdateApplicationCvRequest request) {
+        return updateCv(userId, applicationId, request, "vi");
+    }
+
+    @Transactional
+    public ApplicationResponse updateCv(UUID userId, UUID applicationId, UpdateApplicationCvRequest request, String locale) {
+        String effectiveLocale = (locale != null && !locale.isBlank()) ? locale : "vi";
         Application application = applicationRepository.findById(applicationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Application", "id", applicationId));
 
@@ -225,7 +239,7 @@ public class ApplicationService {
                     candidate.getId(),
                     savedApp.getJob().getId(),
                     newCv.getId(),
-                    "vi"
+                    effectiveLocale
             );
             if (fresh != null) {
                 ApplicationMatch match = applicationMatchRepository.findByApplicationId(savedApp.getId())
@@ -402,6 +416,7 @@ public class ApplicationService {
                 .cvMetadata(cvMetadata)
                 .status(application.getStatus())
                 .isLocked(Boolean.TRUE.equals(application.getIsLocked()))
+                .coverNote(application.getCoverNote())
                 .matchScore(match != null ? match.getOverallScore() : null)
                 .skillScore(match != null ? match.getSkillScore() : null)
                 .experienceScore(match != null ? match.getExperienceScore() : null)
@@ -456,5 +471,44 @@ public class ApplicationService {
                 forceRefresh,
                 locale
         );
+    }
+
+    /**
+     * Load the raw CV PDF bytes for a submitted application (Recruiter owning the job's company or Admin).
+     */
+    @Transactional(readOnly = true)
+    public CvFileData getApplicationCvFile(UUID userId, UserRole role, UUID applicationId) {
+        Application application = applicationRepository.findById(applicationId)
+                .orElseThrow(() -> new ResourceNotFoundException("Application", "id", applicationId));
+
+        if (role != UserRole.ADMIN) {
+            RecruiterProfile recruiter = recruiterProfileRepository.findByUserId(userId)
+                    .orElseThrow(() -> new ForbiddenException("You don't have permission to access this application's CV"));
+            if (recruiter.getCompany() == null
+                    || application.getJob() == null
+                    || application.getJob().getCompany() == null
+                    || !application.getJob().getCompany().getId().equals(recruiter.getCompany().getId())) {
+                throw new ForbiddenException("You don't have permission to access this application's CV");
+            }
+        }
+
+        CV cv = application.getCv();
+        if (cv == null || cv.getObjectKey() == null || cv.getObjectKey().isBlank()) {
+            throw new ResourceNotFoundException("CV", "applicationId", applicationId);
+        }
+
+        try {
+            byte[] pdfBytes = storageService.load(cv.getObjectKey());
+            String filename = (cv.getOriginalFilename() != null && !cv.getOriginalFilename().isBlank())
+                    ? cv.getOriginalFilename()
+                    : "cv.pdf";
+            String contentType = (cv.getContentType() != null && !cv.getContentType().isBlank())
+                    ? cv.getContentType()
+                    : "application/pdf";
+            return new CvFileData(pdfBytes, filename, contentType);
+        } catch (Exception e) {
+            log.error("Failed to load CV file for applicationId={}, cvId={}: {}", applicationId, cv.getId(), e.getMessage());
+            throw new ResourceNotFoundException("CV file not found on disk");
+        }
     }
 }

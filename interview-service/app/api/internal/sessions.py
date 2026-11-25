@@ -8,8 +8,8 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -211,10 +211,13 @@ async def get_internal_session(
 )
 async def list_candidate_sessions_by_path(
     candidateId: UUID,
+    response: Response,
+    page: int | None = Query(default=None, ge=0),
+    size: int | None = Query(default=None, ge=1, le=100),
     db: AsyncSession = Depends(get_db_session),
 ) -> list[InterviewSessionResponse]:
-    """Internal query endpoint for listing all interview sessions belonging to candidateId."""
-    return await _query_candidate_sessions(candidateId, db)
+    """Internal query endpoint for listing interview sessions belonging to candidateId."""
+    return await _query_candidate_sessions(candidateId, db, response, page=page, size=size)
 
 
 @router.get(
@@ -223,14 +226,27 @@ async def list_candidate_sessions_by_path(
     summary="List interview sessions (optional candidateId query filter)",
 )
 async def list_internal_sessions(
+    response: Response,
     candidateId: UUID | None = Query(default=None, alias="candidateId"),
+    page: int | None = Query(default=None, ge=0),
+    size: int | None = Query(default=None, ge=1, le=100),
     db: AsyncSession = Depends(get_db_session),
 ) -> list[InterviewSessionResponse]:
-    """Query sessions matching Java Core's GET /internal/sessions?candidateId=... query contract."""
+    """Query sessions matching Java Core's GET /internal/sessions?candidateId=...&page=...&size=... query contract."""
+    count_query = select(func.count(InterviewSession.id))
     query = select(InterviewSession)
     if candidateId is not None:
+        count_query = count_query.where(InterviewSession.candidate_id == candidateId)
         query = query.where(InterviewSession.candidate_id == candidateId)
+
+    total_count = int((await db.execute(count_query)).scalar_one() or 0)
+    response.headers["X-Total-Count"] = str(total_count)
+
     query = query.order_by(InterviewSession.created_at.desc())
+    if page is not None and size is not None:
+        query = query.offset(page * size).limit(size)
+    elif size is not None:
+        query = query.limit(size)
 
     result = await db.execute(query)
     sessions = result.scalars().all()
@@ -345,12 +361,27 @@ async def get_internal_session_report(
 async def _query_candidate_sessions(
     candidate_id: UUID,
     db: AsyncSession,
+    response: Response | None = None,
+    page: int | None = None,
+    size: int | None = None,
 ) -> list[InterviewSessionResponse]:
+    count_query = select(func.count(InterviewSession.id)).where(
+        InterviewSession.candidate_id == candidate_id
+    )
+    total_count = int((await db.execute(count_query)).scalar_one() or 0)
+    if response is not None:
+        response.headers["X-Total-Count"] = str(total_count)
+
     query = (
         select(InterviewSession)
         .where(InterviewSession.candidate_id == candidate_id)
         .order_by(InterviewSession.created_at.desc())
     )
+    if page is not None and size is not None:
+        query = query.offset(page * size).limit(size)
+    elif size is not None:
+        query = query.limit(size)
+
     result = await db.execute(query)
     sessions = result.scalars().all()
 

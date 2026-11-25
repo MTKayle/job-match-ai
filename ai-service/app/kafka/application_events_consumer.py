@@ -13,7 +13,7 @@ Message routing
 
 Fault tolerance
 ---------------
-- ``auto_offset_reset="latest"``  - on first startup, processes only new events.
+- ``auto_offset_reset="earliest"`` - on first startup, consume queued events without dropping them.
 - ``enable_auto_commit=False``    - manual commit after handling.
 - Poison-pill protection          - logs error and commits offset on handler exceptions.
 - Connection error backoff        - sleeps and retries if Kafka broker is offline.
@@ -58,7 +58,7 @@ async def consume_application_events() -> None:
             settings.kafka_topic_application_events,
             bootstrap_servers=settings.kafka_bootstrap_servers,
             group_id=settings.kafka_consumer_group_id_application,
-            auto_offset_reset="latest",
+            auto_offset_reset="earliest",
             enable_auto_commit=False,
             value_deserializer=lambda raw: json.loads(raw.decode("utf-8")),
         )
