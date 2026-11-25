@@ -77,7 +77,7 @@ class SessionContext:
     snapshot_data: dict[str, Any] | None = None
     has_cv: bool = False
     language: str = "flexible"
-    max_questions: int = 5
+    max_questions: int | None = None
     voice_config: dict[str, Any] | None = None
     current_state: str = "INTRODUCTION"
     is_initial_start: bool = False

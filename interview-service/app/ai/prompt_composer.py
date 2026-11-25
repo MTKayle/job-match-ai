@@ -101,10 +101,10 @@ def build_layer2_session_context(
 def build_layer3_strategy_prompt(
     level: str,
     skill_gaps: list[str] | None = None,
-    max_questions: int = 5,
+    max_questions: int | None = None,
     has_cv: bool = True,
 ) -> str:
-    """Layer 3: Evaluation strategy, question budget, and seniority-adjusted objectives."""
+    """Layer 3: Evaluation strategy and seniority-adjusted objectives."""
     norm_level = ScenarioResolver.normalize_level(level)
     gaps = skill_gaps or []
 
@@ -121,7 +121,7 @@ def build_layer3_strategy_prompt(
     return f"""INTERVIEW STRATEGY:
 - Seniority Calibration: {norm_level}
 - Strategic Directive: {level_guidance}
-- Question budget is a safety limit, not evidence of competency completion.
+- Progression is strictly competency-driven across stages with no fixed question-count limit.
 - Identified Skill Gaps to Explore: {gaps if gaps else 'None detected; probe required core competencies'}.
 - CV Personalization: {'Active (authenticate CV claims)' if has_cv else 'Inactive (evaluate purely against JD production scenarios)'}.
 """
@@ -336,7 +336,7 @@ def build_live_system_instruction_for_state(
     language: str = "flexible",
     target_skill: str | None = None,
     current_question_number: int = 1,
-    max_questions: int = 5,
+    max_questions: int | None = None,
     turns_in_state: int = 0,
     followups_in_state: int = 0,
     history: list[Any] | None = None,
@@ -499,7 +499,7 @@ CORE PRINCIPLES:
     layer3 = build_layer3_strategy_prompt(
         level=job_level,
         skill_gaps=None,
-        max_questions=5,
+        max_questions=None,
         has_cv=actual_has_cv,
     )
 

@@ -159,7 +159,7 @@ class TestJacksonWireFormatInteroperability:
         assert data["cvId"] is None
         assert data["mode"] == "TEXT"  # Default
         assert data["language"] == "flexible"  # Default
-        assert data["maxQuestions"] == 5  # Default
+        assert data["maxQuestions"] is None  # Default: adaptive unlimited
 
     def test_token_ttl_exactly_3600_seconds(
         self, client: TestClient, internal_headers: dict[str, str]
@@ -567,10 +567,10 @@ class TestAdversarialBoundariesAndSecurity:
         )
         assert r1.status_code == 422
 
-        # Max questions > 20
+        # Max questions negative
         r2 = client.post(
             "/internal/sessions",
-            json={"candidateId": str(uuid4()), "jobId": str(uuid4()), "maxQuestions": 99},
+            json={"candidateId": str(uuid4()), "jobId": str(uuid4()), "maxQuestions": -5},
             headers=internal_headers,
         )
         assert r2.status_code == 422

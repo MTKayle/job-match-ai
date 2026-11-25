@@ -675,8 +675,6 @@ class TestAdversarialBoundaryPayloads:
             0,  # Below ge=1
             -1,  # Negative
             -999,  # Large negative
-            21,  # Above le=20
-            100,  # Far above le=20
             "five",  # String
             3.5,  # Float
         ],
@@ -695,12 +693,12 @@ class TestAdversarialBoundaryPayloads:
         resp = client.post("/internal/sessions", json=payload, headers=internal_headers)
         assert resp.status_code == 422
 
-    @pytest.mark.parametrize("valid_max_questions", [1, 5, 10, 20])
+    @pytest.mark.parametrize("valid_max_questions", [None, 1, 5, 10, 20, 50])
     def test_max_questions_valid_boundaries_accepted(
         self,
         client: TestClient,
         internal_headers: dict[str, str],
-        valid_max_questions: int,
+        valid_max_questions: int | None,
     ):
         payload = {
             "candidateId": str(uuid4()),
@@ -779,7 +777,7 @@ class TestAdversarialBoundaryPayloads:
         assert data["cvId"] is None
         assert data["mode"] == "TEXT"
         assert data["language"] == "flexible"
-        assert data["maxQuestions"] == 5
+        assert data["maxQuestions"] is None
         assert data["status"] == "PENDING"
         assert data["sessionToken"] is not None
 

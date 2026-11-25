@@ -86,7 +86,7 @@ class TestVoiceBaseContracts:
         assert ctx.snapshot_data is None
         assert ctx.has_cv is False
         assert ctx.language == "flexible"
-        assert ctx.max_questions == 5
+        assert ctx.max_questions is None
         assert ctx.voice_config is None
         assert ctx.current_state == "INTRODUCTION"
         assert ctx.is_initial_start is False

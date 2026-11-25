@@ -438,8 +438,6 @@ export default function LiveInterviewSessionPage({
     return Math.max(1, aiCount);
   }, [socket.messages]);
 
-  const maxQuestions = session?.maxQuestions || 5;
-
   // Contextual Hint based on active stage
   const currentHint = useMemo(() => {
     if (socket.currentObjective) {

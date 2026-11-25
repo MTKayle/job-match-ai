@@ -1,7 +1,5 @@
 package com.jobmatch.module.interview.dto;
 
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 
 import java.util.UUID;
@@ -44,11 +42,9 @@ public record CreateInterviewSessionRequest(
         InterviewLanguage language,
 
         /**
-         * Maximum number of main questions.
-         * Must be between 3 and 10. Default: 5.
+         * Optional legacy field kept nullable for API backward compatibility.
+         * Interviews run adaptively across competency stages with no fixed question-count limit.
          */
-        @Min(value = 3, message = "maxQuestions must be at least 3")
-        @Max(value = 10, message = "maxQuestions must be at most 10")
         Integer maxQuestions,
 
         /**
@@ -60,7 +56,6 @@ public record CreateInterviewSessionRequest(
         if (withoutCv == null) withoutCv = false;
         if (mode == null) mode = InterviewMode.TEXT;
         if (language == null) language = InterviewLanguage.flexible;
-        if (maxQuestions == null) maxQuestions = 5;
         if (voiceProvider == null || voiceProvider.isBlank()) voiceProvider = "LIVE_S2S";
     }
 

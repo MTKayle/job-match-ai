@@ -409,7 +409,7 @@ class TestTier1Feature1VoiceProvider:
         assert str(ctx.db_session_id) == "00000000-0000-0000-0000-000000000001"
         assert ctx.has_cv is False
         assert ctx.language == "flexible"
-        assert ctx.max_questions == 5
+        assert ctx.max_questions is None
         assert ctx.current_state == "INTRODUCTION"
         assert ctx.provider_config == {}
 

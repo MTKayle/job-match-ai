@@ -1716,8 +1716,8 @@ def test_session_wide_injection_counter_escalates_and_terminates(sample_snapshot
     assert "KẾT THÚC SỚM BUỔI PHỎNG VẤN" in si_closing
 
 
-def test_max_questions_calibrates_turn_budget_and_fast_track(sample_snapshot: dict) -> None:
-    """Verify max_questions constrains max_session_turns and fast_track_turn so sessions cannot run 40 turns."""
+def test_adaptive_interview_ignores_legacy_max_questions_limit(sample_snapshot: dict) -> None:
+    """Verify legacy max_questions=5 no longer throttles turn budget, fast-track, or per-skill depth."""
     cm = InterviewContextManager(
         session_id=uuid.uuid4(),
         snapshot_data=sample_snapshot,
@@ -1727,10 +1727,35 @@ def test_max_questions_calibrates_turn_budget_and_fast_track(sample_snapshot: di
         initial_state=InterviewStage.TECHNICAL_SKILL_ASSESSMENT,
         max_questions=5,
     )
-    assert cm.max_session_turns == 15
-    assert cm.fast_track_turn == 10
-    assert cm.main_questions_per_skill == 1
-    assert cm.problem_solving_questions_target == 1
+    assert cm.max_questions is None
+    assert cm.max_session_turns == 40
+    assert cm.fast_track_turn == 34
+    assert cm.main_questions_per_skill == 2
+    assert cm.problem_solving_questions_target == 2
+
+    # Progress past 10 turns (> 5 questions) without prematurely fast-tracking or closing
+    prop = {
+        "action": "ASK_NEW_QUESTION",
+        "answer_quality": "GOOD",
+        "evidence_quote": "Tôi áp dụng kỹ thuật này trong dự án thực tế với kết quả rõ ràng.",
+    }
+    answer = "Tôi áp dụng kỹ thuật này trong dự án thực tế với kết quả rõ ràng và tối ưu hiệu năng."
+    for _ in range(10):
+        _, next_state, _, _ = cm.evaluate_turn_proposal(prop, answer)
+        assert next_state == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+        assert cm.is_completed is False
+    assert cm.turn_index == 11
+
+
+def test_session_turn_tracker_unlimited_by_default() -> None:
+    """Verify SessionTurnTracker and determine_stage_for_turn have no default 5-question cutoff."""
+    from app.ai.turn_manager import SessionTurnTracker, determine_stage_for_turn
+
+    tracker = SessionTurnTracker(session_id=uuid.uuid4(), has_cv=True, initial_turn_index=12)
+    assert tracker.max_questions is None
+    assert tracker.is_finished is False
+    assert determine_stage_for_turn(has_cv=True, turn_index=12) == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    assert determine_stage_for_turn(has_cv=False, turn_index=25) == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
 
 
 

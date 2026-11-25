@@ -223,10 +223,10 @@ class InterviewSessionContext(BaseModel):
         alias="currentQuestionNumber",
         description="Current question number reached in the session.",
     )
-    max_questions: int = Field(
-        default=5,
+    max_questions: int | None = Field(
+        default=None,
         alias="maxQuestions",
-        description="Maximum questions planned for this session.",
+        description="Optional legacy question limit; None means adaptive competency-driven progression.",
     )
     current_state: str = Field(
         default=InterviewStage.INTRODUCTION,
@@ -486,6 +486,13 @@ def normalize_session_context(context: Any) -> InterviewSessionContext:
         cid = context.get("candidate_id") or context.get("candidateId")
         jid = context.get("job_id") or context.get("jobId")
 
+        raw_max_q = (
+            context.get("max_questions")
+            if "max_questions" in context
+            else context.get("maxQuestions")
+        )
+        parsed_max_q = int(raw_max_q) if raw_max_q is not None else None
+
         return InterviewSessionContext(
             session_id=UUID(str(sid)) if sid else None,
             candidate_id=UUID(str(cid)) if cid else None,
@@ -495,7 +502,7 @@ def normalize_session_context(context: Any) -> InterviewSessionContext:
                 or context.get("currentQuestionNumber")
                 or (len(history) + 1)
             ),
-            max_questions=int(context.get("max_questions") or context.get("maxQuestions") or 5),
+            max_questions=parsed_max_q,
             current_state=str(
                 context.get("current_state")
                 or context.get("currentState")
@@ -694,7 +701,7 @@ Score: {exchange.score:.2f}
 
 INTERVIEW STATE:
 - Current Question Number: {session_ctx.current_question_number}
-- Total Planned Questions: {session_ctx.max_questions}
+- Total Planned Questions: {session_ctx.max_questions if session_ctx.max_questions else 'Adaptive (Competency-Driven)'}
 - Active Stage: {stage}
 - Target Role: {jd.get('job_title', 'Software Engineer')}
 - Required Skills: {', '.join(jd.get('required_skills', []))}
@@ -978,7 +985,7 @@ def fallback_evaluation(
         improvement = "Could further highlight specific metrics and edge-case handling."
 
     is_complete = False
-    if session_ctx:
+    if session_ctx and session_ctx.max_questions is not None and session_ctx.max_questions > 0:
         is_complete = session_ctx.current_question_number >= session_ctx.max_questions
 
     return AnswerEvaluation(
@@ -1108,7 +1115,12 @@ class InterviewEngine:
             result.question_id = q_model.question_id
             result.score = max(0.0, min(1.0, float(result.score)))
 
-            if session_ctx and session_ctx.current_question_number >= session_ctx.max_questions:
+            if (
+                session_ctx
+                and session_ctx.max_questions is not None
+                and session_ctx.max_questions > 0
+                and session_ctx.current_question_number >= session_ctx.max_questions
+            ):
                 result.is_complete = True
 
             return result

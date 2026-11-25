@@ -71,7 +71,6 @@ function InterviewSetupContent() {
   const [selectedCvId, setSelectedCvId] = useState<string>(candidate.primaryCvId || cvs[0]?.id || "");
   const [interviewMode, setInterviewMode] = useState<InterviewMode>("VOICE");
   const [voiceProvider, setVoiceProvider] = useState<"LIVE_S2S" | "CASCADED">("LIVE_S2S");
-  const [maxQuestions, setMaxQuestions] = useState<number>(5);
   const [language, setLanguage] = useState<InterviewLanguage>(
     preSelectedLanguage === "en" ? "en" : "vi"
   );
@@ -196,7 +195,6 @@ function InterviewSetupContent() {
         withoutCv: practiceMode === "without_cv",
         mode: interviewMode,
         language: language,
-        maxQuestions,
         voiceProvider: interviewMode === "VOICE" ? voiceProvider : undefined,
       });
 
@@ -667,34 +665,6 @@ function InterviewSetupContent() {
                 </div>
               )}
 
-              {/* Question Count Selector */}
-              <div className="mb-4 pt-3 border-t border-slate-100/80">
-                <div className="flex items-center justify-between mb-2">
-                  <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">
-                    Số lượng câu hỏi dự kiến:
-                  </label>
-                  <span className="text-xs font-extrabold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-                    {maxQuestions} câu hỏi
-                  </span>
-                </div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  {[3, 5, 7, 10].map((num) => (
-                    <button
-                      key={num}
-                      type="button"
-                      onClick={() => setMaxQuestions(num)}
-                      className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
-                        maxQuestions === num
-                          ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
-                          : "bg-white/80 text-slate-700 border-slate-200 hover:bg-slate-100"
-                      }`}
-                    >
-                      {num} câu ({num === 3 ? "Nhanh" : num === 5 ? "Tiêu chuẩn" : num === 7 ? "Chuyên sâu" : "Toàn diện"})
-                    </button>
-                  ))}
-                </div>
-              </div>
-
               {/* Language Selection */}
               <div className="pt-3 border-t border-slate-100/80">
                 <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block mb-2 flex items-center gap-1.5">
@@ -791,8 +761,8 @@ function InterviewSetupContent() {
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-400">Số câu hỏi:</span>
-                    <span className="font-semibold text-white">{maxQuestions} câu</span>
+                    <span className="text-slate-400">Lộ trình hỏi:</span>
+                    <span className="font-semibold text-emerald-300">Thích ứng theo năng lực</span>
                   </div>
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-slate-400">Ngôn ngữ:</span>

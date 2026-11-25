@@ -665,7 +665,7 @@ export default function InterviewHubPage() {
                           <Clock className="w-3 h-3" />
                           <span>{formattedDate}</span>
                           <span>•</span>
-                          <span>{s.maxQuestions} câu hỏi</span>
+                          <span>{s.maxQuestions ? `${s.maxQuestions} câu hỏi` : "Đánh giá thích ứng AI"}</span>
                           <span>•</span>
                           <span className={isActive ? "text-amber-600 font-semibold" : "text-emerald-600 font-semibold"}>
                             {isActive

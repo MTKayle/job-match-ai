@@ -32,13 +32,13 @@ from app.db.session import SessionLocal
 logger = logging.getLogger(__name__)
 
 
-def determine_stage_for_turn(has_cv: bool, turn_index: int, max_questions: int = 5) -> str:
+def determine_stage_for_turn(has_cv: bool, turn_index: int, max_questions: int | None = None) -> str:
     """Deprecated fallback mapping for old callers without competency state.
 
     The cascaded orchestrator supplies its validated evidence-driven stage directly.
     This helper therefore only returns one of the permitted canonical stages.
     """
-    if turn_index > max_questions:
+    if max_questions is not None and max_questions > 0 and turn_index > max_questions:
         return InterviewStage.CLOSING
     if turn_index == 1 and has_cv:
         return InterviewStage.CV_VERIFICATION
@@ -350,7 +350,7 @@ class SessionTurnTracker:
         self,
         session_id: UUID,
         has_cv: bool = True,
-        max_questions: int = 5,
+        max_questions: int | None = None,
         language: str = "flexible",
         required_skills: list[str] | None = None,
         db: AsyncSession | None = None,
@@ -537,5 +537,7 @@ class SessionTurnTracker:
 
     @property
     def is_finished(self) -> bool:
-        """Return True if turn budget has been met or exceeded."""
+        """Return True only when an explicit positive turn budget has been exceeded."""
+        if self.max_questions is None or self.max_questions <= 0:
+            return False
         return self.current_turn_index > self.max_questions

@@ -116,7 +116,7 @@ class InterviewServiceAdversarialTest {
 
         InterviewSessionResponse dummyRes = new InterviewSessionResponse(
                 sessionId, candidateId, jobId, null,
-                InterviewSessionStatus.PENDING, InterviewMode.TEXT, InterviewLanguage.flexible, 5,
+                InterviewSessionStatus.PENDING, InterviewMode.TEXT, InterviewLanguage.flexible, null,
                 "token", ZonedDateTime.now().plusHours(1), null, null, null, ZonedDateTime.now(), ZonedDateTime.now()
         );
         when(interviewServiceClient.createSession(any(CreateInternalSessionRequest.class))).thenReturn(dummyRes);
@@ -128,6 +128,7 @@ class InterviewServiceAdversarialTest {
         InterviewSessionResponse result = interviewService.createSession(userId, request);
 
         assertThat(result).isNotNull();
+        assertThat(result.maxQuestions()).isNull();
 
         ArgumentCaptor<CreateInternalSessionRequest> captor = ArgumentCaptor.forClass(CreateInternalSessionRequest.class);
         verify(interviewServiceClient).createSession(captor.capture());
@@ -136,7 +137,7 @@ class InterviewServiceAdversarialTest {
         assertThat(internalReq.cvId()).isNull();
         assertThat(internalReq.mode()).isEqualTo("TEXT");
         assertThat(internalReq.language()).isEqualTo("flexible");
-        assertThat(internalReq.maxQuestions()).isEqualTo(5);
+        assertThat(internalReq.maxQuestions()).isNull();
 
         // Verify snapshotData is strictly valid JSON
         JsonNode jsonNode = objectMapper.readTree(internalReq.snapshotData());

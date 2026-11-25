@@ -325,7 +325,9 @@ class InterviewContextManager:
         # Strict Single Language: Only 'vi' or 'en' allowed (default: 'vi')
         self.language: str = "en" if str(language).strip().lower() in ("en", "english") else "vi"
         self.required_skills = required_skills or []
-        self.max_questions: int | None = max(1, int(max_questions)) if max_questions is not None else None
+        # Adaptive competency-driven interview: fixed question-count throttling is disabled;
+        # sessions progress naturally through all 6 stages bounded only by safety caps (40 turns / 40 min).
+        self.max_questions: int | None = None
         self.main_questions_per_skill = max(1, main_questions_per_skill)
         self.cv_questions_target = max(1, cv_questions_target) if has_cv else 0
         self.problem_solving_questions_target = max(1, problem_solving_questions_target)
@@ -354,16 +356,6 @@ class InterviewContextManager:
         # If required_skills not passed, read from JD
         if not self.required_skills:
             self.required_skills = list(self.jd_ctx.get("required_skills", []))
-
-        # Calibrate turn budget & per-skill density when max_questions is explicitly provided
-        if self.max_questions is not None:
-            budget_turn_cap = max(8, self.max_questions * 3)
-            self.max_session_turns = min(self.max_session_turns, budget_turn_cap)
-            self.fast_track_turn = max(5, int(self.max_session_turns * 0.7))
-            if self.max_questions <= 6 and len(self.required_skills) > 3 and main_questions_per_skill == 2:
-                self.main_questions_per_skill = 1
-            if self.max_questions <= 5 and problem_solving_questions_target == 2:
-                self.problem_solving_questions_target = 1
 
         # Competency ledger
         self.assessment_state = assessment_state(
