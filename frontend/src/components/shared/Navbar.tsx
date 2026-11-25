@@ -40,6 +40,7 @@ import {
   UserCog,
   ShieldCheck,
   History,
+  Crown,
 } from "lucide-react";
 import { JobMatchLogo } from "@/components/shared/Logo";
 import { RealtimeSearch } from "@/components/shared/RealtimeSearch";
@@ -155,6 +156,8 @@ export function Navbar() {
     markAllNotificationsRead,
     markNotificationRead,
     syncNotifications,
+    subscription,
+    syncSubscription,
   } = useAppStore();
   const [showLangMenu, setShowLangMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
@@ -170,11 +173,12 @@ export function Navbar() {
   useEffect(() => {
     if (!isAuthenticated) return;
     syncNotifications().catch(() => {});
+    syncSubscription().catch(() => {});
     const interval = setInterval(() => {
       syncNotifications().catch(() => {});
     }, 20000);
     return () => clearInterval(interval);
-  }, [currentRole, isAuthenticated, syncNotifications]);
+  }, [currentRole, isAuthenticated, syncNotifications, syncSubscription]);
 
   const isVi = language === "vi";
 
@@ -641,6 +645,36 @@ export function Navbar() {
             {/* Conditional: Authenticated or Unauthenticated */}
             {isAuthenticated ? (
               <>
+                {/* Compact Subscription & Quota Pill */}
+                {currentRole !== "admin" && (
+                  <Link
+                    href="/pricing"
+                    className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition shadow-2xs shrink-0 ${
+                      subscription?.planTier === "PRO"
+                        ? "bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100"
+                        : "bg-emerald-50/70 border-emerald-200/80 text-emerald-800 hover:bg-emerald-100/70"
+                    }`}
+                    title={isVi ? "Xem gói dịch vụ & hạn mức còn lại" : "View plan & remaining quota"}
+                  >
+                    <Crown
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        subscription?.planTier === "PRO" ? "text-amber-500" : "text-emerald-600"
+                      }`}
+                    />
+                    <span>{subscription?.planTier === "PRO" ? "PRO" : isVi ? "Nâng cấp" : "Upgrade"}</span>
+                    {subscription?.quotas && currentRole === "candidate" && (() => {
+                      const iq = subscription.quotas.find((q) => q.featureKey === "INTERVIEW_S2S");
+                      if (!iq) return null;
+                      const total = iq.periodRemaining === -1 ? "∞" : iq.periodRemaining + iq.addonRemaining;
+                      return (
+                        <span className="px-1.5 py-0.2 rounded-md bg-white/90 text-zinc-800 border border-zinc-200/70 font-mono text-[10px]">
+                          {total} PV
+                        </span>
+                      );
+                    })()}
+                  </Link>
+                )}
+
                 {/* Notification Bell */}
                 <div className="relative">
                   <button
@@ -906,6 +940,19 @@ export function Navbar() {
                         )}
 
                         <div className="border-t border-zinc-100 my-1.5 pt-1.5 space-y-1">
+                          <Link
+                            href="/pricing"
+                            className="px-3.5 py-2 mx-1 rounded-lg text-emerald-700 hover:bg-emerald-50 flex items-center gap-2.5 cursor-pointer transition font-semibold group"
+                            onClick={() => setShowUserMenu(false)}
+                          >
+                            <div className="p-1.5 rounded-md bg-emerald-100 text-emerald-700 group-hover:bg-emerald-600 group-hover:text-white transition shrink-0">
+                              <Crown className="w-3.5 h-3.5" />
+                            </div>
+                            <span>
+                              {isVi ? "Gói dịch vụ & Hạn mức" : "Plans & Quota"}
+                              {subscription ? ` (${subscription.planName})` : ""}
+                            </span>
+                          </Link>
                           {/* Log Out */}
                           <button
                             onClick={async () => {
@@ -1056,6 +1103,16 @@ export function Navbar() {
                   </Link>
                 );
               })}
+              <Link
+                href="/pricing"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold text-emerald-700 bg-emerald-50/70 border border-emerald-200/60"
+              >
+                <div className="flex items-center gap-3">
+                  <Crown className="w-4 h-4 text-emerald-600" />
+                  <span>{isVi ? "Gói dịch vụ & Bảng giá" : "Plans & Pricing"}</span>
+                </div>
+              </Link>
             </div>
 
             {/* Mobile Language Switcher */}

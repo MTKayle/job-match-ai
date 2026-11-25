@@ -28,7 +28,7 @@ interface CareerCoachingCardProps {
 }
 
 export function CareerCoachingCard({ jobId, jobTitle, companyName, cvId, matchScore }: CareerCoachingCardProps) {
-  const { language } = useAppStore();
+  const { language, syncSubscription } = useAppStore();
   const isEn = language === "en";
   const [coaching, setCoaching] = useState<CandidateDeepMatchResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -41,11 +41,20 @@ export function CareerCoachingCard({ jobId, jobTitle, companyName, cvId, matchSc
       const res = await getCandidateCoachingApi(jobId, cvId, forceRefresh, language);
       if (res) {
         setCoaching(res);
+        syncSubscription().catch(() => {});
       } else {
         setError(isEn ? "No in-depth coaching analysis available for this position." : "Chưa có dữ liệu phân tích chuyên sâu cho vị trí này.");
       }
-    } catch {
-      setError(isEn ? "AI service is busy or unavailable. Please try again later." : "Dịch vụ AI đang bận hoặc chưa sẵn sàng. Vui lòng thử lại sau.");
+    } catch (err: any) {
+      if (err?.status === 402) {
+        setError(
+          isEn
+            ? "You have used all Deep Match Coaching credits for this period. Please upgrade your plan."
+            : "Bạn đã hết lượt Deep Match & Coaching trong kỳ này. Vui lòng nâng cấp gói."
+        );
+      } else {
+        setError(isEn ? "AI service is busy or unavailable. Please try again later." : "Dịch vụ AI đang bận hoặc chưa sẵn sàng. Vui lòng thử lại sau.");
+      }
     } finally {
       setLoading(false);
     }

@@ -5,6 +5,7 @@ import { Navbar } from "@/components/shared/Navbar";
 import { Footer } from "@/components/shared/Footer";
 import { AuthModal } from "@/components/shared/AuthModal";
 import { AuthInitializer } from "@/components/shared/AuthInitializer";
+import { UpgradeModal } from "@/components/shared/UpgradeModal";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -44,6 +45,7 @@ export default function RootLayout({
         <AuthInitializer />
         <Navbar />
         <AuthModal />
+        <UpgradeModal />
         <main className="flex-1 flex flex-col overflow-x-hidden">{children}</main>
         <Footer />
       </body>

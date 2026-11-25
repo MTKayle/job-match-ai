@@ -5,6 +5,7 @@ import { uploadCvApi, listCvsApi, deleteCvApi, activateCvApi } from "@/lib/api/c
 import { getRecruiterProfileApi } from "@/lib/api/recruiter";
 import { getStoredAccessToken, clearStoredTokens, API_BASE_URL } from "@/lib/api-client";
 import { listCompanyApplicationsApi, listCandidateApplicationsApi } from "@/lib/api/application";
+import { getMySubscriptionApi, SubscriptionStatusResponse } from "@/lib/api/billing";
 
 interface AppState {
   language: "vi" | "en";
@@ -75,6 +76,17 @@ interface AppState {
 
   activeInterviewSession: InterviewSession | null;
   setActiveInterviewSession: (session: InterviewSession | null) => void;
+
+  // Billing & Quota State
+  subscription: SubscriptionStatusResponse | null;
+  syncSubscription: () => Promise<void>;
+  upgradeModal: {
+    isOpen: boolean;
+    featureKey: string | null;
+    message: string | null;
+  };
+  openUpgradeModal: (featureKey?: string | null, message?: string | null) => void;
+  closeUpgradeModal: () => void;
 }
 
 export const LOCALE_STORAGE_KEY = "jobmatch_locale";
@@ -476,6 +488,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         appliedJobIds: [],
         savedJobIds: [],
         cvs: [],
+        subscription: null,
         candidate: {
           id: "",
           name: "",
@@ -623,6 +636,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         }
       }
       get().syncNotifications().catch(() => {});
+      get().syncSubscription().catch(() => {});
     } catch {
       // Offline / invalid token -> graceful fallback
       set({ isAuthenticated: false, isLoadingAuth: false, backendConnected: false });
@@ -752,6 +766,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         } catch {}
       }
       get().syncNotifications().catch(() => {});
+      get().syncSubscription().catch(() => {});
       return { success: true, role };
     } catch (err: any) {
       const msg = err.message || "Đăng nhập thất bại";
@@ -809,6 +824,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         get().syncAppliedJobs().catch(() => {});
       }
       get().syncNotifications().catch(() => {});
+      get().syncSubscription().catch(() => {});
       return { success: true };
     } catch (err: any) {
       const msg = err.message || "Đăng ký thất bại";
@@ -1124,4 +1140,28 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   activeInterviewSession: null,
   setActiveInterviewSession: (session) => set({ activeInterviewSession: session }),
+
+  subscription: null,
+  syncSubscription: async () => {
+    try {
+      if (!get().isAuthenticated) return;
+      const sub = await getMySubscriptionApi();
+      set({ subscription: sub });
+    } catch {
+      // Ignore transient billing fetch errors
+    }
+  },
+  upgradeModal: {
+    isOpen: false,
+    featureKey: null,
+    message: null,
+  },
+  openUpgradeModal: (featureKey = null, message = null) =>
+    set({
+      upgradeModal: { isOpen: true, featureKey, message },
+    }),
+  closeUpgradeModal: () =>
+    set({
+      upgradeModal: { isOpen: false, featureKey: null, message: null },
+    }),
 }));

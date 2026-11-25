@@ -42,6 +42,9 @@ const TRACK_MATCH_CONFIG: Record<string, { category: string; keywords: string[] 
 function localizeApiErrorMessage(err: unknown): string {
   const raw = err instanceof Error ? err.message : "";
   const lower = raw.toLowerCase();
+  if (lower.includes("quota exceeded")) {
+    return "Bạn đã sử dụng hết lượt phỏng vấn AI trong chu kỳ này. Vui lòng nâng cấp gói hoặc mua thêm lượt.";
+  }
   if (!raw || lower.includes("unexpected error") || lower.includes("internal server error")) {
     return "Hệ thống đang gặp sự cố khi khởi tạo phòng phỏng vấn. Vui lòng thử lại sau ít phút.";
   }
@@ -61,7 +64,7 @@ function InterviewSetupContent() {
   const preSelectedTrack = searchParams.get("track");
   const preSelectedLanguage = searchParams.get("language");
 
-  const { cvs, candidate } = useAppStore();
+  const { cvs, candidate, subscription, syncSubscription } = useAppStore();
   const [jobs, setJobs] = useState<Job[]>([]);
   const [selectedJobId, setSelectedJobId] = useState<string>("");
   const [practiceMode, setPracticeMode] = useState<"with_cv" | "without_cv">(
@@ -203,6 +206,7 @@ function InterviewSetupContent() {
         sessionStorage.setItem(`session_token_${response.id}`, response.sessionToken);
       }
 
+      syncSubscription().catch(() => {});
       router.push(`/interview/${response.id}`);
     } catch (err: unknown) {
       setErrorMessage(localizeApiErrorMessage(err));
@@ -248,6 +252,22 @@ function InterviewSetupContent() {
               Chọn vị trí công việc, chọn hình thức đối chiếu hồ sơ và bắt đầu đàm thoại trực tiếp 1-1 bằng giọng nói với Chuyên viên AI.
             </p>
           </div>
+          {(() => {
+            const iq = subscription?.quotas?.find((q) => q.featureKey === "INTERVIEW_S2S");
+            if (!iq) return null;
+            const remaining = iq.periodRemaining === -1 ? "Không giới hạn" : `${iq.periodRemaining + iq.addonRemaining} lượt`;
+            return (
+              <Link
+                href="/pricing"
+                className="inline-flex items-center gap-2 self-start md:self-auto rounded-2xl border border-emerald-200 bg-white/90 px-4 py-2 text-xs font-bold text-emerald-800 shadow-2xs hover:bg-emerald-50 transition"
+              >
+                <span>Lượt phỏng vấn còn lại:</span>
+                <span className="rounded-lg bg-emerald-600 px-2 py-0.5 text-white font-mono">
+                  {remaining}
+                </span>
+              </Link>
+            );
+          })()}
         </div>
 
         {errorMessage && (

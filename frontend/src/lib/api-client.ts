@@ -46,6 +46,26 @@ export class ApiError extends Error {
   }
 }
 
+function extractErrorDetails(errData: any): Record<string, unknown> | undefined {
+  if (!errData || typeof errData !== "object") return undefined;
+  const base = errData.details && typeof errData.details === "object" ? { ...errData.details } : {};
+  if (errData.featureKey !== undefined) base.featureKey = errData.featureKey;
+  if (errData.upgradeRequired !== undefined) base.upgradeRequired = errData.upgradeRequired;
+  return Object.keys(base).length > 0 ? base : undefined;
+}
+
+function notifyQuotaExceededIfNeeded(status: number, errData: any) {
+  if (status !== 402 || typeof window === "undefined") return;
+  window.dispatchEvent(
+    new CustomEvent("jobmatch:quota-exceeded", {
+      detail: {
+        featureKey: errData?.featureKey ?? null,
+        message: errData?.message ?? null,
+      },
+    })
+  );
+}
+
 export function getStoredAccessToken(): string | null {
   if (typeof window === "undefined") return null;
   return localStorage.getItem(ACCESS_TOKEN_KEY);
@@ -55,7 +75,10 @@ export function getStoredRefreshToken(): string | null {
   if (typeof window === "undefined") return null;
   const direct = localStorage.getItem(REFRESH_TOKEN_KEY);
   if (direct) return direct;
-  const activeRole = localStorage.getItem(ACTIVE_ROLE_KEY);
+  const activeRole = (typeof window !== "undefined" ? localStorage.getItem(ACTIVE_ROLE_KEY) : null) as "candidate" | "recruiter" | "admin" | null;
+  if (activeRole === "admin") {
+    return localStorage.getItem(ADMIN_REFRESH_TOKEN_KEY) || localStorage.getItem(CANDIDATE_REFRESH_TOKEN_KEY);
+  }
   if (activeRole === "recruiter") {
     return localStorage.getItem(RECRUITER_REFRESH_TOKEN_KEY) || localStorage.getItem(CANDIDATE_REFRESH_TOKEN_KEY);
   }
@@ -254,7 +277,11 @@ export async function apiClient<T>(endpoint: string, options: RequestOptions = {
     if (targetRole) {
       token = getRoleAccessToken(targetRole) || getStoredAccessToken();
     } else {
-      const activeRole = (typeof window !== "undefined" ? localStorage.getItem(ACTIVE_ROLE_KEY) : null) as "candidate" | "recruiter" | null;
+      const activeRole = (typeof window !== "undefined" ? localStorage.getItem(ACTIVE_ROLE_KEY) : null) as
+        | "candidate"
+        | "recruiter"
+        | "admin"
+        | null;
       if (activeRole) {
         token = getRoleAccessToken(activeRole);
       }
@@ -299,7 +326,13 @@ export async function apiClient<T>(endpoint: string, options: RequestOptions = {
         });
         if (!retryRes.ok) {
           const errData = await retryRes.json().catch(() => ({}));
-          throw new ApiError(retryRes.status, errData.message || retryRes.statusText, errData.code);
+          notifyQuotaExceededIfNeeded(retryRes.status, errData);
+          throw new ApiError(
+            retryRes.status,
+            errData.message || retryRes.statusText,
+            errData.errorCode || errData.code,
+            extractErrorDetails(errData)
+          );
         }
         if (retryRes.status === 204) return null as T;
         return (await retryRes.json()) as T;
@@ -321,7 +354,15 @@ export async function apiClient<T>(endpoint: string, options: RequestOptions = {
             });
             if (!retryRes.ok) {
               const errData = await retryRes.json().catch(() => ({}));
-              return reject(new ApiError(retryRes.status, errData.message || retryRes.statusText, errData.code));
+              notifyQuotaExceededIfNeeded(retryRes.status, errData);
+              return reject(
+                new ApiError(
+                  retryRes.status,
+                  errData.message || retryRes.statusText,
+                  errData.errorCode || errData.code,
+                  extractErrorDetails(errData)
+                )
+              );
             }
             if (retryRes.status === 204) return resolve(null as T);
             resolve((await retryRes.json()) as T);
@@ -341,11 +382,12 @@ export async function apiClient<T>(endpoint: string, options: RequestOptions = {
     } catch {
       errData = { message: response.statusText };
     }
+    notifyQuotaExceededIfNeeded(response.status, errData);
     throw new ApiError(
       response.status,
       errData.message || `Lỗi yêu cầu (${response.status})`,
-      errData.code,
-      errData.details
+      errData.errorCode || errData.code,
+      extractErrorDetails(errData)
     );
   }
 

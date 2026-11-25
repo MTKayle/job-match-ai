@@ -333,11 +333,21 @@ export default function NewJobPostingPage() {
       }
 
       if (newJob?.id) {
-        await publishJobApi(newJob.id).catch(() => null);
         if (companyLogo) {
           try {
             localStorage.setItem(`job_logo_${newJob.id}`, companyLogo);
           } catch {}
+        }
+        try {
+          await publishJobApi(newJob.id);
+        } catch (pubErr: any) {
+          if (pubErr?.status === 402) {
+            setErrorMessage(
+              "Tin đã được lưu ở trạng thái Nháp (Draft), nhưng bạn đã đạt giới hạn tin tuyển dụng active của gói hiện tại. Vui lòng nâng cấp Business Pro để xuất bản."
+            );
+            setLoading(false);
+            return;
+          }
         }
       }
 
