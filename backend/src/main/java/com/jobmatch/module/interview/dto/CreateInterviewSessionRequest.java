@@ -73,10 +73,10 @@ public record CreateInterviewSessionRequest(
             InterviewLanguage language,
             Integer maxQuestions
     ) {
-        this(jobId, cvId, withoutCv, idempotencyKey, mode, language, maxQuestions, "PIPELINE");
+        this(jobId, cvId, withoutCv, idempotencyKey, mode, language, maxQuestions, "LIVE_S2S");
     }
 
     public CreateInterviewSessionRequest(UUID jobId, UUID cvId, InterviewMode mode, InterviewLanguage language, Integer maxQuestions) {
-        this(jobId, cvId, false, null, mode, language, maxQuestions, "PIPELINE");
+        this(jobId, cvId, false, null, mode, language, maxQuestions, "LIVE_S2S");
     }
 }

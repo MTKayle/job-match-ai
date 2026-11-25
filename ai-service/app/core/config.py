@@ -17,9 +17,9 @@ class Settings(BaseSettings):
     app_env: str = "development"
     debug: bool = False
     api_v1_prefix: str = "/api/v1"
-    database_url: str = "postgresql+asyncpg://jobmatch:jobmatch@localhost:5432/jobmatch"
+    database_url: str = "postgresql+asyncpg://jobmatch:jobmatch@localhost:5433/jobmatch"
     ai_internal_key: str = "dev-internal-key-change-in-prod"
-    java_core_url: str = "http://localhost:8080"
+    java_core_url: str = "http://localhost:8180"
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
     gemini_fallback_models: list[str] = [

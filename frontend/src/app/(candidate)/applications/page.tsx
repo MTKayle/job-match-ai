@@ -3,7 +3,12 @@
 import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { Application } from "@/types";
-import { listCandidateApplicationsApi, updateApplicationCvApi } from "@/lib/api/application";
+import {
+  listCandidateApplicationsApi,
+  updateApplicationCvApi,
+  getApplicationHistoryApi,
+  BackendApplicationStatusHistoryResponse,
+} from "@/lib/api/application";
 import { listCvsApi, BackendCvDto } from "@/lib/api/candidate";
 import { adaptBackendApplication } from "@/lib/adapters/applicationAdapter";
 import { useAppStore } from "@/store/useAppStore";
@@ -56,6 +61,29 @@ export default function ApplicationsPage() {
   // Match Breakdown Inspection Modal State
   const [inspectMatchApp, setInspectMatchApp] = useState<Application | null>(null);
 
+  // Status History Timeline State
+  const [openHistoryAppId, setOpenHistoryAppId] = useState<string | null>(null);
+  const [loadingHistoryId, setLoadingHistoryId] = useState<string | null>(null);
+  const [historyByAppId, setHistoryByAppId] = useState<Record<string, BackendApplicationStatusHistoryResponse[]>>({});
+
+  const toggleHistory = async (appId: string) => {
+    if (openHistoryAppId === appId) {
+      setOpenHistoryAppId(null);
+      return;
+    }
+    setOpenHistoryAppId(appId);
+    if (historyByAppId[appId]) return;
+    setLoadingHistoryId(appId);
+    try {
+      const items = await getApplicationHistoryApi(appId);
+      setHistoryByAppId((prev) => ({ ...prev, [appId]: Array.isArray(items) ? items : [] }));
+    } catch {
+      setHistoryByAppId((prev) => ({ ...prev, [appId]: [] }));
+    } finally {
+      setLoadingHistoryId(null);
+    }
+  };
+
   useEffect(() => {
     const fetchApps = async () => {
       setLoading(true);
@@ -90,8 +118,13 @@ export default function ApplicationsPage() {
     const interviewCount = applications.filter((a) => a.status === "Interview").length;
     const screeningCount = applications.filter((a) => a.status === "Screening").length;
     const offeredCount = applications.filter((a) => a.status === "Offered").length;
-    const avgScore = total > 0 ? Math.round(applications.reduce((acc, a) => acc + (a.matchScore || 0), 0) / total) : 0;
-    return { total, interviewCount, screeningCount, offeredCount, avgScore };
+    const rejectedCount = applications.filter((a) => a.status === "Rejected").length;
+    const scoredApps = applications.filter((a) => (a.matchScore || 0) > 0);
+    const avgScore =
+      scoredApps.length > 0
+        ? Math.round(scoredApps.reduce((acc, a) => acc + a.matchScore, 0) / scoredApps.length)
+        : 0;
+    return { total, interviewCount, screeningCount, offeredCount, rejectedCount, avgScore };
   }, [applications]);
 
   const openChangeCvModal = async (app: Application) => {
@@ -420,6 +453,7 @@ export default function ApplicationsPage() {
               { id: "Screening", label: "Đang sàng lọc", count: stats.screeningCount, icon: Sparkles },
               { id: "Applied", label: "Đã nộp", count: applications.filter((a) => a.status === "Applied").length, icon: Clock },
               { id: "Offered", label: "Nhận offer", count: stats.offeredCount, icon: Award },
+              { id: "Rejected", label: "Chưa phù hợp", count: stats.rejectedCount, icon: AlertCircle },
             ].map((tab) => {
               const Icon = tab.icon;
               const isActive = selectedFilter === tab.id;
@@ -576,7 +610,7 @@ export default function ApplicationsPage() {
                         title="Bấm để xem phân tích chi tiết độ tương thích của CV này"
                       >
                         <div className="w-9 h-9 rounded-xl bg-white shadow-2xs border border-zinc-200 flex items-center justify-center text-zinc-900 font-black text-sm group-hover:scale-105 transition">
-                          {app.matchScore}%
+                          {app.matchScore > 0 ? `${app.matchScore}%` : "—"}
                         </div>
                         <div className="text-left">
                           <span className="text-[10px] text-zinc-600 font-bold uppercase tracking-wider block">
@@ -584,7 +618,13 @@ export default function ApplicationsPage() {
                           </span>
                           <span className="text-[11px] font-bold text-zinc-800 flex items-center gap-1">
                             <Sparkles className="w-3 h-3 text-amber-500" />
-                            <span>{app.matchScore >= 90 ? "Rất tiềm năng" : "Tương thích tốt"}</span>
+                            <span>
+                              {app.matchScore >= 90
+                                ? "Rất tiềm năng"
+                                : app.matchScore > 0
+                                ? "Tương thích tốt"
+                                : "Đang phân tích AI"}
+                            </span>
                             <span className="text-[10px] text-zinc-500 underline ml-0.5 font-normal">Chi tiết</span>
                           </span>
                         </div>
@@ -610,9 +650,14 @@ export default function ApplicationsPage() {
                         <TrendingUp className="w-3.5 h-3.5 text-zinc-900" />
                         <span>Tiến trình xét duyệt hồ sơ:</span>
                       </span>
-                      <span className="text-zinc-700 text-[11px] font-semibold bg-zinc-100 px-2 py-0.5 rounded-md">
-                        Cập nhật tự động
-                      </span>
+                      <button
+                        type="button"
+                        onClick={() => toggleHistory(app.id)}
+                        className="inline-flex items-center gap-1 text-zinc-700 hover:text-zinc-950 text-[11px] font-semibold bg-zinc-100 hover:bg-zinc-200 px-2.5 py-1 rounded-lg transition cursor-pointer"
+                      >
+                        <Clock className="w-3 h-3" />
+                        <span>{openHistoryAppId === app.id ? "Ẩn lịch sử" : "Lịch sử trạng thái"}</span>
+                      </button>
                     </div>
 
                     <div className="grid grid-cols-4 gap-2 sm:gap-3">
@@ -668,6 +713,45 @@ export default function ApplicationsPage() {
                         );
                       })}
                     </div>
+
+                    {/* Collapsible Real Status History Timeline */}
+                    {openHistoryAppId === app.id && (
+                      <div className="mt-4 pt-3 border-t border-slate-100 space-y-2 animate-in fade-in">
+                        <p className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                          Nhật ký cập nhật trạng thái
+                        </p>
+                        {loadingHistoryId === app.id ? (
+                          <div className="flex items-center gap-2 text-xs text-slate-500 py-2">
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            <span>Đang tải lịch sử...</span>
+                          </div>
+                        ) : (historyByAppId[app.id] || []).length === 0 ? (
+                          <p className="text-[11px] text-slate-400 italic">Chưa có lịch sử chuyển đổi trạng thái nào.</p>
+                        ) : (
+                          <div className="space-y-1.5">
+                            {(historyByAppId[app.id] || []).map((item) => (
+                              <div
+                                key={item.id}
+                                className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[11px] bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2"
+                              >
+                                <div>
+                                  <span className="font-bold text-slate-900">
+                                    {item.fromStatus ? `${item.fromStatus} → ${item.toStatus}` : item.toStatus}
+                                  </span>
+                                  {item.changedByName && (
+                                    <span className="text-slate-500"> • {item.changedByName}</span>
+                                  )}
+                                  {item.note && <p className="text-slate-600 mt-0.5">{item.note}</p>}
+                                </div>
+                                <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                                  {formatDate(item.createdAt)}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   {/* ========================================================================= */}
@@ -877,20 +961,24 @@ export default function ApplicationsPage() {
                   skillScore:
                     inspectMatchApp.skillScore !== undefined && inspectMatchApp.skillScore !== null
                       ? Math.round(Number(inspectMatchApp.skillScore) <= 1 ? Number(inspectMatchApp.skillScore) * 100 : Number(inspectMatchApp.skillScore))
-                      : Math.min(99, inspectMatchApp.matchScore + 2),
+                      : inspectMatchApp.matchScore,
                   experienceScore:
                     inspectMatchApp.experienceScore !== undefined && inspectMatchApp.experienceScore !== null
                       ? Math.round(Number(inspectMatchApp.experienceScore) <= 1 ? Number(inspectMatchApp.experienceScore) * 100 : Number(inspectMatchApp.experienceScore))
-                      : Math.max(45, inspectMatchApp.matchScore - 4),
+                      : inspectMatchApp.matchScore,
                   educationScore:
                     inspectMatchApp.educationScore !== undefined && inspectMatchApp.educationScore !== null
                       ? Math.round(Number(inspectMatchApp.educationScore) <= 1 ? Number(inspectMatchApp.educationScore) * 100 : Number(inspectMatchApp.educationScore))
-                      : 85,
+                      : inspectMatchApp.matchScore,
                   semanticScore: inspectMatchApp.matchScore,
                   jobFitScore: inspectMatchApp.matchScore,
-                  matchedSkills: inspectMatchApp.matchedSkills && inspectMatchApp.matchedSkills.length > 0 ? inspectMatchApp.matchedSkills : ["React", "TypeScript", "Next.js", "RESTful API"],
-                  missingSkills: inspectMatchApp.missingSkills && inspectMatchApp.missingSkills.length > 0 ? inspectMatchApp.missingSkills : ["Docker / Kubernetes", "CI/CD Pipeline"],
-                  explanation: inspectMatchApp.matchExplanation || "Hệ thống AI đã phân tích hồ sơ ứng viên bằng pgvector Cosine Similarity 768-chiều kết hợp quy tắc chuẩn hóa năng lực ATS.",
+                  matchedSkills: inspectMatchApp.matchedSkills || [],
+                  missingSkills: inspectMatchApp.missingSkills || [],
+                  explanation:
+                    inspectMatchApp.matchExplanation ||
+                    (inspectMatchApp.matchScore > 0
+                      ? "Hệ thống AI đã phân tích hồ sơ ứng viên bằng pgvector Cosine Similarity 768-chiều kết hợp chuẩn hóa năng lực ATS."
+                      : "Hệ thống đang xử lý phân tích điểm tương thích AI cho hồ sơ của bạn."),
                   candidateName: "Hồ sơ của bạn",
                   jobTitle: inspectMatchApp.jobTitle,
                 }}

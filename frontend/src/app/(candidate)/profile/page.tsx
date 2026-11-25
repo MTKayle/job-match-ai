@@ -16,7 +16,18 @@ import {
   listEducationsApi,
   addEducationApi,
   deleteEducationApi,
+  listCertificatesApi,
+  addCertificateApi,
+  deleteCertificateApi,
+  listLanguagesApi,
+  addLanguageApi,
+  deleteLanguageApi,
+  CertificateDto,
+  LanguageDto,
 } from "@/lib/api/candidate";
+import { getRecruiterProfileApi, updateRecruiterProfileApi } from "@/lib/api/recruiter";
+import { listCompaniesApi, createCompanyApi } from "@/lib/api/company";
+import { formatDate } from "@/lib/utils";
 import { CandidateExperienceItem, CandidateEducationItem } from "@/types";
 import {
   User,
@@ -97,10 +108,12 @@ function ProfileContent() {
   const [experiences, setExperiences] = useState<CandidateExperienceItem[]>(candidate.experiences || []);
   const [educations, setEducations] = useState<CandidateEducationItem[]>(candidate.educations || []);
 
-  // Form for adding experience (vị trí và số năm làm việc tại công ty)
+  // Form for adding experience (vị trí và thời gian làm việc thực tế tại công ty)
   const [showAddExp, setShowAddExp] = useState(false);
   const [expRole, setExpRole] = useState("");
   const [expCompany, setExpCompany] = useState("");
+  const [expStartedOn, setExpStartedOn] = useState("");
+  const [expEndedOn, setExpEndedOn] = useState("");
   const [expDuration, setExpDuration] = useState("");
 
   // Form for adding education
@@ -108,8 +121,43 @@ function ProfileContent() {
   const [eduDegree, setEduDegree] = useState("");
   const [eduInstitution, setEduInstitution] = useState("");
   const [eduFieldOfStudy, setEduFieldOfStudy] = useState("");
+  const [eduStartedOn, setEduStartedOn] = useState("");
+  const [eduEndedOn, setEduEndedOn] = useState("");
   const [eduYear, setEduYear] = useState("");
   const [eduGpa, setEduGpa] = useState("");
+
+  // Certificates & Languages (persisted via backend API)
+  const [certificates, setCertificates] = useState<CertificateDto[]>([]);
+  const [showAddCert, setShowAddCert] = useState(false);
+  const [certName, setCertName] = useState("");
+  const [certIssuer, setCertIssuer] = useState("");
+  const [certIssuedOn, setCertIssuedOn] = useState("");
+
+  const [languagesList, setLanguagesList] = useState<LanguageDto[]>([]);
+  const [showAddLang, setShowAddLang] = useState(false);
+  const [langName, setLangName] = useState("");
+  const [langProficiency, setLangProficiency] = useState("Intermediate");
+
+  const [memberSince, setMemberSince] = useState<string>("");
+  const [saveIsError, setSaveIsError] = useState(false);
+
+  const showNotice = (msg: string, isError = false, ms = 3000) => {
+    setSaveMessage(msg);
+    setSaveIsError(isError);
+    setSaveSuccess(true);
+    setTimeout(() => setSaveSuccess(false), ms);
+  };
+
+  const extractIsoDateFromText = (raw?: string, fallback?: string): string | undefined => {
+    if (!raw) return fallback;
+    const iso = raw.match(/(\d{4})-(\d{2})-(\d{2})/);
+    if (iso) return iso[0];
+    const ym = raw.match(/(\d{2})\/(\d{4})/);
+    if (ym) return `${ym[2]}-${ym[1]}-01`;
+    const yr = raw.match(/\b(19|20)\d{2}\b/);
+    if (yr) return `${yr[0]}-01-01`;
+    return fallback;
+  };
 
   const [salaryExpectation, setSalaryExpectation] = useState("");
   const [workPreference, setWorkPreference] = useState("Toàn thời gian (Full-time)");
@@ -157,7 +205,7 @@ function ProfileContent() {
     }
   }, [candidate, recruiter, currentRole]);
 
-  // Fetch real candidate profile & skills & experiences & educations from backend on mount
+  // Fetch real candidate or recruiter profile from backend on mount
   useEffect(() => {
     if (currentRole === "candidate") {
       getProfileApi()
@@ -166,6 +214,7 @@ function ProfileContent() {
             if (p.headline) setTitle(p.headline);
             if (p.location) setLocation(p.location);
             if (p.summary) setBio(p.summary);
+            if (p.createdAt) setMemberSince(formatDate(p.createdAt));
           }
         })
         .catch(() => {});
@@ -211,6 +260,28 @@ function ProfileContent() {
           }
         })
         .catch(() => {});
+
+      listCertificatesApi()
+        .then((cList) => {
+          if (Array.isArray(cList)) setCertificates(cList);
+        })
+        .catch(() => {});
+
+      listLanguagesApi()
+        .then((lList) => {
+          if (Array.isArray(lList)) setLanguagesList(lList);
+        })
+        .catch(() => {});
+    } else if (currentRole === "recruiter") {
+      getRecruiterProfileApi()
+        .then((rp) => {
+          if (rp) {
+            if (rp.title) setTitle(rp.title);
+            if (rp.companyName) setCompanyName(rp.companyName);
+            if (rp.createdAt) setMemberSince(formatDate(rp.createdAt));
+          }
+        })
+        .catch(() => {});
     }
   }, [currentRole]);
 
@@ -253,10 +324,14 @@ function ProfileContent() {
             const existingKeys = new Set((backendExps || []).map((b) => `${b.companyName}_${b.title}`.toLowerCase()));
             mappedExp.forEach((e) => {
               if (!existingKeys.has(`${e.company}_${e.role}`.toLowerCase())) {
+                const parts = (e.duration || "").split(/[-–]/);
+                const startIso = extractIsoDateFromText(parts[0], new Date().toISOString().slice(0, 10))!;
+                const endIso = parts[1] ? extractIsoDateFromText(parts[1]) : undefined;
                 addExperienceApi({
                   companyName: e.company,
                   title: e.role,
-                  startedOn: "2023-01-01",
+                  startedOn: startIso,
+                  endedOn: endIso,
                 }).catch(() => {});
               }
             });
@@ -279,12 +354,15 @@ function ProfileContent() {
             const existingKeys = new Set((backendEdus || []).map((b) => `${b.institution}_${b.degree}`.toLowerCase()));
             mappedEdu.forEach((ed) => {
               if (!existingKeys.has(`${ed.institution}_${ed.degree}`.toLowerCase())) {
+                const parts = (ed.year || "").split(/[-–]/);
+                const startIso = extractIsoDateFromText(parts[0]);
+                const endIso = parts[1] ? extractIsoDateFromText(parts[1]) : undefined;
                 addEducationApi({
                   institution: ed.institution,
                   degree: ed.degree,
                   fieldOfStudy: ed.fieldOfStudy,
-                  startedOn: "2018-09-01",
-                  endedOn: "2022-06-30",
+                  startedOn: startIso,
+                  endedOn: endIso,
                 }).catch(() => {});
               }
             });
@@ -297,7 +375,7 @@ function ProfileContent() {
   // Explicit sync from CV button handler
   const handleSyncFromCv = async () => {
     if (!primaryCv || !primaryCv.extractedData) {
-      alert(isVi ? "Chưa có dữ liệu CV để đồng bộ!" : "No CV data available to sync!");
+      showNotice(isVi ? "Chưa có dữ liệu CV để đồng bộ!" : "No CV data available to sync!", true);
       return;
     }
     const ext = primaryCv.extractedData;
@@ -325,7 +403,7 @@ function ProfileContent() {
       mappedExp = ext.experience.map((e) => ({
         role: e.role || "Chuyên viên",
         company: e.company || "",
-        duration: e.duration || "1 năm",
+        duration: e.duration || "",
       }));
       setExperiences(mappedExp);
       try {
@@ -333,10 +411,14 @@ function ProfileContent() {
         const existingKeys = new Set((backendExps || []).map((b) => `${b.companyName}_${b.title}`.toLowerCase()));
         mappedExp.forEach((e) => {
           if (!existingKeys.has(`${e.company}_${e.role}`.toLowerCase())) {
+            const parts = (e.duration || "").split(/[-–]/);
+            const startIso = extractIsoDateFromText(parts[0], new Date().toISOString().slice(0, 10))!;
+            const endIso = parts[1] ? extractIsoDateFromText(parts[1]) : undefined;
             addExperienceApi({
               companyName: e.company,
               title: e.role,
-              startedOn: "2023-01-01",
+              startedOn: startIso,
+              endedOn: endIso,
             }).catch(() => {});
           }
         });
@@ -358,12 +440,15 @@ function ProfileContent() {
         const existingKeys = new Set((backendEdus || []).map((b) => `${b.institution}_${b.degree}`.toLowerCase()));
         mappedEdu.forEach((ed) => {
           if (!existingKeys.has(`${ed.institution}_${ed.degree}`.toLowerCase())) {
+            const parts = (ed.year || "").split(/[-–]/);
+            const startIso = extractIsoDateFromText(parts[0]);
+            const endIso = parts[1] ? extractIsoDateFromText(parts[1]) : undefined;
             addEducationApi({
               institution: ed.institution,
               degree: ed.degree,
               fieldOfStudy: ed.fieldOfStudy,
-              startedOn: "2018-09-01",
-              endedOn: "2022-06-30",
+              startedOn: startIso,
+              endedOn: endIso,
             }).catch(() => {});
           }
         });
@@ -389,9 +474,11 @@ function ProfileContent() {
       }).catch(() => {});
     } catch {}
 
-    setSaveMessage(isVi ? "Đã đồng bộ toàn bộ dữ liệu từ CV (thông tin cá nhân, học vấn, vị trí làm việc & kỹ năng)!" : "Synced profile and educations from CV successfully!");
-    setSaveSuccess(true);
-    setTimeout(() => setSaveSuccess(false), 3000);
+    showNotice(
+      isVi
+        ? "Đã đồng bộ toàn bộ dữ liệu từ CV (thông tin cá nhân, học vấn, vị trí làm việc & kỹ năng)!"
+        : "Synced profile and educations from CV successfully!"
+    );
   };
 
   // Handle local image file upload and convert to base64 Data URL
@@ -400,7 +487,7 @@ function ProfileContent() {
     if (!file) return;
 
     if (file.size > 5 * 1024 * 1024) {
-      alert(isVi ? "Kích thước ảnh vượt quá 5MB. Vui lòng chọn ảnh nhỏ hơn." : "File exceeds 5MB limit.");
+      showNotice(isVi ? "Kích thước ảnh vượt quá 5MB. Vui lòng chọn ảnh nhỏ hơn." : "File exceeds 5MB limit.", true);
       return;
     }
 
@@ -460,39 +547,46 @@ function ProfileContent() {
 
   const handleAddExperience = async (e?: React.FormEvent | React.MouseEvent) => {
     if (e) e.preventDefault();
-    if (!expRole.trim() || !expCompany.trim()) {
-      alert(isVi ? "Vui lòng nhập vị trí và tên công ty!" : "Please provide role and company name!");
+    if (!expRole.trim() || !expCompany.trim() || !expStartedOn) {
+      showNotice(
+        isVi ? "Vui lòng nhập vị trí, tên công ty và ngày bắt đầu!" : "Please provide role, company name, and start date!",
+        true
+      );
       return;
     }
 
-    const newExp: CandidateExperienceItem = {
-      role: expRole.trim(),
-      company: expCompany.trim(),
-      duration: expDuration.trim() || "1 năm",
-    };
-
-    const updated = [...experiences, newExp];
-    setExperiences(updated);
-    updateCandidate({ experiences: updated });
-
-    setExpRole("");
-    setExpCompany("");
-    setExpDuration("");
-    setShowAddExp(false);
+    const durationLabel =
+      expDuration.trim() ||
+      (expEndedOn ? `${expStartedOn} - ${expEndedOn}` : `${expStartedOn} - Hiện tại`);
 
     try {
-      await addExperienceApi({
-        companyName: newExp.company,
-        title: newExp.role,
-        startedOn: "2023-01-01",
+      const saved = await addExperienceApi({
+        companyName: expCompany.trim(),
+        title: expRole.trim(),
+        startedOn: expStartedOn,
+        endedOn: expEndedOn || undefined,
       });
-    } catch (err) {
-      console.warn("Backend addExperienceApi error:", err);
-    }
 
-    setSaveMessage(isVi ? "Đã lưu vị trí & số năm làm việc tại công ty!" : "Saved work experience!");
-    setSaveSuccess(true);
-    setTimeout(() => setSaveSuccess(false), 2500);
+      const newExp: CandidateExperienceItem = {
+        id: saved.id,
+        role: expRole.trim(),
+        company: expCompany.trim(),
+        duration: durationLabel,
+      };
+      const updated = [...experiences, newExp];
+      setExperiences(updated);
+      updateCandidate({ experiences: updated });
+
+      setExpRole("");
+      setExpCompany("");
+      setExpStartedOn("");
+      setExpEndedOn("");
+      setExpDuration("");
+      setShowAddExp(false);
+      showNotice(isVi ? "Đã lưu kinh nghiệm làm việc!" : "Saved work experience!");
+    } catch (err: any) {
+      showNotice(err?.message || "Không thể lưu kinh nghiệm lên máy chủ.", true);
+    }
   };
 
   const handleRemoveExperience = async (index: number) => {
@@ -503,10 +597,14 @@ function ProfileContent() {
 
     if (itemToRemove) {
       try {
-        const backendExps = await listExperiencesApi();
-        const match = backendExps.find((b) => b.companyName === itemToRemove.company && b.title === itemToRemove.role);
-        if (match && match.id) {
-          await deleteExperienceApi(match.id);
+        if (itemToRemove.id) {
+          await deleteExperienceApi(itemToRemove.id);
+        } else {
+          const backendExps = await listExperiencesApi();
+          const match = backendExps.find((b) => b.companyName === itemToRemove.company && b.title === itemToRemove.role);
+          if (match && match.id) {
+            await deleteExperienceApi(match.id);
+          }
         }
       } catch (err) {
         console.warn("Backend deleteExperienceApi error:", err);
@@ -517,44 +615,47 @@ function ProfileContent() {
   const handleAddEducation = async (e?: React.FormEvent | React.MouseEvent) => {
     if (e) e.preventDefault();
     if (!eduDegree.trim() || !eduInstitution.trim()) {
-      alert(isVi ? "Vui lòng nhập bằng cấp và tên trường!" : "Please provide degree and institution!");
+      showNotice(isVi ? "Vui lòng nhập bằng cấp và tên trường!" : "Please provide degree and institution!", true);
       return;
     }
 
-    const newEdu: CandidateEducationItem = {
-      degree: eduDegree.trim(),
-      institution: eduInstitution.trim(),
-      fieldOfStudy: eduFieldOfStudy.trim(),
-      year: eduYear.trim() || "2020 - 2024",
-      gpa: eduGpa.trim(),
-    };
-
-    const updated = [...educations, newEdu];
-    setEducations(updated);
-    updateCandidate({ educations: updated });
-
-    setEduDegree("");
-    setEduInstitution("");
-    setEduFieldOfStudy("");
-    setEduYear("");
-    setEduGpa("");
-    setShowAddEdu(false);
+    const yearLabel =
+      eduYear.trim() ||
+      [eduStartedOn?.slice(0, 4), eduEndedOn?.slice(0, 4)].filter(Boolean).join(" - ");
 
     try {
-      await addEducationApi({
-        institution: newEdu.institution,
-        degree: newEdu.degree,
-        fieldOfStudy: newEdu.fieldOfStudy,
-        startedOn: "2020-09-01",
-        endedOn: "2024-06-30",
+      const saved = await addEducationApi({
+        institution: eduInstitution.trim(),
+        degree: eduDegree.trim(),
+        fieldOfStudy: eduFieldOfStudy.trim() || undefined,
+        startedOn: eduStartedOn || undefined,
+        endedOn: eduEndedOn || undefined,
       });
-    } catch (err) {
-      console.warn("Backend addEducationApi error:", err);
-    }
 
-    setSaveMessage(isVi ? "Đã lưu thông tin học vấn mới!" : "Saved new education!");
-    setSaveSuccess(true);
-    setTimeout(() => setSaveSuccess(false), 2500);
+      const newEdu: CandidateEducationItem = {
+        id: saved.id,
+        degree: eduDegree.trim(),
+        institution: eduInstitution.trim(),
+        fieldOfStudy: eduFieldOfStudy.trim(),
+        year: yearLabel,
+        gpa: eduGpa.trim(),
+      };
+      const updated = [...educations, newEdu];
+      setEducations(updated);
+      updateCandidate({ educations: updated });
+
+      setEduDegree("");
+      setEduInstitution("");
+      setEduFieldOfStudy("");
+      setEduStartedOn("");
+      setEduEndedOn("");
+      setEduYear("");
+      setEduGpa("");
+      setShowAddEdu(false);
+      showNotice(isVi ? "Đã lưu thông tin học vấn mới!" : "Saved new education!");
+    } catch (err: any) {
+      showNotice(err?.message || "Không thể lưu học vấn lên máy chủ.", true);
+    }
   };
 
   const handleRemoveEducation = async (index: number) => {
@@ -565,16 +666,80 @@ function ProfileContent() {
 
     if (itemToRemove) {
       try {
-        const backendEdus = await listEducationsApi();
-        const match = backendEdus.find(
-          (b) => b.institution === itemToRemove.institution && b.degree === itemToRemove.degree
-        );
-        if (match && match.id) {
-          await deleteEducationApi(match.id);
+        if (itemToRemove.id) {
+          await deleteEducationApi(itemToRemove.id);
+        } else {
+          const backendEdus = await listEducationsApi();
+          const match = backendEdus.find(
+            (b) => b.institution === itemToRemove.institution && b.degree === itemToRemove.degree
+          );
+          if (match && match.id) {
+            await deleteEducationApi(match.id);
+          }
         }
       } catch (err) {
         console.warn("Backend deleteEducationApi error:", err);
       }
+    }
+  };
+
+  const handleAddCertificate = async () => {
+    if (!certName.trim()) {
+      showNotice(isVi ? "Vui lòng nhập tên chứng chỉ!" : "Please enter certificate name!", true);
+      return;
+    }
+    try {
+      const saved = await addCertificateApi({
+        name: certName.trim(),
+        issuer: certIssuer.trim() || undefined,
+        issuedOn: certIssuedOn || undefined,
+      });
+      setCertificates((prev) => [...prev, saved]);
+      setCertName("");
+      setCertIssuer("");
+      setCertIssuedOn("");
+      setShowAddCert(false);
+      showNotice(isVi ? "Đã lưu chứng chỉ mới!" : "Certificate saved!");
+    } catch (err: any) {
+      showNotice(err?.message || "Không thể lưu chứng chỉ.", true);
+    }
+  };
+
+  const handleRemoveCertificate = async (id: string) => {
+    try {
+      await deleteCertificateApi(id);
+      setCertificates((prev) => prev.filter((c) => c.id !== id));
+    } catch (err: any) {
+      showNotice(err?.message || "Không thể xóa chứng chỉ.", true);
+    }
+  };
+
+  const handleAddLanguage = async () => {
+    if (!langName.trim()) {
+      showNotice(isVi ? "Vui lòng nhập tên ngoại ngữ!" : "Please enter language name!", true);
+      return;
+    }
+    try {
+      const saved = await addLanguageApi({
+        name: langName.trim(),
+        proficiency: langProficiency,
+      });
+      setLanguagesList((prev) => [...prev, saved]);
+      setLangName("");
+      setLangProficiency("Intermediate");
+      setShowAddLang(false);
+      showNotice(isVi ? "Đã lưu ngoại ngữ mới!" : "Language saved!");
+    } catch (err: any) {
+      showNotice(err?.message || "Không thể lưu ngoại ngữ.", true);
+    }
+  };
+
+  const handleRemoveLanguage = async (id: string) => {
+    try {
+      await deleteLanguageApi(id);
+      setLanguagesList((prev) => prev.filter((l) => l.id !== id));
+    } catch (err: any) {
+      showNotice(err?.message || "Không thể xóa ngoại ngữ.", true);
     }
   };
 
@@ -621,21 +786,45 @@ function ProfileContent() {
           educations: educations,
         });
 
-      } else {
+      } else if (currentRole === "recruiter") {
+        let compId = recruiter.companyId;
+        const targetName = companyName.trim();
+        if (targetName) {
+          try {
+            const companies = await listCompaniesApi();
+            let matchedComp = companies.find(
+              (c) => c.name.toLowerCase() === targetName.toLowerCase()
+            );
+            if (!matchedComp) {
+              matchedComp = await createCompanyApi({
+                name: targetName,
+                website: companyWebsite.trim() || undefined,
+              });
+            }
+            compId = matchedComp.id;
+          } catch (compErr) {
+            console.warn("Company lookup/create failed:", compErr);
+          }
+        }
+        if (compId) {
+          await updateRecruiterProfileApi({
+            companyId: compId,
+            title: title.trim() || "Nhà tuyển dụng",
+          });
+        }
         updateRecruiter({
           name: name.trim(),
           email: email.trim(),
           avatar: avatar || recruiter.avatar,
-          companyName: companyName.trim(),
+          companyId: compId || recruiter.companyId,
+          companyName: targetName || recruiter.companyName,
           companyWebsite: companyWebsite.trim(),
         });
       }
 
-      setSaveSuccess(true);
-      setSaveMessage(isVi ? "Đã lưu thông tin tài khoản thành công!" : "Account settings saved successfully!");
-      setTimeout(() => {
-        setSaveSuccess(false);
-      }, 3000);
+      showNotice(isVi ? "Đã lưu thông tin tài khoản thành công!" : "Account settings saved successfully!");
+    } catch (err: any) {
+      showNotice(err?.message || (isVi ? "Không thể lưu thay đổi lên máy chủ." : "Failed to save settings."), true);
     } finally {
       setIsSaving(false);
     }
@@ -645,9 +834,13 @@ function ProfileContent() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full flex-1">
       {/* Toast Notification */}
       {saveSuccess && (
-        <div className="fixed bottom-6 right-6 z-50 bg-zinc-900 text-white px-5 py-3 rounded-2xl shadow-xl flex items-center gap-3 animate-in fade-in slide-in-from-bottom-5 duration-300">
+        <div
+          className={`fixed bottom-6 right-6 z-50 text-white px-5 py-3 rounded-2xl shadow-xl flex items-center gap-3 animate-in fade-in slide-in-from-bottom-5 duration-300 ${
+            saveIsError ? "bg-rose-600" : "bg-zinc-900"
+          }`}
+        >
           <div className="w-7 h-7 rounded-full bg-white/20 flex items-center justify-center">
-            <Check className="w-4 h-4 text-white" />
+            {saveIsError ? <AlertCircle className="w-4 h-4 text-white" /> : <Check className="w-4 h-4 text-white" />}
           </div>
           <span className="text-sm font-bold">{saveMessage}</span>
         </div>
@@ -954,7 +1147,7 @@ function ProfileContent() {
               </div>
               <div className="flex items-center justify-between">
                 <span>Tham gia JobMatch AI:</span>
-                <span className="font-semibold text-zinc-800">Tháng 9, 2026</span>
+                <span className="font-semibold text-zinc-800">{memberSince || "Đang hoạt động"}</span>
               </div>
             </div>
           </div>
@@ -1165,10 +1358,10 @@ function ProfileContent() {
                     </button>
                   </div>
 
-                  {/* Add Experience Form (Clean: Role, Company, Duration) */}
+                  {/* Add Experience Form (Real startedOn / endedOn dates) */}
                   {showAddExp && (
                     <div className="p-4 rounded-xl bg-zinc-50 border border-zinc-200 space-y-3">
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                           <label className="block text-[11px] font-bold text-zinc-600 mb-1">
                             Vị trí / Chức danh <span className="text-red-500">*</span>
@@ -1177,7 +1370,7 @@ function ProfileContent() {
                             type="text"
                             value={expRole}
                             onChange={(e) => setExpRole(e.target.value)}
-                            placeholder="VD: Business Development Executive"
+                            placeholder="VD: Backend Software Engineer"
                             className="w-full px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold focus:outline-none focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900"
                           />
                         </div>
@@ -1195,13 +1388,23 @@ function ProfileContent() {
                         </div>
                         <div>
                           <label className="block text-[11px] font-bold text-zinc-600 mb-1">
-                            Số năm làm việc
+                            Ngày bắt đầu <span className="text-red-500">*</span>
                           </label>
                           <input
-                            type="text"
-                            value={expDuration}
-                            onChange={(e) => setExpDuration(e.target.value)}
-                            placeholder="VD: 2 năm hoặc 2021 - 2023"
+                            type="date"
+                            value={expStartedOn}
+                            onChange={(e) => setExpStartedOn(e.target.value)}
+                            className="w-full px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold focus:outline-none focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-zinc-600 mb-1">
+                            Ngày kết thúc (để trống nếu đang làm)
+                          </label>
+                          <input
+                            type="date"
+                            value={expEndedOn}
+                            onChange={(e) => setExpEndedOn(e.target.value)}
                             className="w-full px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold focus:outline-none focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900"
                           />
                         </div>
@@ -1220,6 +1423,8 @@ function ProfileContent() {
                             setShowAddExp(false);
                             setExpRole("");
                             setExpCompany("");
+                            setExpStartedOn("");
+                            setExpEndedOn("");
                             setExpDuration("");
                           }}
                           className="px-4 py-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-xs font-bold rounded-lg transition cursor-pointer border border-zinc-200"
@@ -1340,28 +1545,38 @@ function ProfileContent() {
                         <div className="grid grid-cols-2 gap-2">
                           <div>
                             <label className="block text-[11px] font-bold text-zinc-600 mb-1">
-                              Niên khóa / Năm tốt nghiệp
+                              Ngày nhập học
                             </label>
                             <input
-                              type="text"
-                              value={eduYear}
-                              onChange={(e) => setEduYear(e.target.value)}
-                              placeholder="VD: 2016 - 2020"
+                              type="date"
+                              value={eduStartedOn}
+                              onChange={(e) => setEduStartedOn(e.target.value)}
                               className="w-full px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold focus:outline-none focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900"
                             />
                           </div>
                           <div>
                             <label className="block text-[11px] font-bold text-zinc-600 mb-1">
-                              Điểm GPA (tùy chọn)
+                              Ngày tốt nghiệp
                             </label>
                             <input
-                              type="text"
-                              value={eduGpa}
-                              onChange={(e) => setEduGpa(e.target.value)}
-                              placeholder="VD: 3.4 / 4.0"
+                              type="date"
+                              value={eduEndedOn}
+                              onChange={(e) => setEduEndedOn(e.target.value)}
                               className="w-full px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold focus:outline-none focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900"
                             />
                           </div>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-zinc-600 mb-1">
+                            Điểm GPA (tùy chọn)
+                          </label>
+                          <input
+                            type="text"
+                            value={eduGpa}
+                            onChange={(e) => setEduGpa(e.target.value)}
+                            placeholder="VD: 3.4 / 4.0"
+                            className="w-full px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold focus:outline-none focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900"
+                          />
                         </div>
                       </div>
                       <div className="flex items-center gap-2 pt-1">
@@ -1444,6 +1659,185 @@ function ProfileContent() {
                     </div>
                   )}
                 </div>
+
+                  {/* Certificates Section (Backend Persisted) */}
+                  <div className="pt-4 border-t border-zinc-200 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <label className="block text-xs font-bold text-zinc-700">
+                          Chứng chỉ chuyên môn ({certificates.length})
+                        </label>
+                        <p className="text-[11px] text-zinc-400 mt-0.5">
+                          Các chứng chỉ nghề nghiệp giúp tăng độ tin cậy và điểm so khớp AI
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowAddCert(!showAddCert)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-xs font-bold rounded-xl transition cursor-pointer border border-zinc-200"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Thêm chứng chỉ</span>
+                      </button>
+                    </div>
+
+                    {showAddCert && (
+                      <div className="p-4 rounded-xl bg-zinc-50 border border-zinc-200 space-y-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <input
+                            type="text"
+                            value={certName}
+                            onChange={(e) => setCertName(e.target.value)}
+                            placeholder="Tên chứng chỉ (VD: AWS SAA) *"
+                            className="px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold focus:outline-none focus:border-zinc-900"
+                          />
+                          <input
+                            type="text"
+                            value={certIssuer}
+                            onChange={(e) => setCertIssuer(e.target.value)}
+                            placeholder="Tổ chức cấp (VD: Amazon Web Services)"
+                            className="px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold focus:outline-none focus:border-zinc-900"
+                          />
+                          <input
+                            type="date"
+                            value={certIssuedOn}
+                            onChange={(e) => setCertIssuedOn(e.target.value)}
+                            className="px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold focus:outline-none focus:border-zinc-900"
+                          />
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={handleAddCertificate}
+                            className="px-4 py-1.5 bg-zinc-900 hover:bg-black text-white text-xs font-bold rounded-lg cursor-pointer"
+                          >
+                            Lưu chứng chỉ
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setShowAddCert(false)}
+                            className="px-3 py-1.5 bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-xs font-bold rounded-lg cursor-pointer"
+                          >
+                            Hủy
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {certificates.length > 0 ? (
+                      <div className="flex flex-wrap gap-2">
+                        {certificates.map((cert) => (
+                          <span
+                            key={cert.id}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-50 text-amber-900 border border-amber-200 rounded-xl text-xs font-semibold"
+                          >
+                            <Award className="w-3.5 h-3.5 text-amber-600" />
+                            <span>
+                              {cert.name}
+                              {cert.issuer ? ` (${cert.issuer})` : ""}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveCertificate(cert.id)}
+                              className="text-amber-500 hover:text-rose-600 cursor-pointer"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-zinc-400 italic">Chưa thêm chứng chỉ nào.</p>
+                    )}
+                  </div>
+
+                  {/* Languages Section (Backend Persisted) */}
+                  <div className="pt-4 border-t border-zinc-200 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <label className="block text-xs font-bold text-zinc-700">
+                          Ngoại ngữ ({languagesList.length})
+                        </label>
+                        <p className="text-[11px] text-zinc-400 mt-0.5">
+                          Ngoại ngữ và trình độ sử dụng trong công việc
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowAddLang(!showAddLang)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-xs font-bold rounded-xl transition cursor-pointer border border-zinc-200"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Thêm ngoại ngữ</span>
+                      </button>
+                    </div>
+
+                    {showAddLang && (
+                      <div className="p-4 rounded-xl bg-zinc-50 border border-zinc-200 space-y-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <input
+                            type="text"
+                            value={langName}
+                            onChange={(e) => setLangName(e.target.value)}
+                            placeholder="Ngôn ngữ (VD: Tiếng Anh, Tiếng Nhật) *"
+                            className="px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold focus:outline-none focus:border-zinc-900"
+                          />
+                          <select
+                            value={langProficiency}
+                            onChange={(e) => setLangProficiency(e.target.value)}
+                            className="px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold bg-white focus:outline-none focus:border-zinc-900"
+                          >
+                            <option value="Basic">Cơ bản (Basic)</option>
+                            <option value="Intermediate">Trung cấp (Intermediate)</option>
+                            <option value="Professional">Thành thạo công việc (Professional)</option>
+                            <option value="Fluent">Lưu loát (Fluent)</option>
+                            <option value="Native">Bản ngữ (Native)</option>
+                          </select>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={handleAddLanguage}
+                            className="px-4 py-1.5 bg-zinc-900 hover:bg-black text-white text-xs font-bold rounded-lg cursor-pointer"
+                          >
+                            Lưu ngoại ngữ
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setShowAddLang(false)}
+                            className="px-3 py-1.5 bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-xs font-bold rounded-lg cursor-pointer"
+                          >
+                            Hủy
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {languagesList.length > 0 ? (
+                      <div className="flex flex-wrap gap-2">
+                        {languagesList.map((lang) => (
+                          <span
+                            key={lang.id}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-sky-50 text-sky-900 border border-sky-200 rounded-xl text-xs font-semibold"
+                          >
+                            <Globe className="w-3.5 h-3.5 text-sky-600" />
+                            <span>
+                              {lang.name} • {lang.proficiency}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveLanguage(lang.id)}
+                              className="text-sky-500 hover:text-rose-600 cursor-pointer"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-zinc-400 italic">Chưa thêm ngoại ngữ nào.</p>
+                    )}
+                  </div>
 
                 {/* Salary & Work Preference Fields */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-zinc-200">

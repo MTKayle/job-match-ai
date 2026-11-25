@@ -58,6 +58,7 @@ services:
     ports:
       - "8080:8080"
     environment:
+      PORT: 8080
       DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-jobmatch}
       DB_USERNAME: ${POSTGRES_USER:-jobmatch}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-jobmatch}
@@ -68,6 +69,8 @@ services:
       INTERVIEW_SERVICE_URL: http://interview-service:8002
       INTERVIEW_INTERNAL_KEY: ${AI_INTERNAL_KEY:-dev-internal-key-change-in-prod}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
+    volumes:
+      - ./backend/uploads:/app/uploads
     depends_on:
       postgres:
         condition: service_healthy
@@ -115,7 +118,7 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_LIVE_MODEL: ${GEMINI_LIVE_MODEL:-gemini-3.8-live}
       CORE_BACKEND_URL: http://backend:8080
-      CORS_ORIGINS: http://localhost:3000,http://localhost:8080,http://localhost:8202
+      CORS_ORIGINS: http://localhost:3000,http://localhost:8080,http://localhost:8180,http://localhost:8202
     depends_on:
       postgres:
         condition: service_healthy

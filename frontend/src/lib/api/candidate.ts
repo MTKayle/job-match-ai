@@ -60,6 +60,22 @@ export interface SkillDto {
   yearsExperience?: number;
 }
 
+export interface CertificateDto {
+  id: string;
+  name: string;
+  issuer?: string;
+  issuedOn?: string;
+  expiryDate?: string;
+  credentialId?: string;
+  credentialUrl?: string;
+}
+
+export interface LanguageDto {
+  id: string;
+  name: string;
+  proficiency: string;
+}
+
 // Profile API
 export async function getProfileApi(): Promise<CandidateProfileDto> {
   return apiClient<CandidateProfileDto>("/api/v1/candidates/me/profile");
@@ -175,6 +191,52 @@ export async function addSkillApi(data: {
 
 export async function deleteSkillApi(id: string): Promise<void> {
   return apiClient<void>(`/api/v1/candidates/me/skills/${id}`, {
+    method: "DELETE",
+  });
+}
+
+// Certificates API
+export async function listCertificatesApi(): Promise<CertificateDto[]> {
+  return apiClient<CertificateDto[]>("/api/v1/candidates/me/certificates");
+}
+
+export async function addCertificateApi(data: {
+  name: string;
+  issuer?: string;
+  issuedOn?: string;
+  expiryDate?: string;
+  credentialId?: string;
+  credentialUrl?: string;
+}): Promise<CertificateDto> {
+  return apiClient<CertificateDto>("/api/v1/candidates/me/certificates", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export async function deleteCertificateApi(id: string): Promise<void> {
+  return apiClient<void>(`/api/v1/candidates/me/certificates/${id}`, {
+    method: "DELETE",
+  });
+}
+
+// Languages API
+export async function listLanguagesApi(): Promise<LanguageDto[]> {
+  return apiClient<LanguageDto[]>("/api/v1/candidates/me/languages");
+}
+
+export async function addLanguageApi(data: {
+  name: string;
+  proficiency: string;
+}): Promise<LanguageDto> {
+  return apiClient<LanguageDto>("/api/v1/candidates/me/languages", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+export async function deleteLanguageApi(id: string): Promise<void> {
+  return apiClient<void>(`/api/v1/candidates/me/languages/${id}`, {
     method: "DELETE",
   });
 }

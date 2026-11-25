@@ -1,8 +1,11 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { useAppStore } from "@/store/useAppStore";
+import { getMyInterviewSessionsApi } from "@/lib/api/interview";
+import { getPublicJobApi, BackendJobResponse } from "@/lib/api/job";
+import { InterviewSessionResponse } from "@/types";
 import {
   MessageSquareCode,
   Sparkles,
@@ -42,12 +45,61 @@ interface InterviewTrack {
 }
 
 export default function InterviewHubPage() {
-  const { candidate } = useAppStore();
+  const { candidate, isAuthenticated } = useAppStore();
   const [selectedCategory, setSelectedCategory] = useState<
     "all" | "tech" | "sales" | "marketing" | "finance" | "star" | "leadership"
   >("all");
   const [language, setLanguage] = useState<"vi" | "en">("vi");
   const [isLangDropdownOpen, setIsLangDropdownOpen] = useState(false);
+  const [recentSessions, setRecentSessions] = useState<InterviewSessionResponse[]>([]);
+  const [totalSessionsCount, setTotalSessionsCount] = useState(0);
+  const [loadingSessions, setLoadingSessions] = useState(false);
+  const [jobCache, setJobCache] = useState<Record<string, BackendJobResponse>>({});
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setRecentSessions([]);
+      setTotalSessionsCount(0);
+      return;
+    }
+    let mounted = true;
+    setLoadingSessions(true);
+    getMyInterviewSessionsApi(0, 5)
+      .then(async (page) => {
+        if (!mounted) return;
+        const rows = page?.content || [];
+        setRecentSessions(rows);
+        setTotalSessionsCount(page?.totalElements ?? rows.length);
+
+        const jobIds = Array.from(new Set(rows.map((s) => s.jobId).filter(Boolean)));
+        if (jobIds.length > 0) {
+          const settled = await Promise.allSettled(
+            jobIds.map(async (jid) => ({ jid, job: await getPublicJobApi(jid) }))
+          );
+          if (!mounted) return;
+          const map: Record<string, BackendJobResponse> = {};
+          settled.forEach((r) => {
+            if (r.status === "fulfilled" && r.value?.job) {
+              map[r.value.jid] = r.value.job;
+            }
+          });
+          setJobCache(map);
+        }
+      })
+      .catch(() => {
+        if (mounted) {
+          setRecentSessions([]);
+          setTotalSessionsCount(0);
+        }
+      })
+      .finally(() => {
+        if (mounted) setLoadingSessions(false);
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, [isAuthenticated]);
 
   // Tabs styled identically to the CV Builder page
   const TRACK_TABS = [
@@ -193,6 +245,19 @@ export default function InterviewHubPage() {
       skills: ["Product Roadmap", "Stakeholder Alignment", "Agile/Scrum"],
       description: "Xác định mức độ ưu tiên tính năng khi xung đột giữa mục tiêu kinh doanh và hạn chế công nghệ.",
     },
+    {
+      id: "track-7",
+      category: "finance",
+      title: "Financial & Credit Risk Analyst",
+      role: "Chuyên viên Phân tích Tài chính & Rủi ro Tín dụng",
+      companyTarget: "Vietcombank / Techcombank / MBBank",
+      difficulty: "Nâng cao",
+      difficultyColor: "bg-amber-100 text-amber-800 border-amber-200",
+      questionsCount: 5,
+      estTime: "15 - 20 phút",
+      skills: ["Financial Modeling", "Credit Appraisal", "Risk Analysis", "IFRS"],
+      description: "Phân tích báo cáo tài chính doanh nghiệp, đánh giá dòng tiền và thẩm định rủi ro hạn mức tín dụng.",
+    },
   ];
 
   const filteredTracks = useMemo(() => {
@@ -220,18 +285,6 @@ export default function InterviewHubPage() {
       icon: BarChart3,
       title: "Báo cáo Đánh giá Đa chiều",
       desc: "Chấm điểm từng câu hỏi theo chuẩn STAR kèm câu trả lời mẫu tham khảo và biểu đồ năng lực tổng hợp.",
-    },
-  ];
-
-  const recentSessions = [
-    {
-      id: "session-demo-1",
-      jobTitle: "Senior / Middle Frontend Engineer",
-      company: "TechNova Solutions",
-      date: "08/09/2026",
-      score: 88,
-      questionsCount: 4,
-      status: "Hoàn thành",
     },
   ];
 
@@ -528,52 +581,130 @@ export default function InterviewHubPage() {
           </div>
         </div>
 
-        {/* Recent Sessions */}
+        {/* Recent Sessions (Live from Backend API) */}
         <div>
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-base sm:text-lg font-bold text-slate-900">Lịch sử phỏng vấn gần đây</h2>
-            <span className="text-xs text-slate-400 font-medium">Đã hoàn thành 1 buổi</span>
+            <div className="flex items-center gap-3">
+              <span className="text-xs text-slate-500 font-medium">
+                {totalSessionsCount > 0 ? `${totalSessionsCount} buổi đã lưu` : "Chưa có buổi nào"}
+              </span>
+              {totalSessionsCount > 0 && (
+                <Link
+                  href="/interview/history"
+                  className="text-xs font-bold text-zinc-900 hover:underline flex items-center gap-1"
+                >
+                  <span>Xem tất cả</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              )}
+            </div>
           </div>
 
-          <div className="space-y-3">
-            {recentSessions.map((s) => (
-              <div
-                key={s.id}
-                className="bg-white rounded-3xl border border-slate-200/80 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs hover:shadow-xs hover:border-zinc-300 transition"
-              >
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-2xl bg-zinc-100 text-zinc-900 flex items-center justify-center shrink-0 border border-zinc-200 shadow-2xs">
-                    <MessageSquareCode className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-sm text-slate-900">{s.jobTitle}</h3>
-                    <p className="text-xs text-slate-500">{s.company}</p>
-                    <p className="text-[11px] text-slate-400 mt-1 flex items-center gap-2">
-                      <Clock className="w-3 h-3" />
-                      <span>Ngày thực hiện: {s.date}</span>
-                      <span>•</span>
-                      <span>{s.questionsCount} câu hỏi thích ứng</span>
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-4 self-end sm:self-auto">
-                  <div className="text-right">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Điểm tổng kết</span>
-                    <span className="text-xl font-black text-zinc-950">{s.score}/100</span>
-                  </div>
-
-                  <Link
-                    href={`/interview/${s.id}/report`}
-                    className="flex items-center gap-1.5 px-4 py-2 bg-slate-100 hover:bg-zinc-900 hover:text-white text-slate-800 text-xs font-bold rounded-2xl transition"
-                  >
-                    <span>Xem báo cáo chi tiết</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
-                </div>
+          {loadingSessions ? (
+            <div className="bg-white rounded-3xl border border-slate-200/80 p-8 text-center text-xs text-slate-500">
+              Đang tải lịch sử phỏng vấn của bạn...
+            </div>
+          ) : recentSessions.length === 0 ? (
+            <div className="bg-white rounded-3xl border border-dashed border-slate-300 p-8 text-center space-y-3">
+              <div className="w-12 h-12 rounded-2xl bg-zinc-100 text-zinc-600 flex items-center justify-center mx-auto">
+                <MessageSquareCode className="w-6 h-6" />
               </div>
-            ))}
-          </div>
+              <p className="text-sm font-bold text-slate-800">
+                {isAuthenticated
+                  ? "Bạn chưa thực hiện buổi phỏng vấn AI nào"
+                  : "Đăng nhập để lưu và theo dõi lịch sử phỏng vấn của bạn"}
+              </p>
+              <p className="text-xs text-slate-500 max-w-md mx-auto">
+                Bắt đầu buổi phỏng vấn đầu tiên để AI đánh giá theo 5 tiêu chí Rubric và đề xuất cải thiện cụ thể.
+              </p>
+              <Link
+                href={`/interview/new?language=${language}`}
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-zinc-900 hover:bg-black text-white text-xs font-bold rounded-full transition"
+              >
+                <Play className="w-3.5 h-3.5 fill-white" />
+                <span>Bắt đầu phỏng vấn đầu tiên</span>
+              </Link>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {recentSessions.map((s) => {
+                const job = jobCache[s.jobId];
+                const isActive = s.status === "ACTIVE" || s.status === "PENDING";
+                const scorePct =
+                  s.overallScore !== null && s.overallScore !== undefined
+                    ? Math.round(s.overallScore <= 1 ? s.overallScore * 100 : s.overallScore)
+                    : null;
+                const formattedDate = s.createdAt
+                  ? new Intl.DateTimeFormat("vi-VN", {
+                      day: "2-digit",
+                      month: "2-digit",
+                      year: "numeric",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    }).format(new Date(s.createdAt))
+                  : "N/A";
+
+                return (
+                  <div
+                    key={s.id}
+                    className="bg-white rounded-3xl border border-slate-200/80 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs hover:shadow-xs hover:border-zinc-300 transition"
+                  >
+                    <div className="flex items-center gap-4">
+                      <div className="w-12 h-12 rounded-2xl bg-zinc-100 text-zinc-900 flex items-center justify-center shrink-0 border border-zinc-200 shadow-2xs">
+                        <MessageSquareCode className="w-6 h-6" />
+                      </div>
+                      <div>
+                        <h3 className="font-bold text-sm text-slate-900">
+                          {job?.title || `Phiên phỏng vấn #${s.id.slice(0, 8)}`}
+                        </h3>
+                        <p className="text-xs text-slate-500">
+                          {job?.companyName || "Phỏng vấn luyện tập AI"}
+                        </p>
+                        <p className="text-[11px] text-slate-400 mt-1 flex items-center gap-2 flex-wrap">
+                          <Clock className="w-3 h-3" />
+                          <span>{formattedDate}</span>
+                          <span>•</span>
+                          <span>{s.maxQuestions} câu hỏi</span>
+                          <span>•</span>
+                          <span className={isActive ? "text-amber-600 font-semibold" : "text-emerald-600 font-semibold"}>
+                            {isActive
+                              ? "Đang diễn ra"
+                              : s.status === "COMPLETED"
+                              ? "Hoàn thành"
+                              : s.status}
+                          </span>
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-4 self-end sm:self-auto">
+                      <div className="text-right">
+                        <span className="text-[10px] uppercase font-bold text-slate-400 block">
+                          Điểm tổng kết
+                        </span>
+                        <span className="text-xl font-black text-zinc-950">
+                          {scorePct !== null ? `${scorePct}/100` : "--"}
+                        </span>
+                      </div>
+
+                      <Link
+                        href={isActive ? `/interview/${s.id}` : `/interview/${s.id}/report`}
+                        className={`flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-2xl transition ${
+                          isActive
+                            ? "bg-amber-500 hover:bg-amber-600 text-white"
+                            : "bg-slate-100 hover:bg-zinc-900 hover:text-white text-slate-800"
+                        }`}
+                      >
+                        <span>{isActive ? "Tiếp tục phỏng vấn" : "Xem báo cáo chi tiết"}</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </Link>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </div>

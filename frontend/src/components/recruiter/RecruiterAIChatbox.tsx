@@ -2,16 +2,9 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
-import {
-  X,
-  Send,
-  Bot,
-  Copy,
-  Check,
-  RotateCcw,
-  ArrowRight,
-  MessageSquare
-} from "lucide-react";
+import { X, Bot, RotateCcw, ArrowRight } from "lucide-react";
+import { assistantChatApi } from "@/lib/api/assistant";
+import { useAppStore } from "@/store/useAppStore";
 
 interface ChatMessage {
   id: string;
@@ -20,6 +13,7 @@ interface ChatMessage {
   timestamp: string;
   link?: string;
   linkText?: string;
+  isError?: boolean;
 }
 
 interface RecruiterAIChatboxProps {
@@ -29,6 +23,7 @@ interface RecruiterAIChatboxProps {
   initialPrompt?: string;
   recruiterName?: string;
   companyName?: string;
+  contextData?: Record<string, unknown>;
 }
 
 export function RecruiterAIChatbox({
@@ -36,9 +31,15 @@ export function RecruiterAIChatbox({
   onOpen: externalOnOpen,
   onClose: externalOnClose,
   initialPrompt,
-  recruiterName = "Lương Minh Tân",
-  companyName = "FPT Software & AI Hub",
+  recruiterName,
+  companyName,
+  contextData,
 }: RecruiterAIChatboxProps) {
+  const { language } = useAppStore();
+  const isVi = language === "vi";
+  const displayName = recruiterName?.trim() || (isVi ? "Nhà tuyển dụng" : "Recruiter");
+  const displayCompany = companyName?.trim() || (isVi ? "Doanh nghiệp của bạn" : "Your Company");
+
   const [internalIsOpen, setInternalIsOpen] = useState(false);
   const isControlled = externalIsOpen !== undefined;
   const isMascotOpen = isControlled ? externalIsOpen : internalIsOpen;
@@ -71,32 +72,42 @@ export function RecruiterAIChatbox({
   const [isAiTyping, setIsAiTyping] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const chatBottomRef = useRef<HTMLDivElement>(null);
+  const lastInitialPromptRef = useRef<string>("");
 
-  const initialMessages: ChatMessage[] = [
-    {
-      id: "msg-welcome",
-      sender: "ai",
-      text: `Xin chào ${recruiterName}. Tôi là Trợ lý AI Hỗ trợ Tuyển dụng của ${companyName}. Tôi có thể hỗ trợ bạn soạn thảo câu hỏi phỏng vấn, tạo nhanh bản mô tả công việc (JD), hoặc viết email liên hệ ứng viên.`,
-      timestamp: "Vừa xong",
-      link: "/recruiter/applicants",
-      linkText: "Xem ứng viên Match ≥ 85%",
-    },
-  ];
+  const buildWelcomeMessage = (): ChatMessage => ({
+    id: "msg-welcome",
+    sender: "ai",
+    text: isVi
+      ? `Xin chào ${displayName}. Tôi là Trợ lý AI Tuyển dụng (Gemini) hỗ trợ ${displayCompany}. Tôi có thể giúp bạn soạn câu hỏi phỏng vấn, tối ưu mô tả công việc (JD), hoặc gợi ý tiêu chí sàng lọc ứng viên.`
+      : `Hello ${displayName}. I am the Gemini Recruitment Assistant for ${displayCompany}. I can help draft interview questions, optimize job descriptions, or suggest candidate screening criteria.`,
+    timestamp: isVi ? "Vừa xong" : "Just now",
+    link: "/recruiter/applicants",
+    linkText: isVi ? "Xem danh sách ứng viên" : "View applicants",
+  });
 
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>(initialMessages);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([buildWelcomeMessage()]);
 
-  const chatSuggestions = [
-    "Gợi ý câu hỏi phỏng vấn Frontend",
-    "Soạn JD vị trí AI Engineer",
-    "Viết email mời phỏng vấn",
-    "Phân tích khoảng cách kỹ năng ứng viên",
-  ];
+  const chatSuggestions = isVi
+    ? [
+        "Gợi ý bộ câu hỏi phỏng vấn kỹ thuật",
+        "Đề xuất khung JD thu hút ứng viên",
+        "Viết email mời phỏng vấn chuyên nghiệp",
+        "Cách đánh giá ứng viên có khoảng trống kỹ năng",
+      ]
+    : [
+        "Suggest technical interview questions",
+        "Draft an engaging JD structure",
+        "Write an interview invitation email",
+        "How to evaluate candidate skill gaps",
+      ];
 
   useEffect(() => {
-    if (initialPrompt && initialPrompt.trim() !== "") {
+    if (initialPrompt && initialPrompt.trim() !== "" && initialPrompt !== lastInitialPromptRef.current) {
+      lastInitialPromptRef.current = initialPrompt;
       handleOpen();
-      handleSendChatMessage(initialPrompt);
+      void handleSendChatMessage(initialPrompt);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialPrompt]);
 
   useEffect(() => {
@@ -108,51 +119,81 @@ export function RecruiterAIChatbox({
   }, [chatMessages, isMascotOpen]);
 
   const handleSendChatMessage = async (textToSend?: string) => {
-    const messageText = textToSend || chatInput;
-    if (!messageText.trim() || isAiTyping) return;
+    const messageText = (textToSend || chatInput).trim();
+    if (!messageText || isAiTyping) return;
 
     const userMessage: ChatMessage = {
       id: `user-${Date.now()}`,
       sender: "user",
-      text: messageText.trim(),
-      timestamp: "Vừa xong",
+      text: messageText,
+      timestamp: isVi ? "Vừa xong" : "Just now",
     };
+
+    const history = chatMessages
+      .filter((m) => m.id !== "msg-welcome" && !m.isError)
+      .slice(-8)
+      .map((m) => ({
+        role: (m.sender === "user" ? "user" : "assistant") as "user" | "assistant",
+        content: m.text,
+      }));
 
     setChatMessages((prev) => [...prev, userMessage]);
     if (!textToSend) setChatInput("");
     setIsAiTyping(true);
 
-    setTimeout(() => {
-      let aiReply = "";
-      let link: string | undefined = undefined;
-      let linkText: string | undefined = undefined;
+    try {
+      const res = await assistantChatApi({
+        message: messageText,
+        role: "recruiter",
+        language: isVi ? "vi" : "en",
+        history,
+        context: {
+          recruiterName: displayName,
+          companyName: displayCompany,
+          ...(contextData || {}),
+        },
+      });
 
       const lower = messageText.toLowerCase();
-
-      if (lower.includes("phỏng vấn") || lower.includes("câu hỏi")) {
-        aiReply = `Bộ 4 câu hỏi phỏng vấn kỹ thuật đề xuất:\n\n1. Bạn tối ưu hóa Core Web Vitals và hiệu năng kết xuất trong Next.js (SSR / ISR) bằng những kỹ thuật cụ thể nào?\n2. Khi quản lý trạng thái phức tạp, bạn ưu tiên dùng Zustand hay React Context? Nêu rõ lý do và ranh giới áp dụng.\n3. Hãy chia sẻ một sự cố rò rỉ bộ nhớ (Memory Leak) bạn từng gặp và cách bạn debug giải quyết.\n4. Bạn đã từng tích hợp mô hình ngôn ngữ lớn (LLM Streaming) vào ứng dụng Web chưa? Thách thức lớn nhất là gì?`;
-      } else if (lower.includes("jd") || lower.includes("mô tả")) {
-        aiReply = `Đề cương bản mô tả công việc (JD):\n\n• Vị trí: Senior Frontend Engineer (React / Next.js)\n• Mức lương: 28,000,000 - 45,000,000 VND\n• Yêu cầu cốt lõi: 3+ năm kinh nghiệm React, TypeScript, Tailwind CSS, RESTful API, nắm vững State Management.\n• Đãi ngộ: Làm việc Hybrid, MacBook Pro M3, Bảo hiểm sức khỏe VIP, Thưởng dự án.`;
+      let link: string | undefined;
+      let linkText: string | undefined;
+      if (lower.includes("jd") || lower.includes("mô tả")) {
         link = "/recruiter/jobs/new";
-        linkText = "Mở trang Đăng tin tuyển dụng";
-      } else if (lower.includes("email") || lower.includes("thư")) {
-        aiReply = `Mẫu email mời phỏng vấn:\n\nTiêu đề: [${companyName}] Thư mời tham gia phỏng vấn vị trí Senior Frontend Engineer\n\nChào bạn,\n\nBộ phận Tuyển dụng ${companyName} rất ấn tượng với hồ sơ của bạn. Chúng tôi trân trọng mời bạn tham gia buổi phỏng vấn trực tuyến vòng kỹ thuật vào lúc 14:30 ngày mai qua Google Meet.\n\nVui lòng xác nhận sự có mặt của bạn bằng cách phản hồi email này.\n\nTrân trọng,\nĐội ngũ Tuyển dụng ${companyName}`;
-      } else {
-        aiReply = `Tôi đã ghi nhận yêu cầu của bạn về "${messageText}". Hệ thống đang phân tích dữ liệu tuyển dụng từ ${companyName} để đưa ra phản hồi chính xác nhất.`;
+        linkText = isVi ? "Mở trang Đăng tin tuyển dụng" : "Open Post Job page";
+      } else if (lower.includes("ứng viên") || lower.includes("applicant") || lower.includes("sàng lọc")) {
+        link = "/recruiter/applicants";
+        linkText = isVi ? "Xem bảng xếp hạng ứng viên" : "View ranked applicants";
       }
 
-      const aiMessage: ChatMessage = {
-        id: `ai-${Date.now()}`,
-        sender: "ai",
-        text: aiReply,
-        timestamp: "Vừa xong",
-        link,
-        linkText,
-      };
-
-      setChatMessages((prev) => [...prev, aiMessage]);
+      setChatMessages((prev) => [
+        ...prev,
+        {
+          id: `ai-${Date.now()}`,
+          sender: "ai",
+          text: res.reply || (isVi ? "Không nhận được phản hồi từ AI." : "No reply received from AI."),
+          timestamp: isVi ? "Vừa xong" : "Just now",
+          link,
+          linkText,
+        },
+      ]);
+    } catch (err: any) {
+      setChatMessages((prev) => [
+        ...prev,
+        {
+          id: `ai-err-${Date.now()}`,
+          sender: "ai",
+          text:
+            err?.message ||
+            (isVi
+              ? "Trợ lý AI tạm thời không thể kết nối đến Gemini. Vui lòng thử lại sau."
+              : "AI Assistant is temporarily unable to reach Gemini. Please try again later."),
+          timestamp: isVi ? "Vừa xong" : "Just now",
+          isError: true,
+        },
+      ]);
+    } finally {
       setIsAiTyping(false);
-    }, 700);
+    }
   };
 
   const handleCopy = (id: string, text: string) => {
@@ -162,20 +203,21 @@ export function RecruiterAIChatbox({
   };
 
   const handleResetChat = () => {
-    setChatMessages(initialMessages);
+    lastInitialPromptRef.current = "";
+    setChatMessages([buildWelcomeMessage()]);
   };
 
   return (
     <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end">
-      {/* Pop-up Window */}
       {isMascotOpen && (
         <div className="mb-3 w-[340px] sm:w-[400px] h-[520px] bg-white rounded-xl shadow-xl border border-zinc-300 flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-2 duration-150">
-          {/* Header (Minimal Black) */}
           <div className="px-4 py-3 bg-zinc-950 text-white flex items-center justify-between shrink-0">
             <div>
-              <div className="text-xs font-bold tracking-tight">Trợ lý AI Tuyển dụng</div>
-              <div className="text-[10px] text-zinc-400 font-mono">
-                {companyName}
+              <div className="text-xs font-bold tracking-tight">
+                {isVi ? "Trợ lý AI Tuyển dụng (Gemini)" : "Recruitment AI Assistant (Gemini)"}
+              </div>
+              <div className="text-[10px] text-zinc-400 font-mono truncate max-w-[240px]">
+                {displayCompany}
               </div>
             </div>
 
@@ -183,35 +225,34 @@ export function RecruiterAIChatbox({
               <button
                 type="button"
                 onClick={handleResetChat}
-                className="w-7 h-7 rounded text-zinc-400 hover:text-white hover:bg-zinc-800 flex items-center justify-center transition-colors"
-                title="Làm mới"
+                className="w-7 h-7 rounded text-zinc-400 hover:text-white hover:bg-zinc-800 flex items-center justify-center transition-colors cursor-pointer"
+                title={isVi ? "Làm mới" : "Reset"}
               >
                 <RotateCcw className="w-3.5 h-3.5" />
               </button>
               <button
                 type="button"
                 onClick={handleClose}
-                className="w-7 h-7 rounded text-zinc-400 hover:text-white hover:bg-zinc-800 flex items-center justify-center transition-colors"
-                title="Đóng"
+                className="w-7 h-7 rounded text-zinc-400 hover:text-white hover:bg-zinc-800 flex items-center justify-center transition-colors cursor-pointer"
+                title={isVi ? "Đóng" : "Close"}
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
           </div>
 
-          {/* Chat Stream */}
           <div className="flex-1 p-4 overflow-y-auto space-y-3 bg-zinc-50 font-sans">
             {chatMessages.map((msg) => (
               <div
                 key={msg.id}
-                className={`flex flex-col ${
-                  msg.sender === "user" ? "items-end" : "items-start"
-                }`}
+                className={`flex flex-col ${msg.sender === "user" ? "items-end" : "items-start"}`}
               >
                 <div
                   className={`max-w-[88%] text-xs leading-relaxed p-3 rounded-lg ${
                     msg.sender === "user"
                       ? "bg-zinc-950 text-white"
+                      : msg.isError
+                      ? "bg-rose-50 text-rose-800 border border-rose-200"
                       : "bg-white text-zinc-900 border border-zinc-200"
                   }`}
                 >
@@ -230,15 +271,18 @@ export function RecruiterAIChatbox({
 
                   <div className="mt-2 flex items-center justify-between text-[10px] text-zinc-400 border-t border-zinc-100 pt-1">
                     <span>{msg.timestamp}</span>
-                    {msg.sender === "ai" && (
+                    {msg.sender === "ai" && !msg.isError && (
                       <button
+                        type="button"
                         onClick={() => handleCopy(msg.id, msg.text)}
-                        className="hover:text-zinc-700 ml-2"
+                        className="hover:text-zinc-700 ml-2 cursor-pointer"
                       >
                         {copiedId === msg.id ? (
-                          <span className="text-zinc-900 font-medium">Đã chép</span>
-                        ) : (
+                          <span className="text-zinc-900 font-medium">{isVi ? "Đã chép" : "Copied"}</span>
+                        ) : isVi ? (
                           "Sao chép"
+                        ) : (
+                          "Copy"
                         )}
                       </button>
                     )}
@@ -249,21 +293,21 @@ export function RecruiterAIChatbox({
 
             {isAiTyping && (
               <div className="text-[11px] text-zinc-500 italic">
-                AI đang soạn thảo câu trả lời...
+                {isVi ? "Gemini AI đang soạn thảo câu trả lời..." : "Gemini AI is thinking..."}
               </div>
             )}
             <div ref={chatBottomRef} />
           </div>
 
-          {/* Suggestion Chips */}
           <div className="px-3 py-2 bg-white border-t border-zinc-200">
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
               {chatSuggestions.map((sug, idx) => (
                 <button
                   key={idx}
                   type="button"
+                  disabled={isAiTyping}
                   onClick={() => handleSendChatMessage(sug)}
-                  className="shrink-0 px-2.5 py-1 bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-[11px] rounded border border-zinc-200 transition-colors whitespace-nowrap"
+                  className="shrink-0 px-2.5 py-1 bg-zinc-100 hover:bg-zinc-200 disabled:opacity-50 text-zinc-700 text-[11px] rounded border border-zinc-200 transition-colors whitespace-nowrap cursor-pointer"
                 >
                   {sug}
                 </button>
@@ -271,11 +315,10 @@ export function RecruiterAIChatbox({
             </div>
           </div>
 
-          {/* Input Box */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              handleSendChatMessage();
+              void handleSendChatMessage();
             }}
             className="p-3 bg-white border-t border-zinc-200 flex items-center gap-2"
           >
@@ -283,30 +326,30 @@ export function RecruiterAIChatbox({
               type="text"
               value={chatInput}
               onChange={(e) => setChatInput(e.target.value)}
-              placeholder="Nhập nội dung cần hỗ trợ..."
-              className="flex-1 bg-white border border-zinc-300 rounded-md px-3 py-1.5 text-xs text-zinc-900 placeholder-zinc-400 outline-none focus:border-zinc-900"
+              disabled={isAiTyping}
+              placeholder={isVi ? "Nhập nội dung cần hỗ trợ..." : "Ask hiring assistant..."}
+              className="flex-1 bg-white border border-zinc-300 rounded-md px-3 py-1.5 text-xs text-zinc-900 placeholder-zinc-400 outline-none focus:border-zinc-900 disabled:opacity-60"
             />
             <button
               type="submit"
               disabled={!chatInput.trim() || isAiTyping}
-              className="px-3 py-1.5 rounded-md bg-zinc-950 hover:bg-zinc-800 disabled:bg-zinc-300 text-white text-xs font-medium transition-colors"
+              className="px-3 py-1.5 rounded-md bg-zinc-950 hover:bg-zinc-800 disabled:bg-zinc-300 text-white text-xs font-medium transition-colors cursor-pointer"
             >
-              Gửi
+              {isVi ? "Gửi" : "Send"}
             </button>
           </form>
         </div>
       )}
 
-      {/* Floating Minimal Trigger Button (Black & White style) */}
       <button
         type="button"
         onClick={handleToggle}
         className="w-12 h-12 rounded-full bg-zinc-950 hover:bg-black text-white shadow-xl hover:shadow-2xl border border-zinc-800 hover:border-zinc-600 transition-all duration-200 hover:scale-105 active:scale-90 cursor-pointer flex items-center justify-center relative group"
-        title="Trợ lý AI tuyển dụng"
-        aria-label="Trợ lý AI tuyển dụng"
+        title={isVi ? "Trợ lý AI tuyển dụng" : "Recruitment AI Assistant"}
+        aria-label={isVi ? "Trợ lý AI tuyển dụng" : "Recruitment AI Assistant"}
       >
         <span className="absolute right-full mr-3 px-2.5 py-1 bg-zinc-900/95 backdrop-blur-xs text-white text-[11px] font-medium rounded-lg whitespace-nowrap opacity-0 group-hover:opacity-100 transition-all duration-150 pointer-events-none shadow-lg border border-zinc-800 -translate-x-1 group-hover:translate-x-0">
-          Hỏi AI Assistant
+          {isVi ? "Hỏi AI Assistant" : "Ask AI Assistant"}
         </span>
         <span className="absolute top-1 right-1 flex h-2.5 w-2.5">
           <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>

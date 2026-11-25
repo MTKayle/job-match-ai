@@ -3,7 +3,16 @@
 import React, { useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { listMyCompanyJobsApi } from "@/lib/api/job";
-import { listJobApplicationsApi, listCompanyApplicationsApi, updateApplicationStatusApi, getApplicationScreeningApi, getApplicationApi } from "@/lib/api/application";
+import {
+  listJobApplicationsApi,
+  listCompanyApplicationsApi,
+  updateApplicationStatusApi,
+  getApplicationScreeningApi,
+  getApplicationApi,
+  getApplicationHistoryApi,
+  downloadApplicationCvFileApi,
+  BackendApplicationStatusHistoryResponse,
+} from "@/lib/api/application";
 import { getJobCandidatesRankingApi } from "@/lib/api/match";
 import { adaptBackendJob } from "@/lib/adapters/jobAdapter";
 import { adaptBackendApplication, mapFrontendApplicationStatusToBackend } from "@/lib/adapters/applicationAdapter";
@@ -74,6 +83,9 @@ function ApplicantsRankingContent() {
   const [inspectTab, setInspectTab] = useState<"cv" | "ai">("cv");
   const [inspectMatch, setInspectMatch] = useState<CandidateMatchInfo | null>(null);
   const [inspectScreening, setInspectScreening] = useState<RecruiterDeepMatchResult | null>(null);
+  const [inspectHistory, setInspectHistory] = useState<BackendApplicationStatusHistoryResponse[]>([]);
+  const [downloadingCv, setDownloadingCv] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   const [candidateRankings, setCandidateRankings] = useState<Map<string, any>>(new Map());
   const [inspectLoading, setInspectLoading] = useState(false);
   const [refreshingScreening, setRefreshingScreening] = useState(false);
@@ -185,18 +197,29 @@ function ApplicantsRankingContent() {
     setInspectLoading(true);
     setInspectScreening(null);
     setInspectMatch(null);
+    setInspectHistory([]);
+    setDownloadError(null);
 
     try {
-      const [screening, freshApp] = await Promise.all([
+      const [screening, freshApp, historyRes] = await Promise.all([
         UUID_REGEX.test(app.id)
           ? getApplicationScreeningApi(app.id, false, language).catch((err: any) => ({ error: err?.message || "Service unavailable" }))
           : null,
         UUID_REGEX.test(app.id)
           ? getApplicationApi(app.id).catch(() => null)
           : null,
+        UUID_REGEX.test(app.id)
+          ? getApplicationHistoryApi(app.id).catch(() => [])
+          : [],
       ]);
 
+      if (Array.isArray(historyRes)) {
+        setInspectHistory(historyRes);
+      }
+
       if (freshApp) {
+        const normSub = (v?: number) =>
+          v !== undefined && v !== null ? (Number(v) <= 1 ? Math.round(Number(v) * 100) : Math.round(Number(v))) : undefined;
         setInspectApp((prev) => prev ? {
           ...prev,
           cvMetadata: freshApp.cvMetadata || prev.cvMetadata,
@@ -204,6 +227,10 @@ function ApplicantsRankingContent() {
           candidateSummary: freshApp.candidateSummary || prev.candidateSummary,
           candidateLocation: freshApp.candidateLocation || prev.candidateLocation,
           candidateHeadline: freshApp.candidateHeadline || prev.candidateHeadline,
+          notes: freshApp.coverNote || prev.notes,
+          skillScore: normSub(freshApp.skillScore) ?? prev.skillScore,
+          experienceScore: normSub(freshApp.experienceScore) ?? prev.experienceScore,
+          educationScore: normSub(freshApp.educationScore) ?? prev.educationScore,
         } : prev);
       }
 
@@ -211,7 +238,12 @@ function ApplicantsRankingContent() {
         setInspectScreening(screening as RecruiterDeepMatchResult);
       }
 
-      const appMatchScore = app.matchScore ?? (freshApp?.matchScore ? Math.round(Number(freshApp.matchScore) <= 1 ? Number(freshApp.matchScore) * 100 : Number(freshApp.matchScore)) : 85);
+      const appMatchScore =
+        app.matchScore > 0
+          ? app.matchScore
+          : freshApp?.matchScore !== undefined && freshApp?.matchScore !== null
+          ? Math.round(Number(freshApp.matchScore) <= 1 ? Number(freshApp.matchScore) * 100 : Number(freshApp.matchScore))
+          : 0;
       const appMatched = (app.matchedSkills && app.matchedSkills.length > 0)
         ? app.matchedSkills
         : (freshApp?.matchedSkills && freshApp.matchedSkills.length > 0 ? freshApp.matchedSkills : []);
@@ -301,54 +333,30 @@ function ApplicantsRankingContent() {
     }
   }, [language, inspectApp?.id]);
 
-  const handleDownloadCv = () => {
-    if (!inspectApp) return;
-    const content = `=====================================================
-HỒ SƠ ỨNG VIÊN - JOBMATCH AI
-=====================================================
-
-ỨNG VIÊN: ${inspectApp.candidateName}
-Chức danh: ${inspectApp.candidateHeadline || "Senior Frontend & Fullstack Software Engineer"}
-Email: ${inspectApp.candidateEmail}
-Điện thoại: +84 912 345 678
-Địa điểm: ${inspectApp.candidateLocation || "TP. Hồ Chí Minh"}
-Vị trí ứng tuyển: ${inspectApp.jobTitle}
-Ngày ứng tuyển: ${formatDate(inspectApp.appliedAt)}
-Tên file đính kèm: ${inspectApp.cvTitle}
-
-1. TÓM TẮT CHUYÊN MÔN:
-${inspectApp.candidateSummary || "Kỹ sư phần mềm giàu kinh nghiệm với hơn 3 năm thực chiến xây dựng ứng dụng web hiện đại (React, Next.js, TypeScript). Thành thạo tối ưu hóa hiệu năng, xây dựng giao diện tương tác cao và tích hợp API bảo mật."}
-
-2. KỸ NĂNG CỐT LÕI:
-• Kỹ thuật: ${(inspectApp.candidateSkills || ["React", "Next.js", "TypeScript", "Tailwind CSS", "RESTful API", "Git"]).join(", ")}
-• Quy trình & Công cụ: Git, Docker, Agile/Scrum, CI/CD, Unit Testing
-
-3. KINH NGHIỆM LÀM VIỆC:
-• Senior Frontend Engineer | TechNova Solutions (2022 - Hiện tại)
-  - Phát triển kiến trúc giao diện người dùng Next.js phục vụ hơn 500,000 người dùng hàng tháng.
-  - Tối ưu hóa Web Vitals, giảm tải thời gian tải trang 40%.
-  - Hướng dẫn và rà soát mã nguồn cho nhóm 5 lập trình viên.
-• Frontend Developer | FPT Software (2020 - 2022)
-  - Xây dựng dashboard phân tích dữ liệu lớn và trực quan hóa biểu đồ thời gian thực.
-  - Tích hợp các RESTful APIs và đảm bảo tính bảo mật luồng dữ liệu.
-
-4. HỌC VẤN & BẰNG CẤP:
-• Kỹ sư Công nghệ Thông tin - Đại học Bách Khoa (2016 - 2020)
-  - Xếp loại: Giỏi | GPA: 3.6/4.0
-• Chứng chỉ: AWS Certified Solutions Architect, Meta Frontend Professional
-
-5. GHI CHÚ ỨNG VIÊN:
-"Tôi mong muốn mang kinh nghiệm thực chiến về phát triển Frontend và tư duy kiến trúc hiện đại để đồng hành cùng sự phát triển của công ty."
-`;
-    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = inspectApp.cvTitle.endsWith(".txt") ? inspectApp.cvTitle : `${inspectApp.cvTitle.replace(".pdf", "")}.txt`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+  const handleDownloadCv = async () => {
+    if (!inspectApp || downloadingCv) return;
+    setDownloadingCv(true);
+    setDownloadError(null);
+    try {
+      const { blob, filename } = await downloadApplicationCvFileApi(
+        inspectApp.id,
+        inspectApp.cvTitle || "candidate-cv.pdf"
+      );
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setDownloadError(
+        err?.message || "Không thể tải xuống file PDF gốc của ứng viên. File có thể không còn tồn tại trên máy chủ."
+      );
+    } finally {
+      setDownloadingCv(false);
+    }
   };
 
   // Filter & sort
@@ -764,21 +772,27 @@ ${inspectApp.candidateSummary || "Kỹ sư phần mềm giàu kinh nghiệm vớ
                     </span>
                   </div>
                   <p className="text-xs font-semibold text-slate-700 mt-0.5">
-                    {inspectApp.candidateHeadline || "Senior Frontend & Fullstack Software Engineer"}
+                    {inspectApp.candidateHeadline || (isEn ? "Candidate" : "Ứng viên")}
                   </p>
                   <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 mt-1">
-                    <span className="flex items-center gap-1">
-                      <Mail className="w-3 h-3 text-slate-400" />
-                      {inspectApp.candidateEmail}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <Phone className="w-3 h-3 text-slate-400" />
-                      +84 912 345 678
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <MapPin className="w-3 h-3 text-slate-400" />
-                      {inspectApp.candidateLocation || "TP. Hồ Chí Minh"}
-                    </span>
+                    {inspectApp.candidateEmail && (
+                      <span className="flex items-center gap-1">
+                        <Mail className="w-3 h-3 text-slate-400" />
+                        {inspectApp.candidateEmail}
+                      </span>
+                    )}
+                    {inspectApp.cvMetadata?.phone && (
+                      <span className="flex items-center gap-1">
+                        <Phone className="w-3 h-3 text-slate-400" />
+                        {inspectApp.cvMetadata.phone}
+                      </span>
+                    )}
+                    {inspectApp.candidateLocation && (
+                      <span className="flex items-center gap-1">
+                        <MapPin className="w-3 h-3 text-slate-400" />
+                        {inspectApp.candidateLocation}
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -850,7 +864,7 @@ ${inspectApp.candidateSummary || "Kỹ sư phần mềm giàu kinh nghiệm vớ
                             </span>
                           </div>
                           <p className="text-[11px] text-slate-500 mt-0.5">
-                            Dung lượng: 1.84 MB • Định dạng: PDF • Thời gian nộp: {formatDate(inspectApp.appliedAt)}
+                            Định dạng: PDF • Thời gian nộp: {formatDate(inspectApp.appliedAt)}
                           </p>
                         </div>
                       </div>
@@ -859,10 +873,11 @@ ${inspectApp.candidateSummary || "Kỹ sư phần mềm giàu kinh nghiệm vớ
                         <button
                           type="button"
                           onClick={handleDownloadCv}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold transition shadow-2xs cursor-pointer"
+                          disabled={downloadingCv}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white rounded-xl font-bold transition shadow-2xs cursor-pointer"
                         >
-                          <Download className="w-3.5 h-3.5" />
-                          <span>Tải xuống CV</span>
+                          {downloadingCv ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                          <span>{downloadingCv ? "Đang tải PDF..." : "Tải xuống CV (PDF)"}</span>
                         </button>
                         <button
                           type="button"
@@ -875,12 +890,28 @@ ${inspectApp.candidateSummary || "Kỹ sư phần mềm giàu kinh nghiệm vớ
                       </div>
                     </div>
 
+                    {downloadError && (
+                      <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-1.5">
+                          <AlertCircle className="w-4 h-4 shrink-0" />
+                          {downloadError}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setDownloadError(null)}
+                          className="text-rose-500 hover:text-rose-700 cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
+
                     {/* Interactive CV Document Viewer */}
                     {(() => {
                       const cvMeta = inspectApp.cvMetadata || {};
-                      const cvPhone = cvMeta.phone || "+84 912 345 678";
+                      const cvPhone = cvMeta.phone || "";
                       const cvEmail = cvMeta.email || inspectApp.candidateEmail;
-                      const cvLocation = cvMeta.location || inspectApp.candidateLocation || "Ho Chi Minh City, Viet Nam";
+                      const cvLocation = cvMeta.location || inspectApp.candidateLocation || "";
                       const cvSummary = cvMeta.summary || inspectApp.candidateSummary;
                       const cvSkills: string[] = (cvMeta.skills && cvMeta.skills.length > 0)
                         ? cvMeta.skills
@@ -905,9 +936,9 @@ ${inspectApp.candidateSummary || "Kỹ sư phần mềm giàu kinh nghiệm vớ
                                 </p>
                               </div>
                               <div className="text-right text-[11px] text-slate-500 space-y-0.5">
-                                <p><strong>Email:</strong> {cvEmail}</p>
-                                <p><strong>Điện thoại:</strong> {cvPhone}</p>
-                                <p><strong>Địa điểm:</strong> {cvLocation}</p>
+                                {cvEmail && <p><strong>Email:</strong> {cvEmail}</p>}
+                                {cvPhone && <p><strong>Điện thoại:</strong> {cvPhone}</p>}
+                                {cvLocation && <p><strong>Địa điểm:</strong> {cvLocation}</p>}
                               </div>
                             </div>
                           </div>
@@ -1102,12 +1133,47 @@ ${inspectApp.candidateSummary || "Kỹ sư phần mềm giàu kinh nghiệm vớ
                           {/* 6. Lời nhắn từ ứng viên */}
                           <div className="space-y-1.5 pt-3 border-t border-slate-100">
                             <h4 className="text-xs font-bold text-slate-800">Thư ứng tuyển / Lời nhắn từ ứng viên:</h4>
-                            <p className="text-slate-600 italic text-[11px] bg-slate-50 p-3 rounded-xl border border-slate-200">
-                              {inspectApp.notes
-                                ? `“${inspectApp.notes}”`
-                                : `“Kính gửi Quý công ty, Tôi rất hào hứng với cơ hội ứng tuyển vị trí ${inspectApp.jobTitle}. Với các kỹ năng công nghệ và dự án thực tế đã hoàn thành, tôi tin tưởng sẽ nhanh chóng hòa nhập và đóng góp giá trị cao nhất cho đội ngũ.”`}
-                            </p>
+                            {inspectApp.notes ? (
+                              <p className="text-slate-700 text-[11px] bg-slate-50 p-3 rounded-xl border border-slate-200 whitespace-pre-line">
+                                “{inspectApp.notes}”
+                              </p>
+                            ) : (
+                              <p className="text-slate-400 italic text-[11px] bg-slate-50 p-3 rounded-xl border border-slate-200">
+                                Ứng viên không đính kèm thư giới thiệu cho đơn ứng tuyển này.
+                              </p>
+                            )}
                           </div>
+
+                          {/* 7. Lịch sử thay đổi trạng thái hồ sơ */}
+                          {inspectHistory.length > 0 && (
+                            <div className="space-y-2 pt-3 border-t border-slate-100">
+                              <h4 className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                                <Clock className="w-3.5 h-3.5 text-emerald-600" />
+                                <span>Lịch sử xử lý hồ sơ ({inspectHistory.length})</span>
+                              </h4>
+                              <div className="space-y-2">
+                                {inspectHistory.map((h) => (
+                                  <div
+                                    key={h.id}
+                                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[11px] bg-slate-50 px-3 py-2 rounded-xl border border-slate-200"
+                                  >
+                                    <div>
+                                      <span className="font-bold text-slate-900">
+                                        {h.fromStatus ? `${h.fromStatus} → ${h.toStatus}` : h.toStatus}
+                                      </span>
+                                      {h.changedByName && (
+                                        <span className="text-slate-500"> • bởi {h.changedByName}</span>
+                                      )}
+                                      {h.note && <p className="text-slate-600 mt-0.5">{h.note}</p>}
+                                    </div>
+                                    <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                                      {formatDate(h.createdAt)}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       );
                     })()}
@@ -1124,14 +1190,28 @@ ${inspectApp.candidateSummary || "Kỹ sư phần mềm giàu kinh nghiệm vớ
                       <ExplainableAiRadar
                         data={{
                           overallScore: inspectApp.matchScore,
-                          skillScore: inspectMatch?.overallScore ? Math.min(99, inspectMatch.overallScore + 2) : Math.min(99, inspectApp.matchScore + 2),
-                          experienceScore: Math.max(45, inspectApp.matchScore - 4),
-                          educationScore: 85,
+                          skillScore:
+                            inspectApp.skillScore !== undefined && inspectApp.skillScore !== null
+                              ? Math.round(Number(inspectApp.skillScore) <= 1 ? Number(inspectApp.skillScore) * 100 : Number(inspectApp.skillScore))
+                              : inspectApp.matchScore,
+                          experienceScore:
+                            inspectApp.experienceScore !== undefined && inspectApp.experienceScore !== null
+                              ? Math.round(Number(inspectApp.experienceScore) <= 1 ? Number(inspectApp.experienceScore) * 100 : Number(inspectApp.experienceScore))
+                              : inspectApp.matchScore,
+                          educationScore:
+                            inspectApp.educationScore !== undefined && inspectApp.educationScore !== null
+                              ? Math.round(Number(inspectApp.educationScore) <= 1 ? Number(inspectApp.educationScore) * 100 : Number(inspectApp.educationScore))
+                              : inspectApp.matchScore,
                           semanticScore: inspectApp.matchScore,
                           jobFitScore: inspectApp.matchScore,
-                          matchedSkills: inspectMatch?.matchedSkills?.length ? inspectMatch.matchedSkills : (inspectApp.matchedSkills || ["React", "TypeScript", "Next.js", "RESTful API"]),
-                          missingSkills: inspectMatch?.missingSkills?.length ? inspectMatch.missingSkills : (inspectApp.missingSkills || ["Docker / Kubernetes", "CI/CD Pipeline"]),
-                          explanation: inspectMatch?.explanation || "Hệ thống AI đã phân tích hồ sơ ứng viên bằng pgvector Cosine Similarity 768-chiều kết hợp quy tắc chuẩn hóa năng lực ATS 2026.",
+                          matchedSkills: inspectMatch?.matchedSkills?.length ? inspectMatch.matchedSkills : (inspectApp.matchedSkills || []),
+                          missingSkills: inspectMatch?.missingSkills?.length ? inspectMatch.missingSkills : (inspectApp.missingSkills || []),
+                          explanation:
+                            inspectMatch?.explanation ||
+                            inspectApp.matchExplanation ||
+                            (inspectApp.matchScore > 0
+                              ? "Hệ thống AI đã phân tích hồ sơ ứng viên bằng pgvector Cosine Similarity 768-chiều kết hợp chuẩn hóa năng lực ATS."
+                              : "Chưa có dữ liệu điểm so khớp AI chi tiết cho hồ sơ này."),
                           candidateName: inspectApp.candidateName,
                           jobTitle: inspectApp.jobTitle,
                         }}

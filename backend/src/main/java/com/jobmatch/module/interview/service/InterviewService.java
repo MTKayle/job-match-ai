@@ -14,7 +14,6 @@ import com.jobmatch.module.candidate.repository.CandidateProfileRepository;
 import com.jobmatch.module.candidate.repository.CandidateSkillRepository;
 import com.jobmatch.module.candidate.repository.CertificateRepository;
 import com.jobmatch.module.candidate.repository.EducationRepository;
-import com.jobmatch.module.candidate.repository.ExperienceRepository;
 import com.jobmatch.module.interview.client.InterviewServiceClient;
 import com.jobmatch.module.interview.dto.CreateInternalSessionRequest;
 import com.jobmatch.module.interview.dto.CreateInterviewSessionRequest;
@@ -55,7 +54,6 @@ public class InterviewService {
     private final CandidateProfileRepository candidateProfileRepository;
     private final JobRepository jobRepository;
     private final CVRepository cvRepository;
-    private final ExperienceRepository experienceRepository;
     private final EducationRepository educationRepository;
     private final CandidateSkillRepository skillRepository;
     private final CertificateRepository certificateRepository;

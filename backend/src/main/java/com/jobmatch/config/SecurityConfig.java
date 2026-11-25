@@ -46,6 +46,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/jobs", "/api/v1/jobs/**").permitAll()
                         // Public company info
                         .requestMatchers(HttpMethod.GET, "/api/v1/companies", "/api/v1/companies/**").permitAll()
+                        // Public AI Assistant chat (for visitors, candidates, recruiters)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/ai-assistant/chat").permitAll()
                         // Health + Swagger
                         .requestMatchers("/actuator/health", "/actuator/info").permitAll()
                         .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/api-docs/**").permitAll()

@@ -20,7 +20,7 @@ import com.jobmatch.module.candidate.entity.CV;
 import com.jobmatch.module.candidate.entity.CandidateProfile;
 import com.jobmatch.module.candidate.repository.CVRepository;
 import com.jobmatch.module.candidate.repository.CandidateProfileRepository;
-import com.jobmatch.module.notification.service.NotificationService;
+import com.jobmatch.module.candidate.service.StorageService;
 import com.jobmatch.module.recruitment.entity.Company;
 import com.jobmatch.module.recruitment.entity.Job;
 import com.jobmatch.module.recruitment.entity.JobStatus;
@@ -55,7 +55,7 @@ class ApplicationServiceTest {
     @Mock private UserRepository userRepository;
     @Mock private RecruiterProfileRepository recruiterProfileRepository;
     @Mock private AiServiceClient aiServiceClient;
-    @Mock private NotificationService notificationService;
+    @Mock private StorageService storageService;
     @Mock private com.jobmatch.core.event.EventPublisher eventPublisher;
 
     @InjectMocks
@@ -157,8 +157,25 @@ class ApplicationServiceTest {
     }
 
     @Test
-    @DisplayName("updateStatus: invalid transition (APPLIED -> ACCEPTED)")
+    @DisplayName("updateStatus: same-status transition (APPLIED -> APPLIED) throws ConflictException")
     void updateStatus_InvalidTransition_ThrowsConflict() {
+        UUID appId = UUID.randomUUID();
+        Application application = Application.builder()
+                .id(appId).candidate(candidate).job(job).cv(cv).status(ApplicationStatus.APPLIED).build();
+
+        ApplicationStatusUpdateRequest request = ApplicationStatusUpdateRequest.builder()
+                .status(ApplicationStatus.APPLIED).build();
+
+        when(applicationRepository.findById(appId)).thenReturn(Optional.of(application));
+        when(recruiterProfileRepository.findByUserId(recruiterUserId)).thenReturn(Optional.of(recruiter));
+
+        assertThatThrownBy(() -> applicationService.updateStatus(recruiterUserId, appId, request))
+                .isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    @DisplayName("updateStatus: fluid transition (APPLIED -> ACCEPTED) succeeds and locks application")
+    void updateStatus_FluidTransition_Success() {
         UUID appId = UUID.randomUUID();
         Application application = Application.builder()
                 .id(appId).candidate(candidate).job(job).cv(cv).status(ApplicationStatus.APPLIED).build();
@@ -168,9 +185,13 @@ class ApplicationServiceTest {
 
         when(applicationRepository.findById(appId)).thenReturn(Optional.of(application));
         when(recruiterProfileRepository.findByUserId(recruiterUserId)).thenReturn(Optional.of(recruiter));
+        when(userRepository.findById(recruiterUserId)).thenReturn(Optional.of(recruiterUser));
+        when(applicationRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        assertThatThrownBy(() -> applicationService.updateStatus(recruiterUserId, appId, request))
-                .isInstanceOf(ConflictException.class);
+        ApplicationResponse response = applicationService.updateStatus(recruiterUserId, appId, request);
+
+        assertThat(response.getStatus()).isEqualTo(ApplicationStatus.ACCEPTED);
+        assertThat(response.getIsLocked()).isTrue();
     }
 
     @Test

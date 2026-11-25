@@ -94,7 +94,9 @@ export function CompanyMarquee() {
       {/* Bottom Subtitle */}
       <div className="text-center mt-7">
         <p className="text-[11px] font-mono tracking-widest text-slate-400 uppercase">
-          <span className="text-rose-500 font-bold">+ 27,000</span> MORE STARTUPS & ENTERPRISES HIRING ON JOBMATCH AI TODAY
+          {isVi
+            ? "NỀN TẢNG KẾT NỐI NHÂN TÀI & DOANH NGHIỆP BẰNG AI MATCHING VÀ PHỎNG VẤN THÍCH ỨNG"
+            : "CONNECTING TALENT & EMPLOYERS WITH SEMANTIC AI MATCHING & ADAPTIVE INTERVIEWS"}
         </p>
       </div>
     </div>

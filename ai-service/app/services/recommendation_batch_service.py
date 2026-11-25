@@ -158,6 +158,7 @@ async def _fetch_active_candidate_ids(db: AsyncSession, cutoff_date: datetime) -
             "[BatchReco] Activity-filtered query skipped (%s), falling back to all candidate profile embeddings.",
             exc,
         )
+        await db.rollback()
         # Fallback: All candidates who have a 'full' section embedding in candidate_profile_embeddings
         fallback_sql = text(
             "SELECT DISTINCT candidate_id FROM candidate_profile_embeddings WHERE section = 'full'"

@@ -1451,7 +1451,11 @@ export default function LiveInterviewSessionPage({
               <div>
                 <span className="text-[10px] text-slate-400 uppercase font-semibold block">Điểm tổng kết</span>
                 <span className="text-2xl font-black text-slate-900">
-                  {Math.round((completedReport.overall_score || (socket.overallScore ?? 0)) * 100)}/100
+                  {(() => {
+                    const rawScore = completedReport.overall_score ?? socket.overallScore ?? 0;
+                    const pct = rawScore <= 1 ? rawScore * 100 : rawScore;
+                    return `${Math.round(pct)}/100`;
+                  })()}
                 </span>
               </div>
               <div>

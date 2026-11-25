@@ -17,13 +17,16 @@ import com.jobmatch.core.util.LocaleResolver;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 
@@ -110,9 +113,30 @@ public class ApplicationController {
     public ResponseEntity<ApplicationResponse> updateCv(
             @AuthenticationPrincipal UserPrincipal principal,
             @PathVariable UUID id,
-            @Valid @RequestBody UpdateApplicationCvRequest request
+            @Valid @RequestBody UpdateApplicationCvRequest request,
+            @RequestParam(value = "locale", required = false) String localeParam,
+            @RequestHeader(value = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage
     ) {
-        return ResponseEntity.ok(applicationService.updateCv(principal.getId(), id, request));
+        String locale = LocaleResolver.resolveLocale(localeParam, acceptLanguage);
+        return ResponseEntity.ok(applicationService.updateCv(principal.getId(), id, request, locale));
+    }
+
+    @Operation(summary = "Download or view candidate CV PDF for an application (Recruiter/Admin)")
+    @GetMapping(value = "/{applicationId}/cv/file", produces = MediaType.APPLICATION_PDF_VALUE)
+    @SecurityRequirement(name = "BearerAuth")
+    @PreAuthorize("hasAnyRole('RECRUITER', 'ADMIN')")
+    public ResponseEntity<byte[]> getApplicationCvFile(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable UUID applicationId
+    ) {
+        ApplicationService.CvFileData fileData = applicationService.getApplicationCvFile(
+                principal.getId(), principal.getRole(), applicationId);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_PDF);
+        headers.setContentDisposition(ContentDisposition.inline()
+                .filename(fileData.filename(), StandardCharsets.UTF_8)
+                .build());
+        return new ResponseEntity<>(fileData.content(), headers, HttpStatus.OK);
     }
 
     @Operation(summary = "Get AI candidate screening & risk assessment (Bar-Raiser B2B Deep Match)")

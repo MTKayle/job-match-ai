@@ -1,4 +1,10 @@
-import { apiClient } from "@/lib/api-client";
+import {
+  apiClient,
+  API_BASE_URL,
+  ApiError,
+  getRoleAccessToken,
+  getStoredAccessToken,
+} from "@/lib/api-client";
 import { PageResponse } from "./job";
 
 export type BackendApplicationStatus =
@@ -25,6 +31,7 @@ export interface BackendApplicationResponse {
   cvMetadata?: any;
   status: BackendApplicationStatus;
   isLocked?: boolean;
+  coverNote?: string;
   matchScore?: number;
   skillScore?: number;
   experienceScore?: number;
@@ -39,6 +46,7 @@ export interface BackendApplicationResponse {
 export interface BackendApplicationRequest {
   jobId: string;
   cvId: string;
+  coverNote?: string;
 }
 
 export interface BackendApplicationStatusUpdateRequest {
@@ -202,5 +210,62 @@ export async function getApplicationScreeningApi(
     }
     throw err;
   }
+}
+
+/**
+ * Recruiter / Admin: Download the original uploaded PDF CV for an application
+ */
+export async function downloadApplicationCvFileApi(
+  applicationId: string,
+  fallbackFilename?: string
+): Promise<{ blob: Blob; filename: string }> {
+  const token =
+    getRoleAccessToken("recruiter") ||
+    getRoleAccessToken("admin") ||
+    getStoredAccessToken();
+
+  const headers = new Headers();
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
+  const res = await fetch(`${API_BASE_URL}/api/v1/applications/${applicationId}/cv/file`, {
+    method: "GET",
+    headers,
+    credentials: "include",
+  });
+
+  if (!res.ok) {
+    let message = `Không thể tải xuống file CV (${res.status})`;
+    try {
+      const errJson = await res.json();
+      if (errJson?.message) message = errJson.message;
+    } catch {
+      // ignore non-JSON body
+    }
+    throw new ApiError(res.status, message);
+  }
+
+  let filename = fallbackFilename || "candidate-cv.pdf";
+  const disposition = res.headers.get("Content-Disposition") || res.headers.get("content-disposition");
+  if (disposition) {
+    const utf8Match = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+    const asciiMatch = disposition.match(/filename="?([^"]+)"?/i);
+    if (utf8Match?.[1]) {
+      try {
+        filename = decodeURIComponent(utf8Match[1]);
+      } catch {
+        filename = utf8Match[1];
+      }
+    } else if (asciiMatch?.[1]) {
+      filename = asciiMatch[1];
+    }
+  }
+  if (!filename.toLowerCase().endsWith(".pdf")) {
+    filename = `${filename}.pdf`;
+  }
+
+  const blob = await res.blob();
+  return { blob, filename };
 }
 

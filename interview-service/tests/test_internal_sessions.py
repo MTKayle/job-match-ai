@@ -312,6 +312,54 @@ class TestQueryInternalSessions:
         resp = client.get("/internal/sessions", headers=internal_headers)
         assert resp.status_code == 200
         assert len(resp.json()) >= 1
+        assert int(resp.headers["X-Total-Count"]) >= 1
+
+    def test_list_candidate_sessions_pagination_and_total_count_header(
+        self, client: TestClient, internal_headers: dict[str, str]
+    ):
+        cand_id = str(uuid4())
+        created_ids = []
+        for _ in range(5):
+            r = client.post(
+                "/internal/sessions",
+                json={"candidateId": cand_id, "jobId": str(uuid4())},
+                headers=internal_headers,
+            )
+            assert r.status_code == 201
+            created_ids.append(r.json()["id"])
+
+        # Query route with page/size
+        resp_p0 = client.get(
+            f"/internal/sessions?candidateId={cand_id}&page=0&size=2",
+            headers=internal_headers,
+        )
+        assert resp_p0.status_code == 200
+        assert resp_p0.headers["X-Total-Count"] == "5"
+        assert len(resp_p0.json()) == 2
+
+        resp_p2 = client.get(
+            f"/internal/sessions?candidateId={cand_id}&page=2&size=2",
+            headers=internal_headers,
+        )
+        assert resp_p2.status_code == 200
+        assert resp_p2.headers["X-Total-Count"] == "5"
+        assert len(resp_p2.json()) == 1
+
+        # Path route with page/size
+        resp_path = client.get(
+            f"/internal/candidates/{cand_id}/sessions?page=1&size=2",
+            headers=internal_headers,
+        )
+        assert resp_path.status_code == 200
+        assert resp_path.headers["X-Total-Count"] == "5"
+        assert len(resp_path.json()) == 2
+
+        # No overlap between pages 0, 1, 2
+        ids_p0 = {s["id"] for s in resp_p0.json()}
+        ids_p1 = {s["id"] for s in resp_path.json()}
+        ids_p2 = {s["id"] for s in resp_p2.json()}
+        assert len(ids_p0 | ids_p1 | ids_p2) == 5
+        assert (ids_p0 | ids_p1 | ids_p2) == set(created_ids)
 
 
 class TestInternalSessionReport:

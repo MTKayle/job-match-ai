@@ -11,6 +11,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 
 @Component
 public class InternalApiAuthenticationFilter extends OncePerRequestFilter {
@@ -30,7 +32,13 @@ public class InternalApiAuthenticationFilter extends OncePerRequestFilter {
 
         if (path.startsWith("/internal/")) {
             String headerKey = request.getHeader(INTERNAL_KEY_HEADER);
-            if (headerKey == null || !headerKey.equals(configuredInternalKey)) {
+            boolean valid = headerKey != null
+                    && configuredInternalKey != null
+                    && MessageDigest.isEqual(
+                            headerKey.getBytes(StandardCharsets.UTF_8),
+                            configuredInternalKey.getBytes(StandardCharsets.UTF_8)
+                    );
+            if (!valid) {
                 response.setStatus(HttpStatus.UNAUTHORIZED.value());
                 response.getWriter().write("Unauthorized internal access");
                 return;

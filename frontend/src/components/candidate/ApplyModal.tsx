@@ -83,6 +83,7 @@ export function ApplyModal({ job, matchScore, isOpen, onClose, onSuccess }: Appl
       await applyJobApi({
         jobId: job.id,
         cvId: activeCvId,
+        coverNote: notes.trim() || undefined,
       });
 
       markJobAsApplied(job.id);
@@ -305,14 +306,27 @@ export function ApplyModal({ job, matchScore, isOpen, onClose, onSuccess }: Appl
           onClose={() => setIsRadarModalOpen(false)}
           data={{
             overallScore: currentScore,
-            skillScore: matchResult?.skillScore ? Number(matchResult.skillScore) : Math.min(99, currentScore + 2),
-            experienceScore: matchResult?.experienceScore ? Number(matchResult.experienceScore) : Math.max(45, currentScore - 4),
-            educationScore: matchResult?.educationScore ? Number(matchResult.educationScore) : 85,
+            skillScore:
+              matchResult?.skillScore !== undefined && matchResult?.skillScore !== null
+                ? Math.round(Number(matchResult.skillScore) <= 1 ? Number(matchResult.skillScore) * 100 : Number(matchResult.skillScore))
+                : currentScore,
+            experienceScore:
+              matchResult?.experienceScore !== undefined && matchResult?.experienceScore !== null
+                ? Math.round(Number(matchResult.experienceScore) <= 1 ? Number(matchResult.experienceScore) * 100 : Number(matchResult.experienceScore))
+                : currentScore,
+            educationScore:
+              matchResult?.educationScore !== undefined && matchResult?.educationScore !== null
+                ? Math.round(Number(matchResult.educationScore) <= 1 ? Number(matchResult.educationScore) * 100 : Number(matchResult.educationScore))
+                : currentScore,
             semanticScore: currentScore,
             jobFitScore: currentScore,
-            matchedSkills: matchResult?.matchedSkills?.length ? matchResult.matchedSkills : (matchResult?.matched_skills || ["React", "TypeScript", "Next.js", "RESTful API"]),
-            missingSkills: matchResult?.missingSkills?.length ? matchResult.missingSkills : (matchResult?.missing_skills || ["Docker / Kubernetes", "CI/CD Pipeline"]),
-            explanation: matchResult?.explanation || `Hệ thống đã phân tích hồ sơ ứng viên và so khớp với vị trí ${job.title}. Điểm tổng hợp đạt ${currentScore}%.`,
+            matchedSkills: matchResult?.matchedSkills?.length ? matchResult.matchedSkills : (matchResult?.matched_skills || []),
+            missingSkills: matchResult?.missingSkills?.length ? matchResult.missingSkills : (matchResult?.missing_skills || []),
+            explanation:
+              matchResult?.explanation ||
+              (currentScore > 0
+                ? `Hệ thống đã phân tích hồ sơ ứng viên và so khớp với vị trí ${job.title}. Điểm tổng hợp đạt ${currentScore}%.`
+                : `Chưa có dữ liệu phân tích chi tiết cho vị trí ${job.title}.`),
             jobTitle: job.title,
           }}
           jobTitle={job.title}

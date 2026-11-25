@@ -14,7 +14,7 @@ Each incoming message is inspected for the ``event_type`` field:
 
 Fault tolerance
 ---------------
-- ``auto_offset_reset="latest"``  — on first startup, process only new events.
+- ``auto_offset_reset="earliest"`` — on first startup, consume queued events without dropping them.
 - ``enable_auto_commit=False``    — manual commit after successful processing.
 - On per-message handler errors   — logs the error and commits anyway to avoid
   infinite retry loops for poison-pill messages.  A dead-letter queue could be
@@ -62,7 +62,7 @@ async def consume_job_events() -> None:
             settings.kafka_topic_job_events,
             bootstrap_servers=settings.kafka_bootstrap_servers,
             group_id=settings.kafka_consumer_group_id,
-            auto_offset_reset="latest",
+            auto_offset_reset="earliest",
             enable_auto_commit=False,
             value_deserializer=lambda raw: json.loads(raw.decode("utf-8")),
         )

@@ -1,8 +1,10 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef, Suspense } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useAppStore } from "@/store/useAppStore";
+import { archiveCvApi } from "@/lib/api/candidate";
 import { CV } from "@/types";
 import { formatDate } from "@/lib/utils";
 import { CVRenderView } from "@/components/candidate/CVTemplates";
@@ -31,10 +33,14 @@ import {
   RotateCcw,
   ShieldCheck,
   Check,
-  FolderOpen
+  FolderOpen,
+  Archive,
 } from "lucide-react";
 
-export default function CVManagementPage() {
+function CVManagementContent() {
+  const searchParams = useSearchParams();
+  const actionParam = searchParams.get("action");
+  const uploadInputRef = useRef<HTMLInputElement | null>(null);
   const {
     cvs,
     candidate,
@@ -53,6 +59,26 @@ export default function CVManagementPage() {
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
+  const [showUploadPrompt, setShowUploadPrompt] = useState(actionParam === "upload");
+  const [actionMsg, setActionMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (actionParam === "upload") {
+      setShowUploadPrompt(true);
+    }
+  }, [actionParam]);
+
+  const handleArchiveCv = async (cvId: string) => {
+    try {
+      await archiveCvApi(cvId);
+      await fetchBackendCvs();
+      setActionMsg("Đã lưu trữ (Archive) CV thành công.");
+      setTimeout(() => setActionMsg(null), 3000);
+    } catch (err: any) {
+      setActionMsg(err?.message || "Không thể lưu trữ CV này.");
+      setTimeout(() => setActionMsg(null), 3500);
+    }
+  };
 
   // Initial fetch on mount
   useEffect(() => {
@@ -190,15 +216,56 @@ export default function CVManagementPage() {
             <UploadCloud className="w-4 h-4 text-zinc-900" />
             <span>Tải lên CV (PDF)</span>
             <input
+              ref={uploadInputRef}
               type="file"
               accept=".pdf"
-              onChange={handleFileUpload}
+              onChange={(e) => {
+                setShowUploadPrompt(false);
+                handleFileUpload(e);
+              }}
               className="hidden"
               disabled={isUploading}
             />
           </label>
         </div>
       </div>
+
+      {/* Prompt banner when navigated via /cv?action=upload */}
+      {showUploadPrompt && (
+        <div className="mb-5 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 text-xs text-emerald-950">
+            <UploadCloud className="w-5 h-5 text-emerald-600 shrink-0" />
+            <span>
+              <strong>Tải lên CV (PDF) của bạn:</strong> Chọn tệp PDF từ máy để AI tự động trích xuất kỹ năng và mở khóa so khớp việc làm / phỏng vấn theo CV.
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => uploadInputRef.current?.click()}
+              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl cursor-pointer transition"
+            >
+              Chọn file PDF ngay
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowUploadPrompt(false)}
+              className="px-2.5 py-2 text-emerald-700 hover:bg-emerald-100 rounded-xl text-xs font-semibold cursor-pointer"
+            >
+              Đóng
+            </button>
+          </div>
+        </div>
+      )}
+
+      {actionMsg && (
+        <div className="mb-5 p-3 rounded-xl bg-zinc-900 text-white text-xs font-semibold flex items-center justify-between">
+          <span>{actionMsg}</span>
+          <button type="button" onClick={() => setActionMsg(null)} className="text-zinc-400 hover:text-white cursor-pointer">
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* Metrics Banner */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
@@ -228,7 +295,9 @@ export default function CVManagementPage() {
           </div>
           <div>
             <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Định dạng ATS</p>
-            <p className="text-lg font-extrabold text-zinc-950">100% Chuẩn</p>
+            <p className="text-base font-extrabold text-zinc-950">
+              {cvs.length > 0 ? "Chuẩn hóa ATS" : "Chưa có CV"}
+            </p>
           </div>
         </div>
 
@@ -238,7 +307,9 @@ export default function CVManagementPage() {
           </div>
           <div>
             <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Trạng thái hồ sơ</p>
-            <p className="text-xs font-bold text-slate-900">Sẵn sàng nộp đơn</p>
+            <p className="text-xs font-bold text-slate-900">
+              {cvs.length > 0 ? "Sẵn sàng nộp đơn" : "Cần tải lên CV"}
+            </p>
           </div>
         </div>
       </div>
@@ -365,15 +436,27 @@ export default function CVManagementPage() {
 
                     <div className="flex items-center gap-2">
                       {!cv.isPrimary && (
-                        <button
-                          onClick={async (e) => {
-                            e.stopPropagation();
-                            await activateCvBackend(cv.id);
-                          }}
-                          className="text-[11px] text-zinc-900 hover:underline font-semibold cursor-pointer"
-                        >
-                          Đặt làm bản chính
-                        </button>
+                        <>
+                          <button
+                            onClick={async (e) => {
+                              e.stopPropagation();
+                              await activateCvBackend(cv.id);
+                            }}
+                            className="text-[11px] text-zinc-900 hover:underline font-semibold cursor-pointer"
+                          >
+                            Đặt làm bản chính
+                          </button>
+                          <button
+                            onClick={async (e) => {
+                              e.stopPropagation();
+                              await handleArchiveCv(cv.id);
+                            }}
+                            className="text-slate-400 hover:text-amber-600 p-1 cursor-pointer transition"
+                            title="Lưu trữ (Archive) CV"
+                          >
+                            <Archive className="w-3.5 h-3.5" />
+                          </button>
+                        </>
                       )}
                       {cvs.length > 1 && (
                         <button
@@ -743,5 +826,19 @@ export default function CVManagementPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function CVManagementPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="max-w-7xl mx-auto px-4 py-16 text-center text-slate-400 text-xs">
+          Đang tải danh sách CV...
+        </div>
+      }
+    >
+      <CVManagementContent />
+    </Suspense>
   );
 }

@@ -19,4 +19,7 @@ public class JwtProperties {
 
     /** Refresh token validity in days. Default: 14. */
     private int refreshTokenExpiryDays = 14;
+
+    /** Whether auth cookies require HTTPS. Set COOKIE_SECURE=true in production. */
+    private boolean cookieSecure = false;
 }
