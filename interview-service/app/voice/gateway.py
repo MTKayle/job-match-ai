@@ -213,6 +213,10 @@ class VoiceGateway:
                 await websocket.send_json({"type": "ERROR", "code": 500, "detail": str(exc)})
             except Exception:
                 pass
+            try:
+                await websocket.close(code=4500, reason="Session error")
+            except Exception:
+                pass
         finally:
             heartbeat_task.cancel()
             try:

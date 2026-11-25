@@ -285,7 +285,7 @@ export default function InterviewHubPage() {
             {/* Quick Action Button */}
             <div className="mt-5 flex flex-wrap items-center gap-3">
               <Link
-                href="/interview/new"
+                href={`/interview/new?language=${language}`}
                 className="inline-flex items-center gap-2 px-6 py-2.5 bg-zinc-900 hover:bg-black text-white text-xs sm:text-sm font-bold rounded-full shadow-md transition hover:scale-[1.02] cursor-pointer"
               >
                 <Play className="w-4 h-4 fill-white" />
@@ -486,7 +486,7 @@ export default function InterviewHubPage() {
                     {track.questionsCount} câu hỏi thích ứng
                   </span>
                   <Link
-                    href={`/interview/new?track=${track.id}`}
+                    href={`/interview/new?track=${track.id}&language=${language}`}
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-900 text-zinc-900 hover:text-white text-xs font-bold transition shadow-2xs group-hover:shadow"
                   >
                     <span>Luyện tập ngay</span>

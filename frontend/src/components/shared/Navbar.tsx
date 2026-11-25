@@ -172,6 +172,7 @@ export function Navbar() {
       : `https://ui-avatars.com/api/?name=${encodeURIComponent(currentUserName)}&background=0D8ABC&color=fff`;
 
   useEffect(() => {
+    if (!isAuthenticated) return;
     syncNotifications().catch(() => {});
     const interval = setInterval(() => {
       syncNotifications().catch(() => {});
@@ -561,7 +562,7 @@ export function Navbar() {
                       <div className="w-96 bg-white/98 backdrop-blur-xl border border-zinc-200 shadow-xl rounded-xl p-4 relative z-10 space-y-1.5 text-xs">
                         <Link
                           href="/interview"
-                          onClick={() => setActiveDropdown(null)}
+                          onClick={() => setTimeout(() => setActiveDropdown(null), 50)}
                           className="flex items-start gap-3 p-2.5 rounded-lg hover:bg-zinc-100 transition-colors group"
                         >
                           <div className="p-2 bg-zinc-100 text-zinc-900 rounded-lg shrink-0 mt-0.5">
@@ -576,8 +577,8 @@ export function Navbar() {
                           </div>
                         </Link>
                         <Link
-                          href="/jobs"
-                          onClick={() => setActiveDropdown(null)}
+                          href="/interview/new"
+                          onClick={() => setTimeout(() => setActiveDropdown(null), 50)}
                           className="flex items-start gap-3 p-2.5 rounded-lg hover:bg-zinc-100 transition-colors group"
                         >
                           <div className="p-2 bg-zinc-100 text-zinc-900 rounded-lg shrink-0 mt-0.5">
@@ -590,7 +591,7 @@ export function Navbar() {
                         </Link>
                         <Link
                           href="/interview/history"
-                          onClick={() => setActiveDropdown(null)}
+                          onClick={() => setTimeout(() => setActiveDropdown(null), 50)}
                           className="flex items-start gap-3 p-2.5 rounded-lg hover:bg-zinc-100 transition-colors group border-t border-zinc-100/80 pt-2"
                         >
                           <div className="p-2 bg-zinc-100 text-zinc-900 rounded-lg shrink-0 mt-0.5">

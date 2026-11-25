@@ -29,25 +29,72 @@ import {
   Globe2,
 } from "lucide-react";
 
+const TRACK_MATCH_CONFIG: Record<string, { category: string; keywords: string[] }> = {
+  "track-1": { category: "frontend", keywords: ["frontend", "react", "next.js", "web"] },
+  "track-2": { category: "ai", keywords: ["ai", "genai", "llm", "machine learning", "python"] },
+  "track-3": { category: "all", keywords: ["sales", "kinh doanh", "b2b", "account"] },
+  "track-4": { category: "all", keywords: ["marketing", "growth", "performance"] },
+  "track-5": { category: "all", keywords: ["behavioral", "star"] },
+  "track-6": { category: "design", keywords: ["product", "pm", "manager", "design"] },
+};
+
+function localizeApiErrorMessage(err: unknown): string {
+  const raw = err instanceof Error ? err.message : "";
+  const lower = raw.toLowerCase();
+  if (!raw || lower.includes("unexpected error") || lower.includes("internal server error")) {
+    return "Hệ thống đang gặp sự cố khi khởi tạo phòng phỏng vấn. Vui lòng thử lại sau ít phút.";
+  }
+  if (lower.includes("failed to fetch") || lower.includes("network")) {
+    return "Không thể kết nối đến máy chủ. Vui lòng kiểm tra kết nối mạng và thử lại.";
+  }
+  if (lower.includes("unauthorized") || lower.includes("401")) {
+    return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để tiếp tục.";
+  }
+  return raw;
+}
+
 function InterviewSetupContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const preSelectedJobId = searchParams.get("jobId");
+  const preSelectedTrack = searchParams.get("track");
   const preSelectedLanguage = searchParams.get("language");
 
   const { cvs, candidate } = useAppStore();
   const [jobs, setJobs] = useState<Job[]>([]);
   const [selectedJobId, setSelectedJobId] = useState<string>("");
-  const [practiceMode, setPracticeMode] = useState<"with_cv" | "without_cv">("with_cv");
+  const [practiceMode, setPracticeMode] = useState<"with_cv" | "without_cv">(
+    cvs.length > 0 ? "with_cv" : "without_cv"
+  );
+  const [hasUserToggledPracticeMode, setHasUserToggledPracticeMode] = useState(false);
   const [selectedCvId, setSelectedCvId] = useState<string>(candidate.primaryCvId || cvs[0]?.id || "");
   const [interviewMode] = useState<InterviewMode>("VOICE"); // Pure Voice-First Experience
   const [language, setLanguage] = useState<InterviewLanguage>(
     preSelectedLanguage === "en" ? "en" : "vi"
   );
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const [selectedCategory, setSelectedCategory] = useState<string>(() => {
+    if (preSelectedTrack && TRACK_MATCH_CONFIG[preSelectedTrack]) {
+      return TRACK_MATCH_CONFIG[preSelectedTrack].category;
+    }
+    return "all";
+  });
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Sync default practiceMode and selectedCvId when store hydrates CVs
+  useEffect(() => {
+    if (cvs.length > 0) {
+      if (!selectedCvId) {
+        setSelectedCvId(candidate.primaryCvId || cvs[0].id);
+      }
+      if (!hasUserToggledPracticeMode) {
+        setPracticeMode("with_cv");
+      }
+    } else if (!hasUserToggledPracticeMode) {
+      setPracticeMode("without_cv");
+    }
+  }, [cvs, candidate.primaryCvId, selectedCvId, hasUserToggledPracticeMode]);
 
   useEffect(() => {
     const fetchJobs = async () => {
@@ -58,6 +105,13 @@ function InterviewSetupContent() {
           setJobs(adapted);
           if (preSelectedJobId && adapted.some((j) => j.id === preSelectedJobId)) {
             setSelectedJobId(preSelectedJobId);
+          } else if (preSelectedTrack && TRACK_MATCH_CONFIG[preSelectedTrack]) {
+            const { keywords } = TRACK_MATCH_CONFIG[preSelectedTrack];
+            const matchedJob = adapted.find((j) => {
+              const haystack = `${j.title} ${j.skillsRequired.join(" ")}`.toLowerCase();
+              return keywords.some((kw) => haystack.includes(kw));
+            });
+            setSelectedJobId(matchedJob ? matchedJob.id : adapted[0].id);
           } else if (adapted.length > 0) {
             setSelectedJobId(adapted[0].id);
           }
@@ -68,7 +122,7 @@ function InterviewSetupContent() {
     };
 
     fetchJobs();
-  }, [preSelectedJobId]);
+  }, [preSelectedJobId, preSelectedTrack]);
 
   // Filter jobs based on search & category
   const filteredJobs = useMemo(() => {
@@ -150,8 +204,7 @@ function InterviewSetupContent() {
 
       router.push(`/interview/${response.id}`);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Không thể khởi tạo phòng phỏng vấn. Vui lòng thử lại.";
-      setErrorMessage(msg);
+      setErrorMessage(localizeApiErrorMessage(err));
       console.warn("Failed to create interview session:", err);
       setLoading(false);
     }
@@ -371,7 +424,10 @@ function InterviewSetupContent() {
               {/* Mode Toggle Cards */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
                 <div
-                  onClick={() => setPracticeMode("with_cv")}
+                  onClick={() => {
+                    setHasUserToggledPracticeMode(true);
+                    setPracticeMode("with_cv");
+                  }}
                   className={`p-4 rounded-2xl border cursor-pointer transition ${practiceMode === "with_cv"
                       ? "border-emerald-600 bg-emerald-50/60 ring-2 ring-emerald-500/20 shadow-xs"
                       : "border-slate-200/80 hover:border-slate-300 bg-white/70"
@@ -392,7 +448,10 @@ function InterviewSetupContent() {
                 </div>
 
                 <div
-                  onClick={() => setPracticeMode("without_cv")}
+                  onClick={() => {
+                    setHasUserToggledPracticeMode(true);
+                    setPracticeMode("without_cv");
+                  }}
                   className={`p-4 rounded-2xl border cursor-pointer transition ${practiceMode === "without_cv"
                       ? "border-emerald-600 bg-emerald-50/60 ring-2 ring-emerald-500/20 shadow-xs"
                       : "border-slate-200/80 hover:border-slate-300 bg-white/70"
@@ -419,6 +478,36 @@ function InterviewSetupContent() {
                   <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wide block mb-2">
                     Chọn bản CV để đối chiếu:
                   </label>
+                  {cvs.length === 0 ? (
+                    <div className="p-5 rounded-2xl bg-slate-50/80 border border-dashed border-slate-300 text-center space-y-3">
+                      <p className="text-xs font-semibold text-slate-700">
+                        Bạn chưa có bản CV nào trên hệ thống.
+                      </p>
+                      <p className="text-[11px] text-slate-500 max-w-md mx-auto">
+                        Hãy tải CV lên để AI đặt câu hỏi xác thực dự án cá nhân, hoặc chuyển sang chế độ phỏng vấn thuần JD để bắt đầu ngay.
+                      </p>
+                      <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                        <Link
+                          href="/cv?action=upload"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-xs"
+                        >
+                          <FileText className="w-3.5 h-3.5" />
+                          <span>Tải CV lên ngay</span>
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setHasUserToggledPracticeMode(true);
+                            setPracticeMode("without_cv");
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold transition cursor-pointer"
+                        >
+                          <UserX className="w-3.5 h-3.5" />
+                          <span>Chuyển sang phỏng vấn thuần JD</span>
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {cvs.map((cv) => {
                       const isSelected = selectedCvId === cv.id;
@@ -462,6 +551,7 @@ function InterviewSetupContent() {
                       );
                     })}
                   </div>
+                  )}
                 </div>
               )}
             </section>
@@ -499,11 +589,11 @@ function InterviewSetupContent() {
                     </div>
                   </div>
                   <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100/90 px-2.5 py-0.5 rounded-full border border-emerald-200/80 shadow-2xs">
-                    Gemini 3.8 Live
+                    Gemini Live Voice
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-600 leading-relaxed font-normal pt-1">
-                  Đàm thoại tự nhiên qua micro. AI tự động lắng nghe, xử lý ngôn ngữ tự nhiên và chuyển tiếp các chặng phỏng vấn thích ứng theo năng lực của bạn.
+                  Đàm thoại tự nhiên qua micro hoặc nhập văn bản trực tiếp trong phòng. AI tự động lắng nghe và chuyển tiếp các chặng phỏng vấn thích ứng theo năng lực của bạn.
                 </p>
               </div>
 

@@ -426,7 +426,8 @@ class SessionTurnTracker:
         if not self._ai_buffer:
             return None
         active_db = db or self.db
-        full_text = " ".join(self._ai_buffer).strip()
+        full_text = re.sub(r"\s{2,}", " ", " ".join(self._ai_buffer)).strip()
+        full_text = re.sub(r"\s+([,.;:!?])", r"\1", full_text)
         self._ai_buffer.clear()
         if not full_text:
             return None
@@ -483,8 +484,9 @@ class SessionTurnTracker:
             await self.flush_candidate_transcript(active_db)
 
         # Retrieve full text from turn accumulators (retained across flushes)
-        ai_question = " ".join(self._current_turn_ai_text).strip()
-        candidate_answer = " ".join(self._current_turn_candidate_text).strip()
+        ai_question = re.sub(r"\s{2,}", " ", " ".join(self._current_turn_ai_text)).strip()
+        ai_question = re.sub(r"\s+([,.;:!?])", r"\1", ai_question)
+        candidate_answer = re.sub(r"\s{2,}", " ", " ".join(self._current_turn_candidate_text)).strip()
 
         turn = await TurnManager.complete_turn(
             session_id=self.session_id,

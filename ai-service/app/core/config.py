@@ -2,10 +2,14 @@ from __future__ import annotations
 
 import json
 from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_SERVICE_ROOT = Path(__file__).resolve().parents[2]
+_REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 class Settings(BaseSettings):
@@ -70,7 +74,11 @@ class Settings(BaseSettings):
     batch_reco_top_k: int = 50
     batch_reco_candidate_batch_size: int = 200
 
-    model_config = SettingsConfigDict(env_file=".env", env_ignore_empty=True, extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=(str(_REPO_ROOT / ".env"), str(_SERVICE_ROOT / ".env")),
+        env_ignore_empty=True,
+        extra="ignore",
+    )
 
 
 @lru_cache

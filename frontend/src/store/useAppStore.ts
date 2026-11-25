@@ -365,6 +365,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   syncNotifications: async () => {
+    if (!get().isAuthenticated) return;
     const role = get().currentRole;
     const readIds = getInitialReadNotifIds();
     const notifKey = getUserNotifStorageKey();

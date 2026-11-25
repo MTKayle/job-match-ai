@@ -35,7 +35,28 @@ import {
   Briefcase,
   ChevronDown,
   ChevronUp,
+  Send,
+  RefreshCw,
+  Keyboard,
 } from "lucide-react";
+
+function formatVerdictDisplay(verdict: string | null | undefined): { label: string; colorClass: string } {
+  switch ((verdict || "").toUpperCase()) {
+    case "STRONG_HIRE":
+      return { label: "Rất sẵn sàng (Strong Hire)", colorClass: "text-emerald-700" };
+    case "HIRE":
+      return { label: "Đạt chuẩn tuyển dụng (Hire)", colorClass: "text-teal-700" };
+    case "LEAN_HIRE":
+      return { label: "Khá tiềm năng (Lean Hire)", colorClass: "text-amber-700" };
+    case "LEAN_NO_HIRE":
+      return { label: "Cần rèn luyện thêm (Lean No Hire)", colorClass: "text-orange-700" };
+    case "NO_HIRE":
+    case "REJECT":
+      return { label: "Chưa đạt yêu cầu (No Hire)", colorClass: "text-rose-700" };
+    default:
+      return { label: "Đã hoàn tất đánh giá", colorClass: "text-slate-700" };
+  }
+}
 
 /**
  * Canonical Stage Normalizer ensuring exact mapping from backend events to UI steps.
@@ -94,6 +115,7 @@ export default function LiveInterviewSessionPage({
   const [isDoneSpeakingSent, setIsDoneSpeakingSent] = useState(false);
   const [showDoneConfirmation, setShowDoneConfirmation] = useState(false); // Hybrid VAD prompt
   const [completedReport, setCompletedReport] = useState<RubricEvaluationReport | null>(null);
+  const [textAnswer, setTextAnswer] = useState("");
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const doneSpeakingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -477,6 +499,20 @@ export default function LiveInterviewSessionPage({
     handleConfirmDoneSpeaking();
   };
 
+  const handleSendTextAnswer = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const trimmed = textAnswer.trim();
+    if (!trimmed || socket.status !== "CONNECTED" || audioPlayer.isPlaying || socket.isThinking) {
+      return;
+    }
+    setShowDoneConfirmation(false);
+    hasCandidateSpeechActiveRef.current = false;
+    hasCandidateSpokenInTurnRef.current = false;
+    vad.resetVAD();
+    socket.sendText(trimmed);
+    setTextAnswer("");
+  };
+
   // Global Keyboard Listener: Spacebar for turn completion
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -730,6 +766,47 @@ export default function LiveInterviewSessionPage({
         </div>
       </header>
 
+      {/* Connection / Fatal Error Banner */}
+      {(socket.status === "ERROR" || socket.status === "DISCONNECTED" || socket.lastError) &&
+        !completedReport &&
+        !isEvaluating && (
+          <div
+            role="alert"
+            className="relative z-10 mb-5 p-4 rounded-2xl bg-rose-50/95 backdrop-blur-xl border border-rose-200/90 text-rose-800 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="flex items-start gap-2.5 min-w-0">
+              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-rose-900">
+                  {socket.status === "ERROR"
+                    ? "Không thể duy trì kết nối máy chủ phỏng vấn AI"
+                    : "Kết nối phòng phỏng vấn đã bị gián đoạn"}
+                </p>
+                <p className="text-[11px] text-rose-700 mt-0.5 break-words">
+                  {socket.lastError ||
+                    "Máy chủ phỏng vấn hiện không phản hồi. Vui lòng kiểm tra kết nối hoặc thử kết nối lại."}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => socket.reconnect()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition cursor-pointer shadow-xs"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Thử kết nối lại</span>
+              </button>
+              <Link
+                href="/interview/new"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs font-semibold transition"
+              >
+                <span>Quay lại</span>
+              </Link>
+            </div>
+          </div>
+        )}
+
       {/* ------------------------------------------------------------------- */}
       {/* MAIN STAGE: Split Layout with Liquid Glass Aesthetic                */}
       {/* ------------------------------------------------------------------- */}
@@ -798,6 +875,28 @@ export default function LiveInterviewSessionPage({
                 <p className="text-xl sm:text-2xl font-extrabold text-slate-900 leading-snug tracking-tight">
                   {latestAiMessage.text}
                 </p>
+              ) : socket.status === "ERROR" || socket.status === "DISCONNECTED" ? (
+                <div className="w-full p-4 rounded-2xl bg-rose-50/70 border border-rose-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-sm font-bold text-rose-900">
+                        Chưa thể khởi tạo câu hỏi từ Chuyên viên AI
+                      </p>
+                      <p className="text-xs text-rose-700 mt-0.5 leading-relaxed">
+                        {socket.lastError || "Kết nối với máy chủ phỏng vấn đã bị đóng. Vui lòng thử kết nối lại."}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => socket.reconnect()}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition cursor-pointer shrink-0 self-start sm:self-center"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Kết nối lại</span>
+                  </button>
+                </div>
               ) : (
                 <div className="flex items-center gap-3 text-slate-400 py-3">
                   <Loader2 className="w-6 h-6 animate-spin text-emerald-600" />
@@ -1120,6 +1219,50 @@ export default function LiveInterviewSessionPage({
               </span>
             </div>
 
+            {/* Text Input Fallback Bar (for candidates without mic or in quiet spaces) */}
+            <form
+              onSubmit={handleSendTextAnswer}
+              className="bg-white/80 backdrop-blur-2xl rounded-2xl border border-white/80 p-3 shadow-xs space-y-2"
+            >
+              <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 px-0.5">
+                <span className="flex items-center gap-1.5">
+                  <Keyboard className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Hoặc nhập câu trả lời bằng văn bản</span>
+                </span>
+                <span className="text-[10px] text-slate-400">Nhấn Enter để gửi</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={textAnswer}
+                  onChange={(e) => setTextAnswer(e.target.value)}
+                  disabled={socket.status !== "CONNECTED" || audioPlayer.isPlaying || socket.isThinking}
+                  placeholder={
+                    audioPlayer.isPlaying
+                      ? "Đang lắng nghe AI đặt câu hỏi..."
+                      : socket.isThinking
+                      ? "AI đang phân tích câu trả lời..."
+                      : "Nhập câu trả lời của bạn tại đây..."
+                  }
+                  aria-label="Nhập câu trả lời bằng văn bản"
+                  className="flex-1 px-3.5 py-2 text-xs bg-slate-50/90 border border-slate-200/80 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600 text-slate-800 placeholder:text-slate-400 disabled:opacity-60"
+                />
+                <button
+                  type="submit"
+                  disabled={
+                    !textAnswer.trim() ||
+                    socket.status !== "CONNECTED" ||
+                    audioPlayer.isPlaying ||
+                    socket.isThinking
+                  }
+                  className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0 shadow-xs"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>Gửi</span>
+                </button>
+              </div>
+            </form>
+
             {/* Hybrid VAD Prompt: Candidate paused speaking */}
             {showDoneConfirmation && !audioPlayer.isPlaying && (
               <div className="p-3 bg-emerald-950/95 backdrop-blur-xl border border-emerald-500/50 rounded-2xl flex items-center justify-between gap-3 shadow-xl shadow-emerald-950/40 animate-in fade-in slide-in-from-bottom-2 duration-200">
@@ -1313,9 +1456,14 @@ export default function LiveInterviewSessionPage({
               </div>
               <div>
                 <span className="text-[10px] text-slate-400 uppercase font-semibold block">Kết quả đánh giá</span>
-                <span className="text-sm font-extrabold text-emerald-700 block mt-1">
-                  {completedReport.verdict || socket.verdict || "HIRE"}
-                </span>
+                {(() => {
+                  const vDisplay = formatVerdictDisplay(completedReport.verdict || socket.verdict);
+                  return (
+                    <span className={`text-sm font-extrabold block mt-1 ${vDisplay.colorClass}`}>
+                      {vDisplay.label}
+                    </span>
+                  );
+                })()}
               </div>
             </div>
 

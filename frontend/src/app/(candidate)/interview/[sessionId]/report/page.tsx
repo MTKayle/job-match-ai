@@ -356,7 +356,7 @@ export default function InterviewReportPage({
                 {parsedReport.total_turns || qaHistory.length || 1} lượt trao đổi
               </span>
               <span>•</span>
-              <span className="text-emerald-400 font-semibold">Gemini 3.8 Live Speech-to-Speech</span>
+              <span className="text-emerald-400 font-semibold">Gemini Live Speech-to-Speech</span>
             </div>
           </div>
 
@@ -610,14 +610,20 @@ export default function InterviewReportPage({
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
               <span>Điểm Mạnh Nổi Bật</span>
             </h3>
-            <ul className="space-y-2.5">
-              {(parsedReport.strengths || []).map((s, idx) => (
-                <li key={idx} className="text-xs text-slate-700 flex items-start gap-2.5 leading-relaxed bg-emerald-50/30 p-2.5 rounded-xl border border-emerald-100/70">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 mt-1.5 shrink-0" />
-                  <span>{s}</span>
-                </li>
-              ))}
-            </ul>
+            {(parsedReport.strengths || []).length > 0 ? (
+              <ul className="space-y-2.5">
+                {(parsedReport.strengths || []).map((s, idx) => (
+                  <li key={idx} className="text-xs text-slate-700 flex items-start gap-2.5 leading-relaxed bg-emerald-50/30 p-2.5 rounded-xl border border-emerald-100/70">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 mt-1.5 shrink-0" />
+                    <span>{s}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-slate-400 italic bg-slate-50/70 p-3.5 rounded-xl border border-slate-200/60">
+                Chưa ghi nhận điểm mạnh nổi bật trong phiên phỏng vấn này.
+              </p>
+            )}
           </div>
 
           {/* Areas for Improvement */}
@@ -626,14 +632,20 @@ export default function InterviewReportPage({
               <AlertTriangle className="w-4 h-4 text-amber-600" />
               <span>Điểm Cần Ưu Tiên Cải Thiện</span>
             </h3>
-            <ul className="space-y-2.5">
-              {(parsedReport.areas_for_improvement || []).map((item, idx) => (
-                <li key={idx} className="text-xs text-slate-700 flex items-start gap-2.5 leading-relaxed bg-amber-50/30 p-2.5 rounded-xl border border-amber-100/70">
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 mt-1.5 shrink-0" />
-                  <span>{item}</span>
-                </li>
-              ))}
-            </ul>
+            {(parsedReport.areas_for_improvement || []).length > 0 ? (
+              <ul className="space-y-2.5">
+                {(parsedReport.areas_for_improvement || []).map((item, idx) => (
+                  <li key={idx} className="text-xs text-slate-700 flex items-start gap-2.5 leading-relaxed bg-amber-50/30 p-2.5 rounded-xl border border-amber-100/70">
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 mt-1.5 shrink-0" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-slate-400 italic bg-slate-50/70 p-3.5 rounded-xl border border-slate-200/60">
+                Chưa có khuyến nghị cải thiện cụ thể cho phiên phỏng vấn này.
+              </p>
+            )}
           </div>
         </div>
 
@@ -732,7 +744,20 @@ export default function InterviewReportPage({
                         <span className="px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[10px]">
                           Lượt #{q.turn_index}
                         </span>
-                        <span className="text-slate-500 font-semibold">• Giai đoạn: {q.stage}</span>
+                        <span className="text-slate-500 font-semibold">
+                          • Giai đoạn:{" "}
+                          {q.stage === "INTRODUCTION"
+                            ? "Giới thiệu"
+                            : q.stage === "CV_VERIFICATION"
+                            ? "Xác thực CV"
+                            : q.stage === "TECHNICAL_SKILL_ASSESSMENT"
+                            ? "Chuyên môn kỹ thuật"
+                            : q.stage === "PROBLEM_SOLVING"
+                            ? "Xử lý tình huống"
+                            : q.stage === "CLOSING" || q.stage === "COMPLETED"
+                            ? "Tổng kết"
+                            : q.stage}
+                        </span>
                       </div>
                       <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-800 space-y-1">
                         <p className="font-bold text-emerald-900 flex items-center gap-1.5">
