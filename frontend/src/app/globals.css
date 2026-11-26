@@ -238,3 +238,79 @@ dialog::backdrop {
   background-color: rgba(9, 9, 11, 0.65);
   backdrop-filter: blur(4px);
 }
+
+/* Responsive Admin Data Tables (modern-web-guidance: sticky headers + @container stacked cards) */
+.admin-table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  max-block-size: min(560px, 75vh);
+  container-type: inline-size;
+}
+
+.admin-responsive-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.admin-responsive-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+}
+
+.admin-responsive-table tbody th[scope="row"] {
+  position: sticky;
+  inset-inline-start: 0;
+  background: #ffffff;
+  z-index: 1;
+}
+
+@container (width < 640px) {
+  .admin-responsive-table,
+  .admin-responsive-table thead,
+  .admin-responsive-table tbody,
+  .admin-responsive-table tr,
+  .admin-responsive-table th,
+  .admin-responsive-table td {
+    display: block;
+  }
+
+  .admin-responsive-table thead {
+    display: none;
+  }
+
+  .admin-responsive-table tbody tr {
+    margin-block-end: 0.75rem;
+    border: 1px solid #e4e4e7;
+    border-radius: 1rem;
+    padding: 0.75rem;
+    background: #ffffff;
+  }
+
+  .admin-responsive-table tbody th[scope="row"] {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    background: #fafafa;
+    border-radius: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    margin-block-end: 0.5rem;
+  }
+
+  .admin-responsive-table tbody td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.35rem 0.5rem;
+    text-align: right;
+  }
+
+  .admin-responsive-table tbody td[data-label]::before {
+    content: attr(data-label) ": ";
+    font-weight: 600;
+    color: #71717a;
+    text-align: left;
+  }
+}

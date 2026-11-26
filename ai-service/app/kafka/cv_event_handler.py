@@ -190,8 +190,11 @@ async def handle_cv_uploaded(payload: dict) -> None:  # type: ignore[type-arg]
         extractor = CVExtractor(provider=provider)
         embedding_svc = EmbeddingService(provider=provider, db=db)
 
+        from app.services.usage_tracker import usage_scope
+
         try:
-            cv_data, sections = await extractor.extract_and_build_sections(file_bytes)
+            async with usage_scope("CV_EXTRACTION", candidate_id=candidate_id, session_ref=f"cv:{cv_id}"):
+                cv_data, sections = await extractor.extract_and_build_sections(file_bytes)
             extraction_error = getattr(cv_data, "extraction_error", None)
             has_structured_fields = any([
                 bool(getattr(cv_data, "skills", None)),
@@ -278,7 +281,8 @@ async def handle_cv_uploaded(payload: dict) -> None:  # type: ignore[type-arg]
             # Generate & store section vector embeddings into cv_embeddings
             try:
                 if hasattr(embedding_svc, "embed_cv"):
-                    embed_res = await embedding_svc.embed_cv(cv_id, candidate_id, sections, replace=True)
+                    async with usage_scope("CV_EMBEDDING", candidate_id=candidate_id, session_ref=f"cv:{cv_id}"):
+                        embed_res = await embedding_svc.embed_cv(cv_id, candidate_id, sections, replace=True)
                     sections_processed = getattr(embed_res, "sections_processed", None)
                     if isinstance(sections_processed, (list, tuple)):
                         logger.info(
@@ -337,10 +341,11 @@ async def handle_cv_uploaded(payload: dict) -> None:  # type: ignore[type-arg]
                 now=now,
             )
             try:
-                if hasattr(embedding_svc, "embed_candidate_profile"):
-                    await embedding_svc.embed_candidate_profile(candidate_id, sections, replace=True)
-                elif hasattr(embedding_svc, "embed_candidate"):
-                    await embedding_svc.embed_candidate(candidate_id, sections, replace=True)
+                async with usage_scope("PROFILE_EMBEDDING", candidate_id=candidate_id, session_ref=f"cv:{cv_id}:profile"):
+                    if hasattr(embedding_svc, "embed_candidate_profile"):
+                        await embedding_svc.embed_candidate_profile(candidate_id, sections, replace=True)
+                    elif hasattr(embedding_svc, "embed_candidate"):
+                        await embedding_svc.embed_candidate(candidate_id, sections, replace=True)
             except Exception as exc:
                 logger.warning(
                     "[CV_UPLOADED] Failed to update candidate profile embedding for candidate=%s: %s",
@@ -461,8 +466,11 @@ async def handle_candidate_profile_updated(payload: dict) -> None:  # type: igno
         provider = GeminiAIProvider()
         embedding_svc = EmbeddingService(provider=provider, db=db)
 
+        from app.services.usage_tracker import usage_scope
+
         try:
-            embed_res = await embedding_svc.embed_candidate_profile(candidate_id, sections, replace=True)
+            async with usage_scope("PROFILE_EMBEDDING", candidate_id=candidate_id, session_ref=f"profile:{candidate_id}"):
+                embed_res = await embedding_svc.embed_candidate_profile(candidate_id, sections, replace=True)
             await db.commit()
             logger.info(
                 "[CANDIDATE_PROFILE_UPDATED] Successfully updated %d section embeddings for candidate_id=%s: %s",

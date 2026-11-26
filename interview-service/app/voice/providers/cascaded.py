@@ -117,6 +117,15 @@ class CascadedVoiceProvider(VoiceProvider):
                     adaptation_phrases=vocab_data["adaptation_phrases"],
                     system_instruction=vocab_data["system_instruction"],
                 )
+        if self._stt is not None and callable(getattr(type(self._stt), "set_billing_context", None)):
+            try:
+                self._stt.set_billing_context(
+                    session_id=getattr(context, "db_session_id", context.session_id),
+                    candidate_id=getattr(context, "candidate_id", None),
+                    job_id=getattr(context, "job_id", None),
+                )
+            except Exception:
+                pass
 
         # Initialize LLM adapter
         if self._llm is None:

@@ -60,12 +60,15 @@ class GeminiFlashLLMAdapter(LLMAdapter):
         max_retries = 3
         delay = 1.0
         for attempt in range(max_retries):
+            last_usage_chunk: Any = None
             try:
                 response_stream = await self._provider.client.aio.models.generate_content_stream(
                     model=self.model_name,
                     contents=prompt,
                 )
                 async for chunk in response_stream:
+                    if getattr(chunk, "usage_metadata", None) is not None:
+                        last_usage_chunk = chunk
                     text_chunk = getattr(chunk, "text", None)
                     if text_chunk:
                         yield text_chunk
@@ -86,3 +89,10 @@ class GeminiFlashLLMAdapter(LLMAdapter):
                 else:
                     logger.error("GeminiFlashLLMAdapter streaming failed: %s", exc)
                     raise
+            finally:
+                if last_usage_chunk is not None:
+                    try:
+                        from app.services.usage_tracker import record_sdk_response
+                        record_sdk_response(last_usage_chunk, self.model_name)
+                    except Exception:
+                        pass

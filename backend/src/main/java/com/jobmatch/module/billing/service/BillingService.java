@@ -183,6 +183,36 @@ public class BillingService {
     }
 
     /**
+     * Admin chủ động đối soát lại trạng thái đơn hàng với PayOS (bỏ qua check ownerId).
+     */
+    @Transactional
+    public OrderStatusResponse reconcileOrderAsAdmin(Long orderCode) {
+        PaymentOrder order = orderRepository.findByOrderCodeForUpdate(orderCode)
+                .orElseThrow(() -> new IllegalArgumentException("Order not found: " + orderCode));
+
+        if ("PENDING".equals(order.getStatus())) {
+            PaymentGatewayProvider gateway = gatewayFactory.getProvider(order.getGateway());
+            PaymentGatewayProvider.PaymentStatusResult remoteStatus = gateway.getPaymentStatus(orderCode);
+            if ("PAID".equals(remoteStatus.status())) {
+                log.info("Admin reconciliation confirmed PAID for orderCode={}", orderCode);
+                handlePaymentSuccess(order, Map.of("source", "admin_reconciliation"));
+            } else if ("CANCELLED".equals(remoteStatus.status()) || "EXPIRED".equals(remoteStatus.status())) {
+                order.setStatus(remoteStatus.status());
+                order.setGatewayResponse(Map.of("source", "admin_reconciliation", "remoteStatus", remoteStatus.status()));
+                orderRepository.save(order);
+            }
+        }
+
+        return OrderStatusResponse.builder()
+                .orderCode(order.getOrderCode())
+                .status(order.getStatus())
+                .planId(order.getPlanId())
+                .amountVnd(order.getAmountVnd())
+                .paidAt(order.getPaidAt())
+                .build();
+    }
+
+    /**
      * Đồng bộ trạng thái hủy khi user bấm "Hủy" trên PayOS và quay về /billing/cancel.
      */
     @Transactional

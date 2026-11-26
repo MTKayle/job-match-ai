@@ -85,6 +85,8 @@ class LiveS2SProvider(VoiceProvider):
         self._fallback_executed_for_turn: int = -1
         self._last_fallback_directive: str = ""
         self._is_finalizing: bool = False
+        self._usage_tracker: Any | None = None
+        self._turn_ai_audio_bytes: int = 0
 
     @property
     def is_active(self) -> bool:
@@ -187,6 +189,15 @@ class LiveS2SProvider(VoiceProvider):
 
         # 2. Initialize parallel STT with domain technical vocabulary
         self._init_stt(context)
+        if self._stt is not None and callable(getattr(type(self._stt), "set_billing_context", None)):
+            try:
+                self._stt.set_billing_context(
+                    session_id=getattr(context, "db_session_id", context.session_id),
+                    candidate_id=getattr(context, "candidate_id", None),
+                    job_id=getattr(context, "job_id", None),
+                )
+            except Exception:
+                pass
 
         # 3. Connect to Gemini Live S2S Session (Manual VAD) with INTRODUCTION state
         live_cls = self._resolve_live_session_cls()
@@ -198,6 +209,18 @@ class LiveS2SProvider(VoiceProvider):
             initial_state=InterviewStage.INTRODUCTION,  # Always start with INTRODUCTION SI
         )
         await self._gemini.__aenter__()
+
+        try:
+            from app.services.usage_tracker import LiveSessionUsageAccumulator
+            self._usage_tracker = LiveSessionUsageAccumulator(
+                session_id=getattr(context, "db_session_id", context.session_id),
+                candidate_id=getattr(context, "candidate_id", None),
+                job_id=getattr(context, "job_id", None),
+                model_id=getattr(self._gemini, "_model", None)
+                or getattr(settings, "gemini_live_model", "gemini-3.8-live"),
+            )
+        except Exception:
+            self._usage_tracker = None
 
         # 4. Start background loops (both Gemini Live and parallel STT consumer)
         if self._on_event is not None:
@@ -484,6 +507,14 @@ class LiveS2SProvider(VoiceProvider):
                 await self._gemini.__aexit__(None, None, None)
             except Exception as exc:
                 logger.warning("Error closing Gemini session: %s", exc)
+
+        if self._usage_tracker is not None:
+            try:
+                dur = int(round(self._turn_ai_audio_bytes / 48000.0)) if self._turn_ai_audio_bytes > 0 else 0
+                self._usage_tracker.commit_turn(duration_secs=dur, interrupted=True)
+                self._turn_ai_audio_bytes = 0
+            except Exception:
+                pass
 
         if self._tracker is not None:
             try:
@@ -854,6 +885,11 @@ class LiveS2SProvider(VoiceProvider):
             current_ai_utterance: list[str] = []
 
             async for response in recv_stream:
+                # Observe Gemini Live turn usage metadata (may arrive on standalone frames or alongside server_content)
+                resp_usage = getattr(response, "usage_metadata", None)
+                if resp_usage is not None and self._usage_tracker is not None:
+                    self._usage_tracker.observe(resp_usage)
+
                 # 1. Handle Gemini Live blocking function calls (propose_turn_decision)
                 tool_call = getattr(response, "tool_call", None)
                 if tool_call and getattr(tool_call, "function_calls", None):
@@ -872,6 +908,7 @@ class LiveS2SProvider(VoiceProvider):
                 if content.model_turn:
                     for part in content.model_turn.parts:
                         if part.inline_data and part.inline_data.data:
+                            self._turn_ai_audio_bytes += len(part.inline_data.data)
                             await self._on_event(VoiceEvent(
                                 type=VoiceEventType.AI_AUDIO_CHUNK,
                                 audio=part.inline_data.data,
@@ -931,6 +968,10 @@ class LiveS2SProvider(VoiceProvider):
 
                 # VAD interruption signal
                 if content.interrupted:
+                    if self._usage_tracker is not None:
+                        dur = int(round(self._turn_ai_audio_bytes / 48000.0)) if self._turn_ai_audio_bytes > 0 else 0
+                        self._usage_tracker.commit_turn(duration_secs=dur, interrupted=True)
+                        self._turn_ai_audio_bytes = 0
                     if self._tracker is not None:
                         await self._tracker.flush_ai_transcript()
                     await self._on_event(VoiceEvent(
@@ -944,6 +985,10 @@ class LiveS2SProvider(VoiceProvider):
 
                 # Turn complete signal
                 if content.turn_complete:
+                    if self._usage_tracker is not None:
+                        dur = int(round(self._turn_ai_audio_bytes / 48000.0)) if self._turn_ai_audio_bytes > 0 else 0
+                        self._usage_tracker.commit_turn(duration_secs=dur, interrupted=False)
+                        self._turn_ai_audio_bytes = 0
                     raw_full = " ".join(current_ai_utterance).strip()
                     full_ai_text = re.sub(r'<\s*no\s+speech\s*>|\{\s*pause\s*\}|<\s*silence\s*>', '', raw_full, flags=re.IGNORECASE)
                     full_ai_text = re.sub(r'<[^>]+>', '', full_ai_text)

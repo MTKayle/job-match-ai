@@ -173,6 +173,11 @@ public class EntitlementService {
     /**
      * COMMIT reservation (Saga step 2): Xác nhận đã sử dụng thành công. Idempotent.
      */
+    @Transactional(readOnly = true)
+    public Optional<UUID> findUserIdBySessionRef(String sessionRef) {
+        return reservationRepository.findBySessionRef(sessionRef).map(QuotaReservation::getUserId);
+    }
+
     @Transactional
     public void commitReservation(String sessionRef) {
         reservationRepository.findBySessionRefForUpdate(sessionRef).ifPresent(r -> {

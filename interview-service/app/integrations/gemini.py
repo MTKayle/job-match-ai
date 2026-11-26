@@ -101,6 +101,11 @@ class GeminiAIProvider(AIProvider):
                         model=current_model,
                         contents=prompt,
                     )
+                    try:
+                        from app.services.usage_tracker import record_sdk_response
+                        record_sdk_response(response, current_model)
+                    except Exception:
+                        pass
                     return response.text or ""
                 except Exception as exc:
                     last_exception = exc
@@ -202,6 +207,11 @@ class GeminiAIProvider(AIProvider):
                         contents=prompt,
                         config=config,
                     )
+                    try:
+                        from app.services.usage_tracker import record_sdk_response
+                        record_sdk_response(response, current_model)
+                    except Exception:
+                        pass
                     raw_text = response.text or "{}"
                     data = json.loads(raw_text)
                     return schema.model_validate(data)

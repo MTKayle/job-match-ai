@@ -286,6 +286,8 @@ class InterviewEvaluator:
 
             # 4. Generate evaluation via LLM or deterministic fallback
             if answered_turns:
+                from app.services.usage_tracker import usage_scope
+
                 prompt = build_evaluation_prompt(
                     job_title=job_title,
                     job_level=job_level,
@@ -296,9 +298,15 @@ class InterviewEvaluator:
                     cv_context=cv_ctx,
                 )
                 try:
-                    structured_res = await self.provider.generate_structured(
-                        prompt, EvaluationOutputSchema
-                    )
+                    async with usage_scope(
+                        "INTERVIEW_EVALUATION",
+                        candidate_id=getattr(sess, "candidate_id", None),
+                        job_id=getattr(sess, "job_id", None),
+                        session_ref=f"{session_id}:eval",
+                    ):
+                        structured_res = await self.provider.generate_structured(
+                            prompt, EvaluationOutputSchema
+                        )
                 except Exception as eval_err:
                     logger.warning("LLM evaluation failed, using deterministic grading: %s", eval_err)
                     structured_res = self._deterministic_evaluation(answered_turns, req_skills)

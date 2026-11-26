@@ -21,6 +21,7 @@ from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 from app.core.config import settings
 from app.integrations.gemini import GeminiAIProvider
 from app.integrations.providers import AIProvider
+from app.services.usage_tracker import usage_scope
 
 logger = logging.getLogger(__name__)
 
@@ -82,6 +83,11 @@ class AssistantChatRequest(BaseModel):
         default=None,
         description="Optional page/entity context (job title, candidate skills, etc.).",
     )
+    user_id: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("userId", "user_id"),
+        description="Optional authenticated caller user UUID for billing attribution.",
+    )
 
     @field_validator("message")
     @classmethod
@@ -124,6 +130,11 @@ class GenerateJDRequest(BaseModel):
     skills: list[str] = Field(default_factory=list, description="Core required or desired skills.")
     location: str | None = Field(default=None, description="Work location or Remote/Hybrid.")
     language: str = Field(default="vi", description="Output language: vi or en.")
+    user_id: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("userId", "user_id"),
+        description="Optional authenticated caller user UUID for billing attribution.",
+    )
 
     @field_validator("title")
     @classmethod
@@ -192,6 +203,11 @@ class OptimizeCvSummaryRequest(BaseModel):
         description="Candidate's real work experience items.",
     )
     language: str = Field(default="vi", description="Output language: vi or en.")
+    user_id: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("userId", "user_id"),
+        description="Optional authenticated caller user UUID for billing attribution.",
+    )
 
     @field_validator("language", mode="before")
     @classmethod
@@ -365,7 +381,8 @@ async def assistant_chat(
     """Generate a tailored assistant reply via Gemini."""
     prompt = _build_chat_prompt(payload)
     try:
-        reply = await provider.generate_text(prompt)
+        async with usage_scope("AI_ASSISTANT", user_id=payload.user_id, session_ref="chat"):
+            reply = await provider.generate_text(prompt)
     except Exception as exc:
         logger.error("Assistant chat Gemini call failed: %s", exc)
         raise HTTPException(
@@ -391,10 +408,11 @@ async def generate_jd(
     """Generate structured JD description, requirements, benefits, and suggested skills via Gemini."""
     prompt = _build_generate_jd_prompt(payload)
     try:
-        generated: _GeneratedJDModel = await provider.generate_structured(  # type: ignore[assignment]
-            prompt=prompt,
-            schema=_GeneratedJDModel,
-        )
+        async with usage_scope("AI_JD_GEN", user_id=payload.user_id, session_ref="jd-gen"):
+            generated: _GeneratedJDModel = await provider.generate_structured(  # type: ignore[assignment]
+                prompt=prompt,
+                schema=_GeneratedJDModel,
+            )
     except Exception as exc:
         logger.error("Assistant generate-jd Gemini call failed: %s", exc)
         raise HTTPException(
@@ -432,7 +450,8 @@ async def optimize_cv_summary(
     """Generate an ATS-optimized, impact-focused professional summary grounded in candidate data."""
     prompt = _build_optimize_summary_prompt(payload)
     try:
-        raw_summary = await provider.generate_text(prompt)
+        async with usage_scope("AI_CV_OPT", user_id=payload.user_id, session_ref="cv-opt"):
+            raw_summary = await provider.generate_text(prompt)
     except Exception as exc:
         logger.error("Assistant optimize-cv-summary Gemini call failed: %s", exc)
         raise HTTPException(

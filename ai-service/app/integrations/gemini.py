@@ -101,6 +101,14 @@ class GeminiAIProvider(AIProvider):
                         model=current_model,
                         contents=prompt,
                     )
+                    try:
+                        from app.services.usage_tracker import (
+                            extract_generate_usage,
+                            record_in_current_scope,
+                        )
+                        record_in_current_scope(extract_generate_usage(response, current_model))
+                    except Exception:
+                        pass
                     return response.text or ""
                 except Exception as exc:
                     last_exception = exc
@@ -202,6 +210,14 @@ class GeminiAIProvider(AIProvider):
                         contents=prompt,
                         config=config,
                     )
+                    try:
+                        from app.services.usage_tracker import (
+                            extract_generate_usage,
+                            record_in_current_scope,
+                        )
+                        record_in_current_scope(extract_generate_usage(response, current_model))
+                    except Exception:
+                        pass
                     raw_text = response.text or "{}"
                     data = json.loads(raw_text)
                     return schema.model_validate(data)
@@ -294,6 +310,14 @@ class GeminiAIProvider(AIProvider):
                     contents=text,
                     config=config,
                 )
+                try:
+                    from app.services.usage_tracker import (
+                        extract_embedding_usage,
+                        record_in_current_scope,
+                    )
+                    record_in_current_scope(extract_embedding_usage(result, text, self.embedding_model))
+                except Exception:
+                    pass
 
                 if result.embeddings and len(result.embeddings) > 0 and result.embeddings[0].values:
                     return list(result.embeddings[0].values)

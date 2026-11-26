@@ -1282,15 +1282,23 @@ async def deep_match_candidate_endpoint(
                     job_id=payload.job_id,
                     cv_id=payload.cv_id,
                 )
-                deep_result = await calculator.deep_match_candidate(
-                    cv_data=cv_data,
-                    jd_data=jd_data,
+                from app.services.usage_tracker import usage_scope
+
+                async with usage_scope(
+                    "DEEP_MATCH",
                     candidate_id=payload.candidate_id,
-                    cv_id=payload.cv_id,
                     job_id=payload.job_id,
-                    fast_hint=fast_hint,
-                    locale=target_locale,
-                )
+                    session_ref=f"deep:{payload.job_id}",
+                ):
+                    deep_result = await calculator.deep_match_candidate(
+                        cv_data=cv_data,
+                        jd_data=jd_data,
+                        candidate_id=payload.candidate_id,
+                        cv_id=payload.cv_id,
+                        job_id=payload.job_id,
+                        fast_hint=fast_hint,
+                        locale=target_locale,
+                    )
 
                 if row_locale not in translations and cached_row.strengths:
                     translations[row_locale] = {
@@ -1343,15 +1351,23 @@ async def deep_match_candidate_endpoint(
         cv_id=payload.cv_id,
     )
 
-    deep_result = await calculator.deep_match_candidate(
-        cv_data=cv_data,
-        jd_data=jd_data,
+    from app.services.usage_tracker import usage_scope
+
+    async with usage_scope(
+        "DEEP_MATCH",
         candidate_id=payload.candidate_id,
-        cv_id=payload.cv_id,
         job_id=payload.job_id,
-        fast_hint=fast_hint,
-        locale=target_locale,
-    )
+        session_ref=f"deep:{payload.job_id}",
+    ):
+        deep_result = await calculator.deep_match_candidate(
+            cv_data=cv_data,
+            jd_data=jd_data,
+            candidate_id=payload.candidate_id,
+            cv_id=payload.cv_id,
+            job_id=payload.job_id,
+            fast_hint=fast_hint,
+            locale=target_locale,
+        )
 
     # 4. Upsert to candidate_job_insights
     insight_id = None
@@ -1582,16 +1598,24 @@ async def deep_match_recruiter_endpoint(
                     cv_id=cv_id,
                 )
 
-                screening_result = await calculator.deep_match_recruiter(
-                    cv_data=cv_data,
-                    jd_data=jd_data,
-                    application_id=payload.application_id,
-                    job_id=payload.job_id,
+                from app.services.usage_tracker import usage_scope
+
+                async with usage_scope(
+                    "AI_SCREENING",
                     recruiter_id=payload.recruiter_id,
-                    cv_id=cv_id,
-                    fast_hint=fast_hint,
-                    locale=target_locale,
-                )
+                    job_id=payload.job_id,
+                    session_ref=f"screen:{payload.application_id}",
+                ):
+                    screening_result = await calculator.deep_match_recruiter(
+                        cv_data=cv_data,
+                        jd_data=jd_data,
+                        application_id=payload.application_id,
+                        job_id=payload.job_id,
+                        recruiter_id=payload.recruiter_id,
+                        cv_id=cv_id,
+                        fast_hint=fast_hint,
+                        locale=target_locale,
+                    )
 
                 questions_dump = [q.model_dump() for q in screening_result.suggested_interview_questions]
                 risk_dump = screening_result.risk_analysis.model_dump()
@@ -1683,16 +1707,24 @@ async def deep_match_recruiter_endpoint(
         cv_id=cv_id,
     )
 
-    screening_result = await calculator.deep_match_recruiter(
-        cv_data=cv_data,
-        jd_data=jd_data,
-        application_id=payload.application_id,
-        job_id=payload.job_id,
+    from app.services.usage_tracker import usage_scope
+
+    async with usage_scope(
+        "AI_SCREENING",
         recruiter_id=payload.recruiter_id,
-        cv_id=cv_id,
-        fast_hint=fast_hint,
-        locale=target_locale,
-    )
+        job_id=payload.job_id,
+        session_ref=f"screen:{payload.application_id}",
+    ):
+        screening_result = await calculator.deep_match_recruiter(
+            cv_data=cv_data,
+            jd_data=jd_data,
+            application_id=payload.application_id,
+            job_id=payload.job_id,
+            recruiter_id=payload.recruiter_id,
+            cv_id=cv_id,
+            fast_hint=fast_hint,
+            locale=target_locale,
+        )
 
     # 5. Upsert to recruiter_application_screenings (clearing is_stale)
     screening_id = None

@@ -41,7 +41,13 @@ import {
   X,
   Menu,
   Target,
+  Wallet,
+  Coins,
+  Receipt,
 } from "lucide-react";
+import AdminRevenueTab from "@/components/admin/AdminRevenueTab";
+import AdminAiCostTab from "@/components/admin/AdminAiCostTab";
+import AdminTransactionsTab from "@/components/admin/AdminTransactionsTab";
 import { useAppStore } from "@/store/useAppStore";
 import {
   AdminApplication,
@@ -74,7 +80,17 @@ import {
   AdminSystemHealthResponse,
 } from "@/lib/api/admin";
 
-type AdminTab = "overview" | "users" | "jobs" | "applications" | "companies" | "skills" | "system";
+type AdminTab =
+  | "overview"
+  | "revenue"
+  | "ai-cost"
+  | "transactions"
+  | "users"
+  | "jobs"
+  | "applications"
+  | "companies"
+  | "skills"
+  | "system";
 
 export default function AdminDashboardPage() {
   const { currentRole, admin, language, isAuthenticated, openAuthModal } = useAppStore();
@@ -430,6 +446,36 @@ export default function AdminDashboardPage() {
       descVi: "Chỉ số, tiến trình & luồng dữ liệu",
       descEn: "Metrics, pipeline & live stream",
       icon: Activity,
+      badge: null,
+      badgeColor: "",
+    },
+    {
+      id: "revenue" as AdminTab,
+      labelVi: "Quản lý Doanh thu",
+      labelEn: "Revenue Analytics",
+      descVi: "Doanh thu PayOS, biên lợi nhuận & gói",
+      descEn: "PayOS revenue, margin & plans",
+      icon: Wallet,
+      badge: null,
+      badgeColor: "",
+    },
+    {
+      id: "ai-cost" as AdminTab,
+      labelVi: "Chi phí AI & Token",
+      labelEn: "AI Cost & Tokens",
+      descVi: "Token Gemini, Live S2S & cảnh báo lỗ",
+      descEn: "Gemini tokens, S2S & burn alerts",
+      icon: Coins,
+      badge: null,
+      badgeColor: "",
+    },
+    {
+      id: "transactions" as AdminTab,
+      labelVi: "Giao dịch & Webhook",
+      labelEn: "Transactions & Logs",
+      descVi: "Đơn hàng, đối soát & log PayOS",
+      descEn: "Orders, reconcile & PayOS logs",
+      icon: Receipt,
       badge: null,
       badgeColor: "",
     },
@@ -2112,6 +2158,18 @@ export default function AdminDashboardPage() {
               </div>
             </div>
           </div>
+        )}
+
+        {activeTab === "revenue" && (
+          <AdminRevenueTab isVi={isVi} onNotify={(msg) => setActionMessage(msg)} />
+        )}
+
+        {activeTab === "ai-cost" && (
+          <AdminAiCostTab isVi={isVi} onNotify={(msg) => setActionMessage(msg)} />
+        )}
+
+        {activeTab === "transactions" && (
+          <AdminTransactionsTab isVi={isVi} onNotify={(msg) => setActionMessage(msg)} />
         )}
         </main>
       </div>
