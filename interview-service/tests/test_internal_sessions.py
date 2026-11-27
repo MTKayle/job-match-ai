@@ -667,3 +667,47 @@ class TestSnapshotDataAdapter:
         assert adapted["jd_context"]["job_title"] == "Intern Backend Developer"
         assert adapted["jd_context"]["company_name"] == "Tech Innovations"
         assert "Java" in adapted["jd_context"]["required_skills"]
+
+
+class TestIntegrityErrorClassification:
+    """Ensure non-unique DB constraint violations are not masked as 409 duplicate-session conflicts."""
+
+    def test_create_session_with_null_max_questions_succeeds(
+        self, client: TestClient, internal_headers: dict[str, str]
+    ):
+        resp = client.post(
+            "/internal/sessions",
+            json={
+                "candidateId": str(uuid4()),
+                "jobId": str(uuid4()),
+                "mode": "VOICE",
+                "language": "vi",
+                "maxQuestions": None,
+                "voiceProvider": "LIVE_S2S",
+            },
+            headers=internal_headers,
+        )
+        assert resp.status_code == 201
+        assert resp.json()["maxQuestions"] is None
+
+    def test_non_unique_integrity_error_returns_500_not_misleading_409(
+        self, client: TestClient, internal_headers: dict[str, str], monkeypatch: pytest.MonkeyPatch
+    ):
+        from sqlalchemy.exc import IntegrityError as SAIntegrityError
+        from sqlalchemy.ext.asyncio import AsyncSession
+
+        async def _fake_commit(self):
+            raise SAIntegrityError(
+                "INSERT INTO interview_sessions ...",
+                {},
+                Exception('null value in column "max_questions" violates not-null constraint'),
+            )
+
+        monkeypatch.setattr(AsyncSession, "commit", _fake_commit)
+        resp = client.post(
+            "/internal/sessions",
+            json={"candidateId": str(uuid4()), "jobId": str(uuid4())},
+            headers=internal_headers,
+        )
+        assert resp.status_code == 500
+        assert "Database constraint error" in resp.json()["detail"]

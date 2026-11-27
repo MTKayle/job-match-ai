@@ -2161,15 +2161,15 @@ export default function AdminDashboardPage() {
         )}
 
         {activeTab === "revenue" && (
-          <AdminRevenueTab isVi={isVi} onNotify={(msg) => setActionMessage(msg)} />
+          <AdminRevenueTab isVi={isVi} onNotify={setActionMessage} />
         )}
 
         {activeTab === "ai-cost" && (
-          <AdminAiCostTab isVi={isVi} onNotify={(msg) => setActionMessage(msg)} />
+          <AdminAiCostTab isVi={isVi} onNotify={setActionMessage} />
         )}
 
         {activeTab === "transactions" && (
-          <AdminTransactionsTab isVi={isVi} onNotify={(msg) => setActionMessage(msg)} />
+          <AdminTransactionsTab isVi={isVi} onNotify={setActionMessage} />
         )}
         </main>
       </div>

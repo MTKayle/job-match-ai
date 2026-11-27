@@ -22,10 +22,11 @@ class Settings(BaseSettings):
     java_core_url: str = "http://localhost:8180"
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_cv_extraction_model: str = "gemini-3.6-flash"
     gemini_fallback_models: list[str] = [
-        "gemini-3.8-flash",
-        "gemini-3.6-flash",
         "gemini-3.1-flash-lite",
+        "gemini-3.6-flash",
+        "gemini-3.8-flash",
     ]
     gemini_max_retries: int = 3
     gemini_retry_delay: float = 1.5
@@ -60,6 +61,7 @@ class Settings(BaseSettings):
     kafka_topic_job_events: str = "jobmatch.job-events"
     kafka_topic_cv_events: str = "jobmatch.cv-events"
     kafka_topic_application_events: str = "jobmatch.application-events"
+    kafka_topic_ai_usage_events: str = "jobmatch.ai-usage-events"
     # Max candidates to scan for 2-way recommendation refresh after a job event (when enabled)
     kafka_reco_refresh_limit: int = 100
 

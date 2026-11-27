@@ -30,6 +30,10 @@ _TRANSIENT_KEYWORDS = (
     "rate limit",
     "DeadlineExceeded",
     "504",
+    "timeout",
+    "timed out",
+    "ReadTimeout",
+    "ConnectTimeout",
 )
 
 _MODEL_UNAVAILABLE_KEYWORDS = (
@@ -73,9 +77,14 @@ class GeminiAIProvider(AIProvider):
         self.embedding_model = embedding_model or settings.gemini_embedding_model
         self.max_retries = getattr(settings, "gemini_max_retries", 3)
         self.retry_delay = getattr(settings, "gemini_retry_delay", 1.5)
+        timeout_secs = float(getattr(settings, "gemini_timeout_seconds", 30.0) or 30.0)
+        timeout_ms = int(max(5.0, timeout_secs) * 1000)
 
         if self.api_key:
-            self.client: genai.Client | None = genai.Client(api_key=self.api_key)
+            self.client: genai.Client | None = genai.Client(
+                api_key=self.api_key,
+                http_options=types.HttpOptions(timeout=timeout_ms),
+            )
         else:
             self.client = None
             logger.warning(

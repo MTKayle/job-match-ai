@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback, useRef } from "react";
+import React, { useEffect, useState, useCallback, useRef, useId } from "react";
 import {
   Cpu,
   Coins,
@@ -12,6 +12,7 @@ import {
   Layers,
   Edit3,
   X,
+  Info,
 } from "lucide-react";
 import {
   AdminAiCostAnalyticsResponse,
@@ -20,6 +21,8 @@ import {
   getAdminAiCostsApi,
   updateAdminModelPricingApi,
 } from "@/lib/api/adminBilling";
+import { useDialogLightDismiss } from "@/lib/hooks/useDialogLightDismiss";
+import AdminInteractiveChart from "./AdminInteractiveChart";
 
 interface AdminAiCostTabProps {
   isVi: boolean;
@@ -35,7 +38,12 @@ const formatDuration = (secs: number) => {
   return m > 0 ? `${m}m ${s}s` : `${s}s`;
 };
 
-const toUsdPer1M = (micro: number) => `$${(micro / 1_000_000).toFixed(2)}`;
+const toUsdPer1M = (micro: number) => {
+  const val = micro / 1_000_000;
+  const fixed4 = val.toFixed(4).replace(/0+$/, "");
+  const [whole, frac = ""] = fixed4.split(".");
+  return `$${whole}.${frac.padEnd(2, "0")}`;
+};
 
 const FEATURE_LABELS: Record<string, string> = {
   CV_EXTRACTION: "Trích xuất CV (PDF -> JSON)",
@@ -49,9 +57,11 @@ const FEATURE_LABELS: Record<string, string> = {
   INTERVIEW_STT: "Nhận diện giọng nói Realtime (STT)",
   INTERVIEW_CASCADED_LLM: "Phỏng vấn Cascaded LLM",
   INTERVIEW_EVALUATION: "Chấm điểm & Báo cáo Phỏng vấn",
+  INTERVIEW_LLM: "Phỏng vấn AI (Tổng quát)",
   AI_ASSISTANT: "Trợ lý Chat AI",
   AI_JD_GEN: "Tạo Mô tả công việc (JD)",
   AI_CV_OPT: "Tối ưu tóm tắt CV",
+  AI_BACKGROUND: "Tác vụ nền AI",
 };
 
 export default function AdminAiCostTab({ isVi, onNotify }: AdminAiCostTabProps) {
@@ -59,9 +69,16 @@ export default function AdminAiCostTab({ isVi, onNotify }: AdminAiCostTabProps) 
   const [metric, setMetric] = useState<"cost" | "tokens" | "calls">("cost");
   const [data, setData] = useState<AdminAiCostAnalyticsResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
-  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [hoveredFeature, setHoveredFeature] = useState<string | null>(null);
+  const [hoveredModel, setHoveredModel] = useState<string | null>(null);
 
   const pricingDialogRef = useRef<HTMLDialogElement | null>(null);
+  const pricingTitleId = useId();
+  const onNotifyRef = useRef(onNotify);
+  useEffect(() => {
+    onNotifyRef.current = onNotify;
+  }, [onNotify]);
+
   const [editingPricing, setEditingPricing] = useState<ModelPricingItem | null>(null);
   const [savingPricing, setSavingPricing] = useState<boolean>(false);
   const [priceForm, setPriceForm] = useState({
@@ -73,24 +90,33 @@ export default function AdminAiCostTab({ isVi, onNotify }: AdminAiCostTabProps) 
     notes: "",
   });
 
-  const loadData = useCallback(
-    async (range: number) => {
-      setLoading(true);
-      try {
-        const res = await getAdminAiCostsApi(range);
-        setData(res);
-      } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : "Failed to load AI cost analytics";
-        onNotify?.({ type: "error", text: message });
-      } finally {
-        setLoading(false);
-      }
-    },
-    [onNotify]
-  );
+  const clearEditingPricing = useCallback(() => setEditingPricing(null), []);
+  useDialogLightDismiss(pricingDialogRef, clearEditingPricing);
+
+  const loadData = useCallback(async (range: number) => {
+    setLoading(true);
+    try {
+      const res = await getAdminAiCostsApi(range);
+      setData(res);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Failed to load AI cost analytics";
+      onNotifyRef.current?.({ type: "error", text: message });
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    loadData(days);
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) {
+        return loadData(days);
+      }
+      return undefined;
+    });
+    return () => {
+      active = false;
+    };
   }, [days, loadData]);
 
   const openEditPricing = (item: ModelPricingItem) => {
@@ -138,15 +164,43 @@ export default function AdminAiCostTab({ isVi, onNotify }: AdminAiCostTabProps) 
   };
 
   const trend: DailyAiCostPoint[] = data?.dailyTrend ?? [];
-  const getMetricValue = (pt: DailyAiCostPoint) => {
-    if (metric === "tokens") return pt.inputTokens + pt.outputTokens + pt.thoughtsTokens;
-    if (metric === "calls") return pt.calls;
-    return pt.costVnd;
-  };
-  const maxVal = Math.max(1, ...trend.map(getMetricValue));
-  const chartHeight = 210;
-  const chartWidth = Math.max(640, trend.length * 26);
-  const hovered = hoveredIdx !== null && trend[hoveredIdx] ? trend[hoveredIdx] : null;
+  const activeSeries =
+    metric === "cost"
+      ? [
+          {
+            key: "cost",
+            label: isVi ? "Chi phí AI (₫)" : "Cost (₫)",
+            color: "#f59e0b",
+            gradientTo: "#d97706",
+            getValue: (pt: DailyAiCostPoint) => pt.costVnd,
+            formatValue: (val: number) => formatVnd(val),
+            getSubtext: (pt: DailyAiCostPoint) => `$${pt.costUsd.toFixed(4)} • ${pt.calls} logs`,
+          },
+        ]
+      : metric === "tokens"
+      ? [
+          {
+            key: "tokens",
+            label: isVi ? "Tổng Tokens" : "Total Tokens",
+            color: "#4f46e5",
+            gradientTo: "#4338ca",
+            getValue: (pt: DailyAiCostPoint) => pt.inputTokens + pt.outputTokens + pt.thoughtsTokens,
+            formatValue: (val: number) => `${val.toLocaleString("vi-VN")} tok`,
+            getSubtext: (pt: DailyAiCostPoint) =>
+              `In ${pt.inputTokens.toLocaleString("vi-VN")} / Out ${pt.outputTokens.toLocaleString("vi-VN")}`,
+          },
+        ]
+      : [
+          {
+            key: "calls",
+            label: isVi ? "Lượt gọi AI" : "AI Requests",
+            color: "#059669",
+            gradientTo: "#047857",
+            getValue: (pt: DailyAiCostPoint) => pt.calls,
+            formatValue: (val: number) => `${val.toLocaleString("vi-VN")} logs`,
+            getSubtext: (pt: DailyAiCostPoint) => formatVnd(pt.costVnd),
+          },
+        ];
 
   return (
     <div className="space-y-6">
@@ -198,6 +252,28 @@ export default function AdminAiCostTab({ isVi, onNotify }: AdminAiCostTabProps) 
         </div>
       </div>
 
+      {/* Reconciliation Note with Google AI Studio */}
+      <div className="rounded-2xl border border-indigo-200/80 bg-indigo-50/60 px-4 py-3 text-xs text-indigo-950 flex items-start gap-2.5">
+        <Info className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
+        <div className="leading-relaxed">
+          {isVi ? (
+            <>
+              <span className="font-bold">Lưu ý đối chiếu Google AI Studio:</span>{" "}
+              (1) Cột <code className="px-1 py-0.5 rounded bg-white/80 font-mono text-[11px]">Total output tokens</code> trên AI Studio ={" "}
+              <strong>Text Out + Thinking</strong>;{" "}
+              (2) Tác vụ Embedding gộp nhiều section vào 1 bản ghi DB (xem nhãn{" "}
+              <code className="px-1 py-0.5 rounded bg-white/80 font-mono text-[11px]">gộp X calls</code> ở bảng nhật ký);{" "}
+              (3) AI Studio đếm cả lượt lỗi/retry, còn hệ thống chỉ tính chi phí lượt thành công.
+            </>
+          ) : (
+            <>
+              <span className="font-bold">Google AI Studio comparison note:</span>{" "}
+              AI Studio sums Output + Thinking tokens together, includes failed/retried requests, while JobMatch merges section embeddings per job/CV into 1 DB row (<code className="px-1 py-0.5 rounded bg-white/80 font-mono text-[11px]">merged X calls</code>).
+            </>
+          )}
+        </div>
+      </div>
+
       {/* 4 KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <div className="bg-white rounded-3xl p-5 border border-zinc-200/90 shadow-2xs">
@@ -227,9 +303,18 @@ export default function AdminAiCostTab({ isVi, onNotify }: AdminAiCostTabProps) 
             {(data?.totalTokens ?? 0).toLocaleString("vi-VN")}
           </div>
           <div className="mt-1.5 text-[11px] text-zinc-500">
-            In: <strong className="text-zinc-800">{(data?.totalInputTokens ?? 0).toLocaleString("vi-VN")}</strong> • Out:{" "}
-            <strong className="text-zinc-800">{(data?.totalOutputTokens ?? 0).toLocaleString("vi-VN")}</strong> • Think:{" "}
-            <strong className="text-indigo-700">{(data?.totalThoughtsTokens ?? 0).toLocaleString("vi-VN")}</strong>
+            In: <strong className="text-zinc-800">{(data?.totalInputTokens ?? 0).toLocaleString("vi-VN")}</strong> •{" "}
+            Out+Think:{" "}
+            <strong className="text-indigo-700">
+              {((data?.totalOutputTokens ?? 0) + (data?.totalThoughtsTokens ?? 0)).toLocaleString("vi-VN")}
+            </strong>
+            {(data?.totalThoughtsTokens ?? 0) > 0 && (
+              <span className="text-zinc-400">
+                {" "}
+                ({(data?.totalOutputTokens ?? 0).toLocaleString("vi-VN")} +{" "}
+                {(data?.totalThoughtsTokens ?? 0).toLocaleString("vi-VN")})
+              </span>
+            )}
           </div>
         </div>
 
@@ -251,7 +336,7 @@ export default function AdminAiCostTab({ isVi, onNotify }: AdminAiCostTabProps) 
 
         <div className="bg-white rounded-3xl p-5 border border-zinc-200/90 shadow-2xs">
           <div className="flex items-center justify-between text-xs font-semibold text-zinc-500">
-            <span>{isVi ? "LƯỢT GỌI & CẢNH BÁO BIÊN" : "CALLS & MARGIN ALERTS"}</span>
+            <span>{isVi ? "BẢN GHI & CẢNH BÁO BIÊN" : "LOGS & MARGIN ALERTS"}</span>
             <span
               className={`p-2 rounded-xl ${
                 (data?.negativeMarginUsersCount ?? 0) > 0
@@ -264,7 +349,7 @@ export default function AdminAiCostTab({ isVi, onNotify }: AdminAiCostTabProps) 
           </div>
           <div className="mt-2 text-2xl font-black text-zinc-900">
             {(data?.totalRequests ?? 0).toLocaleString("vi-VN")}{" "}
-            <span className="text-xs font-semibold text-zinc-500">logs</span>
+            <span className="text-xs font-semibold text-zinc-500">{isVi ? "bản ghi" : "logs"}</span>
           </div>
           <div className="mt-1.5 text-xs text-zinc-500 flex items-center justify-between">
             <span>TB: {formatVnd(data?.avgCostVndPerCall ?? 0)}/log</span>
@@ -278,22 +363,36 @@ export default function AdminAiCostTab({ isVi, onNotify }: AdminAiCostTabProps) 
         </div>
       </div>
 
-      {/* Daily Trend Interactive SVG */}
-      <div className="bg-white rounded-3xl p-5 sm:p-6 border border-zinc-200/90 shadow-2xs">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div>
-            <h3 className="text-sm font-extrabold text-zinc-900">
-              {isVi ? "Xu hướng tiêu thụ Gemini AI theo ngày" : "Daily AI Consumption Trend"}
-            </h3>
-            <p className="text-xs text-zinc-500">
-              {hovered
-                ? `${hovered.date} • ${hovered.calls} logs • ${(hovered.inputTokens + hovered.outputTokens + hovered.thoughtsTokens).toLocaleString("vi-VN")} tokens • $${hovered.costUsd.toFixed(4)} (${formatVnd(hovered.costVnd)})`
-                : isVi
-                ? "Chuyển đổi chế độ xem giữa Chi phí VNĐ, Tổng Tokens và Số lượt gọi"
-                : "Toggle between Cost VND, Token volume, and Request count"}
-            </p>
-          </div>
-          <div className="inline-flex rounded-xl bg-zinc-100 p-1">
+      {/* Daily Trend Interactive Chart (Bar / Line Switchable) */}
+      <AdminInteractiveChart<DailyAiCostPoint>
+        title={isVi ? "Xu hướng tiêu thụ Gemini AI theo ngày" : "Daily AI Consumption Trend"}
+        subtitle={
+          isVi
+            ? "Chuyển đổi biểu đồ Đường / Cột & chỉ số Chi phí, Tokens, Lượt gọi • Di chuột để xem chi tiết"
+            : "Switch Line / Bar view and metric mode • Hover points to inspect detailed usage"
+        }
+        emptyText={isVi ? "Chưa có dữ liệu tiêu thụ AI trong khoảng thời gian này" : "No AI usage trend data"}
+        data={trend}
+        getDateLabel={(pt) => pt.date}
+        defaultMode="line"
+        isVi={isVi}
+        ariaLabel={isVi ? "Biểu đồ chi phí và token AI theo ngày" : "Daily AI usage chart"}
+        series={activeSeries}
+        formatYAxis={(val) => {
+          if (metric === "calls") return String(Math.round(val));
+          if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
+          if (val >= 1000) return `${Math.round(val / 1000)}k`;
+          return metric === "cost" ? `${Math.round(val)}₫` : String(Math.round(val));
+        }}
+        getTooltipFooter={(pt) =>
+          `In: ${pt.inputTokens.toLocaleString("vi-VN")} • Out: ${pt.outputTokens.toLocaleString("vi-VN")}${
+            pt.thoughtsTokens > 0
+              ? ` (+${pt.thoughtsTokens.toLocaleString("vi-VN")} Think = ${(pt.outputTokens + pt.thoughtsTokens).toLocaleString("vi-VN")})`
+              : ""
+          }${pt.audioTokens > 0 ? ` • Audio: ${pt.audioTokens.toLocaleString("vi-VN")}` : ""}`
+        }
+        rightSlot={
+          <div className="inline-flex rounded-xl bg-zinc-100 p-1 border border-zinc-200/70">
             {[
               { id: "cost" as const, label: isVi ? "Chi phí (₫)" : "Cost (₫)" },
               { id: "tokens" as const, label: "Tokens" },
@@ -303,71 +402,17 @@ export default function AdminAiCostTab({ isVi, onNotify }: AdminAiCostTabProps) 
                 key={m.id}
                 type="button"
                 onClick={() => setMetric(m.id)}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition ${
-                  metric === m.id ? "bg-white text-zinc-900 shadow-2xs" : "text-zinc-500"
+                aria-pressed={metric === m.id}
+                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer active:scale-95 ${
+                  metric === m.id ? "bg-white text-zinc-900 shadow-2xs" : "text-zinc-500 hover:text-zinc-800"
                 }`}
               >
                 {m.label}
               </button>
             ))}
           </div>
-        </div>
-
-        <div className="overflow-x-auto pb-2">
-          <svg
-            viewBox={`0 0 ${chartWidth} ${chartHeight + 34}`}
-            className="w-full min-w-[600px] h-60 select-none"
-            role="img"
-            aria-label={isVi ? "Biểu đồ chi phí và token AI theo ngày" : "Daily AI usage chart"}
-          >
-            {[0, 0.5, 1].map((ratio) => {
-              const y = chartHeight - ratio * (chartHeight - 20);
-              return (
-                <line key={ratio} x1={0} y1={y} x2={chartWidth} y2={y} stroke="#f4f4f5" strokeWidth="1" />
-              );
-            })}
-            {trend.map((pt, idx) => {
-              const slotW = chartWidth / Math.max(1, trend.length);
-              const barW = Math.max(6, Math.min(20, slotW * 0.55));
-              const cx = idx * slotW + slotW / 2;
-              const val = getMetricValue(pt);
-              const h = val > 0 ? Math.max(4, (val / maxVal) * (chartHeight - 24)) : 0;
-              const color = metric === "cost" ? "#f59e0b" : metric === "tokens" ? "#4f46e5" : "#059669";
-              const showLabel =
-                trend.length <= 12 || idx === 0 || idx === trend.length - 1 || idx % Math.ceil(trend.length / 8) === 0;
-              return (
-                <g
-                  key={pt.date}
-                  onMouseEnter={() => setHoveredIdx(idx)}
-                  onMouseLeave={() => setHoveredIdx(null)}
-                  className="cursor-pointer"
-                >
-                  <rect
-                    x={idx * slotW}
-                    y={0}
-                    width={slotW}
-                    height={chartHeight + 24}
-                    fill={hoveredIdx === idx ? "rgba(244,244,245,0.75)" : "transparent"}
-                  />
-                  <rect
-                    x={cx - barW / 2}
-                    y={chartHeight - h}
-                    width={barW}
-                    height={h}
-                    rx={4}
-                    fill={color}
-                  />
-                  {showLabel && (
-                    <text x={cx} y={chartHeight + 18} textAnchor="middle" fontSize="10" fill="#71717a">
-                      {pt.date.slice(5)}
-                    </text>
-                  )}
-                </g>
-              );
-            })}
-          </svg>
-        </div>
-      </div>
+        }
+      />
 
       {/* Feature Breakdown + Model Breakdown */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -378,7 +423,7 @@ export default function AdminAiCostTab({ isVi, onNotify }: AdminAiCostTabProps) 
                 {isVi ? "Phân bổ chi phí theo Tính năng (kể cả Upload CV, JD & Embedding)" : "Cost Breakdown by Feature"}
               </h3>
               <p className="text-xs text-zinc-500">
-                {isVi ? "Tính năng nào tiêu thụ nhiều token & tiền nhất" : "Token & cost distribution across features"}
+                {isVi ? "Di chuột vào từng tính năng để xem chi tiết token & thời lượng" : "Hover a feature to inspect tokens & duration"}
               </p>
             </div>
             <Layers className="w-4 h-4 text-zinc-400" />
@@ -390,33 +435,59 @@ export default function AdminAiCostTab({ isVi, onNotify }: AdminAiCostTabProps) 
             </div>
           ) : (
             <div className="space-y-3">
-              {(data?.featureBreakdown ?? []).map((f) => (
-                <div key={f.featureKey} className="p-3.5 rounded-2xl bg-zinc-50/70 border border-zinc-100">
-                  <div className="flex items-center justify-between text-xs mb-1.5">
-                    <span className="font-bold text-zinc-900">
-                      {FEATURE_LABELS[f.featureKey] || f.featureKey}
-                      <span className="ml-2 text-[10px] font-mono text-zinc-400">{f.featureKey}</span>
-                    </span>
-                    <span className="font-black text-amber-700">
-                      {formatVnd(f.costVnd)} (${f.costUsd.toFixed(4)})
-                    </span>
+              {(data?.featureBreakdown ?? []).map((f) => {
+                const isActive = hoveredFeature === f.featureKey;
+                return (
+                  <div
+                    key={f.featureKey}
+                    onMouseEnter={() => setHoveredFeature(f.featureKey)}
+                    onMouseLeave={() => setHoveredFeature(null)}
+                    className={`p-3.5 rounded-2xl border transition-all duration-150 cursor-pointer ${
+                      isActive
+                        ? "bg-amber-50/60 border-amber-300 shadow-xs scale-[1.01]"
+                        : "bg-zinc-50/70 border-zinc-100 hover:bg-zinc-100/60"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-xs mb-1.5">
+                      <span className="font-bold text-zinc-900">
+                        {FEATURE_LABELS[f.featureKey] || f.featureKey}
+                        <span className="ml-2 text-[10px] font-mono text-zinc-400">{f.featureKey}</span>
+                      </span>
+                      <span className="font-black text-amber-700">
+                        {formatVnd(f.costVnd)} (${f.costUsd.toFixed(4)})
+                      </span>
+                    </div>
+                    <div className="h-2 rounded-full bg-zinc-200/70 overflow-hidden mb-2">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-amber-400 to-amber-600 transition-all duration-300 ease-out"
+                        style={{ width: `${Math.max(3, f.sharePct)}%` }}
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between text-[11px] text-zinc-500">
+                      <span>
+                        {f.calls} logs • {(f.inputTokens + f.outputTokens + f.thoughtsTokens).toLocaleString("vi-VN")} tok
+                        {f.audioTokens > 0 ? ` (Audio: ${f.audioTokens.toLocaleString("vi-VN")})` : ""}
+                        {f.durationSecs > 0 ? ` • ${formatDuration(f.durationSecs)}` : ""}
+                      </span>
+                      <span className="font-bold text-zinc-700">{f.sharePct}%</span>
+                    </div>
+                    {isActive && (
+                      <div className="mt-2 pt-2 border-t border-amber-200/70 text-[11px] font-mono text-amber-950 flex flex-wrap gap-x-3 gap-y-1">
+                        <span>In: {f.inputTokens.toLocaleString("vi-VN")}</span>
+                        <span>Out: {f.outputTokens.toLocaleString("vi-VN")}</span>
+                        {f.thoughtsTokens > 0 && (
+                          <span>
+                            Think: {f.thoughtsTokens.toLocaleString("vi-VN")} (Out+Think:{" "}
+                            {(f.outputTokens + f.thoughtsTokens).toLocaleString("vi-VN")})
+                          </span>
+                        )}
+                        {f.audioTokens > 0 && <span>Audio: {f.audioTokens.toLocaleString("vi-VN")}</span>}
+                        {f.durationSecs > 0 && <span>Voice: {formatDuration(f.durationSecs)}</span>}
+                      </div>
+                    )}
                   </div>
-                  <div className="h-2 rounded-full bg-zinc-200/70 overflow-hidden mb-2">
-                    <div
-                      className="h-full rounded-full bg-amber-500"
-                      style={{ width: `${Math.max(3, f.sharePct)}%` }}
-                    />
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between text-[11px] text-zinc-500">
-                    <span>
-                      {f.calls} logs • {(f.inputTokens + f.outputTokens + f.thoughtsTokens).toLocaleString("vi-VN")} tok
-                      {f.audioTokens > 0 ? ` (Audio: ${f.audioTokens.toLocaleString("vi-VN")})` : ""}
-                      {f.durationSecs > 0 ? ` • ${formatDuration(f.durationSecs)}` : ""}
-                    </span>
-                    <span className="font-bold text-zinc-700">{f.sharePct}%</span>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -428,7 +499,7 @@ export default function AdminAiCostTab({ isVi, onNotify }: AdminAiCostTabProps) 
                 {isVi ? "Phân bổ theo Model Gemini" : "Cost Breakdown by Model"}
               </h3>
               <p className="text-xs text-zinc-500">
-                {isVi ? "Bao gồm Flash-Lite, Live 3.8, Transcribe 3.5 & Embedding-001" : "Breakdown per active Gemini model"}
+                {isVi ? "Di chuột vào từng model để xem chi tiết cached & reasoning tokens" : "Hover a model for cached & thinking detail"}
               </p>
             </div>
             <BarChart3 className="w-4 h-4 text-zinc-400" />
@@ -440,30 +511,50 @@ export default function AdminAiCostTab({ isVi, onNotify }: AdminAiCostTabProps) 
             </div>
           ) : (
             <div className="space-y-3">
-              {(data?.modelBreakdown ?? []).map((m) => (
-                <div key={m.modelId} className="p-3.5 rounded-2xl bg-zinc-50/70 border border-zinc-100">
-                  <div className="flex items-center justify-between text-xs mb-1.5">
-                    <span className="font-mono font-bold text-zinc-900">{m.modelId}</span>
-                    <span className="font-black text-indigo-700">
-                      {formatVnd(m.costVnd)} (${m.costUsd.toFixed(4)})
-                    </span>
+              {(data?.modelBreakdown ?? []).map((m) => {
+                const isActive = hoveredModel === m.modelId;
+                return (
+                  <div
+                    key={m.modelId}
+                    onMouseEnter={() => setHoveredModel(m.modelId)}
+                    onMouseLeave={() => setHoveredModel(null)}
+                    className={`p-3.5 rounded-2xl border transition-all duration-150 cursor-pointer ${
+                      isActive
+                        ? "bg-indigo-50/60 border-indigo-300 shadow-xs scale-[1.01]"
+                        : "bg-zinc-50/70 border-zinc-100 hover:bg-zinc-100/60"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-xs mb-1.5">
+                      <span className="font-mono font-bold text-zinc-900">{m.modelId}</span>
+                      <span className="font-black text-indigo-700">
+                        {formatVnd(m.costVnd)} (${m.costUsd.toFixed(4)})
+                      </span>
+                    </div>
+                    <div className="h-2 rounded-full bg-zinc-200/70 overflow-hidden mb-2">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-indigo-700 transition-all duration-300 ease-out"
+                        style={{ width: `${Math.max(3, m.sharePct)}%` }}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] text-zinc-500">
+                      <span>
+                        {m.calls} logs • {m.totalTokens.toLocaleString("vi-VN")} tok
+                        {m.thoughtsTokens > 0 ? ` • Think: ${m.thoughtsTokens.toLocaleString("vi-VN")}` : ""}
+                        {m.durationSecs > 0 ? ` • ${formatDuration(m.durationSecs)}` : ""}
+                      </span>
+                      <span className="font-bold text-zinc-700">{m.sharePct}%</span>
+                    </div>
+                    {isActive && (
+                      <div className="mt-2 pt-2 border-t border-indigo-200/70 text-[11px] font-mono text-indigo-950 flex flex-wrap gap-x-3 gap-y-1">
+                        <span>Total: {m.totalTokens.toLocaleString("vi-VN")}</span>
+                        <span>Cached: {m.cachedTokens.toLocaleString("vi-VN")}</span>
+                        {m.audioTokens > 0 && <span>Audio: {m.audioTokens.toLocaleString("vi-VN")}</span>}
+                        {m.durationSecs > 0 && <span>Voice: {formatDuration(m.durationSecs)}</span>}
+                      </div>
+                    )}
                   </div>
-                  <div className="h-2 rounded-full bg-zinc-200/70 overflow-hidden mb-2">
-                    <div
-                      className="h-full rounded-full bg-indigo-600"
-                      style={{ width: `${Math.max(3, m.sharePct)}%` }}
-                    />
-                  </div>
-                  <div className="flex items-center justify-between text-[11px] text-zinc-500">
-                    <span>
-                      {m.calls} logs • {m.totalTokens.toLocaleString("vi-VN")} tok
-                      {m.thoughtsTokens > 0 ? ` • Think: ${m.thoughtsTokens.toLocaleString("vi-VN")}` : ""}
-                      {m.durationSecs > 0 ? ` • ${formatDuration(m.durationSecs)}` : ""}
-                    </span>
-                    <span className="font-bold text-zinc-700">{m.sharePct}%</span>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -491,16 +582,19 @@ export default function AdminAiCostTab({ isVi, onNotify }: AdminAiCostTabProps) 
           className="admin-table-wrapper rounded-2xl border border-zinc-200"
         >
           <table className="admin-responsive-table text-left text-xs">
+            <caption className="sr-only">
+              {isVi ? "Bảng Đơn giá Cấu hình theo Model" : "Configurable Model Pricing Catalog"}
+            </caption>
             <thead className="bg-zinc-50 text-[11px] font-bold uppercase tracking-wider text-zinc-500 border-b border-zinc-200">
               <tr>
-                <th className="px-4 py-3">Model ID</th>
-                <th className="px-4 py-3">Modality</th>
-                <th className="px-4 py-3 text-right">Text In / 1M</th>
-                <th className="px-4 py-3 text-right">Text Out / 1M</th>
-                <th className="px-4 py-3 text-right">Audio In / 1M</th>
-                <th className="px-4 py-3 text-right">Audio Out / 1M</th>
-                <th className="px-4 py-3 text-right">Cache Read / 1M</th>
-                <th className="px-4 py-3 text-right">{isVi ? "Thao tác" : "Edit"}</th>
+                <th scope="col" className="px-4 py-3">Model ID</th>
+                <th scope="col" className="px-4 py-3">Modality</th>
+                <th scope="col" className="px-4 py-3 text-right">Text In / 1M</th>
+                <th scope="col" className="px-4 py-3 text-right">Text Out / 1M</th>
+                <th scope="col" className="px-4 py-3 text-right">Audio In / 1M</th>
+                <th scope="col" className="px-4 py-3 text-right">Audio Out / 1M</th>
+                <th scope="col" className="px-4 py-3 text-right">Cache Read / 1M</th>
+                <th scope="col" className="px-4 py-3 text-right">{isVi ? "Thao tác" : "Edit"}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100">
@@ -534,6 +628,7 @@ export default function AdminAiCostTab({ isVi, onNotify }: AdminAiCostTabProps) 
                     <button
                       type="button"
                       onClick={() => openEditPricing(p)}
+                      aria-label={isVi ? `Chỉnh giá ${p.modelId}` : `Edit ${p.modelId}`}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-[11px] font-bold transition"
                     >
                       <Edit3 className="w-3.5 h-3.5" />
@@ -574,16 +669,19 @@ export default function AdminAiCostTab({ isVi, onNotify }: AdminAiCostTabProps) 
             className="admin-table-wrapper rounded-2xl border border-zinc-200"
           >
             <table className="admin-responsive-table text-left text-xs">
+              <caption className="sr-only">
+                {isVi ? "Top Người dùng tiêu thụ AI và Cảnh báo Lỗ biên" : "Top AI Consumers"}
+              </caption>
               <thead className="bg-zinc-50 text-[11px] font-bold uppercase tracking-wider text-zinc-500 border-b border-zinc-200">
                 <tr>
-                  <th className="px-4 py-3">{isVi ? "Người dùng" : "User"}</th>
-                  <th className="px-4 py-3">{isVi ? "Gói" : "Plan"}</th>
-                  <th className="px-4 py-3 text-right">Calls</th>
-                  <th className="px-4 py-3 text-right">Tokens</th>
-                  <th className="px-4 py-3 text-right">Audio</th>
-                  <th className="px-4 py-3 text-right">{isVi ? "Chi phí AI" : "AI Burn"}</th>
-                  <th className="px-4 py-3 text-right">{isVi ? "Đã thu" : "Paid"}</th>
-                  <th className="px-4 py-3 text-right">{isVi ? "Biên ròng" : "Net Margin"}</th>
+                  <th scope="col" className="px-4 py-3">{isVi ? "Người dùng" : "User"}</th>
+                  <th scope="col" className="px-4 py-3">{isVi ? "Gói" : "Plan"}</th>
+                  <th scope="col" className="px-4 py-3 text-right">Calls</th>
+                  <th scope="col" className="px-4 py-3 text-right">Tokens</th>
+                  <th scope="col" className="px-4 py-3 text-right">Audio</th>
+                  <th scope="col" className="px-4 py-3 text-right">{isVi ? "Chi phí AI" : "AI Burn"}</th>
+                  <th scope="col" className="px-4 py-3 text-right">{isVi ? "Đã thu" : "Paid"}</th>
+                  <th scope="col" className="px-4 py-3 text-right">{isVi ? "Biên ròng" : "Net Margin"}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
@@ -656,15 +754,18 @@ export default function AdminAiCostTab({ isVi, onNotify }: AdminAiCostTabProps) 
             className="admin-table-wrapper rounded-2xl border border-zinc-200"
           >
             <table className="admin-responsive-table text-left text-xs">
+              <caption className="sr-only">
+                {isVi ? "Nhật ký gọi Gemini AI gần nhất" : "Recent AI Invocations Log"}
+              </caption>
               <thead className="bg-zinc-50 text-[11px] font-bold uppercase tracking-wider text-zinc-500 border-b border-zinc-200">
                 <tr>
-                  <th className="px-4 py-3">{isVi ? "Thời gian" : "Time"}</th>
-                  <th className="px-4 py-3">{isVi ? "Người dùng" : "User"}</th>
-                  <th className="px-4 py-3">{isVi ? "Tính năng" : "Feature"}</th>
-                  <th className="px-4 py-3">Model / Nguồn</th>
-                  <th className="px-4 py-3 text-right">In / Out / Think</th>
-                  <th className="px-4 py-3 text-right">Audio Tok</th>
-                  <th className="px-4 py-3 text-right">{isVi ? "Chi phí" : "Cost"}</th>
+                  <th scope="col" className="px-4 py-3">{isVi ? "Thời gian" : "Time"}</th>
+                  <th scope="col" className="px-4 py-3">{isVi ? "Người dùng" : "User"}</th>
+                  <th scope="col" className="px-4 py-3">{isVi ? "Tính năng" : "Feature"}</th>
+                  <th scope="col" className="px-4 py-3">Model / Nguồn</th>
+                  <th scope="col" className="px-4 py-3 text-right">Input / Output (+Think)</th>
+                  <th scope="col" className="px-4 py-3 text-right">Audio Tok / Dur</th>
+                  <th scope="col" className="px-4 py-3 text-right">{isVi ? "Chi phí" : "Cost"}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
@@ -680,9 +781,16 @@ export default function AdminAiCostTab({ isVi, onNotify }: AdminAiCostTabProps) 
                       <div className="text-[11px] text-zinc-500 truncate max-w-[160px]">{l.userEmail || l.sessionRef || "—"}</div>
                     </td>
                     <td data-label={isVi ? "Tính năng" : "Feature"} className="px-4 py-3">
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700">
-                        {l.featureKey}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700">
+                          {l.featureKey}
+                        </span>
+                        {(l.callCount ?? 1) > 1 && (
+                          <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-zinc-100 text-zinc-600">
+                            {isVi ? `gộp ${l.callCount} calls` : `${l.callCount} calls`}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td data-label="Model / Source" className="px-4 py-3 font-mono text-[11px] text-zinc-600">
                       <div>{l.modelId}</div>
@@ -697,15 +805,32 @@ export default function AdminAiCostTab({ isVi, onNotify }: AdminAiCostTabProps) 
                       </span>
                     </td>
                     <td data-label="Tokens" className="px-4 py-3 text-right font-mono text-[11px]">
-                      {l.inputTokens.toLocaleString("vi-VN")} / {l.outputTokens.toLocaleString("vi-VN")}
-                      {l.thoughtsTokens > 0 ? ` / ${l.thoughtsTokens.toLocaleString("vi-VN")}` : ""}
+                      <div>
+                        <span className="font-semibold text-zinc-900">
+                          {l.inputTokens.toLocaleString("vi-VN")}
+                        </span>{" "}
+                        / {l.outputTokens.toLocaleString("vi-VN")}
+                        {l.thoughtsTokens > 0 ? ` (+${l.thoughtsTokens.toLocaleString("vi-VN")})` : ""}
+                      </div>
+                      {l.thoughtsTokens > 0 && (
+                        <div className="text-[10px] text-indigo-600">
+                          AI Studio Out: {(l.outputTokens + l.thoughtsTokens).toLocaleString("vi-VN")}
+                        </div>
+                      )}
                     </td>
                     <td data-label="Audio Tok" className="px-4 py-3 text-right font-mono text-[11px]">
-                      {l.audioInputTokens + l.audioOutputTokens > 0
-                        ? `${l.audioInputTokens} / ${l.audioOutputTokens}`
-                        : l.durationSecs > 0
-                        ? formatDuration(l.durationSecs)
-                        : "—"}
+                      {l.audioInputTokens + l.audioOutputTokens > 0 ? (
+                        <div>
+                          <div>{`${l.audioInputTokens.toLocaleString("vi-VN")} / ${l.audioOutputTokens.toLocaleString("vi-VN")}`}</div>
+                          {l.durationSecs > 0 && (
+                            <div className="text-[10px] text-zinc-400">{formatDuration(l.durationSecs)}</div>
+                          )}
+                        </div>
+                      ) : l.durationSecs > 0 ? (
+                        formatDuration(l.durationSecs)
+                      ) : (
+                        "—"
+                      )}
                     </td>
                     <td data-label={isVi ? "Chi phí" : "Cost"} className="px-4 py-3 text-right font-bold text-amber-700">
                       {formatVnd(l.costVnd)}
@@ -722,22 +847,23 @@ export default function AdminAiCostTab({ isVi, onNotify }: AdminAiCostTabProps) 
       {/* Native <dialog> for Model Pricing Update */}
       <dialog
         ref={pricingDialogRef}
-        closedby="any"
+        aria-labelledby={pricingTitleId}
+        {...({ closedby: "any" } as Record<string, string>)}
         onClose={() => setEditingPricing(null)}
         className="m-auto w-[min(94vw,520px)] rounded-3xl border border-zinc-200 bg-white p-0 shadow-2xl"
       >
         <form onSubmit={handleSavePricing} className="p-6 space-y-4 text-xs">
           <div className="flex items-center justify-between pb-3 border-b border-zinc-100">
             <div>
-              <h3 className="text-base font-black text-zinc-900">
+              <h1 id={pricingTitleId} className="text-base font-black text-zinc-900">
                 {isVi ? "Cập nhật đơn giá Model AI" : "Update AI Model Pricing"}
-              </h3>
+              </h1>
               <p className="font-mono text-zinc-500">{editingPricing?.modelId}</p>
             </div>
             <button
               type="button"
               onClick={() => pricingDialogRef.current?.close()}
-              aria-label={isVi ? "Đóng" : "Close"}
+              aria-label={isVi ? "Đóng hộp thoại giá AI" : "Close pricing dialog"}
               className="p-2 rounded-xl hover:bg-zinc-100 text-zinc-500"
             >
               <X className="w-4 h-4" />
@@ -748,8 +874,9 @@ export default function AdminAiCostTab({ isVi, onNotify }: AdminAiCostTabProps) 
             <label className="block">
               <span className="font-bold text-zinc-700">Text Input ($ / 1M tok)</span>
               <input
+                autoFocus
                 type="number"
-                step="0.001"
+                step="0.0001"
                 min="0"
                 required
                 value={priceForm.inputUsd}
@@ -761,7 +888,7 @@ export default function AdminAiCostTab({ isVi, onNotify }: AdminAiCostTabProps) 
               <span className="font-bold text-zinc-700">Text Output ($ / 1M tok)</span>
               <input
                 type="number"
-                step="0.001"
+                step="0.0001"
                 min="0"
                 required
                 value={priceForm.outputUsd}
@@ -773,7 +900,7 @@ export default function AdminAiCostTab({ isVi, onNotify }: AdminAiCostTabProps) 
               <span className="font-bold text-zinc-700">Audio Input ($ / 1M tok)</span>
               <input
                 type="number"
-                step="0.001"
+                step="0.0001"
                 min="0"
                 required
                 value={priceForm.audioInUsd}
@@ -785,7 +912,7 @@ export default function AdminAiCostTab({ isVi, onNotify }: AdminAiCostTabProps) 
               <span className="font-bold text-zinc-700">Audio Output ($ / 1M tok)</span>
               <input
                 type="number"
-                step="0.001"
+                step="0.0001"
                 min="0"
                 required
                 value={priceForm.audioOutUsd}
@@ -797,7 +924,7 @@ export default function AdminAiCostTab({ isVi, onNotify }: AdminAiCostTabProps) 
               <span className="font-bold text-zinc-700">Cache Read Input ($ / 1M tok)</span>
               <input
                 type="number"
-                step="0.001"
+                step="0.0001"
                 min="0"
                 required
                 value={priceForm.cachedUsd}

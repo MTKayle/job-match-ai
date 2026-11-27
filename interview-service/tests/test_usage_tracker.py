@@ -1,9 +1,29 @@
 from __future__ import annotations
 
+import asyncio
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
+from uuid import uuid4
 
-from app.services.usage_tracker import LiveSessionUsageAccumulator, extract_usage_metadata
+import pytest
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.core.config import settings
+from app.db.models import InterviewSession
+from app.services import usage_tracker
+from app.services.usage_tracker import (
+    LiveSessionUsageAccumulator,
+    _alive_key,
+    _buffer_turn_in_redis,
+    _buckets_key,
+    _meta_key,
+    extract_usage_metadata,
+    flush_session_to_kafka,
+    run_crash_recovery_once,
+    usage_scope,
+)
+from app.voice.base import SessionContext
 
 
 def _mock_live_usage(prompt_tok=900, resp_tok=420, thoughts_tok=60, audio_out_tok=380):
@@ -68,3 +88,255 @@ def test_live_accumulator_deduplicates_chunks_within_single_turn():
         assert dispatched[1]["inputTokens"] == 1450
         assert dispatched[1]["sessionRef"] == "11111111-1111-1111-1111-111111111111:t2"
         assert dispatched[1]["metadataJson"]["interrupted"] is True
+
+
+def test_session_context_accepts_candidate_and_job_ids():
+    cid = uuid4()
+    jid = uuid4()
+    ctx = SessionContext(session_id=uuid4(), candidate_id=cid, job_id=jid)
+    assert ctx.candidate_id == cid
+    assert ctx.job_id == jid
+
+
+async def _connect_local_redis_or_skip():
+    import redis.asyncio as aioredis
+
+    client = aioredis.from_url("redis://localhost:6379/0", decode_responses=True, socket_connect_timeout=1.0)
+    try:
+        await client.ping()
+    except Exception:
+        await client.aclose()
+        pytest.skip("Local Redis on localhost:6379 not running")
+    return client
+
+
+async def _cleanup_redis_session(redis_client, sid: str) -> None:
+    keys = [
+        _alive_key(sid),
+        _meta_key(sid),
+        _buckets_key(sid),
+    ]
+    async for k in redis_client.scan_iter(match=f"ai:iv:*:{sid}*"):
+        keys.append(k)
+    await redis_client.srem("ai:iv:active_sessions", sid)
+    if keys:
+        await redis_client.delete(*set(keys))
+
+
+@pytest.mark.asyncio
+async def test_redis_turn_buffer_atomic_lua_claim_and_single_kafka_settlement(monkeypatch):
+    redis_client = await _connect_local_redis_or_skip()
+    sid = str(uuid4())
+    cand_id = str(uuid4())
+    job_id = str(uuid4())
+    published: list[dict] = []
+
+    async def _fake_publish(envelope: dict, *, partition_key: str) -> bool:
+        published.append({"envelope": envelope, "key": partition_key})
+        return True
+
+    monkeypatch.setattr(settings, "redis_url", "redis://localhost:6379/0")
+    monkeypatch.setattr(settings, "kafka_bootstrap_servers", "localhost:9092")
+    monkeypatch.setattr(usage_tracker, "_redis_client", redis_client)
+    monkeypatch.setattr(usage_tracker, "_redis_loop_id", id(asyncio.get_running_loop()))
+
+    try:
+        with patch("app.services.usage_tracker._publish_kafka_envelope", side_effect=_fake_publish):
+            # Buffer 2 S2S turns + 1 STT turn + 1 Evaluation turn into Redis
+            await _buffer_turn_in_redis(
+                sid,
+                {
+                    "featureKey": "INTERVIEW_S2S",
+                    "modelId": "gemini-3.8-live",
+                    "tokenSource": "EXACT",
+                    "candidateId": cand_id,
+                    "jobId": job_id,
+                    "inputTokens": 500,
+                    "outputTokens": 200,
+                    "audioOutputTokens": 180,
+                    "durationSecs": 4,
+                },
+            )
+            await _buffer_turn_in_redis(
+                sid,
+                {
+                    "featureKey": "INTERVIEW_S2S",
+                    "modelId": "gemini-3.8-live",
+                    "tokenSource": "EXACT",
+                    "candidateId": cand_id,
+                    "jobId": job_id,
+                    "inputTokens": 700,
+                    "outputTokens": 300,
+                    "audioOutputTokens": 260,
+                    "durationSecs": 6,
+                },
+            )
+            await _buffer_turn_in_redis(
+                sid,
+                {
+                    "featureKey": "INTERVIEW_STT",
+                    "modelId": "gemini-3.5-transcribe-live",
+                    "tokenSource": "ESTIMATED",
+                    "candidateId": cand_id,
+                    "jobId": job_id,
+                    "inputTokens": 250,
+                    "outputTokens": 30,
+                    "audioInputTokens": 250,
+                    "durationSecs": 10,
+                },
+            )
+            async with usage_scope(
+                "INTERVIEW_EVALUATION",
+                candidate_id=cand_id,
+                job_id=job_id,
+                session_id=sid,
+                session_ref=f"{sid}:eval",
+            ) as scope:
+                scope.entries.append(
+                    {
+                        "featureKey": "INTERVIEW_EVALUATION",
+                        "modelId": "gemini-3.5-flash-lite",
+                        "tokenSource": "EXACT",
+                        "candidateId": cand_id,
+                        "jobId": job_id,
+                        "sessionRef": f"{sid}:eval",
+                        "inputTokens": 1200,
+                        "outputTokens": 450,
+                    }
+                )
+
+            # Concurrent double-flush: only ONE wins Lua claim -> 1 Kafka event total!
+            res1, res2 = await asyncio.gather(
+                flush_session_to_kafka(sid, reason="complete_session"),
+                flush_session_to_kafka(sid, reason="close_session"),
+            )
+            assert (res1, res2) in ((True, False), (False, True))
+            assert len(published) == 1
+            env = published[0]["envelope"]
+            assert published[0]["key"] == sid
+            assert env["source"] == "interview-service"
+            by_feat = {it["featureKey"]: it for it in env["items"]}
+            assert set(by_feat.keys()) == {"INTERVIEW_S2S", "INTERVIEW_STT", "INTERVIEW_EVALUATION"}
+            assert by_feat["INTERVIEW_S2S"]["inputTokens"] == 1200
+            assert by_feat["INTERVIEW_S2S"]["outputTokens"] == 500
+            assert by_feat["INTERVIEW_S2S"]["audioOutputTokens"] == 440
+            assert by_feat["INTERVIEW_S2S"]["durationSecs"] == 10
+            assert by_feat["INTERVIEW_S2S"]["metadataJson"]["turnCount"] == 2
+            assert by_feat["INTERVIEW_STT"]["inputTokens"] == 250
+            assert by_feat["INTERVIEW_EVALUATION"]["outputTokens"] == 450
+            assert by_feat["INTERVIEW_S2S"]["idempotencyKey"].startswith(f"iv:{sid}:")
+            # Source + flushing keys deleted after ACK
+            assert await redis_client.sismember("ai:iv:active_sessions", sid) == 0
+            assert await redis_client.scard(_buckets_key(sid)) == 0
+            stray = [k async for k in redis_client.scan_iter(match=f"ai:iv:flushing:{sid}:*")]
+            assert stray == []
+    finally:
+        monkeypatch.setattr(usage_tracker, "_redis_client", None)
+        monkeypatch.setattr(usage_tracker, "_redis_loop_id", None)
+        await _cleanup_redis_session(redis_client, sid)
+        await redis_client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_outbox_retry_and_20_minute_crash_recovery_conditions(db_engine, monkeypatch):
+    redis_client = await _connect_local_redis_or_skip()
+    session_factory = async_sessionmaker(db_engine, expire_on_commit=False, class_=AsyncSession)
+
+    sid_idle_20m = uuid4()
+    sid_idle_15m = uuid4()
+    sid_alive = uuid4()
+    sid_cancelled = uuid4()
+    cand_id = uuid4()
+    job_id = uuid4()
+
+    async with session_factory() as db:
+        for sid, status_val in (
+            (sid_idle_20m, "ACTIVE"),
+            (sid_idle_15m, "ACTIVE"),
+            (sid_alive, "ACTIVE"),
+            (sid_cancelled, "CANCELLED"),
+        ):
+            db.add(
+                InterviewSession(
+                    id=sid,
+                    candidate_id=cand_id,
+                    job_id=uuid4(),
+                    status=status_val,
+                    token_expires_at=datetime.now(UTC) + timedelta(hours=1),
+                )
+            )
+        await db.commit()
+
+    monkeypatch.setattr(settings, "redis_url", "redis://localhost:6379/0")
+    monkeypatch.setattr(settings, "kafka_bootstrap_servers", "localhost:9092")
+    monkeypatch.setattr(settings, "usage_idle_timeout_seconds", 1200)
+    monkeypatch.setattr(usage_tracker, "_redis_client", redis_client)
+    monkeypatch.setattr(usage_tracker, "_redis_loop_id", id(asyncio.get_running_loop()))
+
+    try:
+        for sid in (sid_idle_20m, sid_idle_15m, sid_alive, sid_cancelled):
+            await _buffer_turn_in_redis(
+                str(sid),
+                {
+                    "featureKey": "INTERVIEW_S2S",
+                    "modelId": "gemini-3.8-live",
+                    "tokenSource": "EXACT",
+                    "inputTokens": 300,
+                    "outputTokens": 120,
+                },
+            )
+
+        now_ms = int(datetime.now(UTC).timestamp() * 1000)
+        # Backdate activity timestamps explicitly
+        await redis_client.hset(_meta_key(str(sid_idle_20m)), "last_activity_ms", str(now_ms - 1_205_000))  # 20m5s
+        await redis_client.hset(_meta_key(str(sid_idle_15m)), "last_activity_ms", str(now_ms - 900_000))    # 15m
+        await redis_client.hset(_meta_key(str(sid_alive)), "last_activity_ms", str(now_ms - 1_500_000))      # 25m BUT alive!
+        await redis_client.set(_alive_key(str(sid_alive)), "1", ex=90)
+        await redis_client.hset(_meta_key(str(sid_cancelled)), "last_activity_ms", str(now_ms - 5_000))      # 5s ago, CANCELLED
+
+        # Simulate Kafka outage during direct flush on a 5th session -> leaves ai:iv:flushing outbox
+        sid_outbox = uuid4()
+        await _buffer_turn_in_redis(
+            str(sid_outbox),
+            {"featureKey": "INTERVIEW_STT", "modelId": "gemini-3.5-transcribe-live", "inputTokens": 100},
+        )
+        with patch("app.services.usage_tracker._publish_kafka_envelope", new=AsyncMock(return_value=False)):
+            ok = await flush_session_to_kafka(str(sid_outbox), reason="complete_session")
+            assert ok is False
+        outbox_keys = [k async for k in redis_client.scan_iter(match=f"ai:iv:flushing:{sid_outbox}:*")]
+        assert len(outbox_keys) == 1
+
+        published_sessions: list[str] = []
+
+        async def _ok_publish(envelope: dict, *, partition_key: str) -> bool:
+            published_sessions.append(partition_key)
+            return True
+
+        with patch("app.services.usage_tracker._publish_kafka_envelope", side_effect=_ok_publish):
+            flushed = await run_crash_recovery_once(
+                now_ms=now_ms,
+                db_session_factory=session_factory,
+            )
+
+        assert str(sid_idle_20m) in published_sessions
+        assert str(sid_cancelled) in published_sessions
+        assert str(sid_idle_15m) not in published_sessions
+        assert str(sid_alive) not in published_sessions
+
+        # Now advance synthetic clock >60s to verify stranded outbox key recovery!
+        with patch("app.services.usage_tracker._publish_kafka_envelope", side_effect=_ok_publish):
+            future_ms = now_ms + 70_000
+            flushed2 = await run_crash_recovery_once(
+                now_ms=future_ms,
+                db_session_factory=session_factory,
+            )
+        assert str(sid_outbox) in published_sessions
+        assert flushed2 >= 1
+        leftover = [k async for k in redis_client.scan_iter(match=f"ai:iv:flushing:{sid_outbox}:*")]
+        assert leftover == []
+    finally:
+        monkeypatch.setattr(usage_tracker, "_redis_client", None)
+        monkeypatch.setattr(usage_tracker, "_redis_loop_id", None)
+        for s in (sid_idle_20m, sid_idle_15m, sid_alive, sid_cancelled, sid_outbox):
+            await _cleanup_redis_session(redis_client, str(s))
+        await redis_client.aclose()

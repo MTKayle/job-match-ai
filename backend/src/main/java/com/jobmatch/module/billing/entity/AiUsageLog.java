@@ -66,6 +66,9 @@ public class AiUsageLog {
     @Column(name = "metadata_json", columnDefinition = "jsonb")
     private Map<String, Object> metadataJson;
 
+    @Column(name = "idempotency_key", length = 120)
+    private String idempotencyKey;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 }

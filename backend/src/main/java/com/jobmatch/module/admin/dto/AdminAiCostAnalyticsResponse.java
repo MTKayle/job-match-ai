@@ -1,5 +1,6 @@
 package com.jobmatch.module.admin.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Builder;
 import lombok.Data;
 
@@ -115,6 +116,7 @@ public class AdminAiCostAnalyticsResponse {
         private int audioInputTokens;
         private int audioOutputTokens;
         private int durationSecs;
+        private int callCount;
         private long costUsdMicro;
         private double costUsd;
         private long costVnd;
@@ -133,6 +135,7 @@ public class AdminAiCostAnalyticsResponse {
         private long audioInputMicroPer1m;
         private long audioOutputMicroPer1m;
         private long cachedInputMicroPer1m;
+        @JsonProperty("isActive")
         private boolean isActive;
         private String notes;
         private Instant updatedAt;

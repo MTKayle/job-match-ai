@@ -35,7 +35,7 @@ public class AiUsageService {
     public static final String DEFAULT_STT_MODEL = "gemini-3.5-transcribe-live";
     public static final String DEFAULT_EMBEDDING_MODEL = "gemini-embedding-001";
 
-    private record PricingRates(
+    public record PricingRates(
             long inputMicroPer1M,
             long outputMicroPer1M,
             long audioInputMicroPer1M,
@@ -94,8 +94,23 @@ public class AiUsageService {
             Long overrideCostUsdMicro,
             String modelId,
             String tokenSource,
-            Map<String, Object> metadataJson
-    ) {}
+            Map<String, Object> metadataJson,
+            String idempotencyKey
+    ) {
+        public RecordUsageCommand(
+                UUID userId, UUID candidateId, UUID jobId, UUID recruiterId,
+                String featureKey, String sessionRef,
+                int inputTokens, int outputTokens, int cachedTokens, int thoughtsTokens,
+                int audioInputTokens, int audioOutputTokens, int toolUseTokens,
+                int durationSecs, Long overrideCostUsdMicro, String modelId,
+                String tokenSource, Map<String, Object> metadataJson
+        ) {
+            this(userId, candidateId, jobId, recruiterId, featureKey, sessionRef,
+                    inputTokens, outputTokens, cachedTokens, thoughtsTokens,
+                    audioInputTokens, audioOutputTokens, toolUseTokens,
+                    durationSecs, overrideCostUsdMicro, modelId, tokenSource, metadataJson, null);
+        }
+    }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public AiUsageLog recordUsage(RecordUsageCommand cmd) {
@@ -147,6 +162,7 @@ public class AiUsageService {
             entry.setModelId(trimTo(effectiveModel, 100));
             entry.setTokenSource(effectiveTokenSource);
             entry.setMetadataJson(cmd.metadataJson());
+            entry.setIdempotencyKey(trimTo(cmd.idempotencyKey(), 120));
 
             return aiUsageLogRepository.save(entry);
         } catch (Exception ex) {
@@ -246,6 +262,100 @@ public class AiUsageService {
 
     public long calculateCostUsdMicro(String modelId, int inputTokens, int outputTokens, int durationSecs) {
         return calculateModalityCostUsdMicro(modelId, inputTokens, outputTokens, 0, 0, 0, 0, 0, durationSecs);
+    }
+
+    /**
+     * Load toàn bộ bảng giá từ DB 1 lần cho một batch ingestion để tránh N+1 query.
+     */
+    public Map<String, PricingRates> loadPricingRatesMap() {
+        Map<String, PricingRates> map = new HashMap<>(DEFAULT_RATES);
+        if (pricingRepository != null) {
+            for (AiModelPricing p : pricingRepository.findAll()) {
+                if (p.getModelId() != null) {
+                    map.put(p.getModelId().trim().toLowerCase(Locale.ROOT), new PricingRates(
+                            p.getInputMicroPer1m(),
+                            p.getOutputMicroPer1m(),
+                            p.getAudioInputMicroPer1m(),
+                            p.getAudioOutputMicroPer1m(),
+                            p.getCachedInputMicroPer1m()
+                    ));
+                }
+            }
+        }
+        return map;
+    }
+
+    public long calculateModalityCostUsdMicroWithCache(
+            Map<String, PricingRates> cache,
+            String modelId,
+            int inputTokens,
+            int outputTokens,
+            int cachedTokens,
+            int thoughtsTokens,
+            int audioInputTokens,
+            int audioOutputTokens,
+            int toolUseTokens,
+            int durationSecs,
+            String tokenSource
+    ) {
+        PricingRates rates = resolvePricingRatesFromMap(cache, modelId);
+        return computeCostFromRates(rates, modelId, inputTokens, outputTokens, cachedTokens,
+                thoughtsTokens, audioInputTokens, audioOutputTokens, toolUseTokens, durationSecs, tokenSource);
+    }
+
+    private PricingRates resolvePricingRatesFromMap(Map<String, PricingRates> cache, String modelId) {
+        String key = modelId != null ? modelId.trim().toLowerCase(Locale.ROOT) : DEFAULT_CHAT_MODEL;
+        PricingRates exact = cache.get(key);
+        if (exact != null) return exact;
+        if (key.contains("transcribe")) return cache.getOrDefault(DEFAULT_STT_MODEL, DEFAULT_RATES.get(DEFAULT_STT_MODEL));
+        if (key.contains("live")) return cache.getOrDefault(DEFAULT_LIVE_MODEL, DEFAULT_RATES.get(DEFAULT_LIVE_MODEL));
+        if (key.contains("embedding")) return cache.getOrDefault(DEFAULT_EMBEDDING_MODEL, DEFAULT_RATES.get(DEFAULT_EMBEDDING_MODEL));
+        if (key.contains("3.8-flash") || key.contains("3.6-flash")) {
+            return cache.getOrDefault("gemini-3.8-flash", DEFAULT_RATES.get("gemini-3.8-flash"));
+        }
+        if (key.contains("pro")) return new PricingRates(1_250_000L, 5_000_000L, 1_250_000L, 0L, 312_500L);
+        return cache.getOrDefault(DEFAULT_CHAT_MODEL, DEFAULT_RATES.get(DEFAULT_CHAT_MODEL));
+    }
+
+    private long computeCostFromRates(
+            PricingRates rates,
+            String modelId,
+            int inputTokens,
+            int outputTokens,
+            int cachedTokens,
+            int thoughtsTokens,
+            int audioInputTokens,
+            int audioOutputTokens,
+            int toolUseTokens,
+            int durationSecs,
+            String tokenSource
+    ) {
+        String normalized = modelId != null ? modelId.toLowerCase(Locale.ROOT) : DEFAULT_CHAT_MODEL;
+        int effectiveCached = Math.min(cachedTokens, Math.max(0, inputTokens));
+        int effectiveAudioIn = audioInputTokens;
+        boolean allowAudioDurationFallback = !"EXACT".equalsIgnoreCase(tokenSource) && inputTokens == 0;
+        if (allowAudioDurationFallback && effectiveAudioIn == 0 && durationSecs > 0
+                && (normalized.contains("live") || normalized.contains("transcribe"))) {
+            effectiveAudioIn = durationSecs * 25;
+        }
+
+        int textInputTokens = Math.max(0, inputTokens - effectiveCached - audioInputTokens) + Math.max(0, toolUseTokens);
+        int textOutputTokens = Math.max(0, outputTokens - audioOutputTokens) + Math.max(0, thoughtsTokens);
+
+        long audioInRate = rates.audioInputMicroPer1M() > 0 ? rates.audioInputMicroPer1M() : rates.inputMicroPer1M();
+        long audioOutRate = rates.audioOutputMicroPer1M() > 0 ? rates.audioOutputMicroPer1M() : rates.outputMicroPer1M();
+
+        double totalMicro =
+                (textInputTokens * (double) rates.inputMicroPer1M()
+                        + effectiveCached * (double) rates.cachedInputMicroPer1M()
+                        + effectiveAudioIn * (double) audioInRate
+                        + textOutputTokens * (double) rates.outputMicroPer1M()
+                        + audioOutputTokens * (double) audioOutRate) / 1_000_000.0;
+
+        long rounded = Math.round(totalMicro);
+        boolean hasUsage = inputTokens > 0 || outputTokens > 0 || thoughtsTokens > 0
+                || effectiveAudioIn > 0 || audioOutputTokens > 0 || durationSecs > 0;
+        return hasUsage ? Math.max(1L, rounded) : 0L;
     }
 
     private PricingRates resolvePricingRates(String modelId) {

@@ -123,6 +123,7 @@ export interface AiUsageLogItem {
   audioInputTokens: number;
   audioOutputTokens: number;
   durationSecs: number;
+  callCount?: number;
   costUsdMicro: number;
   costUsd: number;
   costVnd: number;

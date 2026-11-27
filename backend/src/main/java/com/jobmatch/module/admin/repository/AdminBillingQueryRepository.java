@@ -8,16 +8,22 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
+import java.sql.Date;
 import java.sql.Timestamp;
+import java.time.ZoneId;
 import java.util.*;
 
 /**
  * Dedicated Query Repository (DAO) cho toàn bộ truy vấn phân tích tài chính, chi phí AI và giao dịch PayOS.
- * Tách biệt hoàn toàn SQL khỏi AdminBillingService để tuân thủ kiến trúc phân lớp.
+ * - Tất cả Dashboard KPI, biểu đồ ngày, phân bổ Feature/Model và Top Users ĐỌC TỪ BẢNG TỔNG HỢP DAILY ROLLUP
+ *   (`ai_usage_daily_summary` và `ai_usage_user_daily_summary`) để đảm bảo độ trễ < 2ms ngay cả khi log thô lên hàng triệu dòng.
+ * - Bảng thô `ai_usage_logs` chỉ dùng cho 30 bản ghi audit gần nhất (index `created_at DESC`).
  */
 @Repository
 @RequiredArgsConstructor
 public class AdminBillingQueryRepository {
+
+    private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
     private final JdbcTemplate jdbcTemplate;
     private final AiUsageService aiUsageService;
@@ -69,11 +75,12 @@ public class AdminBillingQueryRepository {
     }
 
     public long fetchTotalAiCostMicro(Timestamp cutoff) {
+        Date cutoffDate = toSummaryDate(cutoff);
         Long val = jdbcTemplate.queryForObject("""
-                SELECT COALESCE(SUM(cost_usd_micro), 0)
-                FROM ai_usage_logs
-                WHERE created_at >= ?
-                """, Long.class, cutoff);
+                SELECT COALESCE(SUM(total_cost_usd_micro), 0)
+                FROM ai_usage_daily_summary
+                WHERE summary_date >= ?
+                """, Long.class, cutoffDate);
         return val != null ? val : 0L;
     }
 
@@ -89,6 +96,7 @@ public class AdminBillingQueryRepository {
     }
 
     public Map<String, long[]> fetchDailyRevenueAndAiCost(Timestamp cutoff) {
+        Date cutoffDate = toSummaryDate(cutoff);
         Map<String, long[]> dailyMap = new LinkedHashMap<>();
         jdbcTemplate.query("""
                 SELECT
@@ -108,11 +116,11 @@ public class AdminBillingQueryRepository {
 
         jdbcTemplate.query("""
                 SELECT
-                    TO_CHAR((created_at AT TIME ZONE 'Asia/Ho_Chi_Minh'), 'YYYY-MM-DD') AS d,
-                    COALESCE(SUM(cost_usd_micro), 0) AS cost_micro,
-                    COUNT(*) AS calls
-                FROM ai_usage_logs
-                WHERE created_at >= ?
+                    TO_CHAR(summary_date, 'YYYY-MM-DD') AS d,
+                    COALESCE(SUM(total_cost_usd_micro), 0) AS cost_micro,
+                    COALESCE(SUM(total_requests), 0) AS calls
+                FROM ai_usage_daily_summary
+                WHERE summary_date >= ?
                 GROUP BY 1
                 ORDER BY 1
                 """, rs -> {
@@ -120,7 +128,7 @@ public class AdminBillingQueryRepository {
             dailyMap.computeIfAbsent(d, k -> new long[4]);
             dailyMap.get(d)[2] = aiUsageService.usdMicroToVnd(rs.getLong("cost_micro"));
             dailyMap.get(d)[3] = rs.getLong("calls");
-        }, cutoff);
+        }, cutoffDate);
 
         return dailyMap;
     }
@@ -158,6 +166,7 @@ public class AdminBillingQueryRepository {
     }
 
     public List<TopSpenderItem> fetchTopSpenders(Timestamp cutoff) {
+        Date cutoffDate = toSummaryDate(cutoff);
         return jdbcTemplate.query("""
                 SELECT
                     u.id AS user_id,
@@ -169,7 +178,7 @@ public class AdminBillingQueryRepository {
                     (SELECT us.plan_id FROM user_subscriptions us
                      WHERE us.user_id = u.id AND us.status = 'ACTIVE' AND (us.expires_at IS NULL OR us.expires_at > NOW())
                      ORDER BY us.created_at DESC LIMIT 1) AS current_plan_id,
-                    COALESCE((SELECT SUM(a.cost_usd_micro) FROM ai_usage_logs a WHERE a.user_id = u.id AND a.created_at >= ?), 0) AS ai_cost_micro
+                    COALESCE((SELECT SUM(a.total_cost_usd_micro) FROM ai_usage_user_daily_summary a WHERE a.user_id = u.id AND a.summary_date >= ?), 0) AS ai_cost_micro
                 FROM payment_orders o
                 JOIN users u ON u.id = o.user_id
                 WHERE o.status = 'PAID' AND o.created_at >= ?
@@ -190,24 +199,25 @@ public class AdminBillingQueryRepository {
                     .aiCostVnd(aiVnd)
                     .netContributionVnd(paidVnd - aiVnd)
                     .build();
-        }, cutoff, cutoff);
+        }, cutoffDate, cutoff);
     }
 
     public AiCostAggregateRow fetchAiCostAggregate(Timestamp cutoff) {
+        Date cutoffDate = toSummaryDate(cutoff);
         Map<String, Object> row = jdbcTemplate.queryForMap("""
                 SELECT
-                    COUNT(*) AS total_calls,
-                    COALESCE(SUM(input_tokens), 0) AS in_tokens,
-                    COALESCE(SUM(output_tokens), 0) AS out_tokens,
-                    COALESCE(SUM(cached_tokens), 0) AS cached_tok,
-                    COALESCE(SUM(thoughts_tokens), 0) AS thoughts_tok,
-                    COALESCE(SUM(audio_input_tokens), 0) AS audio_in_tok,
-                    COALESCE(SUM(audio_output_tokens), 0) AS audio_out_tok,
-                    COALESCE(SUM(duration_secs), 0) AS dur_secs,
-                    COALESCE(SUM(cost_usd_micro), 0) AS cost_micro
-                FROM ai_usage_logs
-                WHERE created_at >= ?
-                """, cutoff);
+                    COALESCE(SUM(total_requests), 0) AS total_calls,
+                    COALESCE(SUM(total_input_tokens), 0) AS in_tokens,
+                    COALESCE(SUM(total_output_tokens), 0) AS out_tokens,
+                    COALESCE(SUM(total_cached_tokens), 0) AS cached_tok,
+                    COALESCE(SUM(total_thoughts_tokens), 0) AS thoughts_tok,
+                    COALESCE(SUM(total_audio_input_tokens), 0) AS audio_in_tok,
+                    COALESCE(SUM(total_audio_output_tokens), 0) AS audio_out_tok,
+                    COALESCE(SUM(total_duration_secs), 0) AS dur_secs,
+                    COALESCE(SUM(total_cost_usd_micro), 0) AS cost_micro
+                FROM ai_usage_daily_summary
+                WHERE summary_date >= ?
+                """, cutoffDate);
 
         return new AiCostAggregateRow(
                 toLong(row.get("total_calls")),
@@ -223,19 +233,20 @@ public class AdminBillingQueryRepository {
     }
 
     public Map<String, long[]> fetchDailyAiTrend(Timestamp cutoff) {
+        Date cutoffDate = toSummaryDate(cutoff);
         Map<String, long[]> trendMap = new LinkedHashMap<>();
         jdbcTemplate.query("""
                 SELECT
-                    TO_CHAR((created_at AT TIME ZONE 'Asia/Ho_Chi_Minh'), 'YYYY-MM-DD') AS d,
-                    COUNT(*) AS calls,
-                    COALESCE(SUM(input_tokens), 0) AS in_tok,
-                    COALESCE(SUM(output_tokens), 0) AS out_tok,
-                    COALESCE(SUM(thoughts_tokens), 0) AS thoughts_tok,
-                    COALESCE(SUM(audio_input_tokens + audio_output_tokens), 0) AS audio_tok,
-                    COALESCE(SUM(duration_secs), 0) AS dur,
-                    COALESCE(SUM(cost_usd_micro), 0) AS cost_micro
-                FROM ai_usage_logs
-                WHERE created_at >= ?
+                    TO_CHAR(summary_date, 'YYYY-MM-DD') AS d,
+                    COALESCE(SUM(total_requests), 0) AS calls,
+                    COALESCE(SUM(total_input_tokens), 0) AS in_tok,
+                    COALESCE(SUM(total_output_tokens), 0) AS out_tok,
+                    COALESCE(SUM(total_thoughts_tokens), 0) AS thoughts_tok,
+                    COALESCE(SUM(total_audio_input_tokens + total_audio_output_tokens), 0) AS audio_tok,
+                    COALESCE(SUM(total_duration_secs), 0) AS dur,
+                    COALESCE(SUM(total_cost_usd_micro), 0) AS cost_micro
+                FROM ai_usage_daily_summary
+                WHERE summary_date >= ?
                 GROUP BY 1
                 ORDER BY 1
                 """, rs -> {
@@ -248,23 +259,24 @@ public class AdminBillingQueryRepository {
                     rs.getLong("dur"),
                     rs.getLong("cost_micro")
             });
-        }, cutoff);
+        }, cutoffDate);
         return trendMap;
     }
 
     public List<FeatureCostPoint> fetchFeatureBreakdown(Timestamp cutoff, long totalCostMicro) {
+        Date cutoffDate = toSummaryDate(cutoff);
         return jdbcTemplate.query("""
                 SELECT
                     feature_key,
-                    COUNT(*) AS calls,
-                    COALESCE(SUM(input_tokens), 0) AS in_tok,
-                    COALESCE(SUM(output_tokens), 0) AS out_tok,
-                    COALESCE(SUM(thoughts_tokens), 0) AS thoughts_tok,
-                    COALESCE(SUM(audio_input_tokens + audio_output_tokens), 0) AS audio_tok,
-                    COALESCE(SUM(duration_secs), 0) AS dur,
-                    COALESCE(SUM(cost_usd_micro), 0) AS cost_micro
-                FROM ai_usage_logs
-                WHERE created_at >= ?
+                    COALESCE(SUM(total_requests), 0) AS calls,
+                    COALESCE(SUM(total_input_tokens), 0) AS in_tok,
+                    COALESCE(SUM(total_output_tokens), 0) AS out_tok,
+                    COALESCE(SUM(total_thoughts_tokens), 0) AS thoughts_tok,
+                    COALESCE(SUM(total_audio_input_tokens + total_audio_output_tokens), 0) AS audio_tok,
+                    COALESCE(SUM(total_duration_secs), 0) AS dur,
+                    COALESCE(SUM(total_cost_usd_micro), 0) AS cost_micro
+                FROM ai_usage_daily_summary
+                WHERE summary_date >= ?
                 GROUP BY feature_key
                 ORDER BY cost_micro DESC, calls DESC
                 """, (rs, rowNum) -> {
@@ -281,23 +293,24 @@ public class AdminBillingQueryRepository {
                     .costVnd(aiUsageService.usdMicroToVnd(costMicro))
                     .sharePct(totalCostMicro > 0 ? roundPct((costMicro * 100.0) / totalCostMicro) : 0.0)
                     .build();
-        }, cutoff);
+        }, cutoffDate);
     }
 
     public List<ModelCostPoint> fetchModelBreakdown(Timestamp cutoff, long totalCostMicro) {
+        Date cutoffDate = toSummaryDate(cutoff);
         return jdbcTemplate.query("""
                 SELECT
-                    COALESCE(model_id, 'gemini-3.5-flash-lite') AS model_id,
-                    COUNT(*) AS calls,
-                    COALESCE(SUM(input_tokens + output_tokens + thoughts_tokens), 0) AS total_tok,
-                    COALESCE(SUM(cached_tokens), 0) AS cached_tok,
-                    COALESCE(SUM(thoughts_tokens), 0) AS thoughts_tok,
-                    COALESCE(SUM(audio_input_tokens + audio_output_tokens), 0) AS audio_tok,
-                    COALESCE(SUM(duration_secs), 0) AS dur,
-                    COALESCE(SUM(cost_usd_micro), 0) AS cost_micro
-                FROM ai_usage_logs
-                WHERE created_at >= ?
-                GROUP BY COALESCE(model_id, 'gemini-3.5-flash-lite')
+                    model_id,
+                    COALESCE(SUM(total_requests), 0) AS calls,
+                    COALESCE(SUM(total_input_tokens + total_output_tokens + total_thoughts_tokens), 0) AS total_tok,
+                    COALESCE(SUM(total_cached_tokens), 0) AS cached_tok,
+                    COALESCE(SUM(total_thoughts_tokens), 0) AS thoughts_tok,
+                    COALESCE(SUM(total_audio_input_tokens + total_audio_output_tokens), 0) AS audio_tok,
+                    COALESCE(SUM(total_duration_secs), 0) AS dur,
+                    COALESCE(SUM(total_cost_usd_micro), 0) AS cost_micro
+                FROM ai_usage_daily_summary
+                WHERE summary_date >= ?
+                GROUP BY model_id
                 ORDER BY cost_micro DESC, calls DESC
                 """, (rs, rowNum) -> {
             long costMicro = rs.getLong("cost_micro");
@@ -313,10 +326,11 @@ public class AdminBillingQueryRepository {
                     .costVnd(aiUsageService.usdMicroToVnd(costMicro))
                     .sharePct(totalCostMicro > 0 ? roundPct((costMicro * 100.0) / totalCostMicro) : 0.0)
                     .build();
-        }, cutoff);
+        }, cutoffDate);
     }
 
     public List<TopAiConsumerItem> fetchTopConsumers(Timestamp cutoff) {
+        Date cutoffDate = toSummaryDate(cutoff);
         return jdbcTemplate.query("""
                 SELECT
                     u.id AS user_id,
@@ -326,14 +340,14 @@ public class AdminBillingQueryRepository {
                     (SELECT us.plan_id FROM user_subscriptions us
                      WHERE us.user_id = u.id AND us.status = 'ACTIVE' AND (us.expires_at IS NULL OR us.expires_at > NOW())
                      ORDER BY us.created_at DESC LIMIT 1) AS current_plan_id,
-                    COUNT(a.id) AS calls,
-                    COALESCE(SUM(a.input_tokens + a.output_tokens + a.thoughts_tokens), 0) AS total_tok,
-                    COALESCE(SUM(a.duration_secs), 0) AS dur,
-                    COALESCE(SUM(a.cost_usd_micro), 0) AS cost_micro,
+                    COALESCE(SUM(a.total_calls), 0) AS calls,
+                    COALESCE(SUM(a.total_tokens), 0) AS total_tok,
+                    COALESCE(SUM(a.total_duration_secs), 0) AS dur,
+                    COALESCE(SUM(a.total_cost_usd_micro), 0) AS cost_micro,
                     COALESCE((SELECT SUM(o.amount_vnd) FROM payment_orders o WHERE o.user_id = u.id AND o.status = 'PAID' AND o.created_at >= ?), 0) AS paid_vnd
-                FROM ai_usage_logs a
+                FROM ai_usage_user_daily_summary a
                 JOIN users u ON u.id = a.user_id
-                WHERE a.created_at >= ? AND a.user_id IS NOT NULL
+                WHERE a.summary_date >= ?
                 GROUP BY u.id, u.full_name, u.email, u.role
                 ORDER BY cost_micro DESC
                 LIMIT 15
@@ -355,7 +369,7 @@ public class AdminBillingQueryRepository {
                     .netMarginVnd(margin)
                     .negativeMargin(margin < 0)
                     .build();
-        }, cutoff, cutoff);
+        }, cutoff, cutoffDate);
     }
 
     public List<AiUsageLogItem> fetchRecentAiLogs(Timestamp cutoff) {
@@ -376,6 +390,7 @@ public class AdminBillingQueryRepository {
                     a.audio_input_tokens,
                     a.audio_output_tokens,
                     a.duration_secs,
+                    CASE WHEN (a.metadata_json->>'callCount') ~ '^[0-9]+$' THEN (a.metadata_json->>'callCount')::int ELSE 1 END AS batch_call_count,
                     a.cost_usd_micro,
                     a.created_at
                 FROM ai_usage_logs a
@@ -402,6 +417,7 @@ public class AdminBillingQueryRepository {
                     .audioInputTokens(rs.getInt("audio_input_tokens"))
                     .audioOutputTokens(rs.getInt("audio_output_tokens"))
                     .durationSecs(rs.getInt("duration_secs"))
+                    .callCount(Math.max(1, rs.getInt("batch_call_count")))
                     .costUsdMicro(costMicro)
                     .costUsd(roundUsd(costMicro))
                     .costVnd(aiUsageService.usdMicroToVnd(costMicro))
@@ -520,6 +536,10 @@ public class AdminBillingQueryRepository {
                 LEFT JOIN billing_plans bp ON bp.id = o.plan_id
                 WHERE o.order_code = ?
                 """, orderCode);
+    }
+
+    private Date toSummaryDate(Timestamp cutoff) {
+        return Date.valueOf(cutoff.toInstant().atZone(VN_ZONE).toLocalDate());
     }
 
     private long toLong(Object val) {

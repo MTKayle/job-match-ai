@@ -177,6 +177,8 @@ class VoiceGateway:
             turns_in_state=turns_in_state,
             followups_in_state=followups_in_state,
             history=history,
+            candidate_id=session.candidate_id,
+            job_id=session.job_id,
         )
 
         provider = ProviderFactory.get_provider(

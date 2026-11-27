@@ -186,8 +186,15 @@ async def handle_cv_uploaded(payload: dict) -> None:  # type: ignore[type-arg]
         # ------------------------------------------------------------------
         # 2. Extract structured data & sections using CVExtractor
         # ------------------------------------------------------------------
+        from app.core.config import settings
+
         provider = GeminiAIProvider()
-        extractor = CVExtractor(provider=provider)
+        extraction_fallbacks = [*getattr(settings, "gemini_fallback_models", []), settings.gemini_model]
+        cv_extraction_provider = GeminiAIProvider(
+            model_name=getattr(settings, "gemini_cv_extraction_model", "gemini-3.6-flash"),
+            fallback_models=extraction_fallbacks,
+        )
+        extractor = CVExtractor(provider=cv_extraction_provider)
         embedding_svc = EmbeddingService(provider=provider, db=db)
 
         from app.services.usage_tracker import usage_scope

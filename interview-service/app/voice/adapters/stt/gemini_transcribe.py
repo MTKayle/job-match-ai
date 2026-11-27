@@ -130,6 +130,7 @@ class GeminiTranscribeLiveAdapter(STTAdapter):
                 }
 
             entry["featureKey"] = "INTERVIEW_STT"
+            entry["sessionId"] = self._billing_session_id
             entry["candidateId"] = self._billing_candidate_id
             entry["jobId"] = self._billing_job_id
             entry["sessionRef"] = f"{self._billing_session_id}:stt:t{self._stt_turn_seq}"[:100]

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 import logging
 import sys
+from typing import AsyncGenerator
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -20,11 +22,23 @@ logging.getLogger("app").setLevel(logging.INFO)
 from app.api.internal.sessions import router as internal_router
 from app.api.ws.interview_ws import router as ws_router
 from app.core.config import settings
+from app.services.usage_tracker import start_usage_runtime, stop_usage_runtime
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    await start_usage_runtime()
+    try:
+        yield
+    finally:
+        await stop_usage_runtime()
+
 
 app = FastAPI(
     title=settings.app_name,
     version="0.1.0",
     description="Standalone AI Interview Service for JobMatch AI",
+    lifespan=lifespan,
 )
 
 # CORS Middleware

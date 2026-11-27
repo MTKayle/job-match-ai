@@ -80,6 +80,14 @@ class Settings(BaseSettings):
     # Java Core Backend Callback
     core_backend_url: str = "http://localhost:8180"
 
+    # Redis + Kafka AI Usage Telemetry & Recovery
+    redis_url: str = "redis://localhost:6379/0"
+    kafka_bootstrap_servers: str = "localhost:9092"
+    kafka_topic_ai_usage_events: str = "jobmatch.ai-usage-events"
+    usage_alive_ttl_seconds: int = 90
+    usage_idle_timeout_seconds: int = 1200
+    usage_recovery_interval_seconds: int = 300
+
     # CORS
     cors_origins: list[str] = [
         "http://localhost:3000",

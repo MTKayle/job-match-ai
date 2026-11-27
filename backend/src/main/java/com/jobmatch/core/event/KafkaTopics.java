@@ -27,4 +27,15 @@ public final class KafkaTopics {
      * Partition key: jobId
      */
     public static final String APPLICATION_EVENTS = "jobmatch.application-events";
+
+    /**
+     * Topic for AI usage & token billing telemetry events (produced async by ai-service & interview-service).
+     * Partition key: sessionRef / userId (3 partitions -> 3 concurrent batch consumers)
+     */
+    public static final String AI_USAGE_EVENTS = "jobmatch.ai-usage-events";
+
+    /**
+     * Dead-letter topic for AI usage telemetry events failing batch ingestion after retries.
+     */
+    public static final String AI_USAGE_EVENTS_DLT = "jobmatch.ai-usage-events.DLT";
 }

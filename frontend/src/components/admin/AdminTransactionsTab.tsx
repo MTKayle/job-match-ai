@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback, useRef } from "react";
+import React, { useEffect, useState, useCallback, useRef, useId } from "react";
 import {
   Search,
   RefreshCw,
@@ -26,6 +26,8 @@ import {
   getAdminWebhookLogsApi,
   reconcileAdminTransactionApi,
 } from "@/lib/api/adminBilling";
+import { BillingPlanResponse, getBillingPlansApi } from "@/lib/api/billing";
+import { useDialogLightDismiss } from "@/lib/hooks/useDialogLightDismiss";
 
 interface AdminTransactionsTabProps {
   isVi: boolean;
@@ -50,17 +52,47 @@ export default function AdminTransactionsTab({ isVi, onNotify }: AdminTransactio
   const [appliedSearch, setAppliedSearch] = useState<string>("");
   const [page, setPage] = useState<number>(0);
 
+  const [plans, setPlans] = useState<BillingPlanResponse[]>([]);
   const [ordersData, setOrdersData] = useState<AdminTransactionPageResponse | null>(null);
   const [webhooksData, setWebhooksData] = useState<AdminWebhookLogPageResponse | null>(null);
   const [webhookPage, setWebhookPage] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(true);
   const [reconcilingCode, setReconcilingCode] = useState<number | null>(null);
 
+  const onNotifyRef = useRef(onNotify);
+  useEffect(() => {
+    onNotifyRef.current = onNotify;
+  }, [onNotify]);
+
   // Native <dialog> inspector for transaction details + raw webhook payload
   const detailDialogRef = useRef<HTMLDialogElement | null>(null);
+  const detailTitleId = useId();
   const [detailData, setDetailData] = useState<AdminTransactionDetailResponse | null>(null);
   const [standaloneWebhook, setStandaloneWebhook] = useState<AdminWebhookLogItem | null>(null);
   const [loadingDetail, setLoadingDetail] = useState<boolean>(false);
+
+  const clearModalState = useCallback(() => {
+    setDetailData(null);
+    setStandaloneWebhook(null);
+  }, []);
+
+  useDialogLightDismiss(detailDialogRef, clearModalState);
+
+  useEffect(() => {
+    let cancelled = false;
+    getBillingPlansApi()
+      .then((list) => {
+        if (!cancelled && Array.isArray(list)) {
+          setPlans(list);
+        }
+      })
+      .catch(() => {
+        // Fallback giữ các mã gói thực trong DB nếu không tải được danh sách
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const loadOrders = useCallback(async () => {
     setLoading(true);
@@ -75,11 +107,11 @@ export default function AdminTransactionsTab({ isVi, onNotify }: AdminTransactio
       setOrdersData(res);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to load transactions";
-      onNotify?.({ type: "error", text: msg });
+      onNotifyRef.current?.({ type: "error", text: msg });
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, planFilter, appliedSearch, page, onNotify]);
+  }, [statusFilter, planFilter, appliedSearch, page]);
 
   const loadWebhooks = useCallback(async () => {
     setLoading(true);
@@ -88,18 +120,21 @@ export default function AdminTransactionsTab({ isVi, onNotify }: AdminTransactio
       setWebhooksData(res);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to load webhook logs";
-      onNotify?.({ type: "error", text: msg });
+      onNotifyRef.current?.({ type: "error", text: msg });
     } finally {
       setLoading(false);
     }
-  }, [webhookPage, onNotify]);
+  }, [webhookPage]);
 
   useEffect(() => {
-    if (subView === "orders") {
-      loadOrders();
-    } else {
-      loadWebhooks();
-    }
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return undefined;
+      return subView === "orders" ? loadOrders() : loadWebhooks();
+    });
+    return () => {
+      active = false;
+    };
   }, [subView, loadOrders, loadWebhooks]);
 
   const openOrderDetail = async (orderCode: number) => {
@@ -268,10 +303,20 @@ export default function AdminTransactionsTab({ isVi, onNotify }: AdminTransactio
               className="px-3 py-2 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-700 bg-white"
             >
               <option value="ALL">{isVi ? "Tất cả gói dịch vụ" : "All Plans"}</option>
-              <option value="CANDIDATE_PRO">CANDIDATE_PRO</option>
-              <option value="CANDIDATE_INTERVIEW_BOOST">CANDIDATE_INTERVIEW_BOOST</option>
-              <option value="RECRUITER_PRO">RECRUITER_PRO</option>
-              <option value="RECRUITER_GROWTH">RECRUITER_GROWTH</option>
+              {(plans.length > 0
+                ? plans.filter((p) => p.priceVnd > 0 || p.id.includes("FREE") || p.id.includes("STARTER"))
+                : [
+                    { id: "CANDIDATE_PRO", name: "Pro (Ứng viên)" },
+                    { id: "CANDIDATE_INTERVIEW_PACK_5", name: "Gói lẻ 5 buổi phỏng vấn" },
+                    { id: "RECRUITER_BUSINESS_PRO", name: "Business Pro (NTD)" },
+                    { id: "CANDIDATE_FREE", name: "Miễn phí (Ứng viên)" },
+                    { id: "RECRUITER_STARTER", name: "Starter (NTD)" },
+                  ]
+              ).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} ({p.id})
+                </option>
+              ))}
             </select>
 
             <button
@@ -313,16 +358,19 @@ export default function AdminTransactionsTab({ isVi, onNotify }: AdminTransactio
               className="admin-table-wrapper rounded-2xl border border-zinc-200"
             >
               <table className="admin-responsive-table text-left text-xs">
+                <caption className="sr-only">
+                  {isVi ? "Danh sách đơn hàng thanh toán PayOS" : "PayOS Payment Orders"}
+                </caption>
                 <thead className="bg-zinc-50 text-[11px] font-bold uppercase tracking-wider text-zinc-500 border-b border-zinc-200">
                   <tr>
-                    <th className="px-4 py-3">OrderCode</th>
-                    <th className="px-4 py-3">{isVi ? "Người dùng" : "User"}</th>
-                    <th className="px-4 py-3">{isVi ? "Gói dịch vụ" : "Plan"}</th>
-                    <th className="px-4 py-3 text-right">{isVi ? "Số tiền" : "Amount"}</th>
-                    <th className="px-4 py-3">{isVi ? "Trạng thái" : "Status"}</th>
-                    <th className="px-4 py-3">Webhook Logs</th>
-                    <th className="px-4 py-3">{isVi ? "Thời gian" : "Created / Paid"}</th>
-                    <th className="px-4 py-3 text-right">{isVi ? "Thao tác" : "Actions"}</th>
+                    <th scope="col" className="px-4 py-3">OrderCode</th>
+                    <th scope="col" className="px-4 py-3">{isVi ? "Người dùng" : "User"}</th>
+                    <th scope="col" className="px-4 py-3">{isVi ? "Gói dịch vụ" : "Plan"}</th>
+                    <th scope="col" className="px-4 py-3 text-right">{isVi ? "Số tiền" : "Amount"}</th>
+                    <th scope="col" className="px-4 py-3">{isVi ? "Trạng thái" : "Status"}</th>
+                    <th scope="col" className="px-4 py-3">Webhook Logs</th>
+                    <th scope="col" className="px-4 py-3">{isVi ? "Thời gian" : "Created / Paid"}</th>
+                    <th scope="col" className="px-4 py-3 text-right">{isVi ? "Thao tác" : "Actions"}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100">
@@ -385,6 +433,7 @@ export default function AdminTransactionsTab({ isVi, onNotify }: AdminTransactio
                           <button
                             type="button"
                             onClick={() => openOrderDetail(tx.orderCode)}
+                            aria-label={isVi ? `Log #${tx.orderCode}` : `Inspect #${tx.orderCode}`}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-[11px] font-bold transition"
                           >
                             <Eye className="w-3.5 h-3.5" />
@@ -396,6 +445,7 @@ export default function AdminTransactionsTab({ isVi, onNotify }: AdminTransactio
                               type="button"
                               disabled={reconcilingCode === tx.orderCode}
                               onClick={() => handleReconcile(tx.orderCode)}
+                              aria-label={isVi ? `Đối soát #${tx.orderCode}` : `Reconcile #${tx.orderCode}`}
                               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-bold transition disabled:opacity-50"
                             >
                               <RotateCw
@@ -463,16 +513,19 @@ export default function AdminTransactionsTab({ isVi, onNotify }: AdminTransactio
               className="admin-table-wrapper rounded-2xl border border-zinc-200"
             >
               <table className="admin-responsive-table text-left text-xs">
+                <caption className="sr-only">
+                  {isVi ? "Nhật ký Webhook từ PayOS" : "PayOS Webhook Audit Stream"}
+                </caption>
                 <thead className="bg-zinc-50 text-[11px] font-bold uppercase tracking-wider text-zinc-500 border-b border-zinc-200">
                   <tr>
-                    <th className="px-4 py-3">ID</th>
-                    <th className="px-4 py-3">Transaction ID</th>
-                    <th className="px-4 py-3">OrderCode</th>
-                    <th className="px-4 py-3">{isVi ? "Trạng thái" : "Status"}</th>
-                    <th className="px-4 py-3">{isVi ? "Đã xử lý" : "Processed"}</th>
-                    <th className="px-4 py-3">{isVi ? "Lỗi" : "Error"}</th>
-                    <th className="px-4 py-3">{isVi ? "Nhận lúc" : "Received At"}</th>
-                    <th className="px-4 py-3 text-right">Payload</th>
+                    <th scope="col" className="px-4 py-3">ID</th>
+                    <th scope="col" className="px-4 py-3">Transaction ID</th>
+                    <th scope="col" className="px-4 py-3">OrderCode</th>
+                    <th scope="col" className="px-4 py-3">{isVi ? "Trạng thái" : "Status"}</th>
+                    <th scope="col" className="px-4 py-3">{isVi ? "Đã xử lý" : "Processed"}</th>
+                    <th scope="col" className="px-4 py-3">{isVi ? "Lỗi" : "Error"}</th>
+                    <th scope="col" className="px-4 py-3">{isVi ? "Nhận lúc" : "Received At"}</th>
+                    <th scope="col" className="px-4 py-3 text-right">Payload</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100">
@@ -517,6 +570,7 @@ export default function AdminTransactionsTab({ isVi, onNotify }: AdminTransactio
                         <button
                           type="button"
                           onClick={() => openWebhookPayloadModal(w)}
+                          aria-label={`JSON Webhook #${w.id}`}
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-zinc-900 text-white text-[11px] font-bold hover:bg-zinc-800"
                         >
                           <Eye className="w-3.5 h-3.5" />
@@ -561,16 +615,14 @@ export default function AdminTransactionsTab({ isVi, onNotify }: AdminTransactio
       {/* Native top-layer <dialog> for Order Detail & Raw Webhook Log Inspector */}
       <dialog
         ref={detailDialogRef}
-        closedby="any"
-        onClose={() => {
-          setDetailData(null);
-          setStandaloneWebhook(null);
-        }}
+        aria-labelledby={detailTitleId}
+        {...({ closedby: "any" } as Record<string, string>)}
+        onClose={clearModalState}
         className="m-auto w-[min(94vw,760px)] max-h-[86vh] rounded-3xl border border-zinc-200 bg-white p-0 shadow-2xl"
       >
         <div className="sticky top-0 z-10 flex items-center justify-between px-6 py-4 bg-white border-b border-zinc-100 rounded-t-3xl">
           <div>
-            <h3 className="text-base font-black text-zinc-900">
+            <h1 id={detailTitleId} className="text-base font-black text-zinc-900">
               {standaloneWebhook
                 ? `Webhook #${standaloneWebhook.id} (${standaloneWebhook.transactionId})`
                 : detailData
@@ -578,7 +630,7 @@ export default function AdminTransactionsTab({ isVi, onNotify }: AdminTransactio
                 : isVi
                 ? "Đang tải log giao dịch..."
                 : "Loading transaction details..."}
-            </h3>
+            </h1>
             {detailData && (
               <p className="text-xs text-zinc-500">
                 {detailData.order.userFullName} ({detailData.order.userEmail}) •{" "}
@@ -588,6 +640,7 @@ export default function AdminTransactionsTab({ isVi, onNotify }: AdminTransactio
           </div>
           <button
             type="button"
+            autoFocus
             onClick={closeModal}
             aria-label={isVi ? "Đóng hộp thoại" : "Close modal"}
             className="p-2 rounded-xl hover:bg-zinc-100 text-zinc-500"

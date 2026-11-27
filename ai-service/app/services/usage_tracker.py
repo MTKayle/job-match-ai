@@ -10,13 +10,24 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import contextvars
+import json
 import logging
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
+
+try:
+    from aiokafka import AIOKafkaProducer
+except ImportError:  # pragma: no cover
+    AIOKafkaProducer = None  # type: ignore[assignment,misc]
+
+try:
+    from google import genai
+except ImportError:  # pragma: no cover
+    genai = None  # type: ignore[assignment]
 
 from app.core.config import settings
 
@@ -25,6 +36,13 @@ logger = logging.getLogger(__name__)
 _background_tasks: set[asyncio.Task[Any]] = set()
 _http_client: httpx.AsyncClient | None = None
 _http_client_loop_id: int | None = None
+_kafka_producer: Any | None = None
+_kafka_loop_id: int | None = None
+_kafka_lock: asyncio.Lock | None = None
+_kafka_lock_loop_id: int | None = None
+_genai_client: Any | None = None
+_genai_client_key: str | None = None
+_genai_client_loop_id: int | None = None
 
 
 @dataclass
@@ -119,7 +137,8 @@ def extract_generate_usage(response: Any, model_id: str) -> dict[str, Any] | Non
 
 
 def extract_embedding_usage(result: Any, text: str, model_id: str) -> dict[str, Any]:
-    """Extract token count from EmbedContentResponse.statistics if present, else estimate UTF-8 tokens."""
+    """Extract token count from EmbedContentResponse.statistics if present, else queue background count_tokens with heuristic fallback."""
+    clean = (text or "").strip()
     token_count = 0
     token_source = "ESTIMATED"
     embeddings = getattr(result, "embeddings", None)
@@ -131,12 +150,11 @@ def extract_embedding_usage(result: Any, text: str, model_id: str) -> dict[str, 
             token_source = "EXACT"
 
     if token_count <= 0:
-        clean = (text or "").strip()
         if not clean:
             return {}
         token_count = max(1, len(clean) // 4)
 
-    return {
+    record: dict[str, Any] = {
         "modelId": model_id,
         "inputTokens": token_count,
         "outputTokens": 0,
@@ -148,6 +166,9 @@ def extract_embedding_usage(result: Any, text: str, model_id: str) -> dict[str, 
         "durationSecs": 0,
         "tokenSource": token_source,
     }
+    if token_source != "EXACT" and clean:
+        record["_rawText"] = clean
+    return record
 
 
 def record_in_current_scope(entry: dict[str, Any] | None, *, feature_override: str | None = None) -> None:
@@ -185,10 +206,18 @@ def _merge_batch_entries(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
             e.get("recruiterId"),
             e.get("sessionRef"),
         )
+        raw_texts: list[str] = []
+        if e.get("_rawText"):
+            raw_texts.append(str(e["_rawText"]))
+        if isinstance(e.get("_rawTexts"), list):
+            raw_texts.extend(str(t) for t in e["_rawTexts"] if t)
+
         existing = grouped.get(key)
         if existing is None:
-            copy = dict(e)
+            copy = {k: v for k, v in e.items() if k not in ("_rawText", "_rawTexts")}
             copy["metadataJson"] = {"callCount": 1}
+            if raw_texts:
+                copy["_rawTexts"] = raw_texts
             grouped[key] = copy
         else:
             for num_col in (
@@ -202,29 +231,199 @@ def _merge_batch_entries(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "durationSecs",
             ):
                 existing[num_col] = int(existing.get(num_col, 0)) + int(e.get(num_col, 0))
+            if raw_texts:
+                existing.setdefault("_rawTexts", []).extend(raw_texts)
             meta = existing.setdefault("metadataJson", {"callCount": 1})
             meta["callCount"] = int(meta.get("callCount", 1)) + 1
     return list(grouped.values())
 
 
-async def _post_batch(items: list[dict[str, Any]]) -> None:
-    if not items:
-        return
+def _get_kafka_lock() -> asyncio.Lock:
+    global _kafka_lock, _kafka_lock_loop_id
+    try:
+        loop_id = id(asyncio.get_running_loop())
+    except RuntimeError:
+        loop_id = None
+    if _kafka_lock is None or _kafka_lock_loop_id != loop_id:
+        _kafka_lock = asyncio.Lock()
+        _kafka_lock_loop_id = loop_id
+    return _kafka_lock
+
+
+async def _get_kafka_producer() -> Any | None:
+    """Return started singleton AIOKafkaProducer for the active event loop, or None."""
+    global _kafka_producer, _kafka_loop_id
+    if AIOKafkaProducer is None:
+        return None
+    bootstrap = str(getattr(settings, "kafka_bootstrap_servers", "") or "").strip()
+    if bootstrap.lower() in ("", "disabled", "off", "none", "false"):
+        return None
+
+    try:
+        loop_id = id(asyncio.get_running_loop())
+    except RuntimeError:
+        return None
+
+    if _kafka_producer is not None and _kafka_loop_id == loop_id:
+        return _kafka_producer
+
+    async with _get_kafka_lock():
+        if _kafka_producer is not None and _kafka_loop_id == loop_id:
+            return _kafka_producer
+        if _kafka_producer is not None and _kafka_loop_id != loop_id:
+            try:
+                await _kafka_producer.stop()
+            except Exception:
+                pass
+            _kafka_producer = None
+
+        producer = AIOKafkaProducer(
+            bootstrap_servers=bootstrap,
+            acks="all",
+            request_timeout_ms=5000,
+        )
+        await producer.start()
+        _kafka_producer = producer
+        _kafka_loop_id = loop_id
+        return _kafka_producer
+
+
+async def start_usage_producer() -> None:
+    """Pre-warm AI usage Kafka producer on FastAPI startup (non-fatal if Kafka is offline)."""
+    try:
+        producer = await _get_kafka_producer()
+        if producer is not None:
+            logger.info(
+                "AI usage Kafka producer started (topic=%s)",
+                getattr(settings, "kafka_topic_ai_usage_events", "jobmatch.ai-usage-events"),
+            )
+    except Exception as exc:
+        logger.warning("AI usage Kafka producer startup deferred (%s)", exc)
+
+
+async def stop_usage_producer() -> None:
+    """Flush & close AI usage Kafka producer and HTTP fallback client on shutdown."""
+    global _kafka_producer, _kafka_loop_id, _http_client, _http_client_loop_id
+    try:
+        loop_id = id(asyncio.get_running_loop())
+    except RuntimeError:
+        loop_id = None
+    if _kafka_producer is not None:
+        if loop_id is not None and _kafka_loop_id == loop_id:
+            try:
+                await _kafka_producer.stop()
+            except Exception as exc:
+                logger.debug("AI usage Kafka producer stop warning: %s", exc)
+        _kafka_producer = None
+        _kafka_loop_id = None
+    if _http_client is not None:
+        if not _http_client.is_closed and loop_id is not None and _http_client_loop_id == loop_id:
+            try:
+                await _http_client.aclose()
+            except Exception:
+                pass
+        _http_client = None
+        _http_client_loop_id = None
+    global _genai_client, _genai_client_key, _genai_client_loop_id
+    _genai_client = None
+    _genai_client_key = None
+    _genai_client_loop_id = None
+
+
+async def _publish_kafka_batch(merged: list[dict[str, Any]]) -> bool:
+    topic = getattr(settings, "kafka_topic_ai_usage_events", "jobmatch.ai-usage-events")
+    first = merged[0]
+    partition_key = (
+        first.get("sessionRef")
+        or first.get("userId")
+        or first.get("candidateId")
+        or first.get("recruiterId")
+        or str(uuid4())
+    )
+    payload = {
+        "eventId": str(uuid4()),
+        "source": "ai-service",
+        "items": merged,
+    }
+    try:
+        producer = await _get_kafka_producer()
+        if producer is None:
+            return False
+        await producer.send_and_wait(
+            topic,
+            value=json.dumps(payload, default=str).encode("utf-8"),
+            key=str(partition_key).encode("utf-8"),
+        )
+        return True
+    except Exception as exc:
+        logger.warning("Kafka AI usage publish failed, falling back to HTTP (%s)", exc)
+        return False
+
+
+async def _post_http_fallback(merged: list[dict[str, Any]]) -> None:
     base_url = getattr(settings, "java_core_url", "").rstrip("/")
     internal_key = getattr(settings, "ai_internal_key", "")
     if not base_url or not internal_key:
         return
 
-    merged = _merge_batch_entries(items)
     url = f"{base_url}/internal/billing/ai-usage/batch"
     headers = {"X-Internal-Key": internal_key, "Content-Type": "application/json"}
     try:
         client = _get_http_client()
         resp = await client.post(url, headers=headers, json={"items": merged})
         if resp.status_code >= 400:
-            logger.debug("Billing telemetry returned %s: %s", resp.status_code, resp.text[:200])
+            logger.debug("Billing telemetry HTTP fallback returned %s: %s", resp.status_code, resp.text[:200])
     except Exception as exc:
-        logger.debug("Billing telemetry flush skipped (%s)", exc)
+        logger.debug("Billing telemetry HTTP fallback skipped (%s)", exc)
+
+
+async def _count_tokens_exact(model_id: str, texts: list[str]) -> int | None:
+    """Resolve exact token count off-critical-path via Google's zero-cost count_tokens tokenizer."""
+    global _genai_client, _genai_client_key, _genai_client_loop_id
+    if genai is None or not texts:
+        return None
+    api_key = str(getattr(settings, "gemini_api_key", "") or "").strip()
+    if not api_key:
+        return None
+    try:
+        try:
+            loop_id = id(asyncio.get_running_loop())
+        except RuntimeError:
+            loop_id = None
+        if _genai_client is None or _genai_client_key != api_key or _genai_client_loop_id != loop_id:
+            _genai_client = genai.Client(api_key=api_key)
+            _genai_client_key = api_key
+            _genai_client_loop_id = loop_id
+        resp = await _genai_client.aio.models.count_tokens(
+            model=model_id,
+            contents=texts,
+        )
+        total = int(getattr(resp, "total_tokens", 0) or 0)
+        return total if total > 0 else None
+    except Exception as exc:
+        logger.debug("Exact embedding count_tokens fallback to heuristic (%s)", exc)
+        return None
+
+
+async def _post_batch(items: list[dict[str, Any]]) -> None:
+    if not items:
+        return
+
+    merged = _merge_batch_entries(items)
+    for item in merged:
+        raw_texts = item.pop("_rawTexts", None)
+        item.pop("_rawText", None)
+        if item.get("tokenSource") != "EXACT" and isinstance(raw_texts, list) and raw_texts:
+            model_id = str(item.get("modelId") or getattr(settings, "gemini_embedding_model", "gemini-embedding-001"))
+            exact_tokens = await _count_tokens_exact(model_id, raw_texts)
+            if exact_tokens is not None and exact_tokens > 0:
+                item["inputTokens"] = exact_tokens
+                item["tokenSource"] = "EXACT"
+        item.setdefault("idempotencyKey", f"ais:{uuid4()}"[:120])
+
+    if await _publish_kafka_batch(merged):
+        return
+    await _post_http_fallback(merged)
 
 
 def _str_uuid(val: UUID | str | None) -> str | None:

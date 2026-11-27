@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import secrets
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
@@ -30,6 +31,7 @@ from app.db.models import (
 from app.db.session import get_db_session
 
 router = APIRouter(dependencies=[Depends(validate_internal_key)])
+logger = logging.getLogger(__name__)
 
 _session_locks: dict[tuple[UUID, UUID], tuple[asyncio.Lock, int]] = {}
 _session_locks_guard = asyncio.Lock()
@@ -163,9 +165,29 @@ async def create_internal_session(
                 replayed = idemp_res.scalars().first()
                 if replayed:
                     return InterviewSessionResponse.model_validate(replayed)
+
+            err_text = str(getattr(exc, "orig", exc) or exc).lower()
+            is_duplicate_conflict = (
+                "uq_interview_active_candidate_job" in err_text
+                or "uq_interview_sessions_idempotency_key" in err_text
+                or "unique constraint" in err_text
+                or "duplicate key" in err_text
+            )
+            if is_duplicate_conflict:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="An active or pending interview session already exists for this job",
+                ) from exc
+
+            logger.error(
+                "[InternalSessions] Non-unique IntegrityError creating session for candidate=%s job=%s: %s",
+                payload.candidate_id,
+                payload.job_id,
+                err_text,
+            )
             raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="An active or pending interview session already exists for this job",
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Database constraint error while creating interview session",
             ) from exc
 
         return InterviewSessionResponse.model_validate(new_session)

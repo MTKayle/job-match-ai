@@ -182,6 +182,7 @@ class InterviewOrchestrator:
             from app.services.usage_tracker import usage_scope
             async with usage_scope(
                 "INTERVIEW_CASCADED_LLM",
+                session_id=self.session_id,
                 candidate_id=getattr(self.context, "candidate_id", None),
                 job_id=getattr(self.context, "job_id", None),
                 session_ref=f"{self.session_id}:assess:t{self.current_question_number}",
@@ -396,6 +397,7 @@ class InterviewOrchestrator:
                 from app.services.usage_tracker import usage_scope
                 async with usage_scope(
                     "INTERVIEW_CASCADED_LLM",
+                    session_id=self.session_id,
                     candidate_id=getattr(self.context, "candidate_id", None),
                     job_id=getattr(self.context, "job_id", None),
                     session_ref=f"{self.session_id}:stream:t{self.current_question_number}",

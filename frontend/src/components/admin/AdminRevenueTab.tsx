@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import {
   TrendingUp,
   Wallet,
@@ -20,6 +20,7 @@ import {
   DailyFinancialPoint,
   getAdminRevenueApi,
 } from "@/lib/api/adminBilling";
+import AdminInteractiveChart from "./AdminInteractiveChart";
 
 interface AdminRevenueTabProps {
   isVi: boolean;
@@ -34,26 +35,36 @@ export default function AdminRevenueTab({ isVi, onNotify }: AdminRevenueTabProps
   const [days, setDays] = useState<number>(30);
   const [data, setData] = useState<AdminRevenueAnalyticsResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
-  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [hoveredPlanId, setHoveredPlanId] = useState<string | null>(null);
+  const onNotifyRef = useRef(onNotify);
+  useEffect(() => {
+    onNotifyRef.current = onNotify;
+  }, [onNotify]);
 
-  const loadData = useCallback(
-    async (range: number) => {
-      setLoading(true);
-      try {
-        const res = await getAdminRevenueApi(range);
-        setData(res);
-      } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : "Failed to load revenue analytics";
-        onNotify?.({ type: "error", text: message });
-      } finally {
-        setLoading(false);
-      }
-    },
-    [onNotify]
-  );
+  const loadData = useCallback(async (range: number) => {
+    setLoading(true);
+    try {
+      const res = await getAdminRevenueApi(range);
+      setData(res);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Failed to load revenue analytics";
+      onNotifyRef.current?.({ type: "error", text: message });
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    loadData(days);
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) {
+        return loadData(days);
+      }
+      return undefined;
+    });
+    return () => {
+      active = false;
+    };
   }, [days, loadData]);
 
   const exportCsv = () => {
@@ -74,16 +85,32 @@ export default function AdminRevenueTab({ isVi, onNotify }: AdminRevenueTabProps
   };
 
   const series: DailyFinancialPoint[] = data?.dailySeries ?? [];
-  const maxVal = Math.max(
-    1000,
-    ...series.map((d) => Math.max(d.revenueVnd, d.aiCostVnd))
-  );
-  const chartHeight = 220;
-  const chartWidth = Math.max(640, series.length * 26);
-  const hoveredPoint = hoveredIdx !== null && series[hoveredIdx] ? series[hoveredIdx] : null;
 
   const activePlans = (data?.planBreakdown ?? []).filter((p) => p.revenueVnd > 0 || p.activeSubscribers > 0);
   const totalShareBase = Math.max(1, data?.totalRevenueVnd ?? 0);
+  const hoveredPlan = activePlans.find((p) => p.planId === hoveredPlanId) ?? null;
+
+  const donutRadius = 46;
+  const donutCirc = 2 * Math.PI * donutRadius;
+  const donutSegments = activePlans.reduce<
+    Array<{
+      plan: (typeof activePlans)[number];
+      color: string;
+      dashLen: number;
+      dashOffset: number;
+    }>
+  >((acc, plan, idx) => {
+    const prevSum = acc.reduce((sum, item) => sum + item.dashLen, 0);
+    const share = plan.revenueVnd > 0 ? plan.revenueVnd / totalShareBase : 0;
+    const dashLen = share * donutCirc;
+    acc.push({
+      plan,
+      color: PLAN_COLORS[idx % PLAN_COLORS.length],
+      dashLen,
+      dashOffset: -prevSum,
+    });
+    return acc;
+  }, []);
 
   return (
     <div className="space-y-6">
@@ -271,129 +298,55 @@ export default function AdminRevenueTab({ isVi, onNotify }: AdminRevenueTabProps
 
       {/* Main Chart + Plan Donut */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        {/* Daily Revenue vs AI Cost SVG Chart */}
-        <div className="xl:col-span-2 bg-white rounded-3xl p-5 sm:p-6 border border-zinc-200/90 shadow-2xs">
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-            <div>
-              <h3 className="text-sm font-extrabold text-zinc-900">
-                {isVi ? "Biểu đồ Doanh thu vs Chi phí AI theo ngày" : "Daily Revenue vs AI Cost"}
-              </h3>
-              <p className="text-xs text-zinc-500">
-                {hoveredPoint
-                  ? `${hoveredPoint.date} • Thu: ${formatVnd(hoveredPoint.revenueVnd)} (${hoveredPoint.paidOrders} đơn) • AI: ${formatVnd(hoveredPoint.aiCostVnd)} (${hoveredPoint.aiCalls} calls)`
-                  : isVi
-                  ? "Di chuột vào từng cột để xem chi tiết doanh thu và chi phí Gemini trong ngày"
-                  : "Hover any bar to inspect daily PayOS revenue and AI spend"}
-              </p>
-            </div>
-            <div className="flex items-center gap-4 text-xs font-semibold">
-              <span className="inline-flex items-center gap-1.5 text-emerald-700">
-                <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block" />
-                {isVi ? "Doanh thu (₫)" : "Revenue"}
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-amber-700">
-                <span className="w-2.5 h-2.5 rounded-xs bg-amber-500 inline-block" />
-                {isVi ? "Chi phí AI (₫)" : "AI Cost"}
-              </span>
-            </div>
-          </div>
-
-          {series.length === 0 ? (
-            <div className="h-56 flex items-center justify-center text-xs text-zinc-400">
-              {isVi ? "Chưa có dữ liệu tài chính trong khoảng thời gian này" : "No financial data"}
-            </div>
-          ) : (
-            <div className="overflow-x-auto pb-2">
-              <svg
-                viewBox={`0 0 ${chartWidth} ${chartHeight + 36}`}
-                className="w-full min-w-[600px] h-64 select-none"
-                role="img"
-                aria-label={isVi ? "Biểu đồ doanh thu và chi phí AI theo ngày" : "Daily revenue vs AI cost chart"}
-              >
-                {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
-                  const y = chartHeight - ratio * (chartHeight - 20);
-                  return (
-                    <g key={ratio}>
-                      <line
-                        x1={0}
-                        y1={y}
-                        x2={chartWidth}
-                        y2={y}
-                        stroke="#f4f4f5"
-                        strokeWidth="1"
-                      />
-                      <text
-                        x={4}
-                        y={y - 4}
-                        fontSize="10"
-                        fill="#a1a1aa"
-                        fontWeight="600"
-                      >
-                        {Math.round((maxVal * ratio) / 1000)}k
-                      </text>
-                    </g>
-                  );
-                })}
-
-                {series.map((pt, idx) => {
-                  const slotW = chartWidth / series.length;
-                  const barW = Math.max(5, Math.min(14, slotW * 0.34));
-                  const cx = idx * slotW + slotW / 2;
-                  const revH = Math.max(pt.revenueVnd > 0 ? 4 : 0, (pt.revenueVnd / maxVal) * (chartHeight - 24));
-                  const aiH = Math.max(pt.aiCostVnd > 0 ? 4 : 0, (pt.aiCostVnd / maxVal) * (chartHeight - 24));
-                  const showLabel =
-                    series.length <= 12 || idx === 0 || idx === series.length - 1 || idx % Math.ceil(series.length / 8) === 0;
-
-                  return (
-                    <g
-                      key={pt.date}
-                      onMouseEnter={() => setHoveredIdx(idx)}
-                      onMouseLeave={() => setHoveredIdx(null)}
-                      className="cursor-pointer"
-                    >
-                      <rect
-                        x={idx * slotW}
-                        y={0}
-                        width={slotW}
-                        height={chartHeight + 24}
-                        fill={hoveredIdx === idx ? "rgba(244,244,245,0.7)" : "transparent"}
-                      />
-                      <rect
-                        x={cx - barW - 1}
-                        y={chartHeight - revH}
-                        width={barW}
-                        height={revH}
-                        rx={3}
-                        fill="#10b981"
-                      />
-                      <rect
-                        x={cx + 1}
-                        y={chartHeight - aiH}
-                        width={barW}
-                        height={aiH}
-                        rx={3}
-                        fill="#f59e0b"
-                      />
-                      {showLabel && (
-                        <text
-                          x={cx}
-                          y={chartHeight + 20}
-                          textAnchor="middle"
-                          fontSize="10"
-                          fill="#71717a"
-                        >
-                          {pt.date.slice(5)}
-                        </text>
-                      )}
-                    </g>
-                  );
-                })}
-              </svg>
-            </div>
-          )}
+        {/* Daily Revenue vs AI Cost Interactive Chart */}
+        <div className="xl:col-span-2">
+          <AdminInteractiveChart<DailyFinancialPoint>
+            title={isVi ? "Biểu đồ Doanh thu vs Chi phí AI theo ngày" : "Daily Revenue vs AI Cost"}
+            subtitle={
+              isVi
+                ? "Chuyển đổi linh hoạt giữa biểu đồ Cột & Đường • Di chuột vào từng điểm để xem chi tiết"
+                : "Switch between Bar & Line views • Hover points to inspect daily financial figures"
+            }
+            emptyText={isVi ? "Chưa có dữ liệu tài chính trong khoảng thời gian này" : "No financial data"}
+            data={series}
+            getDateLabel={(pt) => pt.date}
+            defaultMode="bar"
+            isVi={isVi}
+            ariaLabel={isVi ? "Biểu đồ doanh thu và chi phí AI theo ngày" : "Daily revenue vs AI cost chart"}
+            formatYAxis={(val) => {
+              if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
+              if (val >= 1000) return `${Math.round(val / 1000)}k`;
+              return `${Math.round(val)}₫`;
+            }}
+            series={[
+              {
+                key: "revenue",
+                label: isVi ? "Doanh thu (₫)" : "Revenue",
+                color: "#10b981",
+                gradientTo: "#059669",
+                getValue: (pt) => pt.revenueVnd,
+                formatValue: (val) => formatVnd(val),
+                getSubtext: (pt) => `${pt.paidOrders} ${isVi ? "đơn PAID" : "paid orders"}`,
+              },
+              {
+                key: "aiCost",
+                label: isVi ? "Chi phí AI (₫)" : "AI Cost",
+                color: "#f59e0b",
+                gradientTo: "#d97706",
+                getValue: (pt) => pt.aiCostVnd,
+                formatValue: (val) => formatVnd(val),
+                getSubtext: (pt) => `${pt.aiCalls} ${isVi ? "lượt AI" : "AI calls"}`,
+              },
+            ]}
+            getTooltipFooter={(pt) => {
+              const net = pt.revenueVnd - pt.aiCostVnd;
+              const prefix = net >= 0 ? "+" : "";
+              return `${isVi ? "Biên ròng trong ngày:" : "Daily net margin:"} ${prefix}${formatVnd(net)}`;
+            }}
+          />
         </div>
 
-        {/* Plan Revenue Breakdown Donut + List */}
+        {/* Plan Revenue Breakdown Interactive Donut + List */}
         <div className="bg-white rounded-3xl p-5 sm:p-6 border border-zinc-200/90 shadow-2xs flex flex-col">
           <div className="flex items-center justify-between mb-4">
             <div>
@@ -401,7 +354,7 @@ export default function AdminRevenueTab({ isVi, onNotify }: AdminRevenueTabProps
                 {isVi ? "Cơ cấu Doanh thu theo Gói" : "Revenue by Plan"}
               </h3>
               <p className="text-xs text-zinc-500">
-                {isVi ? "Đóng góp từng gói dịch vụ" : "Share across paid plans"}
+                {isVi ? "Di chuột vào biểu đồ tròn hoặc thẻ gói" : "Hover donut or cards to inspect share"}
               </p>
             </div>
             <PieChart className="w-4 h-4 text-zinc-400" />
@@ -413,55 +366,104 @@ export default function AdminRevenueTab({ isVi, onNotify }: AdminRevenueTabProps
             </div>
           ) : (
             <div className="space-y-4">
-              {/* Proportional Stacked Bar */}
-              <div className="h-3.5 w-full rounded-full overflow-hidden bg-zinc-100 flex">
-                {activePlans.map((plan, idx) => {
-                  const widthPct = (plan.revenueVnd / totalShareBase) * 100;
-                  if (widthPct <= 0) return null;
-                  return (
-                    <div
-                      key={plan.planId}
-                      style={{
-                        width: `${Math.max(4, widthPct)}%`,
-                        backgroundColor: PLAN_COLORS[idx % PLAN_COLORS.length],
-                      }}
-                      title={`${plan.planName}: ${formatVnd(plan.revenueVnd)}`}
-                    />
-                  );
-                })}
+              {/* Interactive SVG Donut Chart */}
+              <div className="relative flex items-center justify-center py-1">
+                <svg
+                  viewBox="0 0 132 132"
+                  className="w-40 h-40 overflow-visible select-none"
+                  role="img"
+                  aria-label={isVi ? "Biểu đồ tròn cơ cấu doanh thu theo gói" : "Revenue share by plan donut chart"}
+                >
+                  <circle
+                    cx="66"
+                    cy="66"
+                    r={donutRadius}
+                    fill="none"
+                    stroke="#f4f4f5"
+                    strokeWidth="14"
+                  />
+                  {donutSegments.map(({ plan, color, dashLen, dashOffset }) => {
+                    if (dashLen <= 0) return null;
+                    const isFocused = hoveredPlanId === plan.planId;
+                    const isDimmed = hoveredPlanId !== null && !isFocused;
+                    return (
+                      <circle
+                        key={plan.planId}
+                        cx="66"
+                        cy="66"
+                        r={donutRadius}
+                        fill="none"
+                        stroke={color}
+                        strokeWidth={isFocused ? 18 : 14}
+                        strokeDasharray={`${Math.max(2, dashLen)} ${donutCirc}`}
+                        strokeDashoffset={dashOffset}
+                        transform="rotate(-90 66 66)"
+                        className="cursor-pointer transition-all duration-200 ease-out"
+                        style={{ opacity: isDimmed ? 0.38 : 1 }}
+                        tabIndex={0}
+                        onMouseEnter={() => setHoveredPlanId(plan.planId)}
+                        onMouseLeave={() => setHoveredPlanId(null)}
+                        onFocus={() => setHoveredPlanId(plan.planId)}
+                        onBlur={() => setHoveredPlanId(null)}
+                      />
+                    );
+                  })}
+                </svg>
+                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-8">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 truncate max-w-[92px]">
+                    {hoveredPlan ? hoveredPlan.planName : isVi ? "Tổng gói" : "All Plans"}
+                  </span>
+                  <span className="text-sm font-black text-zinc-900 leading-tight mt-0.5">
+                    {hoveredPlan ? `${hoveredPlan.revenueSharePct}%` : formatVnd(data?.totalRevenueVnd ?? 0)}
+                  </span>
+                  <span className="text-[10px] font-semibold text-emerald-700 mt-0.5">
+                    {hoveredPlan
+                      ? formatVnd(hoveredPlan.revenueVnd)
+                      : `${data?.totalPaidOrders ?? 0} ${isVi ? "đơn" : "orders"}`}
+                  </span>
+                </div>
               </div>
 
               <div className="space-y-2.5">
-                {(data?.planBreakdown ?? []).map((plan, idx) => (
-                  <div
-                    key={plan.planId}
-                    className="p-3 rounded-2xl border border-zinc-100 bg-zinc-50/70 flex items-center justify-between gap-2"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className="w-2.5 h-2.5 rounded-full shrink-0"
-                          style={{ backgroundColor: PLAN_COLORS[idx % PLAN_COLORS.length] }}
-                        />
-                        <span className="text-xs font-bold text-zinc-900 truncate">
-                          {plan.planName}
-                        </span>
+                {(data?.planBreakdown ?? []).map((plan, idx) => {
+                  const isActive = hoveredPlanId === plan.planId;
+                  return (
+                    <div
+                      key={plan.planId}
+                      onMouseEnter={() => setHoveredPlanId(plan.planId)}
+                      onMouseLeave={() => setHoveredPlanId(null)}
+                      className={`p-3 rounded-2xl border flex items-center justify-between gap-2 transition-all duration-150 cursor-pointer ${
+                        isActive
+                          ? "border-emerald-300 bg-emerald-50/50 shadow-xs scale-[1.01]"
+                          : "border-zinc-100 bg-zinc-50/70 hover:bg-zinc-100/70"
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: PLAN_COLORS[idx % PLAN_COLORS.length] }}
+                          />
+                          <span className="text-xs font-bold text-zinc-900 truncate">
+                            {plan.planName}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-zinc-500 mt-0.5 pl-4">
+                          {plan.targetRole} • {plan.paidOrders} {isVi ? "đơn" : "orders"} •{" "}
+                          {plan.activeSubscribers} active
+                        </div>
                       </div>
-                      <div className="text-[11px] text-zinc-500 mt-0.5 pl-4">
-                        {plan.targetRole} • {plan.paidOrders} {isVi ? "đơn" : "orders"} •{" "}
-                        {plan.activeSubscribers} active
+                      <div className="text-right shrink-0">
+                        <div className="text-xs font-black text-zinc-900">
+                          {formatVnd(plan.revenueVnd)}
+                        </div>
+                        <div className="text-[11px] font-semibold text-emerald-700">
+                          {plan.revenueSharePct}%
+                        </div>
                       </div>
                     </div>
-                    <div className="text-right shrink-0">
-                      <div className="text-xs font-black text-zinc-900">
-                        {formatVnd(plan.revenueVnd)}
-                      </div>
-                      <div className="text-[11px] font-semibold text-emerald-700">
-                        {plan.revenueSharePct}%
-                      </div>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -497,15 +499,18 @@ export default function AdminRevenueTab({ isVi, onNotify }: AdminRevenueTabProps
             className="admin-table-wrapper rounded-2xl border border-zinc-200"
           >
             <table className="admin-responsive-table text-left text-xs">
+              <caption className="sr-only">
+                {isVi ? "Top Khách hàng đóng góp doanh thu và giá trị ròng" : "Top Paying Users"}
+              </caption>
               <thead className="bg-zinc-50 text-[11px] font-bold uppercase tracking-wider text-zinc-500 border-b border-zinc-200">
                 <tr>
-                  <th className="px-4 py-3">{isVi ? "Người dùng" : "User"}</th>
-                  <th className="px-4 py-3">{isVi ? "Vai trò" : "Role"}</th>
-                  <th className="px-4 py-3">{isVi ? "Gói hiện tại" : "Current Plan"}</th>
-                  <th className="px-4 py-3 text-right">{isVi ? "Số đơn" : "Orders"}</th>
-                  <th className="px-4 py-3 text-right">{isVi ? "Đã thanh toán" : "Total Paid"}</th>
-                  <th className="px-4 py-3 text-right">{isVi ? "Chi phí AI" : "AI Cost"}</th>
-                  <th className="px-4 py-3 text-right">{isVi ? "Đóng góp ròng" : "Net Margin"}</th>
+                  <th scope="col" className="px-4 py-3">{isVi ? "Người dùng" : "User"}</th>
+                  <th scope="col" className="px-4 py-3">{isVi ? "Vai trò" : "Role"}</th>
+                  <th scope="col" className="px-4 py-3">{isVi ? "Gói hiện tại" : "Current Plan"}</th>
+                  <th scope="col" className="px-4 py-3 text-right">{isVi ? "Số đơn" : "Orders"}</th>
+                  <th scope="col" className="px-4 py-3 text-right">{isVi ? "Đã thanh toán" : "Total Paid"}</th>
+                  <th scope="col" className="px-4 py-3 text-right">{isVi ? "Chi phí AI" : "AI Cost"}</th>
+                  <th scope="col" className="px-4 py-3 text-right">{isVi ? "Đóng góp ròng" : "Net Margin"}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">

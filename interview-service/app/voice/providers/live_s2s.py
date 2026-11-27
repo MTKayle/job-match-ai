@@ -212,12 +212,17 @@ class LiveS2SProvider(VoiceProvider):
 
         try:
             from app.services.usage_tracker import LiveSessionUsageAccumulator
+            raw_model = getattr(self._gemini, "_model", None)
+            safe_model = (
+                raw_model.strip()
+                if isinstance(raw_model, str) and raw_model.strip()
+                else getattr(settings, "gemini_live_model", "gemini-3.8-live")
+            )
             self._usage_tracker = LiveSessionUsageAccumulator(
                 session_id=getattr(context, "db_session_id", context.session_id),
                 candidate_id=getattr(context, "candidate_id", None),
                 job_id=getattr(context, "job_id", None),
-                model_id=getattr(self._gemini, "_model", None)
-                or getattr(settings, "gemini_live_model", "gemini-3.8-live"),
+                model_id=safe_model,
             )
         except Exception:
             self._usage_tracker = None
@@ -470,6 +475,11 @@ class LiveS2SProvider(VoiceProvider):
             evaluator = InterviewEvaluator()
             report = await evaluator.evaluate_session(self.context.db_session_id)
             self._completed_report = report
+            try:
+                from app.services.usage_tracker import flush_session_to_kafka
+                await flush_session_to_kafka(self.context.db_session_id, reason="complete_session")
+            except Exception as exc:
+                logger.debug("Usage settlement flush skipped after complete_session: %s", exc)
             return report
         return None
 
@@ -522,6 +532,16 @@ class LiveS2SProvider(VoiceProvider):
                 await self._tracker.flush_candidate_transcript()
             except Exception:
                 pass
+
+        if self.context is not None:
+            try:
+                from app.services.usage_tracker import flush_session_if_finalized
+                await flush_session_if_finalized(
+                    self.context.db_session_id,
+                    completed=bool(getattr(self, "_completed_report", None) is not None),
+                )
+            except Exception as exc:
+                logger.debug("Usage close_session flush skipped: %s", exc)
 
     async def _handle_propose_turn_decision(self, call: Any) -> None:
         """Handle Gemini Live's propose_turn_decision function call with server-side validation.

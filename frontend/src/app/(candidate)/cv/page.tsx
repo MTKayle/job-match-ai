@@ -728,16 +728,16 @@ function CVManagementContent() {
                     </div>
                   </div>
 
-                  {/* Experience */}
+                  {/* Experience & Personal Projects */}
                   <div>
                     <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2 mb-3">
                       <Briefcase className="w-4 h-4 text-zinc-900" />
                       <span>Kinh nghiệm làm việc & Dự án</span>
                     </h3>
                     <div className="space-y-3">
-                      {selectedCv.extractedData.experience && selectedCv.extractedData.experience.length > 0 ? (
+                      {selectedCv.extractedData.experience && selectedCv.extractedData.experience.length > 0 && (
                         selectedCv.extractedData.experience.map((exp, idx) => (
-                          <div key={idx} className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/50">
+                          <div key={`exp-${idx}`} className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/50">
                             <div className="flex items-center justify-between text-xs font-bold text-slate-900">
                               <span>{exp.role}</span>
                               <span className="text-slate-500 font-normal">{exp.duration}</span>
@@ -750,11 +750,71 @@ function CVManagementContent() {
                             </ul>
                           </div>
                         ))
-                      ) : (
-                        <p className="text-xs text-slate-500 italic p-3 bg-slate-50 rounded-lg">
-                          Chưa có thông tin kinh nghiệm chi tiết.
-                        </p>
                       )}
+
+                      {selectedCv.extractedData.projects && selectedCv.extractedData.projects.length > 0 && (
+                        selectedCv.extractedData.projects.map((proj, idx) => {
+                          const rawLink = proj.link?.trim() || "";
+                          const href = rawLink
+                            ? rawLink.startsWith("http://") || rawLink.startsWith("https://")
+                              ? rawLink
+                              : `https://${rawLink}`
+                            : "";
+                          const descLines = (proj.description || "")
+                            .split(/\r?\n/)
+                            .map((line) => line.replace(/^[-•*]\s*/, "").trim())
+                            .filter(Boolean);
+                          return (
+                            <div key={`proj-${idx}`} className="p-4 rounded-xl border border-indigo-100 bg-indigo-50/35">
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-900">
+                                <span>{proj.name}</span>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  {proj.duration && (
+                                    <span className="text-[11px] font-medium text-slate-500">{proj.duration}</span>
+                                  )}
+                                  <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-indigo-100 text-indigo-800">
+                                    Dự án cá nhân{proj.role ? ` • ${proj.role}` : ""}
+                                  </span>
+                                </div>
+                              </div>
+                              {descLines.length > 1 ? (
+                                <ul className="mt-2.5 space-y-1 list-disc pl-4 text-xs text-slate-700 leading-relaxed">
+                                  {descLines.map((line, i) => (
+                                    <li key={i}>{line}</li>
+                                  ))}
+                                </ul>
+                              ) : proj.description ? (
+                                <p className="mt-2 text-xs text-slate-700 leading-relaxed whitespace-pre-line">
+                                  {proj.description}
+                                </p>
+                              ) : null}
+                              {proj.technologies && (
+                                <p className="mt-2 text-[11px] text-slate-600">
+                                  <span className="font-semibold text-slate-800">Công nghệ:</span> {proj.technologies}
+                                </p>
+                              )}
+                              {href && (
+                                <a
+                                  href={href}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-700 hover:underline"
+                                >
+                                  <ExternalLink className="w-3 h-3" />
+                                  <span>{rawLink}</span>
+                                </a>
+                              )}
+                            </div>
+                          );
+                        })
+                      )}
+
+                      {(!selectedCv.extractedData.experience || selectedCv.extractedData.experience.length === 0) &&
+                        (!selectedCv.extractedData.projects || selectedCv.extractedData.projects.length === 0) && (
+                          <p className="text-xs text-slate-500 italic p-3 bg-slate-50 rounded-lg">
+                            Chưa có thông tin kinh nghiệm hoặc dự án chi tiết.
+                          </p>
+                        )}
                     </div>
                   </div>
 

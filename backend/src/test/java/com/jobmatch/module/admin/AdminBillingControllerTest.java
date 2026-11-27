@@ -3,6 +3,7 @@ package com.jobmatch.module.admin;
 import com.jobmatch.module.admin.controller.AdminBillingController;
 import com.jobmatch.module.admin.dto.AdminAiCostAnalyticsResponse;
 import com.jobmatch.module.admin.dto.AdminAiCostAnalyticsResponse.ModelPricingItem;
+import com.jobmatch.module.admin.dto.AdminAiCostAnalyticsResponse.TopAiConsumerItem;
 import com.jobmatch.module.admin.dto.AdminBillingTransactionDtos.TransactionDetailResponse;
 import com.jobmatch.module.admin.dto.AdminBillingTransactionDtos.TransactionPageResponse;
 import com.jobmatch.module.admin.dto.AdminBillingTransactionDtos.WebhookLogPageResponse;
@@ -80,25 +81,38 @@ class AdminBillingControllerTest {
                         .dailyTrend(List.of())
                         .featureBreakdown(List.of())
                         .modelBreakdown(List.of())
-                        .topConsumers(List.of())
+                        .topConsumers(List.of(
+                                TopAiConsumerItem.builder()
+                                        .fullName("Heavy Free User")
+                                        .negativeMargin(true)
+                                        .build()
+                        ))
                         .recentLogs(List.of())
-                        .pricingCatalog(List.of())
+                        .pricingCatalog(List.of(
+                                ModelPricingItem.builder()
+                                        .modelId("gemini-3.5-flash-lite")
+                                        .isActive(true)
+                                        .build()
+                        ))
                         .build()
         );
         when(adminBillingService.getModelPricingCatalog()).thenReturn(List.of(
-                ModelPricingItem.builder().modelId("gemini-3.5-flash-lite").inputMicroPer1m(300_000L).build()
+                ModelPricingItem.builder().modelId("gemini-3.5-flash-lite").inputMicroPer1m(300_000L).isActive(true).build()
         ));
         when(adminBillingService.updateModelPricing(eq("gemini-3.5-flash-lite"), any(UpdateModelPricingRequest.class)))
-                .thenReturn(ModelPricingItem.builder().modelId("gemini-3.5-flash-lite").inputMicroPer1m(400_000L).build());
+                .thenReturn(ModelPricingItem.builder().modelId("gemini-3.5-flash-lite").inputMicroPer1m(400_000L).isActive(true).build());
 
         mockMvc.perform(get("/api/v1/admin/billing/ai-costs").param("days", "7"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalTokens").value(12500))
-                .andExpect(jsonPath("$.totalCostVnd").value(8000));
+                .andExpect(jsonPath("$.totalCostVnd").value(8000))
+                .andExpect(jsonPath("$.topConsumers[0].negativeMargin").value(true))
+                .andExpect(jsonPath("$.pricingCatalog[0].isActive").value(true));
 
         mockMvc.perform(get("/api/v1/admin/billing/pricing"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].modelId").value("gemini-3.5-flash-lite"));
+                .andExpect(jsonPath("$[0].modelId").value("gemini-3.5-flash-lite"))
+                .andExpect(jsonPath("$[0].isActive").value(true));
 
         mockMvc.perform(put("/api/v1/admin/billing/pricing/gemini-3.5-flash-lite")
                         .contentType(MediaType.APPLICATION_JSON)

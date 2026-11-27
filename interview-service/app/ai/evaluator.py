@@ -300,6 +300,7 @@ class InterviewEvaluator:
                 try:
                     async with usage_scope(
                         "INTERVIEW_EVALUATION",
+                        session_id=session_id,
                         candidate_id=getattr(sess, "candidate_id", None),
                         job_id=getattr(sess, "job_id", None),
                         session_ref=f"{session_id}:eval",

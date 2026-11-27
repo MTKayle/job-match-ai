@@ -99,6 +99,7 @@ export interface CV {
     projects?: {
       name: string;
       role?: string;
+      duration?: string;
       technologies?: string;
       tech?: string;
       description: string;

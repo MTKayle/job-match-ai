@@ -11,7 +11,7 @@ spring:
       max-request-size: 12MB
 
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5433/jobmatch}
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/jobmatch?reWriteBatchedInserts=true}
     username: ${DB_USERNAME:jobmatch}
     password: ${DB_PASSWORD:jobmatch}
     driver-class-name: org.postgresql.Driver

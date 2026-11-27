@@ -29,12 +29,22 @@ class ConnectionManager:
                 except Exception:
                     pass
             self._connections[session_id] = websocket
+        try:
+            from app.services.usage_tracker import schedule_touch_session_alive
+            schedule_touch_session_alive(session_id)
+        except Exception:
+            pass
         logger.info("WebSocket connected: session=%s", session_id)
 
     async def disconnect(self, session_id: str) -> None:
         """Remove the WebSocket registration for session_id."""
         async with self._lock:
             self._connections.pop(session_id, None)
+        try:
+            from app.services.usage_tracker import schedule_clear_session_alive
+            schedule_clear_session_alive(session_id)
+        except Exception:
+            pass
         logger.info("WebSocket disconnected: session=%s", session_id)
 
     async def send_bytes(self, session_id: str, data: bytes) -> None:
@@ -66,6 +76,8 @@ class ConnectionManager:
                     break
                 try:
                     await websocket.send_json({"type": "PING"})
+                    from app.services.usage_tracker import schedule_touch_session_alive
+                    schedule_touch_session_alive(session_id)
                 except Exception:
                     break
         except asyncio.CancelledError:

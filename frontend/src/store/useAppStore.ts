@@ -216,8 +216,8 @@ function parseCvMetadataToExtractedData(
     company: e.company || e.companyName || "",
     duration: [e.start_date, e.end_date].filter(Boolean).join(" - ") || e.duration || "",
     description: Array.isArray(e.description)
-      ? e.description.map(String)
-      : (e.description ? [String(e.description)] : []),
+      ? e.description.flatMap((line: any) => String(line).split(/\r?\n/)).map((s: string) => s.trim()).filter(Boolean)
+      : (e.description ? String(e.description).split(/\r?\n/).map((s: string) => s.trim()).filter(Boolean) : []),
   }));
 
   // Education
@@ -258,9 +258,10 @@ function parseCvMetadataToExtractedData(
   const mappedProjects = rawProjects.map((p: any) => ({
     name: p.name || "Dự án",
     role: p.role || "",
+    duration: [p.start_date, p.end_date].filter(Boolean).join(" - ") || p.duration || "",
     technologies: Array.isArray(p.technologies) ? p.technologies.join(", ") : (p.technologies || ""),
     description: p.description || "",
-    link: p.link || "",
+    link: p.link || p.url || "",
   }));
 
   return {

@@ -1,6 +1,7 @@
 package com.jobmatch.module.billing.controller;
 
-import com.jobmatch.module.billing.entity.AiUsageLog;
+import com.jobmatch.module.billing.service.AiUsageBatchIngestionService;
+import com.jobmatch.module.billing.service.AiUsageBatchIngestionService.BatchIngestResult;
 import com.jobmatch.module.billing.service.AiUsageService;
 import com.jobmatch.module.billing.service.AiUsageService.RecordUsageCommand;
 import io.swagger.v3.oas.annotations.Operation;
@@ -18,8 +19,9 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Internal API cho Python ai-service và interview-service gửi telemetry token thật
- * (usage_metadata + modality details) về Java DB theo cơ chế fire-and-forget bất đồng bộ.
+ * Fallback Internal HTTP Endpoint cho trường hợp Kafka broker offline ở môi trường dev.
+ * Cả HTTP fallback lẫn Kafka Consumer đều đi qua AiUsageBatchIngestionService để cập nhật
+ * đồng bộ cả ai_usage_logs lẫn 2 bảng Daily Rollup.
  */
 @Tag(name = "Internal Billing", description = "Internal endpoints for exact AI usage telemetry")
 @RestController
@@ -28,6 +30,7 @@ import java.util.UUID;
 public class InternalBillingController {
 
     private final AiUsageService aiUsageService;
+    private final AiUsageBatchIngestionService batchIngestionService;
 
     public record AiUsageReportRequest(
             UUID userId,
@@ -47,44 +50,37 @@ public class InternalBillingController {
             Long costUsdMicro,
             String modelId,
             String tokenSource,
-            Map<String, Object> metadataJson
+            Map<String, Object> metadataJson,
+            String idempotencyKey
     ) {}
 
     public record BatchAiUsageReportRequest(
             @NotEmpty List<@Valid AiUsageReportRequest> items
     ) {}
 
-    @Operation(summary = "Record exact AI token/modality usage from internal Python microservices")
+    @Operation(summary = "Fallback HTTP ingestion for single AI usage record")
     @PostMapping("/ai-usage")
     public ResponseEntity<Map<String, Object>> recordAiUsage(@Valid @RequestBody AiUsageReportRequest request) {
-        AiUsageLog saved = aiUsageService.recordUsage(toCommand(request));
-        if (saved == null) {
+        BatchIngestResult res = batchIngestionService.ingestBatch(List.of(toCommand(request)));
+        if (res.insertedCount() == 0) {
             return ResponseEntity.accepted().body(Map.of("recorded", false));
         }
         return ResponseEntity.ok(Map.of(
                 "recorded", true,
-                "id", saved.getId(),
-                "costUsdMicro", saved.getCostUsdMicro(),
-                "costVnd", aiUsageService.usdMicroToVnd(saved.getCostUsdMicro())
+                "costUsdMicro", res.totalCostUsdMicro(),
+                "costVnd", aiUsageService.usdMicroToVnd(res.totalCostUsdMicro())
         ));
     }
 
-    @Operation(summary = "Record batch AI token/modality usage logs from internal Python microservices")
+    @Operation(summary = "Fallback HTTP batch ingestion for AI usage telemetry")
     @PostMapping("/ai-usage/batch")
     public ResponseEntity<Map<String, Object>> recordAiUsageBatch(@Valid @RequestBody BatchAiUsageReportRequest batch) {
-        int recordedCount = 0;
-        long totalCostMicro = 0L;
-        for (AiUsageReportRequest item : batch.items()) {
-            AiUsageLog saved = aiUsageService.recordUsage(toCommand(item));
-            if (saved != null) {
-                recordedCount++;
-                totalCostMicro += saved.getCostUsdMicro();
-            }
-        }
+        List<RecordUsageCommand> commands = batch.items().stream().map(this::toCommand).toList();
+        BatchIngestResult res = batchIngestionService.ingestBatch(commands);
         return ResponseEntity.ok(Map.of(
-                "recordedCount", recordedCount,
-                "totalCostUsdMicro", totalCostMicro,
-                "totalCostVnd", aiUsageService.usdMicroToVnd(totalCostMicro)
+                "recordedCount", res.insertedCount(),
+                "totalCostUsdMicro", res.totalCostUsdMicro(),
+                "totalCostVnd", aiUsageService.usdMicroToVnd(res.totalCostUsdMicro())
         ));
     }
 
@@ -107,7 +103,8 @@ public class InternalBillingController {
                 r.costUsdMicro(),
                 r.modelId(),
                 r.tokenSource(),
-                r.metadataJson()
+                r.metadataJson(),
+                r.idempotencyKey()
         );
     }
 }

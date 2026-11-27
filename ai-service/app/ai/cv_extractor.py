@@ -186,7 +186,14 @@ class WorkExperience(BaseModel):
         default=None,
         description="Duration in months for this role (computed from start_date and end_date if omitted).",
     )
-    description: str = Field(default="", description="Summary of responsibilities and achievements.")
+    description: str = Field(
+        default="",
+        description=(
+            "Complete, unabridged responsibilities, metrics, technical work, and achievements "
+            "from the CV. Copy ALL bullet points in full separated by newlines ('\\n'); "
+            "do NOT summarize, paraphrase into one sentence, or omit any bullet point."
+        ),
+    )
     skills_used: list[str] = Field(default_factory=list, description="Key skills applied in this role.")
 
     @model_validator(mode="after")
@@ -218,9 +225,22 @@ class CertificationEntry(BaseModel):
 
 
 class ProjectEntry(BaseModel):
-    """Side-project or open-source contribution."""
+    """Personal, academic, or open-source project."""
     name: str = Field(default="", description="Project name.")
-    description: str = Field(default="", description="What the project does.")
+    role: str = Field(
+        default="",
+        description="Candidate's role in the project if stated (e.g. Backend Developer, Team Lead).",
+    )
+    start_date: str = Field(default="", description="Start date if stated (YYYY-MM or YYYY).")
+    end_date: str = Field(default="", description="End date or 'Present' if stated.")
+    description: str = Field(
+        default="",
+        description=(
+            "Complete, unabridged project details preserving ALL bullet points, architecture, "
+            "features, metrics, and technical contributions verbatim from the CV separated by "
+            "newlines ('\\n'). Do NOT summarize into one sentence or stop after the first bullet."
+        ),
+    )
     technologies: list[str] = Field(default_factory=list, description="Technologies/tools used.")
     url: str = Field(default="", description="Link to repo/demo if present.")
 
@@ -360,7 +380,12 @@ class CVExtractedData(BaseModel):
 
         project_parts: list[str] = []
         for p in self.projects:
-            part = f"{p.name}: {p.description}"
+            header = p.name
+            if getattr(p, "role", ""):
+                header += f" ({p.role})"
+            if getattr(p, "start_date", "") or getattr(p, "end_date", ""):
+                header += f" [{p.start_date}–{p.end_date}]"
+            part = f"{header}: {p.description}"
             if p.technologies:
                 part += f" Technologies: {', '.join(p.technologies)}."
             project_parts.append(part)
@@ -439,6 +464,11 @@ the provided CV text and return it as a structured JSON object.
 Rules:
 - Extract information EXACTLY as written – do not invent or infer information \
   that is not in the CV.
+- NEVER summarize, shorten, or drop bullet points inside `experiences[].description` \
+  or `projects[].description`. Keep ALL bullet points, metrics, system architectures, \
+  and technical details verbatim in full, joined by `\n` (newline). Do NOT stop after the first bullet.
+- Extract employment entries into `experiences` and personal/academic/side projects \
+  into `projects` (including `role`, `start_date`, `end_date`, `url`, `technologies`, and full `description`).
 - If a field is absent from the CV, return an empty string ("") or empty list ([]).
 - For `total_experience_years`, calculate based on work history dates. \
   If dates are missing, estimate conservatively from context.
