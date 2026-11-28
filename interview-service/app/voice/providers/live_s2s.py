@@ -655,7 +655,15 @@ class LiveS2SProvider(VoiceProvider):
                 max_questions=self.context.max_questions if self.context else None,
             )
 
-        # 3. Evaluate proposal
+        # 3. Evaluate proposal (snapshot stage/objective/question markers to avoid redundant send_context_update)
+        prev_objective = self.context_manager.current_objective
+        prev_cv_idx = getattr(self.context_manager, "cv_question_index", 0)
+        prev_main_q_idx = (
+            (self.context_manager._get_objective(prev_objective) or {}).get("main_question_index", 1)
+            if prev_objective
+            else None
+        )
+
         prev_state, next_state, decision, spoken_directive = self.context_manager.evaluate_turn_proposal(
             proposal=args,
             candidate_answer=candidate_answer,
@@ -666,6 +674,20 @@ class LiveS2SProvider(VoiceProvider):
         self.turns_in_state = self.context_manager.turns_in_state
         self.followups_in_state = self.context_manager.followups_in_state
         self.current_question_number = self.context_manager.turn_index
+
+        curr_objective = self.context_manager.current_objective
+        curr_cv_idx = getattr(self.context_manager, "cv_question_index", 0)
+        curr_main_q_idx = (
+            (self.context_manager._get_objective(curr_objective) or {}).get("main_question_index", 1)
+            if curr_objective
+            else None
+        )
+        should_update_context = (
+            next_state != prev_state
+            or curr_objective != prev_objective
+            or curr_cv_idx != prev_cv_idx
+            or curr_main_q_idx != prev_main_q_idx
+        )
 
         # 4. State updated event
         if next_state != prev_state and self._on_event is not None:
@@ -691,33 +713,41 @@ class LiveS2SProvider(VoiceProvider):
         if self._tracker is not None:
             await self._tracker.init_turn(stage=self.current_state)
 
-        # 7. CRITICAL: Send Context Update to Gemini Live BEFORE sending tool response!
-        # This updates Gemini Live's full system instruction with the new stage, history, and directive,
-        # prints the [GEMINI_WS_OUTGOING] >>> send_context_update() CALLING log,
-        # and emits VoiceEventType.GEMINI_CONTEXT_UPDATED for DevTools audit.
+        # 7. Send Context Update ONLY when stage, objective, CV question, or main question advances.
+        # On same-stage/same-objective follow-ups or clarifications, spoken_directive + mandatory_instruction
+        # are already delivered cleanly via send_tool_response() without forcing a full SI replacement.
         if self._gemini is not None and hasattr(self._gemini, "update_system_instruction"):
-            try:
-                new_si = self.context_manager.build_turn_context_update(
-                    candidate_answer=candidate_answer,
-                    decision=decision,
-                )
-                await self._gemini.update_system_instruction(new_si)
+            if should_update_context:
+                try:
+                    new_si = self.context_manager.build_turn_context_update(
+                        candidate_answer=candidate_answer,
+                        decision=decision,
+                    )
+                    await self._gemini.update_system_instruction(new_si)
 
-                if self._on_event is not None:
-                    preview = (new_si[:200] + "...") if len(new_si) > 200 else new_si
-                    await self._on_event(VoiceEvent(
-                        type=VoiceEventType.GEMINI_CONTEXT_UPDATED,
-                        data={
-                            "stage": self.current_state,
-                            "previousState": prev_state,
-                            "turn": self.current_question_number,
-                            "promptLength": len(new_si),
-                            "preview": preview,
-                            "timestamp": datetime.now(UTC).isoformat(),
-                        },
-                    ))
-            except Exception as si_err:
-                logger.warning("Failed to update system instruction: %s", si_err)
+                    if self._on_event is not None:
+                        preview = (new_si[:200] + "...") if len(new_si) > 200 else new_si
+                        await self._on_event(VoiceEvent(
+                            type=VoiceEventType.GEMINI_CONTEXT_UPDATED,
+                            data={
+                                "stage": self.current_state,
+                                "previousState": prev_state,
+                                "turn": self.current_question_number,
+                                "promptLength": len(new_si),
+                                "preview": preview,
+                                "timestamp": datetime.now(UTC).isoformat(),
+                            },
+                        ))
+                except Exception as si_err:
+                    logger.warning("Failed to update system instruction: %s", si_err)
+            else:
+                logger.debug(
+                    "[GEMINI_WS_OUTGOING] Skipping send_context_update for turn %d "
+                    "(stage=%s, objective=%s unchanged; directive delivered via tool_response).",
+                    self.current_question_number,
+                    self.current_state,
+                    curr_objective,
+                )
 
         # 8. Construct Tool Response Payload
         is_injection_turn = "prompt injection" in (decision.reason or "").lower() or "bẻ lái" in (decision.reason or "").lower()

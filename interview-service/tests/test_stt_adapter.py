@@ -445,6 +445,33 @@ class TestGeminiTranscribeLiveAdapter:
         # Repeated close should not raise
         await adapter.close()
 
+    @pytest.mark.asyncio
+    async def test_reset_stream_flushes_usage_after_receive_task_stops(self) -> None:
+        mock_session, mock_cm = self._create_mock_live_session()
+        mock_client = MagicMock()
+        mock_client.aio.live.connect = MagicMock(return_value=mock_cm)
+
+        adapter = GeminiTranscribeLiveAdapter(
+            api_key="test-key",
+            client_factory=lambda: mock_client,
+        )
+        adapter.set_billing_context(session_id="sess-stt-1")
+        await adapter.start_stream()
+
+        events_seen: list[str] = []
+        orig_flush = adapter._flush_billing_usage
+
+        def _spy_flush():
+            events_seen.append(f"receive_task_none={adapter._receive_task is None}")
+            orig_flush()
+
+        adapter._flush_billing_usage = _spy_flush  # type: ignore[method-assign]
+        await adapter.send_audio(b"\x01\x02" * 16000)
+
+        await adapter.reset_stream()
+        assert events_seen == ["receive_task_none=True"]
+        await adapter.close()
+
 
 # ===========================================================================
 # 4. TestCascadedVoiceProviderIntegration

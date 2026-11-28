@@ -143,6 +143,10 @@ class GeminiLiveSession:
                 language_codes=lang_hints,
             ),
             output_audio_transcription=types.AudioTranscriptionConfig(),
+            context_window_compression=types.ContextWindowCompressionConfig(
+                trigger_tokens=16000,
+                sliding_window=types.SlidingWindow(target_tokens=8000),
+            ),
             tools=[build_propose_turn_decision_tool()],
         )
         self._cm = self._client.aio.live.connect(model=self._model, config=config)

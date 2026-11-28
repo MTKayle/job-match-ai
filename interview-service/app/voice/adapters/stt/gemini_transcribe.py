@@ -261,12 +261,11 @@ class GeminiTranscribeLiveAdapter(STTAdapter):
         """Reset the streaming session between candidate turns to clear cumulative STT state."""
         if self._closed:
             return
-        self._flush_billing_usage()
         logger.info("Resetting STT session for next candidate turn...")
         self._ready_event.clear()
 
-        # Stop the old receive iterator before closing its websocket. Otherwise
-        # it can reconnect itself and write a late final into the next utterance.
+        # Stop the old receive iterator before closing its websocket and flushing usage
+        # so any usage_metadata received before cancel is captured before fallback.
         current_task = asyncio.current_task()
         if (
             self._receive_task is not None
@@ -279,6 +278,8 @@ class GeminiTranscribeLiveAdapter(STTAdapter):
             except asyncio.CancelledError:
                 pass
         self._receive_task = None
+
+        self._flush_billing_usage()
 
         # Drain pending queue
         while not self._queue.empty():
@@ -306,7 +307,6 @@ class GeminiTranscribeLiveAdapter(STTAdapter):
         if self._closed:
             return
         self._closed = True
-        self._flush_billing_usage()
 
         if self._receive_task is not None:
             self._receive_task.cancel()
@@ -315,6 +315,8 @@ class GeminiTranscribeLiveAdapter(STTAdapter):
             except (asyncio.CancelledError, Exception):
                 pass
             self._receive_task = None
+
+        self._flush_billing_usage()
 
         await self._queue.put(None)
 
