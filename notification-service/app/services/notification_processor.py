@@ -6,7 +6,7 @@ import json
 import logging
 from datetime import date, datetime, timezone
 from typing import Any
-from uuid import UUID
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,6 +18,7 @@ from app.providers.base import EmailDeliveryError, EmailMessage, EmailProvider
 from app.templates.email_renderer import (
     render_application_status_email,
     render_job_alert_digest_email,
+    render_payment_succeeded_email,
 )
 
 logger = logging.getLogger(__name__)
@@ -225,6 +226,106 @@ async def handle_daily_job_alert_digest(
     return outcome
 
 
+async def handle_payment_succeeded(
+    *,
+    db: AsyncSession,
+    provider: EmailProvider,
+    rate_limiter: AsyncTokenBucket,
+    payload: dict[str, Any],
+) -> str:
+    """Process PAYMENT_SUCCEEDED transactional receipt event idempotently."""
+    user_id_raw = payload.get("user_id") or payload.get("userId")
+    order_code_raw = payload.get("order_code") or payload.get("orderCode")
+
+    if not user_id_raw or order_code_raw is None:
+        return "SKIPPED_INVALID"
+
+    try:
+        user_id = UUID(str(user_id_raw))
+        order_code = int(order_code_raw)
+    except (ValueError, TypeError):
+        return "SKIPPED_INVALID"
+
+    idempotency_key = f"PAYMENT_SUCCEEDED:{order_code}"[:200]
+    if await _is_already_sent(db, idempotency_key):
+        return "SKIPPED_DUPLICATE"
+
+    ctx = await _fetch_payment_email_context(db, user_id=user_id, order_code=order_code)
+    if ctx is None or not ctx.get("is_active"):
+        return "SKIPPED_INACTIVE"
+
+    order_status = ctx.get("order_status")
+    if order_status is not None and str(order_status).upper() != "PAID":
+        return "SKIPPED_NOT_PAID"
+
+    recipient_email = ctx["email"]
+    reference_id = uuid5(NAMESPACE_URL, f"PaymentOrder:{order_code}")
+    if ctx.get("email_bounced"):
+        await _record_log(
+            db,
+            idempotency_key=idempotency_key,
+            user_id=user_id,
+            recipient_email=recipient_email,
+            notification_type="PAYMENT_SUCCEEDED",
+            reference_id=reference_id,
+            status="SKIPPED_PREFERENCE",
+        )
+        await db.commit()
+        return "SKIPPED_PREFERENCE"
+
+    recipient_name = ctx.get("full_name") or recipient_email
+    locale = str(ctx.get("preferred_locale") or "vi")
+    plan_name = str(
+        ctx.get("db_plan_name")
+        or payload.get("plan_name")
+        or payload.get("planName")
+        or payload.get("plan_id")
+        or payload.get("planId")
+        or "Pro Plan"
+    )
+    plan_tier = str(ctx.get("db_plan_tier") or payload.get("plan_tier") or payload.get("planTier") or "")
+    billing_cycle = str(ctx.get("db_billing_cycle") or payload.get("billing_cycle") or payload.get("billingCycle") or "")
+    amount_vnd = int(
+        ctx.get("db_amount_vnd")
+        if ctx.get("db_amount_vnd") is not None
+        else (payload.get("amount_vnd") or payload.get("amountVnd") or 0)
+    )
+    gateway = str(ctx.get("db_gateway") or payload.get("gateway") or "PAYOS")
+    paid_at = ctx.get("db_paid_at") or payload.get("paid_at") or payload.get("paidAt")
+    expires_at = payload.get("subscription_expires_at") or payload.get("subscriptionExpiresAt")
+
+    subject, html_body, text_body = render_payment_succeeded_email(
+        recipient_name=recipient_name,
+        order_code=order_code,
+        plan_name=plan_name,
+        plan_tier=plan_tier,
+        billing_cycle=billing_cycle,
+        amount_vnd=amount_vnd,
+        gateway=gateway,
+        paid_at=paid_at,
+        expires_at=expires_at,
+        locale=locale,
+    )
+
+    return await _deliver_and_audit(
+        db=db,
+        provider=provider,
+        rate_limiter=rate_limiter,
+        idempotency_key=idempotency_key,
+        user_id=user_id,
+        notification_type="PAYMENT_SUCCEEDED",
+        reference_id=reference_id,
+        email_msg=EmailMessage(
+            to_email=recipient_email,
+            to_name=recipient_name,
+            subject=subject,
+            html_body=html_body,
+            text_body=text_body,
+            tags=["billing", "payment-succeeded"],
+        ),
+    )
+
+
 async def _deliver_and_audit(
     *,
     db: AsyncSession,
@@ -370,6 +471,41 @@ async def _fetch_candidate_user_context(db: AsyncSession, user_id: UUID) -> dict
             """
         ),
         {"uid": user_id},
+    )
+    row = res.mappings().first()
+    return dict(row) if row else None
+
+
+async def _fetch_payment_email_context(
+    db: AsyncSession,
+    *,
+    user_id: UUID,
+    order_code: int,
+) -> dict[str, Any] | None:
+    res = await db.execute(
+        text(
+            """
+            SELECT u.id AS user_id,
+                   u.email,
+                   u.full_name,
+                   u.is_active,
+                   COALESCE(unp.email_bounced, false) AS email_bounced,
+                   COALESCE(unp.preferred_locale, 'vi') AS preferred_locale,
+                   po.status AS order_status,
+                   po.amount_vnd AS db_amount_vnd,
+                   po.gateway AS db_gateway,
+                   po.paid_at AS db_paid_at,
+                   bp.name AS db_plan_name,
+                   bp.plan_tier AS db_plan_tier,
+                   bp.billing_cycle AS db_billing_cycle
+            FROM users u
+            LEFT JOIN user_notification_preferences unp ON unp.user_id = u.id
+            LEFT JOIN payment_orders po ON po.order_code = :order_code AND po.user_id = u.id
+            LEFT JOIN billing_plans bp ON bp.id = po.plan_id
+            WHERE u.id = :uid
+            """
+        ),
+        {"uid": user_id, "order_code": order_code},
     )
     row = res.mappings().first()
     return dict(row) if row else None

@@ -87,6 +87,15 @@ public class EventPublisher {
         return sendEvent(KafkaTopics.APPLICATION_EVENTS, key, event);
     }
 
+    /**
+     * Publish PAYMENT_SUCCEEDED event to topic jobmatch.notification-events.
+     * Partition key: userId
+     */
+    public CompletableFuture<SendResult<String, Object>> publishPaymentSucceeded(PaymentSucceededEvent event) {
+        String key = event.getUserId() != null ? event.getUserId().toString() : null;
+        return sendEvent(KafkaTopics.NOTIFICATION_EVENTS, key, event);
+    }
+
     // =========================================================================
     // Internal Helper
     // =========================================================================

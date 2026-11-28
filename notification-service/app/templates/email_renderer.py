@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import html
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from app.core.config import settings
+
+_VN_TZ = timezone(timedelta(hours=7))
 
 _STATUS_LABELS: dict[str, dict[str, tuple[str, str]]] = {
     "vi": {
@@ -207,3 +210,111 @@ def render_job_alert_digest_email(
         text_body = f"Chao buoi sang {candidate_name},\n\nViec lam phu hop hom nay:\n" + "\n".join(text_lines)
 
     return subject, _wrap_layout(title=subject, body_html=body_html, unsubscribe_url=unsubscribe_url, locale=lang), text_body
+
+
+def _format_vn_datetime(raw: Any) -> str:
+    if raw is None or str(raw).strip() == "":
+        return "—"
+    if isinstance(raw, datetime):
+        dt = raw if raw.tzinfo else raw.replace(tzinfo=timezone.utc)
+        return dt.astimezone(_VN_TZ).strftime("%d/%m/%Y %H:%M")
+    try:
+        iso = str(raw).strip().replace("Z", "+00:00")
+        dt = datetime.fromisoformat(iso)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(_VN_TZ).strftime("%d/%m/%Y %H:%M")
+    except Exception:
+        return str(raw)
+
+
+def _format_vnd(amount_vnd: int, locale: str) -> str:
+    if locale == "en":
+        return f"{int(amount_vnd):,} VND"
+    return f"{int(amount_vnd):,}".replace(",", ".") + " VND"
+
+
+def render_payment_succeeded_email(
+    *,
+    recipient_name: str,
+    order_code: int | str,
+    plan_name: str,
+    plan_tier: str = "",
+    billing_cycle: str = "",
+    amount_vnd: int = 0,
+    gateway: str = "PAYOS",
+    paid_at: Any = None,
+    expires_at: Any = None,
+    locale: str = "vi",
+) -> tuple[str, str, str]:
+    """Render transactional payment confirmation receipt email -> (subject, html_body, text_body)."""
+    lang = "en" if str(locale).lower().startswith("en") else "vi"
+    pricing_url = f"{settings.frontend_base_url.rstrip('/')}/pricing"
+    amount_str = _format_vnd(amount_vnd, lang)
+    paid_str = _format_vn_datetime(paid_at)
+    cycle_upper = str(billing_cycle or "").upper()
+    if expires_at:
+        validity_str = _format_vn_datetime(expires_at)
+    elif cycle_upper == "ONE_TIME" or str(plan_tier or "").upper() == "ADDON":
+        validity_str = "One-time add-on quota" if lang == "en" else "Gói nạp thêm lượt (không hết hạn theo chu kỳ)"
+    else:
+        validity_str = "Active immediately" if lang == "en" else "Đã kích hoạt ngay"
+
+    if lang == "en":
+        subject = f"[JobMatch AI] Payment Successful — {plan_name} (#{order_code})"
+        body_html = f"""
+            <p style="margin:0 0 12px;font-size:15px;">Hi <strong>{_esc(recipient_name)}</strong>,</p>
+            <p style="margin:0 0 16px;font-size:15px;line-height:1.5;">
+              Thank you for upgrading with JobMatch AI. Your payment has been confirmed and your plan is now active.
+            </p>
+            <div style="border:1px solid #e2e8f0;border-radius:10px;padding:16px;background:#f8fafc;margin:16px 0;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="4" style="font-size:14px;">
+                <tr><td style="color:#64748b;">Order Code</td><td align="right" style="font-weight:700;">#{_esc(order_code)}</td></tr>
+                <tr><td style="color:#64748b;">Plan</td><td align="right" style="font-weight:700;">{_esc(plan_name)}</td></tr>
+                <tr><td style="color:#64748b;">Amount Paid</td><td align="right" style="font-weight:700;color:#16a34a;">{_esc(amount_str)}</td></tr>
+                <tr><td style="color:#64748b;">Payment Method</td><td align="right;">{_esc(gateway)}</td></tr>
+                <tr><td style="color:#64748b;">Paid At (GMT+7)</td><td align="right;">{_esc(paid_str)}</td></tr>
+                <tr><td style="color:#64748b;">Validity / Expires</td><td align="right;">{_esc(validity_str)}</td></tr>
+              </table>
+            </div>
+            <p style="margin:20px 0 0;">
+              <a href="{_esc(pricing_url)}" style="display:inline-block;padding:10px 18px;background:#16a34a;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600;font-size:14px;">
+                View My Plan &amp; Quota
+              </a>
+            </p>
+        """
+        text_body = (
+            f"Hi {recipient_name},\n"
+            f"Your payment of {amount_str} for {plan_name} (Order #{order_code}) succeeded at {paid_str}.\n"
+            f"Manage your plan: {pricing_url}"
+        )
+    else:
+        subject = f"[JobMatch AI] Thanh toán thành công gói {plan_name} (#{order_code})"
+        body_html = f"""
+            <p style="margin:0 0 12px;font-size:15px;">Xin chào <strong>{_esc(recipient_name)}</strong>,</p>
+            <p style="margin:0 0 16px;font-size:15px;line-height:1.5;">
+              Cảm ơn bạn đã nâng cấp dịch vụ tại JobMatch AI. Giao dịch của bạn đã được xác nhận và quyền lợi gói đã được kích hoạt ngay lập tức.
+            </p>
+            <div style="border:1px solid #e2e8f0;border-radius:10px;padding:16px;background:#f8fafc;margin:16px 0;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="4" style="font-size:14px;">
+                <tr><td style="color:#64748b;">Mã đơn hàng</td><td align="right" style="font-weight:700;">#{_esc(order_code)}</td></tr>
+                <tr><td style="color:#64748b;">Gói dịch vụ</td><td align="right" style="font-weight:700;">{_esc(plan_name)}</td></tr>
+                <tr><td style="color:#64748b;">Số tiền thanh toán</td><td align="right" style="font-weight:700;color:#16a34a;">{_esc(amount_str)}</td></tr>
+                <tr><td style="color:#64748b;">Cổng thanh toán</td><td align="right;">{_esc(gateway)}</td></tr>
+                <tr><td style="color:#64748b;">Thời gian xác nhận</td><td align="right;">{_esc(paid_str)}</td></tr>
+                <tr><td style="color:#64748b;">Hiệu lực</td><td align="right;">{_esc(validity_str)}</td></tr>
+              </table>
+            </div>
+            <p style="margin:20px 0 0;">
+              <a href="{_esc(pricing_url)}" style="display:inline-block;padding:10px 18px;background:#16a34a;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600;font-size:14px;">
+                Xem gói &amp; lượt sử dụng của tôi
+              </a>
+            </p>
+        """
+        text_body = (
+            f"Xin chao {recipient_name},\n"
+            f"Giao dich #{order_code} thanh toan {amount_str} cho goi {plan_name} da thanh cong luc {paid_str}.\n"
+            f"Chi tiet goi: {pricing_url}"
+        )
+
+    return subject, _wrap_layout(title=subject, body_html=body_html, unsubscribe_url=None, locale=lang), text_body

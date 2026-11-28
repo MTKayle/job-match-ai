@@ -5,6 +5,7 @@ from __future__ import annotations
 from app.templates.email_renderer import (
     render_application_status_email,
     render_job_alert_digest_email,
+    render_payment_succeeded_email,
 )
 
 
@@ -37,3 +38,25 @@ def test_render_job_alert_digest_bilingual_en() -> None:
     assert "1 Top Matching Jobs" in subject
     assert "87% Match" in html_body
     assert "Java Developer" in text_body
+
+
+def test_render_payment_succeeded_receipt_escapes_and_formats_vnd() -> None:
+    subject, html_body, text_body = render_payment_succeeded_email(
+        recipient_name="Minh <VIP>",
+        order_code=100042,
+        plan_name="Candidate Pro",
+        plan_tier="PRO",
+        billing_cycle="MONTHLY",
+        amount_vnd=99000,
+        gateway="PAYOS",
+        paid_at="2026-11-28T17:00:00Z",
+        expires_at="2026-12-28T17:00:00Z",
+        locale="vi",
+    )
+    assert "Thanh toán thành công gói Candidate Pro (#100042)" in subject
+    assert "<VIP>" not in html_body
+    assert "Minh &lt;VIP&gt;" in html_body
+    assert "99.000 VND" in html_body
+    assert "29/11/2026 00:00" in html_body
+    assert "/pricing" in html_body
+    assert "99.000 VND" in text_body

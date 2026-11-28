@@ -18,6 +18,7 @@ from app.providers.base import EmailDeliveryError, EmailProvider
 from app.services.notification_processor import (
     handle_application_status_changed,
     handle_daily_job_alert_digest,
+    handle_payment_succeeded,
 )
 
 logger = logging.getLogger(__name__)
@@ -41,6 +42,10 @@ async def _dispatch_notification_payload(
                 )
             elif event_type == "DAILY_JOB_ALERT_DIGEST":
                 await handle_daily_job_alert_digest(
+                    db=db, provider=provider, rate_limiter=rate_limiter, payload=payload
+                )
+            elif event_type == "PAYMENT_SUCCEEDED":
+                await handle_payment_succeeded(
                     db=db, provider=provider, rate_limiter=rate_limiter, payload=payload
                 )
             else:
