@@ -138,7 +138,8 @@ class VoiceGateway:
             snapshot_data = session.snapshot_data
             has_cv = bool(session.cv_id)
             language = session.language or "flexible"
-            max_questions = session.max_questions or 5
+            # Adaptive competency-driven interview: ignore any legacy fixed question-count cap
+            max_questions = None
             voice_provider_name = getattr(session, "voice_provider", "LIVE_S2S") or "LIVE_S2S"
             provider_config = getattr(session, "provider_config", None) or {}
             turns_in_state = getattr(session, "turns_in_state", 0) or 0
@@ -176,6 +177,8 @@ class VoiceGateway:
             turns_in_state=turns_in_state,
             followups_in_state=followups_in_state,
             history=history,
+            candidate_id=session.candidate_id,
+            job_id=session.job_id,
         )
 
         provider = ProviderFactory.get_provider(
@@ -211,6 +214,10 @@ class VoiceGateway:
             logger.error("WS session error for %s: %s", session_id, exc)
             try:
                 await websocket.send_json({"type": "ERROR", "code": 500, "detail": str(exc)})
+            except Exception:
+                pass
+            try:
+                await websocket.close(code=4500, reason="Session error")
             except Exception:
                 pass
         finally:

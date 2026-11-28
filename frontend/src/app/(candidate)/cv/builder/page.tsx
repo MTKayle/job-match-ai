@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CV } from "@/types";
 import { useAppStore } from "@/store/useAppStore";
+import { optimizeCvSummaryApi } from "@/lib/api/assistant";
+import { generateCvPdfFile } from "@/lib/pdfGenerator";
 import { CVRenderView, CVTemplateId } from "@/components/candidate/CVTemplates";
 import {
   Sparkles,
@@ -39,7 +41,8 @@ import {
   LayoutGrid,
   FileCheck,
   Upload,
-  Camera
+  Camera,
+  Loader2,
 } from "lucide-react";
 
 const COLOR_OPTIONS = [
@@ -578,13 +581,13 @@ const DEFAULT_DEMO_CV: CV["extractedData"] = {
   ],
   experience: [
     {
-      role: "Frontend Developer (Part-time)",
-      company: "TechNova Innovation",
+      role: "Frontend Developer",
+      company: "Digital Solutions Corp",
       duration: "06/2024 - Hiện tại",
       description: [
-        "Phát triển giao diện web dashboard so khớp ứng viên và nhà tuyển dụng bằng Next.js 15 và Tailwind CSS.",
-        "Tối ưu Core Web Vitals, giảm thời gian load trang từ 2.4s xuống 1.1s.",
-        "Tích hợp real-time API gợi ý việc làm thông minh với Gemini 2.5 Flash.",
+        "Phát triển giao diện web dashboard ứng dụng Next.js và Tailwind CSS.",
+        "Tối ưu Core Web Vitals, giảm thời gian tải trang từ 2.4s xuống 1.1s.",
+        "Tích hợp API gợi ý việc làm thông minh và tối ưu trải nghiệm người dùng.",
       ],
     },
     {
@@ -600,8 +603,8 @@ const DEFAULT_DEMO_CV: CV["extractedData"] = {
   education: [
     {
       degree: "Kỹ sư Kỹ thuật Phần mềm (GPA: 3.52/4.0)",
-      institution: "Đại học Tôn Đức Thắng (TDTU)",
-      year: "2022 - 2026",
+      institution: "Đại học Công nghệ Thông tin",
+      year: "2020 - 2024",
     },
   ],
   certifications: [
@@ -966,51 +969,51 @@ const STYLE_METADATA: Record<string, { name: string; highlight: string; descript
   all: {
     name: "Tất cả phong cách",
     highlight: "Đa dạng phong cách",
-    description: "Tuyển chọn các mẫu CV tiếng Việt chuẩn mực 2026, được tối ưu cho từng ngành nghề và mục tiêu ứng tuyển.",
-    count: 21,
+    description: "Tuyển chọn các mẫu CV chuẩn mực tối ưu cho từng ngành nghề và mục tiêu ứng tuyển.",
+    count: TEMPLATE_OPTIONS.length,
   },
   simple: {
     name: "Đơn giản",
     highlight: "Đơn giản",
-    description: "Tuyển chọn 21 mẫu CV tiếng Việt có thiết kế đơn giản, ưu tiên tính dễ đọc và dễ sử dụng. Dành cho ứng viên muốn tập trung vào khả năng truyền tải thông tin một cách đầy đủ và rõ ràng – hơn là những chi tiết trang trí cầu kỳ.",
-    count: 21,
+    description: "Tuyển chọn các mẫu CV có thiết kế đơn giản, ưu tiên tính dễ đọc và truyền tải thông tin đầy đủ, rõ ràng.",
+    count: TEMPLATE_OPTIONS.filter((t) => t.styles.includes("simple")).length,
   },
   professional: {
     name: "Chuyên nghiệp",
     highlight: "Chuyên nghiệp",
     description: "Bộ sưu tập mẫu CV trang trọng, lịch thiệp, phù hợp cho chuyên viên giàu kinh nghiệm, quản lý và cấp lãnh đạo doanh nghiệp.",
-    count: 18,
+    count: TEMPLATE_OPTIONS.filter((t) => t.styles.includes("professional")).length,
   },
   modern: {
     name: "Hiện đại",
     highlight: "Hiện đại",
     description: "Thiết kế đột phá với bố cục thông minh, hỗ trợ tối ưu hiển thị danh mục kỹ năng và dự án thực chiến.",
-    count: 15,
+    count: TEMPLATE_OPTIONS.filter((t) => t.styles.includes("modern")).length,
   },
   impressive: {
     name: "Ấn tượng",
     highlight: "Ấn tượng",
     description: "Dành riêng cho khối ngành sáng tạo, nghệ thuật số và truyền thông, giúp tạo dấu ấn thị giác độc bản trong mắt nhà tuyển dụng.",
-    count: 12,
+    count: TEMPLATE_OPTIONS.filter((t) => t.styles.includes("impressive")).length,
   },
   harvard: {
     name: "Harvard",
     highlight: "Harvard",
     description: "Chuẩn mực kinh điển của Đại học Harvard, định dạng 1 cột truyền thống tối ưu cho các công ty đa quốc gia và học bổng du học.",
-    count: 9,
+    count: TEMPLATE_OPTIONS.filter((t) => t.styles.includes("harvard")).length,
   },
   ats: {
     name: "ATS",
     highlight: "Chuẩn ATS",
     description: "Được kiểm nghiệm tương thích 100% với hệ thống quét tự động ATS (Applicant Tracking System), đảm bảo tỉ lệ qua vòng lọc tối đa.",
-    count: 14,
+    count: TEMPLATE_OPTIONS.filter((t) => t.styles.includes("ats")).length,
   },
 };
 
 function CVBuilderContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { cvs, candidate, addCV } = useAppStore();
+  const { cvs, candidate, uploadCvFile } = useAppStore();
 
   const urlTemplate = searchParams.get("template") as CVTemplateId | null;
   const urlCvId = searchParams.get("id");
@@ -1043,6 +1046,8 @@ function CVBuilderContent() {
 
   // Success toast state
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [saveIsError, setSaveIsError] = useState(false);
+  const [isSavingCv, setIsSavingCv] = useState(false);
   const [isAIOptimizing, setIsAIOptimizing] = useState(false);
 
   // Skill input helper
@@ -1104,11 +1109,11 @@ function CVBuilderContent() {
       if (existing) {
         setCvTitle(existing.title || "CV của tôi");
         setFormData({
-          fullName: existing.extractedData?.fullName || candidate.name,
-          email: existing.extractedData?.email || candidate.email,
-          phone: existing.extractedData?.phone || "+84 987 654 321",
-          title: existing.extractedData?.title || "Chuyên viên",
-          location: existing.extractedData?.location || "Việt Nam",
+          fullName: existing.extractedData?.fullName || candidate.name || "",
+          email: existing.extractedData?.email || candidate.email || "",
+          phone: existing.extractedData?.phone || candidate.phone || "",
+          title: existing.extractedData?.title || candidate.title || "",
+          location: existing.extractedData?.location || candidate.location || "",
           website: existing.extractedData?.website || "",
           summary: existing.extractedData?.summary || "",
           skills: existing.extractedData?.skills || [],
@@ -1188,17 +1193,42 @@ function CVBuilderContent() {
     setTimeout(() => setSaveSuccess(false), 3000);
   };
 
-  const handleAIOptimizeSummary = () => {
+  const handleAIOptimizeSummary = async () => {
     setIsAIOptimizing(true);
-    setTimeout(() => {
-      setFormData((prev) => ({
-        ...prev,
-        summary: `Kỹ sư Phần mềm năng động và đam mê đổi mới sáng tạo, có nền tảng vững chắc về ${
-          formData.skills.slice(0, 4).join(", ") || "phát triển ứng dụng hiện đại"
-        }. Chuyên sâu xây dựng hệ thống quy mô lớn, tối ưu hóa giao diện người dùng và tích hợp giải pháp AI đột phá. Tinh thần trách nhiệm cao, thích ứng nhanh với công nghệ mới và luôn hướng tới việc tạo ra giá trị bền vững cho doanh nghiệp.`,
-      }));
+    setSaveIsError(false);
+    try {
+      const res = await optimizeCvSummaryApi({
+        currentSummary: formData.summary || "",
+        targetTitle: formData.title || cvTitle || "Chuyên viên",
+        skills: formData.skills || [],
+        experiences: (formData.experience || []).map((e) => ({
+          role: e.role,
+          company: e.company,
+          duration: e.duration,
+        })),
+        language: lang,
+      });
+
+      if (res?.optimizedSummary) {
+        setFormData((prev) => ({
+          ...prev,
+          summary: res.optimizedSummary,
+        }));
+        setToastMessage("AI Gemini đã tối ưu phần Tóm tắt nghề nghiệp của bạn!");
+        setSaveIsError(false);
+        setSaveSuccess(true);
+        setTimeout(() => setSaveSuccess(false), 3500);
+      }
+    } catch (err: any) {
+      setToastMessage(
+        err?.message || "Không thể kết nối AI tối ưu tóm tắt CV lúc này. Vui lòng đăng nhập và thử lại."
+      );
+      setSaveIsError(true);
+      setSaveSuccess(true);
+      setTimeout(() => setSaveSuccess(false), 4500);
+    } finally {
       setIsAIOptimizing(false);
-    }, 800);
+    }
   };
 
   const handleAddSkill = () => {
@@ -1308,23 +1338,34 @@ function CVBuilderContent() {
     }));
   };
 
-  const handleSaveCV = () => {
-    const newCv: CV = {
-      id: `cv-created-${Date.now()}`,
-      candidateId: candidate.id,
-      title: cvTitle || "CV Chuyên Nghiệp Mới",
-      fileName: `${cvTitle.toLowerCase().replace(/\s+/g, "_")}.pdf`,
-      fileSize: "1.2 MB",
-      uploadedAt: new Date().toISOString(),
-      isPrimary: cvs.length === 0,
-      extractedData: {
-        ...formData,
-      },
-    };
-
-    addCV(newCv);
-    setSaveSuccess(true);
-    setTimeout(() => setSaveSuccess(false), 4000);
+  const handleSaveCV = async () => {
+    if (isSavingCv) return;
+    setIsSavingCv(true);
+    setSaveIsError(false);
+    try {
+      const pdfFile = generateCvPdfFile(cvTitle || "CV_JobMatch", formData);
+      const result = await uploadCvFile(pdfFile);
+      if (result?.cv) {
+        setToastMessage("Đã xuất PDF và lưu CV lên hệ thống thành công! AI đang tự động chuẩn hóa hồ sơ.");
+        setSaveIsError(false);
+        setSaveSuccess(true);
+        setTimeout(() => setSaveSuccess(false), 4500);
+      } else {
+        setToastMessage(
+          result?.error || "Không thể lưu CV lên máy chủ. Vui lòng đăng nhập tài khoản Ứng viên và thử lại."
+        );
+        setSaveIsError(true);
+        setSaveSuccess(true);
+        setTimeout(() => setSaveSuccess(false), 4500);
+      }
+    } catch (err: any) {
+      setToastMessage(err?.message || "Đã có lỗi xảy ra khi xuất PDF và lưu CV.");
+      setSaveIsError(true);
+      setSaveSuccess(true);
+      setTimeout(() => setSaveSuccess(false), 4500);
+    } finally {
+      setIsSavingCv(false);
+    }
   };
 
   const handlePrintPDF = () => {
@@ -1787,10 +1828,11 @@ function CVBuilderContent() {
                 <button
                   type="button"
                   onClick={handleSaveCV}
-                  className="px-4 py-1.5 rounded-lg text-xs font-bold text-white bg-zinc-900 hover:bg-black shadow-sm transition cursor-pointer flex items-center gap-1.5"
+                  disabled={isSavingCv}
+                  className="px-4 py-1.5 rounded-lg text-xs font-bold text-white bg-zinc-900 hover:bg-black disabled:opacity-60 shadow-sm transition cursor-pointer flex items-center gap-1.5"
                 >
-                  <Save className="w-3.5 h-3.5" />
-                  <span>Lưu CV</span>
+                  {isSavingCv ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                  <span>{isSavingCv ? "Đang xuất PDF & Lưu..." : "Lưu CV (PDF)"}</span>
                 </button>
               </div>
             </div>
@@ -1818,21 +1860,29 @@ function CVBuilderContent() {
             </div>
           </header>
 
-          {/* Success Toast Notification */}
+          {/* Success / Error Toast Notification */}
           {saveSuccess && (
-            <div className="fixed bottom-6 right-6 z-50 bg-emerald-900 text-white px-5 py-3 rounded-xl shadow-2xl flex items-center gap-3 border border-emerald-700 animate-in fade-in slide-in-from-bottom-4 duration-300">
-              <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+            <div
+              className={`fixed bottom-6 right-6 z-50 text-white px-5 py-3 rounded-xl shadow-2xl flex items-center gap-3 border animate-in fade-in slide-in-from-bottom-4 duration-300 ${
+                saveIsError
+                  ? "bg-rose-800 border-rose-600"
+                  : "bg-emerald-900 border-emerald-700"
+              }`}
+            >
+              <CheckCircle2 className={`w-5 h-5 shrink-0 ${saveIsError ? "text-rose-200" : "text-emerald-400"}`} />
               <div>
                 <p className="text-xs font-bold">{toastMessage || "Đã lưu CV thành công vào danh sách quản lý!"}</p>
-                <div className="flex items-center gap-3 mt-1 text-[11px] text-emerald-200">
-                  <Link href="/cv" className="underline font-semibold hover:text-white">
-                    Xem tại Quản lý CV
-                  </Link>
-                  <span>•</span>
-                  <Link href="/jobs" className="underline font-semibold hover:text-white">
-                    Ứng tuyển việc làm ngay
-                  </Link>
-                </div>
+                {!saveIsError && (
+                  <div className="flex items-center gap-3 mt-1 text-[11px] text-emerald-200">
+                    <Link href="/cv" className="underline font-semibold hover:text-white">
+                      Xem tại Quản lý CV
+                    </Link>
+                    <span>•</span>
+                    <Link href="/jobs" className="underline font-semibold hover:text-white">
+                      Ứng tuyển việc làm ngay
+                    </Link>
+                  </div>
+                )}
               </div>
             </div>
           )}

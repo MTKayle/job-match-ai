@@ -176,13 +176,16 @@ async def handle_job_updated(payload: dict) -> None:  # type: ignore[type-arg]
 async def _process_job_event(job_id: UUID, raw_jd_text: str, event_type: str) -> None:
     """Shared pipeline: JD extract -> embed -> recommendation refresh."""
     async with SessionLocal() as db:
+        from app.services.usage_tracker import usage_scope
+
         provider = GeminiAIProvider()
         extractor = JDExtractor(provider=provider)
         embedding_svc = EmbeddingService(provider=provider, db=db)
 
         # Stage 1: JD Extraction
         try:
-            _jd_data, job_sections = await extractor.extract_and_build_sections(raw_jd_text)
+            async with usage_scope("JD_EXTRACTION", job_id=job_id, session_ref=f"job:{job_id}"):
+                _jd_data, job_sections = await extractor.extract_and_build_sections(raw_jd_text)
             logger.info(
                 "[%s] JD extracted for job_id=%s - title=%r",
                 event_type,
@@ -209,7 +212,8 @@ async def _process_job_event(job_id: UUID, raw_jd_text: str, event_type: str) ->
 
         # Stage 2: Embedding
         try:
-            embed_result = await embedding_svc.embed_job(job_id, job_sections, replace=True)
+            async with usage_scope("JD_EMBEDDING", job_id=job_id, session_ref=f"job:{job_id}"):
+                embed_result = await embedding_svc.embed_job(job_id, job_sections, replace=True)
             now = datetime.now(timezone.utc)
             await db.execute(
                 text(

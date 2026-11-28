@@ -162,4 +162,10 @@ public class AdminController {
     public ResponseEntity<List<AdminSkillMarketResponse>> getSkillMarketAnalytics() {
         return ResponseEntity.ok(adminService.getSkillMarketAnalytics());
     }
+
+    @Operation(summary = "Probe live health of all core services and infrastructure")
+    @GetMapping("/system/health")
+    public ResponseEntity<AdminSystemHealthResponse> getSystemHealth() {
+        return ResponseEntity.ok(adminService.getSystemHealth());
+    }
 }

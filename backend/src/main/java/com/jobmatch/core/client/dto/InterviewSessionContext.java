@@ -39,7 +39,7 @@ public class InterviewSessionContext {
 
     @JsonProperty("max_questions")
     @JsonAlias({"maxQuestions", "max_questions"})
-    private int maxQuestions;
+    private Integer maxQuestions;
 
     @JsonProperty("skill_gap")
     @JsonAlias({"skillGap", "skill_gap"})

@@ -29,6 +29,7 @@ public class ApplicationResponse {
     private java.util.Map<String, Object> cvMetadata;
     private ApplicationStatus status;
     private Boolean isLocked;
+    private String coverNote;
     private java.math.BigDecimal matchScore;
     private java.math.BigDecimal skillScore;
     private java.math.BigDecimal experienceScore;

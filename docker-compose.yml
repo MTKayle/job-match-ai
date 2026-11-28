@@ -50,6 +50,22 @@ services:
     networks:
       - jobmatch-network
 
+  redis:
+    image: redis:7-alpine
+    container_name: jobmatch-redis
+    ports:
+      - "${REDIS_HOST_PORT:-6379}:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    volumes:
+      - redis_data:/data
+    networks:
+      - jobmatch-network
+
   backend:
     build:
       context: ./backend
@@ -58,7 +74,8 @@ services:
     ports:
       - "8080:8080"
     environment:
-      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-jobmatch}
+      PORT: 8080
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-jobmatch}?reWriteBatchedInserts=true
       DB_USERNAME: ${POSTGRES_USER:-jobmatch}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-jobmatch}
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
@@ -68,6 +85,14 @@ services:
       INTERVIEW_SERVICE_URL: http://interview-service:8002
       INTERVIEW_INTERNAL_KEY: ${AI_INTERNAL_KEY:-dev-internal-key-change-in-prod}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
+      PAYOS_CLIENT_ID: ${PAYOS_CLIENT_ID:-}
+      PAYOS_API_KEY: ${PAYOS_API_KEY:-}
+      PAYOS_CHECKSUM_KEY: ${PAYOS_CHECKSUM_KEY:-}
+      PAYOS_MOCK_ENABLED: ${PAYOS_MOCK_ENABLED:-false}
+      PAYOS_RETURN_URL: ${PAYOS_RETURN_URL:-http://localhost:3000/billing/result}
+      PAYOS_CANCEL_URL: ${PAYOS_CANCEL_URL:-http://localhost:3000/billing/cancel}
+    volumes:
+      - ./backend/uploads:/app/uploads
     depends_on:
       postgres:
         condition: service_healthy
@@ -115,9 +140,15 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_LIVE_MODEL: ${GEMINI_LIVE_MODEL:-gemini-3.8-live}
       CORE_BACKEND_URL: http://backend:8080
-      CORS_ORIGINS: http://localhost:3000,http://localhost:8080,http://localhost:8202
+      REDIS_URL: redis://redis:6379/0
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      CORS_ORIGINS: http://localhost:3000,http://localhost:8080,http://localhost:8180,http://localhost:8202
     depends_on:
       postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     networks:
       - jobmatch-network
@@ -125,6 +156,7 @@ services:
 volumes:
   postgres_data:
   kafka_data:
+  redis_data:
 
 networks:
   jobmatch-network:

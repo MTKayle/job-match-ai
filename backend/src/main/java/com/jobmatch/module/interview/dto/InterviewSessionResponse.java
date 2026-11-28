@@ -23,7 +23,7 @@ public record InterviewSessionResponse(
         InterviewSessionStatus status,
         InterviewMode mode,
         InterviewLanguage language,
-        int maxQuestions,
+        Integer maxQuestions,
 
         /**
          * Short-lived token for authenticating the Python WebSocket connection.
@@ -56,7 +56,7 @@ public record InterviewSessionResponse(
             InterviewSessionStatus status,
             InterviewMode mode,
             InterviewLanguage language,
-            int maxQuestions,
+            Integer maxQuestions,
             String sessionToken,
             ZonedDateTime tokenExpiresAt,
             BigDecimal overallScore,
@@ -76,7 +76,7 @@ public record InterviewSessionResponse(
             InterviewSessionStatus status,
             InterviewMode mode,
             InterviewLanguage language,
-            int maxQuestions,
+            Integer maxQuestions,
             String sessionToken,
             ZonedDateTime tokenExpiresAt,
             BigDecimal overallScore,

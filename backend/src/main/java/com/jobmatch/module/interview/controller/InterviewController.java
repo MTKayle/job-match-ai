@@ -51,7 +51,8 @@ public class InterviewController {
                     idempotencyKeyHeader.trim(),
                     request.mode(),
                     request.language(),
-                    request.maxQuestions()
+                    request.maxQuestions(),
+                    request.voiceProvider()
             );
         }
         return ResponseEntity.status(HttpStatus.CREATED)

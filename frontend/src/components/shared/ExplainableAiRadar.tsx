@@ -47,22 +47,32 @@ export function ExplainableAiRadar({
   isVi?: boolean;
   className?: string;
 }) {
-  const normOverall = Math.min(Math.max(Math.round(data.overallScore <= 1 ? data.overallScore * 100 : data.overallScore), 0), 100);
+  const hasScore = typeof data.overallScore === "number" && data.overallScore > 0;
+  const normOverall = hasScore
+    ? Math.min(Math.max(Math.round(data.overallScore <= 1 ? data.overallScore * 100 : data.overallScore), 0), 100)
+    : 0;
 
-  // Normalize 5 axes with smart defaults if backend provides partial fields
-  const metrics: RadarMetric[] = useMemo(() => {
-    const rawSkill = data.skillScore !== undefined ? (data.skillScore <= 1 ? data.skillScore * 100 : data.skillScore) : normOverall + 2;
-    const rawExp = data.experienceScore !== undefined ? (data.experienceScore <= 1 ? data.experienceScore * 100 : data.experienceScore) : normOverall - 3;
-    const rawEdu = data.educationScore !== undefined ? (data.educationScore <= 1 ? data.educationScore * 100 : data.educationScore) : Math.max(75, normOverall - 5);
-    const rawSem = data.semanticScore !== undefined ? (data.semanticScore <= 1 ? data.semanticScore * 100 : data.semanticScore) : normOverall + 1;
-    const rawFit = data.jobFitScore !== undefined ? (data.jobFitScore <= 1 ? data.jobFitScore * 100 : data.jobFitScore) : normOverall;
+  const normalizeOptional = (val?: number): number | null => {
+    if (val === undefined || val === null || isNaN(val)) return null;
+    const pct = val <= 1 ? val * 100 : val;
+    return Math.min(Math.max(Math.round(pct), 0), 100);
+  };
+
+  // Use real backend axis scores ONLY — never fabricate fake offsets (+2, -3, Math.max(75, ...))
+  const metrics: (RadarMetric & { available: boolean })[] = useMemo(() => {
+    const skillVal = normalizeOptional(data.skillScore);
+    const expVal = normalizeOptional(data.experienceScore);
+    const eduVal = normalizeOptional(data.educationScore);
+    const semVal = normalizeOptional(data.semanticScore);
+    const fitVal = normalizeOptional(data.jobFitScore) ?? (hasScore ? normOverall : null);
 
     return [
       {
         key: "skills",
         label: "Hard Skills",
         labelVi: "Kỹ năng Chuyên môn",
-        score: Math.min(Math.max(Math.round(rawSkill), 40), 99),
+        score: skillVal ?? 0,
+        available: skillVal !== null,
         icon: Cpu,
         description: isVi ? "Độ tương thích từ khóa kỹ thuật và framework giữa CV và JD" : "Technical keywords and framework overlap",
       },
@@ -70,7 +80,8 @@ export function ExplainableAiRadar({
         key: "experience",
         label: "Work Experience",
         labelVi: "Kinh nghiệm Thực tế",
-        score: Math.min(Math.max(Math.round(rawExp), 40), 99),
+        score: expVal ?? 0,
+        available: expVal !== null,
         icon: Briefcase,
         description: isVi ? "Số năm kinh nghiệm và vai trò trong các dự án thực tế" : "Seniority and project leadership roles",
       },
@@ -78,7 +89,8 @@ export function ExplainableAiRadar({
         key: "education",
         label: "Education & Certs",
         labelVi: "Học vấn & Bằng cấp",
-        score: Math.min(Math.max(Math.round(rawEdu), 40), 99),
+        score: eduVal ?? 0,
+        available: eduVal !== null,
         icon: GraduationCap,
         description: isVi ? "Trình độ học vấn đại học và chứng chỉ chuyên ngành" : "Academic degree and verified industry certificates",
       },
@@ -86,20 +98,22 @@ export function ExplainableAiRadar({
         key: "semantic",
         label: "Vector Semantic",
         labelVi: "Ngữ nghĩa pgvector",
-        score: Math.min(Math.max(Math.round(rawSem), 40), 99),
+        score: semVal ?? 0,
+        available: semVal !== null,
         icon: Target,
-        description: isVi ? "Độ tương đồng Cosine Similarity qua Vector Embeddings 768-chiều" : "Cosine similarity on 768-dim vector embeddings",
+        description: isVi ? "Độ tương đồng Cosine Similarity qua Vector Embeddings" : "Cosine similarity on semantic embeddings",
       },
       {
         key: "jobFit",
         label: "JD Requirements Fit",
-        labelVi: "Mức đáp ứng Yêu cầu",
-        score: Math.min(Math.max(Math.round(rawFit), 40), 99),
+        labelVi: "Mức đáp ứng Tổng thể",
+        score: fitVal ?? 0,
+        available: fitVal !== null,
         icon: Award,
         description: isVi ? "Tỷ lệ đáp ứng các tiêu chuẩn cốt lõi của nhà tuyển dụng" : "Coverage of primary hiring requirements",
       },
     ];
-  }, [data, normOverall, isVi]);
+  }, [data, hasScore, normOverall, isVi]);
 
   // Radar geometry calculations (Pentagon)
   const size = 300;
@@ -129,8 +143,8 @@ export function ExplainableAiRadar({
       .join(" ");
   }, [metrics]);
 
-  const matched = data.matchedSkills && data.matchedSkills.length > 0 ? data.matchedSkills : ["Next.js", "React", "TypeScript", "RESTful API", "Git"];
-  const missing = data.missingSkills && data.missingSkills.length > 0 ? data.missingSkills : ["Docker / Kubernetes", "CI/CD Pipeline"];
+  const matched = Array.isArray(data.matchedSkills) ? data.matchedSkills : [];
+  const missing = Array.isArray(data.missingSkills) ? data.missingSkills : [];
 
   return (
     <div className={`space-y-6 ${className}`}>
@@ -157,7 +171,7 @@ export function ExplainableAiRadar({
               {isVi ? "Điểm Tổng Hợp" : "Overall Score"}
             </span>
             <span className="text-3xl font-black text-emerald-400 font-mono tracking-tight">
-              {normOverall}%
+              {hasScore ? `${normOverall}%` : "--"}
             </span>
           </div>
           <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-300">
@@ -300,7 +314,9 @@ export function ExplainableAiRadar({
                       <Icon className="w-3.5 h-3.5 text-emerald-600" />
                       <span>{isVi ? m.labelVi : m.label}</span>
                     </div>
-                    <span className="font-mono font-bold text-zinc-900">{m.score}%</span>
+                    <span className="font-mono font-bold text-zinc-900">
+                      {m.available ? `${m.score}%` : isVi ? "Chưa có" : "N/A"}
+                    </span>
                   </div>
 
                   {/* Progress bar */}
@@ -341,15 +357,21 @@ export function ExplainableAiRadar({
           </p>
 
           <div className="flex flex-wrap gap-1.5 pt-1">
-            {matched.map((s, idx) => (
-              <span
-                key={idx}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-medium bg-white text-emerald-900 border border-emerald-200 shadow-2xs"
-              >
-                <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                <span>{s}</span>
+            {matched.length === 0 ? (
+              <span className="text-[11px] text-emerald-800/80 italic">
+                {isVi ? "Chưa có dữ liệu kỹ năng khớp (đang chờ AI phân tích hoặc JD chưa khai báo kỹ năng)." : "No matched skills data yet."}
               </span>
-            ))}
+            ) : (
+              matched.map((s, idx) => (
+                <span
+                  key={idx}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-medium bg-white text-emerald-900 border border-emerald-200 shadow-2xs"
+                >
+                  <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                  <span>{s}</span>
+                </span>
+              ))
+            )}
           </div>
         </div>
 
@@ -369,20 +391,26 @@ export function ExplainableAiRadar({
 
           <p className="text-[11px] text-amber-900 leading-relaxed">
             {isVi
-              ? "Kỹ năng được yêu cầu trong JD nhưng chưa tìm thấy minh chứng rõ ràng trong CV (sẽ được AI phỏng vấn đào sâu):"
+              ? "Kỹ năng được yêu cầu trong JD nhưng chưa tìm thấy minh chứng rõ ràng trong CV:"
               : "Required by job description but not clearly evidenced in CV:"}
           </p>
 
           <div className="flex flex-wrap gap-1.5 pt-1">
-            {missing.map((s, idx) => (
-              <span
-                key={idx}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-medium bg-white text-amber-950 border border-amber-200 shadow-2xs"
-              >
-                <AlertTriangle className="w-3 h-3 text-amber-500" />
-                <span>{s}</span>
+            {missing.length === 0 ? (
+              <span className="text-[11px] text-amber-800/80 italic">
+                {isVi ? "Không phát hiện khoảng trống kỹ năng bắt buộc." : "No missing required skills detected."}
               </span>
-            ))}
+            ) : (
+              missing.map((s, idx) => (
+                <span
+                  key={idx}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-medium bg-white text-amber-950 border border-amber-200 shadow-2xs"
+                >
+                  <AlertTriangle className="w-3 h-3 text-amber-500" />
+                  <span>{s}</span>
+                </span>
+              ))
+            )}
           </div>
         </div>
       </div>

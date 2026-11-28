@@ -381,6 +381,53 @@ class TestGeminiTranscribeLiveAdapter:
         await adapter.close()
 
     @pytest.mark.asyncio
+    async def test_stable_connection_resets_retry_counter_on_idle_drop(self) -> None:
+        """Verify idle drops (e.g. 60s 1008 abort) after a stable connection do not exhaust retries."""
+        drop_count = 0
+
+        def _make_session():
+            mock_session = MagicMock()
+            mock_session.send_realtime_input = AsyncMock()
+            mock_session.send_client_content = AsyncMock()
+
+            async def _receive():
+                nonlocal drop_count
+                drop_count += 1
+                if drop_count <= 4:
+                    # Simulate connection having been alive past the stability threshold
+                    adapter._connected_at = time.monotonic() - 60.0
+                    raise RuntimeError("1008 None. The operation was aborted.")
+                resp = MagicMock()
+                resp.server_content.interim_input_transcription = None
+                resp.server_content.input_transcription.text = "Still alive after 4 idle drops"
+                yield resp
+
+            mock_session.receive = MagicMock(side_effect=_receive)
+            cm = MagicMock(__aenter__=AsyncMock(return_value=mock_session), __aexit__=AsyncMock())
+            return cm
+
+        mock_client = MagicMock()
+        mock_client.aio.live.connect = MagicMock(side_effect=lambda **kwargs: _make_session())
+
+        adapter = GeminiTranscribeLiveAdapter(
+            api_key="test-key",
+            client_factory=lambda: mock_client,
+            initial_backoff=0.005,
+            max_retries=2,
+        )
+        await adapter.start_stream()
+
+        chunk = None
+        async for item in adapter.receive_transcripts():
+            chunk = item
+            break
+
+        assert chunk is not None
+        assert chunk.text == "Still alive after 4 idle drops"
+        assert drop_count == 5
+        await adapter.close()
+
+    @pytest.mark.asyncio
     async def test_close_teardown_is_idempotent(self) -> None:
         mock_session, mock_cm = self._create_mock_live_session()
         mock_client = MagicMock()
@@ -396,6 +443,33 @@ class TestGeminiTranscribeLiveAdapter:
         mock_cm.__aexit__.assert_called_once()
 
         # Repeated close should not raise
+        await adapter.close()
+
+    @pytest.mark.asyncio
+    async def test_reset_stream_flushes_usage_after_receive_task_stops(self) -> None:
+        mock_session, mock_cm = self._create_mock_live_session()
+        mock_client = MagicMock()
+        mock_client.aio.live.connect = MagicMock(return_value=mock_cm)
+
+        adapter = GeminiTranscribeLiveAdapter(
+            api_key="test-key",
+            client_factory=lambda: mock_client,
+        )
+        adapter.set_billing_context(session_id="sess-stt-1")
+        await adapter.start_stream()
+
+        events_seen: list[str] = []
+        orig_flush = adapter._flush_billing_usage
+
+        def _spy_flush():
+            events_seen.append(f"receive_task_none={adapter._receive_task is None}")
+            orig_flush()
+
+        adapter._flush_billing_usage = _spy_flush  # type: ignore[method-assign]
+        await adapter.send_audio(b"\x01\x02" * 16000)
+
+        await adapter.reset_stream()
+        assert events_seen == ["receive_task_none=True"]
         await adapter.close()
 
 

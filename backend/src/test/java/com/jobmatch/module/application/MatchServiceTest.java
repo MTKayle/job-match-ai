@@ -51,6 +51,7 @@ class MatchServiceTest {
     @Mock private CVRepository cvRepository;
     @Mock private UserRepository userRepository;
     @Mock private AiServiceClient aiServiceClient;
+    @Mock private com.jobmatch.module.billing.service.EntitlementService entitlementService;
 
     @InjectMocks
     private MatchService matchService;
@@ -211,7 +212,7 @@ class MatchServiceTest {
     @DisplayName("getCandidateCoaching: with locale propagates locale to AiServiceClient")
     void getCandidateCoaching_withLocale_PropagatesToAiClient() {
         when(candidateProfileRepository.findByUserId(userId)).thenReturn(Optional.of(candidate));
-        when(jobRepository.existsById(jobId)).thenReturn(true);
+        when(jobRepository.findById(jobId)).thenReturn(Optional.of(job));
         when(cvRepository.findByCandidateIdOrderByCreatedAtDesc(candidateId)).thenReturn(List.of(appliedCv));
 
         com.jobmatch.core.client.dto.CandidateDeepMatchResult mockCoaching = com.jobmatch.core.client.dto.CandidateDeepMatchResult.builder()

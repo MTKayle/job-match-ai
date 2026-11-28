@@ -32,13 +32,13 @@ from app.db.session import SessionLocal
 logger = logging.getLogger(__name__)
 
 
-def determine_stage_for_turn(has_cv: bool, turn_index: int, max_questions: int = 5) -> str:
+def determine_stage_for_turn(has_cv: bool, turn_index: int, max_questions: int | None = None) -> str:
     """Deprecated fallback mapping for old callers without competency state.
 
     The cascaded orchestrator supplies its validated evidence-driven stage directly.
     This helper therefore only returns one of the permitted canonical stages.
     """
-    if turn_index > max_questions:
+    if max_questions is not None and max_questions > 0 and turn_index > max_questions:
         return InterviewStage.CLOSING
     if turn_index == 1 and has_cv:
         return InterviewStage.CV_VERIFICATION
@@ -350,7 +350,7 @@ class SessionTurnTracker:
         self,
         session_id: UUID,
         has_cv: bool = True,
-        max_questions: int = 5,
+        max_questions: int | None = None,
         language: str = "flexible",
         required_skills: list[str] | None = None,
         db: AsyncSession | None = None,
@@ -426,7 +426,8 @@ class SessionTurnTracker:
         if not self._ai_buffer:
             return None
         active_db = db or self.db
-        full_text = " ".join(self._ai_buffer).strip()
+        full_text = re.sub(r"\s{2,}", " ", " ".join(self._ai_buffer)).strip()
+        full_text = re.sub(r"\s+([,.;:!?])", r"\1", full_text)
         self._ai_buffer.clear()
         if not full_text:
             return None
@@ -483,8 +484,9 @@ class SessionTurnTracker:
             await self.flush_candidate_transcript(active_db)
 
         # Retrieve full text from turn accumulators (retained across flushes)
-        ai_question = " ".join(self._current_turn_ai_text).strip()
-        candidate_answer = " ".join(self._current_turn_candidate_text).strip()
+        ai_question = re.sub(r"\s{2,}", " ", " ".join(self._current_turn_ai_text)).strip()
+        ai_question = re.sub(r"\s+([,.;:!?])", r"\1", ai_question)
+        candidate_answer = re.sub(r"\s{2,}", " ", " ".join(self._current_turn_candidate_text)).strip()
 
         turn = await TurnManager.complete_turn(
             session_id=self.session_id,
@@ -535,5 +537,7 @@ class SessionTurnTracker:
 
     @property
     def is_finished(self) -> bool:
-        """Return True if turn budget has been met or exceeded."""
+        """Return True only when an explicit positive turn budget has been exceeded."""
+        if self.max_questions is None or self.max_questions <= 0:
+            return False
         return self.current_turn_index > self.max_questions

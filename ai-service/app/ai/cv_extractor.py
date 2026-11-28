@@ -21,16 +21,155 @@ Design decisions:
 
 from __future__ import annotations
 
+from datetime import date
 import io
 import logging
+import re
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, PrivateAttr, model_validator
 
 from app.ai.embedding_service import CandidateSections
 from app.integrations.providers import AIProvider
 
 logger = logging.getLogger(__name__)
+
+
+# ---------------------------------------------------------------------------
+# Date / duration helpers
+# ---------------------------------------------------------------------------
+
+_PRESENT_TOKENS = {
+    "present",
+    "current",
+    "now",
+    "today",
+    "hiện tại",
+    "hien tai",
+    "nay",
+    "đang làm",
+    "dang lam",
+    "đang làm việc",
+    "dang lam viec",
+    "ongoing",
+}
+
+_MONTH_NAME_MAP: dict[str, int] = {
+    "jan": 1, "january": 1,
+    "feb": 2, "february": 2,
+    "mar": 3, "march": 3,
+    "apr": 4, "april": 4,
+    "may": 5,
+    "jun": 6, "june": 6,
+    "jul": 7, "july": 7,
+    "aug": 8, "august": 8,
+    "sep": 9, "sept": 9, "september": 9,
+    "oct": 10, "october": 10,
+    "nov": 11, "november": 11,
+    "dec": 12, "december": 12,
+}
+
+
+def _parse_year_month(raw: str | date | None) -> tuple[int, int, bool] | None:
+    """Parse a CV date string into ``(year, month, year_only)``.
+
+    Supports ``YYYY-MM-DD``, ``DD/MM/YYYY``, ``YYYY-MM``, ``YYYY/MM``,
+    ``MM/YYYY``, ``MM-YYYY``, ``MMM YYYY``, ``Tháng M/YYYY``, and ``YYYY``.
+    """
+    if raw is None:
+        return None
+    if isinstance(raw, date):
+        return (raw.year, raw.month, False)
+    if not isinstance(raw, str):
+        raw = str(raw)
+
+    s = raw.strip()
+    if not s:
+        return None
+
+    # 1. YYYY-MM-DD or YYYY/MM/DD
+    m = re.search(r"\b(19\d\d|20\d\d)[-/.](\d{1,2})[-/.](\d{1,2})\b", s)
+    if m:
+        year, month = int(m.group(1)), int(m.group(2))
+        if 1 <= month <= 12:
+            return (year, month, False)
+
+    # 2. DD-MM-YYYY or DD/MM/YYYY
+    m = re.search(r"\b(\d{1,2})[-/.](\d{1,2})[-/.](19\d\d|20\d\d)\b", s)
+    if m:
+        month, year = int(m.group(2)), int(m.group(3))
+        if 1 <= month <= 12:
+            return (year, month, False)
+
+    # 3. YYYY-MM or YYYY/MM
+    m = re.search(r"\b(19\d\d|20\d\d)[-/.](\d{1,2})\b", s)
+    if m:
+        year, month = int(m.group(1)), int(m.group(2))
+        if 1 <= month <= 12:
+            return (year, month, False)
+
+    # 4. MM/YYYY or MM-YYYY
+    m = re.search(r"\b(\d{1,2})[-/.](19\d\d|20\d\d)\b", s)
+    if m:
+        month, year = int(m.group(1)), int(m.group(2))
+        if 1 <= month <= 12:
+            return (year, month, False)
+
+    # 5. Vietnamese "Tháng M/YYYY" or "T3/2023"
+    m = re.search(r"(?:tháng|thang|t)\s*(\d{1,2})\s*[-/.,\s]+\s*(19\d\d|20\d\d)\b", s.lower())
+    if m:
+        month, year = int(m.group(1)), int(m.group(2))
+        if 1 <= month <= 12:
+            return (year, month, False)
+
+    # 6. English month name "Jan 2022" / "March, 2023"
+    m = re.search(r"\b([a-z]{3,9})\.?\s*,?\s*(19\d\d|20\d\d)\b", s.lower())
+    if m and m.group(1) in _MONTH_NAME_MAP:
+        return (int(m.group(2)), _MONTH_NAME_MAP[m.group(1)], False)
+
+    # 7. Fallback 4-digit year YYYY
+    m = re.search(r"\b(19\d\d|20\d\d)\b", s)
+    if m:
+        return (int(m.group(1)), 1, True)
+
+    return None
+
+
+def compute_duration_months(
+    start_date: str | date | None,
+    end_date: str | date | None,
+    *,
+    reference_date: date | None = None,
+) -> float | None:
+    """Compute experience duration in months from ``start_date`` and ``end_date``.
+
+    Handles ``YYYY-MM``, ``MM/YYYY``, ``YYYY``, full dates, and present tokens
+    such as ``"Present"`` or ``"Hiện tại"``. Returns ``None`` if dates cannot
+    be parsed or ``end_date`` precedes ``start_date``.
+    """
+    start_parsed = _parse_year_month(start_date)
+    if start_parsed is None:
+        return None
+    start_y, start_m, start_year_only = start_parsed
+
+    end_parsed: tuple[int, int, bool] | None = None
+    if isinstance(end_date, str) and end_date.strip().lower() in _PRESENT_TOKENS:
+        ref = reference_date or date.today()
+        end_parsed = (ref.year, ref.month, False)
+    else:
+        end_parsed = _parse_year_month(end_date)
+
+    if end_parsed is None:
+        return None
+    end_y, end_m, end_year_only = end_parsed
+
+    if start_year_only and end_year_only and start_y == end_y:
+        return 12.0
+
+    diff = (end_y - start_y) * 12 + (end_m - start_m)
+    if diff < 0:
+        return None
+    return float(max(1, diff))
 
 
 # ---------------------------------------------------------------------------
@@ -43,8 +182,27 @@ class WorkExperience(BaseModel):
     title: str = Field(default="", description="Job title held.")
     start_date: str = Field(default="", description="Start date (YYYY-MM or YYYY).")
     end_date: str = Field(default="", description="End date or 'Present'.")
-    description: str = Field(default="", description="Summary of responsibilities and achievements.")
+    duration_months: float | None = Field(
+        default=None,
+        description="Duration in months for this role (computed from start_date and end_date if omitted).",
+    )
+    description: str = Field(
+        default="",
+        description=(
+            "Complete, unabridged responsibilities, metrics, technical work, and achievements "
+            "from the CV. Copy ALL bullet points in full separated by newlines ('\\n'); "
+            "do NOT summarize, paraphrase into one sentence, or omit any bullet point."
+        ),
+    )
     skills_used: list[str] = Field(default_factory=list, description="Key skills applied in this role.")
+
+    @model_validator(mode="after")
+    def _populate_duration_months(self) -> "WorkExperience":
+        if self.duration_months is None or self.duration_months <= 0:
+            computed = compute_duration_months(self.start_date, self.end_date)
+            if computed is not None:
+                self.duration_months = computed
+        return self
 
 
 class EducationEntry(BaseModel):
@@ -67,9 +225,22 @@ class CertificationEntry(BaseModel):
 
 
 class ProjectEntry(BaseModel):
-    """Side-project or open-source contribution."""
+    """Personal, academic, or open-source project."""
     name: str = Field(default="", description="Project name.")
-    description: str = Field(default="", description="What the project does.")
+    role: str = Field(
+        default="",
+        description="Candidate's role in the project if stated (e.g. Backend Developer, Team Lead).",
+    )
+    start_date: str = Field(default="", description="Start date if stated (YYYY-MM or YYYY).")
+    end_date: str = Field(default="", description="End date or 'Present' if stated.")
+    description: str = Field(
+        default="",
+        description=(
+            "Complete, unabridged project details preserving ALL bullet points, architecture, "
+            "features, metrics, and technical contributions verbatim from the CV separated by "
+            "newlines ('\\n'). Do NOT summarize into one sentence or stop after the first bullet."
+        ),
+    )
     technologies: list[str] = Field(default_factory=list, description="Technologies/tools used.")
     url: str = Field(default="", description="Link to repo/demo if present.")
 
@@ -136,6 +307,29 @@ class CVExtractedData(BaseModel):
         default="",
         description="Full raw text extracted from the PDF (populated after extraction).",
     )
+    _extraction_error: str | None = PrivateAttr(default=None)
+
+    @property
+    def extraction_error(self) -> str | None:
+        """Error message if LLM extraction failed and returned a fallback."""
+        return self._extraction_error
+
+    def compute_total_experience_months(self) -> float:
+        """Sum computed duration_months across experiences, falling back to total_experience_years."""
+        total = 0.0
+        for exp in self.experiences:
+            dur = exp.duration_months
+            if dur is None or dur <= 0:
+                dur = compute_duration_months(exp.start_date, exp.end_date)
+                if dur is not None:
+                    exp.duration_months = dur
+            if dur is not None and dur > 0:
+                total += float(dur)
+        if total > 0:
+            return round(total, 1)
+        if self.total_experience_years and self.total_experience_years > 0:
+            return round(float(self.total_experience_years) * 12.0, 1)
+        return 0.0
 
     @property
     def candidate_name(self) -> str:
@@ -186,7 +380,12 @@ class CVExtractedData(BaseModel):
 
         project_parts: list[str] = []
         for p in self.projects:
-            part = f"{p.name}: {p.description}"
+            header = p.name
+            if getattr(p, "role", ""):
+                header += f" ({p.role})"
+            if getattr(p, "start_date", "") or getattr(p, "end_date", ""):
+                header += f" [{p.start_date}–{p.end_date}]"
+            part = f"{header}: {p.description}"
             if p.technologies:
                 part += f" Technologies: {', '.join(p.technologies)}."
             project_parts.append(part)
@@ -265,6 +464,11 @@ the provided CV text and return it as a structured JSON object.
 Rules:
 - Extract information EXACTLY as written – do not invent or infer information \
   that is not in the CV.
+- NEVER summarize, shorten, or drop bullet points inside `experiences[].description` \
+  or `projects[].description`. Keep ALL bullet points, metrics, system architectures, \
+  and technical details verbatim in full, joined by `\n` (newline). Do NOT stop after the first bullet.
+- Extract employment entries into `experiences` and personal/academic/side projects \
+  into `projects` (including `role`, `start_date`, `end_date`, `url`, `technologies`, and full `description`).
 - If a field is absent from the CV, return an empty string ("") or empty list ([]).
 - For `total_experience_years`, calculate based on work history dates. \
   If dates are missing, estimate conservatively from context.
@@ -340,6 +544,10 @@ class CVExtractor:
                 schema=CVExtractedData,
             )
             parsed.raw_text = raw_text
+            # Ensure experience durations and total_experience_years are populated accurately
+            total_months = parsed.compute_total_experience_months()
+            if total_months > 0 and (not parsed.total_experience_years or parsed.total_experience_years <= 0):
+                parsed.total_experience_years = round(total_months / 12.0, 2)
             logger.info(
                 "CVExtractor: parsed CV for '%s' – %d skills, %d exp entries, %d edu entries.",
                 parsed.full_name or "<unknown>",
@@ -350,7 +558,9 @@ class CVExtractor:
             return parsed
         except Exception as exc:
             logger.error("CVExtractor.parse() LLM call failed: %s. Returning fallback.", exc)
-            return CVExtractedData(raw_text=raw_text)
+            fallback = CVExtractedData(raw_text=raw_text)
+            fallback._extraction_error = str(exc)
+            return fallback
 
     async def extract_and_build_sections(self, file_bytes: bytes) -> tuple[CVExtractedData, CandidateSections]:
         """Full pipeline returning both the structured data and embedding-ready sections.

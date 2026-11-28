@@ -7,7 +7,7 @@ import { useAppStore } from "@/store/useAppStore";
 import { listPublicJobsApi } from "@/lib/api/job";
 import { getJobMatchApi } from "@/lib/api/match";
 import { adaptBackendJob } from "@/lib/adapters/jobAdapter";
-import { formatSalary } from "@/lib/utils";
+import { formatSalary, formatDate } from "@/lib/utils";
 import {
   CompanyBrandLogo,
 } from "@/components/home/FeaturedJobsSection";
@@ -70,12 +70,10 @@ function AllJobsContent() {
   }, [syncAppliedJobs]);
 
   useEffect(() => {
-    if (filterParam === "saved") {
-      setOnlySaved(true);
-    }
+    setOnlySaved(filterParam === "saved");
   }, [filterParam]);
 
-  // Load and combine backend jobs with featured prestige jobs
+  // Load live published jobs from backend
   useEffect(() => {
     const fetchAllJobs = async () => {
       setLoading(true);
@@ -92,7 +90,7 @@ function AllJobsContent() {
           const backendItems: GridJobItem[] = await Promise.all(
             pageRes.content.map(async (bJob) => {
               const adapted = adaptBackendJob(bJob);
-              let score = 84; // default good score
+              let score = 0;
               try {
                 const matchRes = await getJobMatchApi(bJob.id);
                 if (matchRes && matchRes.overallScore !== undefined && matchRes.overallScore !== null) {
@@ -100,7 +98,7 @@ function AllJobsContent() {
                   score = s <= 1 ? Math.round(s * 100) : Math.round(s);
                 }
               } catch {
-                // fallback
+                // unauthenticated or unscored
               }
 
               return {
@@ -110,9 +108,9 @@ function AllJobsContent() {
                 companyLogo: adapted.companyLogo,
                 salary: `${formatSalary(adapted.minSalary, adapted.maxSalary)} / tháng`,
                 location: adapted.location,
-                experience: adapted.experienceLevel || "1-2 năm kinh nghiệm",
-                skills: adapted.skillsRequired || ["React", "TypeScript"],
-                postedTime: "Hôm nay",
+                experience: adapted.experienceLevel || "Toàn thời gian",
+                skills: adapted.skillsRequired || [],
+                postedTime: formatDate(adapted.postedDate),
                 matchScore: score,
                 badges: score >= 90 ? ["HOT", "PRO"] : score >= 80 ? ["PRO"] : [],
                 workplaceType: adapted.workplaceType || "On-site",
@@ -436,21 +434,27 @@ function AllJobsContent() {
                           </span>
                         )}
 
-                        {/* MATCH BADGE (Requested by user) */}
-                        <span
-                          className={`inline-flex items-center gap-1 text-[11px] font-extrabold px-2 py-0.5 rounded-full border shadow-2xs ${
-                            score >= 90
-                              ? "bg-emerald-50 text-emerald-700 border-emerald-300"
-                              : score >= 80
-                              ? "bg-teal-50 text-teal-700 border-teal-300"
-                              : score >= 70
-                              ? "bg-sky-50 text-sky-700 border-sky-300"
-                              : "bg-zinc-50 text-zinc-700 border-zinc-200"
-                          }`}
-                        >
-                          <Sparkles className="w-3 h-3 text-emerald-600 fill-emerald-500/20" />
-                          <span>{score}% Match</span>
-                        </span>
+                        {/* MATCH BADGE (Only show real AI scores) */}
+                        {score > 0 ? (
+                          <span
+                            className={`inline-flex items-center gap-1 text-[11px] font-extrabold px-2 py-0.5 rounded-full border shadow-2xs ${
+                              score >= 90
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-300"
+                                : score >= 80
+                                ? "bg-teal-50 text-teal-700 border-teal-300"
+                                : score >= 70
+                                ? "bg-sky-50 text-sky-700 border-sky-300"
+                                : "bg-zinc-50 text-zinc-700 border-zinc-200"
+                            }`}
+                          >
+                            <Sparkles className="w-3 h-3 text-emerald-600 fill-emerald-500/20" />
+                            <span>{score}% Match</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-zinc-50 text-zinc-500 border border-zinc-200">
+                            Đang tuyển
+                          </span>
+                        )}
                       </div>
                     </div>
 

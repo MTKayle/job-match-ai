@@ -14,6 +14,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
@@ -113,11 +114,12 @@ public class InterviewServiceClient {
 
     /**
      * List interview sessions for candidate from interview-service.
+     * Reads optional X-Total-Count response header (fallback to list size) for accurate Page metadata.
      */
     public Page<InterviewSessionResponse> getCandidateSessions(UUID candidateId, Pageable pageable) {
         log.info("[InterviewClient] Listing sessions for candidateId={}", candidateId);
         try {
-            List<InterviewSessionResponse> list = restClient.get()
+            ResponseEntity<List<InterviewSessionResponse>> response = restClient.get()
                     .uri(uriBuilder -> uriBuilder
                             .path("/internal/sessions")
                             .queryParam("candidateId", candidateId)
@@ -126,8 +128,22 @@ public class InterviewServiceClient {
                             .build())
                     .header("X-Internal-Key", internalKey)
                     .retrieve()
-                    .body(new ParameterizedTypeReference<List<InterviewSessionResponse>>() {});
-            return new PageImpl<>(list != null ? list : List.of(), pageable, list != null ? list.size() : 0);
+                    .toEntity(new ParameterizedTypeReference<List<InterviewSessionResponse>>() {});
+
+            List<InterviewSessionResponse> list = response.getBody() != null ? response.getBody() : List.of();
+            long total = list.size();
+            String totalHeader = response.getHeaders().getFirst("X-Total-Count");
+            if (totalHeader != null && !totalHeader.isBlank()) {
+                try {
+                    long parsed = Long.parseLong(totalHeader.trim());
+                    if (parsed >= 0) {
+                        total = parsed;
+                    }
+                } catch (NumberFormatException ex) {
+                    log.warn("[InterviewClient] Invalid X-Total-Count header '{}', falling back to list size", totalHeader);
+                }
+            }
+            return new PageImpl<>(list, pageable, total);
         } catch (RestClientException e) {
             log.warn("[InterviewClient] Failed to list sessions for candidate {}: {}", candidateId, e.getMessage());
             return Page.empty(pageable);

@@ -353,3 +353,29 @@ class TestExtractAndBuildSections:
 
         assert sections.full == "Exact raw PDF content"
         assert data.raw_text == "Exact raw PDF content"
+
+    def test_project_sections_preserve_role_dates_and_multiline_bullets(self) -> None:
+        from app.ai.cv_extractor import _PARSE_SYSTEM_PROMPT
+
+        assert "NEVER summarize" in _PARSE_SYSTEM_PROMPT
+        data = _sample_cv_data(
+            projects=[
+                ProjectEntry(
+                    name="iBanking Mobile System",
+                    role="Backend Developer",
+                    start_date="2025-05",
+                    end_date="2025-08",
+                    url="github.com/MTKayle/ibanking",
+                    technologies=["Java", "Spring Boot", "PostgreSQL"],
+                    description=(
+                        "- Designed a consistency-first banking backend.\n"
+                        "- Built audit trail logging with Spring REQUIRES_NEW.\n"
+                        "- Integrated VNPay (HMAC-SHA512, idempotency)."
+                    ),
+                )
+            ]
+        )
+        sections = data.build_sections()
+        assert "iBanking Mobile System (Backend Developer) [2025-05–2025-08]" in sections.projects
+        assert "REQUIRES_NEW" in sections.projects
+        assert "VNPay" in sections.projects

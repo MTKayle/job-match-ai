@@ -88,8 +88,8 @@ class StateTransitionEngine:
 
 def compute_stage_for_question(
     question_number: int,
-    max_questions: int,
-    skill_gaps: list[str],
+    max_questions: int | None = None,
+    skill_gaps: list[str] | None = None,
     has_cv: bool = True,
 ) -> str:
     """Deprecated compatibility mapping for callers without persisted evidence.
@@ -99,6 +99,6 @@ def compute_stage_for_question(
     """
     if question_number <= 1:
         return InterviewStage.CV_VERIFICATION if has_cv else InterviewStage.TECHNICAL_SKILL_ASSESSMENT
-    if question_number >= max_questions:
+    if max_questions is not None and max_questions > 0 and question_number >= max_questions:
         return InterviewStage.CLOSING
     return InterviewStage.TECHNICAL_SKILL_ASSESSMENT

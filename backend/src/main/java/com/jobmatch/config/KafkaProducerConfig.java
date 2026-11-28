@@ -104,4 +104,20 @@ public class KafkaProducerConfig {
                 .replicas(1)
                 .build();
     }
+
+    @Bean
+    public NewTopic aiUsageEventsTopic() {
+        return TopicBuilder.name(KafkaTopics.AI_USAGE_EVENTS)
+                .partitions(3)
+                .replicas(1)
+                .build();
+    }
+
+    @Bean
+    public NewTopic aiUsageEventsDltTopic() {
+        return TopicBuilder.name(KafkaTopics.AI_USAGE_EVENTS_DLT)
+                .partitions(1)
+                .replicas(1)
+                .build();
+    }
 }

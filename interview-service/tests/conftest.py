@@ -14,6 +14,8 @@ os.environ.setdefault("AI_INTERNAL_KEY", "dev-internal-key-change-in-prod")
 os.environ.setdefault(
     "JWT_SECRET_KEY", "test-secret-key-that-is-long-enough-for-security"
 )
+os.environ.setdefault("REDIS_URL", "disabled")
+os.environ.setdefault("KAFKA_BOOTSTRAP_SERVERS", "disabled")
 
 import app.db.models
 import jwt

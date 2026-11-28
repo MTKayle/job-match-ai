@@ -24,6 +24,8 @@ public class ErrorResponse {
     private String errorCode;
     private String message;
     private String path;
+    private String featureKey;
+    private Boolean upgradeRequired;
     private List<ValidationError> validationErrors;
 
     @Data

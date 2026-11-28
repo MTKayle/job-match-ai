@@ -312,6 +312,54 @@ class TestQueryInternalSessions:
         resp = client.get("/internal/sessions", headers=internal_headers)
         assert resp.status_code == 200
         assert len(resp.json()) >= 1
+        assert int(resp.headers["X-Total-Count"]) >= 1
+
+    def test_list_candidate_sessions_pagination_and_total_count_header(
+        self, client: TestClient, internal_headers: dict[str, str]
+    ):
+        cand_id = str(uuid4())
+        created_ids = []
+        for _ in range(5):
+            r = client.post(
+                "/internal/sessions",
+                json={"candidateId": cand_id, "jobId": str(uuid4())},
+                headers=internal_headers,
+            )
+            assert r.status_code == 201
+            created_ids.append(r.json()["id"])
+
+        # Query route with page/size
+        resp_p0 = client.get(
+            f"/internal/sessions?candidateId={cand_id}&page=0&size=2",
+            headers=internal_headers,
+        )
+        assert resp_p0.status_code == 200
+        assert resp_p0.headers["X-Total-Count"] == "5"
+        assert len(resp_p0.json()) == 2
+
+        resp_p2 = client.get(
+            f"/internal/sessions?candidateId={cand_id}&page=2&size=2",
+            headers=internal_headers,
+        )
+        assert resp_p2.status_code == 200
+        assert resp_p2.headers["X-Total-Count"] == "5"
+        assert len(resp_p2.json()) == 1
+
+        # Path route with page/size
+        resp_path = client.get(
+            f"/internal/candidates/{cand_id}/sessions?page=1&size=2",
+            headers=internal_headers,
+        )
+        assert resp_path.status_code == 200
+        assert resp_path.headers["X-Total-Count"] == "5"
+        assert len(resp_path.json()) == 2
+
+        # No overlap between pages 0, 1, 2
+        ids_p0 = {s["id"] for s in resp_p0.json()}
+        ids_p1 = {s["id"] for s in resp_path.json()}
+        ids_p2 = {s["id"] for s in resp_p2.json()}
+        assert len(ids_p0 | ids_p1 | ids_p2) == 5
+        assert (ids_p0 | ids_p1 | ids_p2) == set(created_ids)
 
 
 class TestInternalSessionReport:
@@ -619,3 +667,47 @@ class TestSnapshotDataAdapter:
         assert adapted["jd_context"]["job_title"] == "Intern Backend Developer"
         assert adapted["jd_context"]["company_name"] == "Tech Innovations"
         assert "Java" in adapted["jd_context"]["required_skills"]
+
+
+class TestIntegrityErrorClassification:
+    """Ensure non-unique DB constraint violations are not masked as 409 duplicate-session conflicts."""
+
+    def test_create_session_with_null_max_questions_succeeds(
+        self, client: TestClient, internal_headers: dict[str, str]
+    ):
+        resp = client.post(
+            "/internal/sessions",
+            json={
+                "candidateId": str(uuid4()),
+                "jobId": str(uuid4()),
+                "mode": "VOICE",
+                "language": "vi",
+                "maxQuestions": None,
+                "voiceProvider": "LIVE_S2S",
+            },
+            headers=internal_headers,
+        )
+        assert resp.status_code == 201
+        assert resp.json()["maxQuestions"] is None
+
+    def test_non_unique_integrity_error_returns_500_not_misleading_409(
+        self, client: TestClient, internal_headers: dict[str, str], monkeypatch: pytest.MonkeyPatch
+    ):
+        from sqlalchemy.exc import IntegrityError as SAIntegrityError
+        from sqlalchemy.ext.asyncio import AsyncSession
+
+        async def _fake_commit(self):
+            raise SAIntegrityError(
+                "INSERT INTO interview_sessions ...",
+                {},
+                Exception('null value in column "max_questions" violates not-null constraint'),
+            )
+
+        monkeypatch.setattr(AsyncSession, "commit", _fake_commit)
+        resp = client.post(
+            "/internal/sessions",
+            json={"candidateId": str(uuid4()), "jobId": str(uuid4())},
+            headers=internal_headers,
+        )
+        assert resp.status_code == 500
+        assert "Database constraint error" in resp.json()["detail"]

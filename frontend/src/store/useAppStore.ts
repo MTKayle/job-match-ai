@@ -5,6 +5,7 @@ import { uploadCvApi, listCvsApi, deleteCvApi, activateCvApi } from "@/lib/api/c
 import { getRecruiterProfileApi } from "@/lib/api/recruiter";
 import { getStoredAccessToken, clearStoredTokens, API_BASE_URL } from "@/lib/api-client";
 import { listCompanyApplicationsApi, listCandidateApplicationsApi } from "@/lib/api/application";
+import { getMySubscriptionApi, SubscriptionStatusResponse } from "@/lib/api/billing";
 
 interface AppState {
   language: "vi" | "en";
@@ -31,16 +32,17 @@ interface AppState {
   markNotificationRead: (id: string) => void;
   syncNotifications: () => Promise<void>;
 
-  // Sync methods (legacy/mock compatibility)
-  login: (role?: UserRole, customUser?: { name: string; email: string; companyName?: string }) => void;
-  logout: () => Promise<void>;
-  register: (data: { name: string; email: string; role: UserRole; companyName?: string }) => void;
-
   // Real Backend API methods
+  logout: () => Promise<void>;
   initAuth: () => Promise<void>;
   loginWithApi: (email: string, password: string) => Promise<{ success: boolean; role?: UserRole; error?: string }>;
-  switchDemoRole: (role: UserRole) => Promise<{ success: boolean; error?: string }>;
-  registerWithApi: (fullName: string, email: string, password: string, role: UserRole) => Promise<{ success: boolean; error?: string }>;
+  registerWithApi: (
+    fullName: string,
+    email: string,
+    password: string,
+    role: UserRole,
+    companyName?: string
+  ) => Promise<{ success: boolean; error?: string }>;
   logoutWithApi: () => Promise<void>;
 
   candidate: CandidateUser;
@@ -74,6 +76,17 @@ interface AppState {
 
   activeInterviewSession: InterviewSession | null;
   setActiveInterviewSession: (session: InterviewSession | null) => void;
+
+  // Billing & Quota State
+  subscription: SubscriptionStatusResponse | null;
+  syncSubscription: () => Promise<void>;
+  upgradeModal: {
+    isOpen: boolean;
+    featureKey: string | null;
+    message: string | null;
+  };
+  openUpgradeModal: (featureKey?: string | null, message?: string | null) => void;
+  closeUpgradeModal: () => void;
 }
 
 export const LOCALE_STORAGE_KEY = "jobmatch_locale";
@@ -203,8 +216,8 @@ function parseCvMetadataToExtractedData(
     company: e.company || e.companyName || "",
     duration: [e.start_date, e.end_date].filter(Boolean).join(" - ") || e.duration || "",
     description: Array.isArray(e.description)
-      ? e.description.map(String)
-      : (e.description ? [String(e.description)] : []),
+      ? e.description.flatMap((line: any) => String(line).split(/\r?\n/)).map((s: string) => s.trim()).filter(Boolean)
+      : (e.description ? String(e.description).split(/\r?\n/).map((s: string) => s.trim()).filter(Boolean) : []),
   }));
 
   // Education
@@ -245,9 +258,10 @@ function parseCvMetadataToExtractedData(
   const mappedProjects = rawProjects.map((p: any) => ({
     name: p.name || "Dự án",
     role: p.role || "",
+    duration: [p.start_date, p.end_date].filter(Boolean).join(" - ") || p.duration || "",
     technologies: Array.isArray(p.technologies) ? p.technologies.join(", ") : (p.technologies || ""),
     description: p.description || "",
-    link: p.link || "",
+    link: p.link || p.url || "",
   }));
 
   return {
@@ -365,6 +379,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   syncNotifications: async () => {
+    if (!get().isAuthenticated) return;
     const role = get().currentRole;
     const readIds = getInitialReadNotifIds();
     const notifKey = getUserNotifStorageKey();
@@ -453,47 +468,6 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
   },
 
-  login: (role, customUser) =>
-    set((state) => {
-      const targetRole = role || state.currentRole;
-      const updatedCandidate =
-        targetRole === "candidate" && customUser
-          ? {
-              ...state.candidate,
-              name: customUser.name || state.candidate.name,
-              email: customUser.email || state.candidate.email,
-            }
-          : state.candidate;
-
-      const updatedRecruiter =
-        targetRole === "recruiter" && customUser
-          ? {
-              ...state.recruiter,
-              name: customUser.name || state.recruiter.name,
-              email: customUser.email || state.recruiter.email,
-              companyName: customUser.companyName || state.recruiter.companyName,
-            }
-          : state.recruiter;
-
-      const updatedAdmin =
-        targetRole === "admin" && customUser
-          ? {
-              ...state.admin,
-              name: customUser.name || state.admin.name,
-              email: customUser.email || state.admin.email,
-            }
-          : state.admin;
-
-      return {
-        isAuthenticated: true,
-        currentRole: targetRole,
-        candidate: updatedCandidate,
-        recruiter: updatedRecruiter,
-        admin: updatedAdmin,
-        isAuthModalOpen: false,
-      };
-    }),
-
   logout: async () => {
     try {
       await logoutApi();
@@ -515,6 +489,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         appliedJobIds: [],
         savedJobIds: [],
         cvs: [],
+        subscription: null,
         candidate: {
           id: "",
           name: "",
@@ -547,34 +522,6 @@ export const useAppStore = create<AppState>((set, get) => ({
       });
     }
   },
-
-  register: (data) =>
-    set((state) => {
-      if (data.role === "candidate") {
-        return {
-          isAuthenticated: true,
-          currentRole: "candidate",
-          candidate: {
-            ...state.candidate,
-            name: data.name,
-            email: data.email,
-          },
-          isAuthModalOpen: false,
-        };
-      } else {
-        return {
-          isAuthenticated: true,
-          currentRole: "recruiter",
-          recruiter: {
-            ...state.recruiter,
-            name: data.name,
-            email: data.email,
-            companyName: data.companyName || "Doanh nghiệp mới",
-          },
-          isAuthModalOpen: false,
-        };
-      }
-    }),
 
   // Real Backend Auth Flow
   initAuth: async () => {
@@ -690,6 +637,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         }
       }
       get().syncNotifications().catch(() => {});
+      get().syncSubscription().catch(() => {});
     } catch {
       // Offline / invalid token -> graceful fallback
       set({ isAuthenticated: false, isLoadingAuth: false, backendConnected: false });
@@ -819,6 +767,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         } catch {}
       }
       get().syncNotifications().catch(() => {});
+      get().syncSubscription().catch(() => {});
       return { success: true, role };
     } catch (err: any) {
       const msg = err.message || "Đăng nhập thất bại";
@@ -827,21 +776,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
-  switchDemoRole: async (role) => {
-    if (role === "admin") {
-      try {
-        const res = await get().loginWithApi("admin@jobmatch.ai", "AdminPassword123!");
-        if (res.success) return { success: true };
-      } catch (e) {
-        console.warn("Auto-login admin with backend failed:", e);
-      }
-    }
-    get().setRole(role);
-    set({ isAuthenticated: true });
-    return { success: true };
-  },
-
-  registerWithApi: async (fullName, email, password, role) => {
+  registerWithApi: async (fullName, email, password, role, companyName) => {
     try {
       set({ isLoadingAuth: true, authError: null });
       const backendRole = role === "recruiter" ? "RECRUITER" : "CANDIDATE";
@@ -878,7 +813,7 @@ export const useAppStore = create<AppState>((set, get) => ({
                 name: res.user.fullName,
                 email: res.user.email,
                 avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(res.user.fullName || "User")}&background=0D8ABC&color=fff`,
-                companyName: "",
+                companyName: companyName?.trim() || "",
                 companyLogo: "",
                 companyWebsite: "",
               }
@@ -890,6 +825,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         get().syncAppliedJobs().catch(() => {});
       }
       get().syncNotifications().catch(() => {});
+      get().syncSubscription().catch(() => {});
       return { success: true };
     } catch (err: any) {
       const msg = err.message || "Đăng ký thất bại";
@@ -920,12 +856,12 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   recruiter: {
     id: "",
-    name: "Nhà tuyển dụng",
-    email: "recruiter@jobmatch.ai",
-    avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80",
-    companyName: "TechNova Solutions",
-    companyLogo: "/images/companies/fpt.svg",
-    companyWebsite: "https://technova.io",
+    name: "",
+    email: "",
+    avatar: "",
+    companyName: "",
+    companyLogo: "",
+    companyWebsite: "",
   },
 
   updateCandidate: (data) =>
@@ -959,10 +895,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     })),
 
   admin: {
-    id: "admin-master",
-    name: "Quản trị viên Hệ thống",
-    email: "admin@jobmatch.ai",
-    avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
+    id: "",
+    name: "",
+    email: "",
+    avatar: "",
   },
 
   updateAdmin: (data) =>
@@ -1186,9 +1122,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       await deleteCvApi(id);
       get().deleteCV(id);
       return true;
-    } catch {
-      // Local fallback
-      get().deleteCV(id);
+    } catch (err) {
+      console.error("Failed to delete CV on backend:", err);
       return false;
     }
   },
@@ -1198,12 +1133,36 @@ export const useAppStore = create<AppState>((set, get) => ({
       await activateCvApi(id);
       get().setPrimaryCV(id);
       return true;
-    } catch {
-      get().setPrimaryCV(id);
+    } catch (err) {
+      console.error("Failed to activate CV on backend:", err);
       return false;
     }
   },
 
   activeInterviewSession: null,
   setActiveInterviewSession: (session) => set({ activeInterviewSession: session }),
+
+  subscription: null,
+  syncSubscription: async () => {
+    try {
+      if (!get().isAuthenticated) return;
+      const sub = await getMySubscriptionApi();
+      set({ subscription: sub });
+    } catch {
+      // Ignore transient billing fetch errors
+    }
+  },
+  upgradeModal: {
+    isOpen: false,
+    featureKey: null,
+    message: null,
+  },
+  openUpgradeModal: (featureKey = null, message = null) =>
+    set({
+      upgradeModal: { isOpen: true, featureKey, message },
+    }),
+  closeUpgradeModal: () =>
+    set({
+      upgradeModal: { isOpen: false, featureKey: null, message: null },
+    }),
 }));

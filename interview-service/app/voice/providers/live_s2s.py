@@ -85,6 +85,8 @@ class LiveS2SProvider(VoiceProvider):
         self._fallback_executed_for_turn: int = -1
         self._last_fallback_directive: str = ""
         self._is_finalizing: bool = False
+        self._usage_tracker: Any | None = None
+        self._turn_ai_audio_bytes: int = 0
 
     @property
     def is_active(self) -> bool:
@@ -166,6 +168,7 @@ class LiveS2SProvider(VoiceProvider):
             language=context.language,
             required_skills=context.required_skills,
             initial_state=context.current_state or InterviewStage.INTRODUCTION,
+            max_questions=context.max_questions,
         )
 
         self.current_state = self.context_manager.current_state
@@ -186,6 +189,15 @@ class LiveS2SProvider(VoiceProvider):
 
         # 2. Initialize parallel STT with domain technical vocabulary
         self._init_stt(context)
+        if self._stt is not None and callable(getattr(type(self._stt), "set_billing_context", None)):
+            try:
+                self._stt.set_billing_context(
+                    session_id=getattr(context, "db_session_id", context.session_id),
+                    candidate_id=getattr(context, "candidate_id", None),
+                    job_id=getattr(context, "job_id", None),
+                )
+            except Exception:
+                pass
 
         # 3. Connect to Gemini Live S2S Session (Manual VAD) with INTRODUCTION state
         live_cls = self._resolve_live_session_cls()
@@ -197,6 +209,23 @@ class LiveS2SProvider(VoiceProvider):
             initial_state=InterviewStage.INTRODUCTION,  # Always start with INTRODUCTION SI
         )
         await self._gemini.__aenter__()
+
+        try:
+            from app.services.usage_tracker import LiveSessionUsageAccumulator
+            raw_model = getattr(self._gemini, "_model", None)
+            safe_model = (
+                raw_model.strip()
+                if isinstance(raw_model, str) and raw_model.strip()
+                else getattr(settings, "gemini_live_model", "gemini-3.8-live")
+            )
+            self._usage_tracker = LiveSessionUsageAccumulator(
+                session_id=getattr(context, "db_session_id", context.session_id),
+                candidate_id=getattr(context, "candidate_id", None),
+                job_id=getattr(context, "job_id", None),
+                model_id=safe_model,
+            )
+        except Exception:
+            self._usage_tracker = None
 
         # 4. Start background loops (both Gemini Live and parallel STT consumer)
         if self._on_event is not None:
@@ -330,6 +359,7 @@ class LiveS2SProvider(VoiceProvider):
                     language=self.context.language if self.context else "flexible",
                     required_skills=self.context.required_skills if self.context else None,
                     initial_state=self.current_state,
+                    max_questions=self.context.max_questions if self.context else None,
                 )
 
             # Clear transcript buffers for next turn
@@ -384,6 +414,9 @@ class LiveS2SProvider(VoiceProvider):
         evaluating_turn = self.current_question_number
         self._awaiting_decision_turn = evaluating_turn
         self._pending_tool_call_event.clear()
+
+        if self._on_event is not None:
+            await self._on_event(VoiceEvent(type=VoiceEventType.AI_THINKING, data={}))
 
         if self._tracker is not None:
             await self._tracker.on_candidate_transcript(candidate_answer)
@@ -442,6 +475,11 @@ class LiveS2SProvider(VoiceProvider):
             evaluator = InterviewEvaluator()
             report = await evaluator.evaluate_session(self.context.db_session_id)
             self._completed_report = report
+            try:
+                from app.services.usage_tracker import flush_session_to_kafka
+                await flush_session_to_kafka(self.context.db_session_id, reason="complete_session")
+            except Exception as exc:
+                logger.debug("Usage settlement flush skipped after complete_session: %s", exc)
             return report
         return None
 
@@ -480,12 +518,30 @@ class LiveS2SProvider(VoiceProvider):
             except Exception as exc:
                 logger.warning("Error closing Gemini session: %s", exc)
 
+        if self._usage_tracker is not None:
+            try:
+                dur = int(round(self._turn_ai_audio_bytes / 48000.0)) if self._turn_ai_audio_bytes > 0 else 0
+                self._usage_tracker.commit_turn(duration_secs=dur, interrupted=True)
+                self._turn_ai_audio_bytes = 0
+            except Exception:
+                pass
+
         if self._tracker is not None:
             try:
                 await self._tracker.flush_ai_transcript()
                 await self._tracker.flush_candidate_transcript()
             except Exception:
                 pass
+
+        if self.context is not None:
+            try:
+                from app.services.usage_tracker import flush_session_if_finalized
+                await flush_session_if_finalized(
+                    self.context.db_session_id,
+                    completed=bool(getattr(self, "_completed_report", None) is not None),
+                )
+            except Exception as exc:
+                logger.debug("Usage close_session flush skipped: %s", exc)
 
     async def _handle_propose_turn_decision(self, call: Any) -> None:
         """Handle Gemini Live's propose_turn_decision function call with server-side validation.
@@ -596,9 +652,18 @@ class LiveS2SProvider(VoiceProvider):
                 language=self.context.language if self.context else "flexible",
                 required_skills=self.context.required_skills if self.context else None,
                 initial_state=self.current_state,
+                max_questions=self.context.max_questions if self.context else None,
             )
 
-        # 3. Evaluate proposal
+        # 3. Evaluate proposal (snapshot stage/objective/question markers to avoid redundant send_context_update)
+        prev_objective = self.context_manager.current_objective
+        prev_cv_idx = getattr(self.context_manager, "cv_question_index", 0)
+        prev_main_q_idx = (
+            (self.context_manager._get_objective(prev_objective) or {}).get("main_question_index", 1)
+            if prev_objective
+            else None
+        )
+
         prev_state, next_state, decision, spoken_directive = self.context_manager.evaluate_turn_proposal(
             proposal=args,
             candidate_answer=candidate_answer,
@@ -609,6 +674,20 @@ class LiveS2SProvider(VoiceProvider):
         self.turns_in_state = self.context_manager.turns_in_state
         self.followups_in_state = self.context_manager.followups_in_state
         self.current_question_number = self.context_manager.turn_index
+
+        curr_objective = self.context_manager.current_objective
+        curr_cv_idx = getattr(self.context_manager, "cv_question_index", 0)
+        curr_main_q_idx = (
+            (self.context_manager._get_objective(curr_objective) or {}).get("main_question_index", 1)
+            if curr_objective
+            else None
+        )
+        should_update_context = (
+            next_state != prev_state
+            or curr_objective != prev_objective
+            or curr_cv_idx != prev_cv_idx
+            or curr_main_q_idx != prev_main_q_idx
+        )
 
         # 4. State updated event
         if next_state != prev_state and self._on_event is not None:
@@ -634,33 +713,41 @@ class LiveS2SProvider(VoiceProvider):
         if self._tracker is not None:
             await self._tracker.init_turn(stage=self.current_state)
 
-        # 7. CRITICAL: Send Context Update to Gemini Live BEFORE sending tool response!
-        # This updates Gemini Live's full system instruction with the new stage, history, and directive,
-        # prints the [GEMINI_WS_OUTGOING] >>> send_context_update() CALLING log,
-        # and emits VoiceEventType.GEMINI_CONTEXT_UPDATED for DevTools audit.
+        # 7. Send Context Update ONLY when stage, objective, CV question, or main question advances.
+        # On same-stage/same-objective follow-ups or clarifications, spoken_directive + mandatory_instruction
+        # are already delivered cleanly via send_tool_response() without forcing a full SI replacement.
         if self._gemini is not None and hasattr(self._gemini, "update_system_instruction"):
-            try:
-                new_si = self.context_manager.build_turn_context_update(
-                    candidate_answer=candidate_answer,
-                    decision=decision,
-                )
-                await self._gemini.update_system_instruction(new_si)
+            if should_update_context:
+                try:
+                    new_si = self.context_manager.build_turn_context_update(
+                        candidate_answer=candidate_answer,
+                        decision=decision,
+                    )
+                    await self._gemini.update_system_instruction(new_si)
 
-                if self._on_event is not None:
-                    preview = (new_si[:200] + "...") if len(new_si) > 200 else new_si
-                    await self._on_event(VoiceEvent(
-                        type=VoiceEventType.GEMINI_CONTEXT_UPDATED,
-                        data={
-                            "stage": self.current_state,
-                            "previousState": prev_state,
-                            "turn": self.current_question_number,
-                            "promptLength": len(new_si),
-                            "preview": preview,
-                            "timestamp": datetime.now(UTC).isoformat(),
-                        },
-                    ))
-            except Exception as si_err:
-                logger.warning("Failed to update system instruction: %s", si_err)
+                    if self._on_event is not None:
+                        preview = (new_si[:200] + "...") if len(new_si) > 200 else new_si
+                        await self._on_event(VoiceEvent(
+                            type=VoiceEventType.GEMINI_CONTEXT_UPDATED,
+                            data={
+                                "stage": self.current_state,
+                                "previousState": prev_state,
+                                "turn": self.current_question_number,
+                                "promptLength": len(new_si),
+                                "preview": preview,
+                                "timestamp": datetime.now(UTC).isoformat(),
+                            },
+                        ))
+                except Exception as si_err:
+                    logger.warning("Failed to update system instruction: %s", si_err)
+            else:
+                logger.debug(
+                    "[GEMINI_WS_OUTGOING] Skipping send_context_update for turn %d "
+                    "(stage=%s, objective=%s unchanged; directive delivered via tool_response).",
+                    self.current_question_number,
+                    self.current_state,
+                    curr_objective,
+                )
 
         # 8. Construct Tool Response Payload
         is_injection_turn = "prompt injection" in (decision.reason or "").lower() or "bẻ lái" in (decision.reason or "").lower()
@@ -725,6 +812,7 @@ class LiveS2SProvider(VoiceProvider):
                 language=self.context.language if self.context else "flexible",
                 required_skills=self.context.required_skills if self.context else None,
                 initial_state=self.current_state,
+                max_questions=self.context.max_questions if self.context else None,
             )
 
         # Stop any stale in-flight generation or speech from the old turn
@@ -847,6 +935,11 @@ class LiveS2SProvider(VoiceProvider):
             current_ai_utterance: list[str] = []
 
             async for response in recv_stream:
+                # Observe Gemini Live turn usage metadata (may arrive on standalone frames or alongside server_content)
+                resp_usage = getattr(response, "usage_metadata", None)
+                if resp_usage is not None and self._usage_tracker is not None:
+                    self._usage_tracker.observe(resp_usage)
+
                 # 1. Handle Gemini Live blocking function calls (propose_turn_decision)
                 tool_call = getattr(response, "tool_call", None)
                 if tool_call and getattr(tool_call, "function_calls", None):
@@ -865,6 +958,7 @@ class LiveS2SProvider(VoiceProvider):
                 if content.model_turn:
                     for part in content.model_turn.parts:
                         if part.inline_data and part.inline_data.data:
+                            self._turn_ai_audio_bytes += len(part.inline_data.data)
                             await self._on_event(VoiceEvent(
                                 type=VoiceEventType.AI_AUDIO_CHUNK,
                                 audio=part.inline_data.data,
@@ -924,6 +1018,10 @@ class LiveS2SProvider(VoiceProvider):
 
                 # VAD interruption signal
                 if content.interrupted:
+                    if self._usage_tracker is not None:
+                        dur = int(round(self._turn_ai_audio_bytes / 48000.0)) if self._turn_ai_audio_bytes > 0 else 0
+                        self._usage_tracker.commit_turn(duration_secs=dur, interrupted=True)
+                        self._turn_ai_audio_bytes = 0
                     if self._tracker is not None:
                         await self._tracker.flush_ai_transcript()
                     await self._on_event(VoiceEvent(
@@ -937,9 +1035,15 @@ class LiveS2SProvider(VoiceProvider):
 
                 # Turn complete signal
                 if content.turn_complete:
+                    if self._usage_tracker is not None:
+                        dur = int(round(self._turn_ai_audio_bytes / 48000.0)) if self._turn_ai_audio_bytes > 0 else 0
+                        self._usage_tracker.commit_turn(duration_secs=dur, interrupted=False)
+                        self._turn_ai_audio_bytes = 0
                     raw_full = " ".join(current_ai_utterance).strip()
                     full_ai_text = re.sub(r'<\s*no\s+speech\s*>|\{\s*pause\s*\}|<\s*silence\s*>', '', raw_full, flags=re.IGNORECASE)
-                    full_ai_text = re.sub(r'<[^>]+>', '', full_ai_text).strip()
+                    full_ai_text = re.sub(r'<[^>]+>', '', full_ai_text)
+                    full_ai_text = re.sub(r'\s+([,.;:!?])', r'\1', full_ai_text)
+                    full_ai_text = re.sub(r'\s{2,}', ' ', full_ai_text).strip()
                     current_ai_utterance.clear()
 
                     if self._tracker is not None:

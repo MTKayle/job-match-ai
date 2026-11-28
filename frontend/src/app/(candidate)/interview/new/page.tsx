@@ -29,25 +29,77 @@ import {
   Globe2,
 } from "lucide-react";
 
+const TRACK_MATCH_CONFIG: Record<string, { category: string; keywords: string[] }> = {
+  "track-1": { category: "frontend", keywords: ["frontend", "react", "next.js", "web"] },
+  "track-2": { category: "ai", keywords: ["ai", "genai", "llm", "machine learning", "python"] },
+  "track-3": { category: "all", keywords: ["sales", "kinh doanh", "b2b", "account"] },
+  "track-4": { category: "all", keywords: ["marketing", "growth", "performance"] },
+  "track-5": { category: "all", keywords: ["behavioral", "star"] },
+  "track-6": { category: "design", keywords: ["product", "pm", "manager", "design"] },
+  "track-7": { category: "all", keywords: ["finance", "tài chính", "ngân hàng", "banking", "kế toán", "audit"] },
+};
+
+function localizeApiErrorMessage(err: unknown): string {
+  const raw = err instanceof Error ? err.message : "";
+  const lower = raw.toLowerCase();
+  if (lower.includes("quota exceeded")) {
+    return "Bạn đã sử dụng hết lượt phỏng vấn AI trong chu kỳ này. Vui lòng nâng cấp gói hoặc mua thêm lượt.";
+  }
+  if (!raw || lower.includes("unexpected error") || lower.includes("internal server error")) {
+    return "Hệ thống đang gặp sự cố khi khởi tạo phòng phỏng vấn. Vui lòng thử lại sau ít phút.";
+  }
+  if (lower.includes("failed to fetch") || lower.includes("network")) {
+    return "Không thể kết nối đến máy chủ. Vui lòng kiểm tra kết nối mạng và thử lại.";
+  }
+  if (lower.includes("unauthorized") || lower.includes("401")) {
+    return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để tiếp tục.";
+  }
+  return raw;
+}
+
 function InterviewSetupContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const preSelectedJobId = searchParams.get("jobId");
+  const preSelectedTrack = searchParams.get("track");
   const preSelectedLanguage = searchParams.get("language");
 
-  const { cvs, candidate } = useAppStore();
+  const { cvs, candidate, subscription, syncSubscription } = useAppStore();
   const [jobs, setJobs] = useState<Job[]>([]);
   const [selectedJobId, setSelectedJobId] = useState<string>("");
-  const [practiceMode, setPracticeMode] = useState<"with_cv" | "without_cv">("with_cv");
+  const [practiceMode, setPracticeMode] = useState<"with_cv" | "without_cv">(
+    cvs.length > 0 ? "with_cv" : "without_cv"
+  );
+  const [hasUserToggledPracticeMode, setHasUserToggledPracticeMode] = useState(false);
   const [selectedCvId, setSelectedCvId] = useState<string>(candidate.primaryCvId || cvs[0]?.id || "");
-  const [interviewMode] = useState<InterviewMode>("VOICE"); // Pure Voice-First Experience
+  const [interviewMode, setInterviewMode] = useState<InterviewMode>("VOICE");
+  const [voiceProvider, setVoiceProvider] = useState<"LIVE_S2S" | "CASCADED">("LIVE_S2S");
   const [language, setLanguage] = useState<InterviewLanguage>(
     preSelectedLanguage === "en" ? "en" : "vi"
   );
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const [selectedCategory, setSelectedCategory] = useState<string>(() => {
+    if (preSelectedTrack && TRACK_MATCH_CONFIG[preSelectedTrack]) {
+      return TRACK_MATCH_CONFIG[preSelectedTrack].category;
+    }
+    return "all";
+  });
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Sync default practiceMode and selectedCvId when store hydrates CVs
+  useEffect(() => {
+    if (cvs.length > 0) {
+      if (!selectedCvId) {
+        setSelectedCvId(candidate.primaryCvId || cvs[0].id);
+      }
+      if (!hasUserToggledPracticeMode) {
+        setPracticeMode("with_cv");
+      }
+    } else if (!hasUserToggledPracticeMode) {
+      setPracticeMode("without_cv");
+    }
+  }, [cvs, candidate.primaryCvId, selectedCvId, hasUserToggledPracticeMode]);
 
   useEffect(() => {
     const fetchJobs = async () => {
@@ -58,6 +110,13 @@ function InterviewSetupContent() {
           setJobs(adapted);
           if (preSelectedJobId && adapted.some((j) => j.id === preSelectedJobId)) {
             setSelectedJobId(preSelectedJobId);
+          } else if (preSelectedTrack && TRACK_MATCH_CONFIG[preSelectedTrack]) {
+            const { keywords } = TRACK_MATCH_CONFIG[preSelectedTrack];
+            const matchedJob = adapted.find((j) => {
+              const haystack = `${j.title} ${j.skillsRequired.join(" ")}`.toLowerCase();
+              return keywords.some((kw) => haystack.includes(kw));
+            });
+            setSelectedJobId(matchedJob ? matchedJob.id : adapted[0].id);
           } else if (adapted.length > 0) {
             setSelectedJobId(adapted[0].id);
           }
@@ -68,7 +127,7 @@ function InterviewSetupContent() {
     };
 
     fetchJobs();
-  }, [preSelectedJobId]);
+  }, [preSelectedJobId, preSelectedTrack]);
 
   // Filter jobs based on search & category
   const filteredJobs = useMemo(() => {
@@ -137,10 +196,9 @@ function InterviewSetupContent() {
         jobId: selectedJobId,
         cvId: practiceMode === "with_cv" ? selectedCvId : null,
         withoutCv: practiceMode === "without_cv",
-        mode: "VOICE",
+        mode: interviewMode,
         language: language,
-        maxQuestions: 5, // Governed dynamically by Adaptive State Machine
-        voiceProvider: "LIVE_S2S",
+        voiceProvider: interviewMode === "VOICE" ? voiceProvider : undefined,
       });
 
       // Persist session token in sessionStorage for instant WebSocket handshake
@@ -148,10 +206,10 @@ function InterviewSetupContent() {
         sessionStorage.setItem(`session_token_${response.id}`, response.sessionToken);
       }
 
+      syncSubscription().catch(() => {});
       router.push(`/interview/${response.id}`);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Không thể khởi tạo phòng phỏng vấn. Vui lòng thử lại.";
-      setErrorMessage(msg);
+      setErrorMessage(localizeApiErrorMessage(err));
       console.warn("Failed to create interview session:", err);
       setLoading(false);
     }
@@ -194,6 +252,22 @@ function InterviewSetupContent() {
               Chọn vị trí công việc, chọn hình thức đối chiếu hồ sơ và bắt đầu đàm thoại trực tiếp 1-1 bằng giọng nói với Chuyên viên AI.
             </p>
           </div>
+          {(() => {
+            const iq = subscription?.quotas?.find((q) => q.featureKey === "INTERVIEW_S2S");
+            if (!iq) return null;
+            const remaining = iq.periodRemaining === -1 ? "Không giới hạn" : `${iq.periodRemaining + iq.addonRemaining} lượt`;
+            return (
+              <Link
+                href="/pricing"
+                className="inline-flex items-center gap-2 self-start md:self-auto rounded-2xl border border-emerald-200 bg-white/90 px-4 py-2 text-xs font-bold text-emerald-800 shadow-2xs hover:bg-emerald-50 transition"
+              >
+                <span>Lượt phỏng vấn còn lại:</span>
+                <span className="rounded-lg bg-emerald-600 px-2 py-0.5 text-white font-mono">
+                  {remaining}
+                </span>
+              </Link>
+            );
+          })()}
         </div>
 
         {errorMessage && (
@@ -371,7 +445,10 @@ function InterviewSetupContent() {
               {/* Mode Toggle Cards */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
                 <div
-                  onClick={() => setPracticeMode("with_cv")}
+                  onClick={() => {
+                    setHasUserToggledPracticeMode(true);
+                    setPracticeMode("with_cv");
+                  }}
                   className={`p-4 rounded-2xl border cursor-pointer transition ${practiceMode === "with_cv"
                       ? "border-emerald-600 bg-emerald-50/60 ring-2 ring-emerald-500/20 shadow-xs"
                       : "border-slate-200/80 hover:border-slate-300 bg-white/70"
@@ -392,7 +469,10 @@ function InterviewSetupContent() {
                 </div>
 
                 <div
-                  onClick={() => setPracticeMode("without_cv")}
+                  onClick={() => {
+                    setHasUserToggledPracticeMode(true);
+                    setPracticeMode("without_cv");
+                  }}
                   className={`p-4 rounded-2xl border cursor-pointer transition ${practiceMode === "without_cv"
                       ? "border-emerald-600 bg-emerald-50/60 ring-2 ring-emerald-500/20 shadow-xs"
                       : "border-slate-200/80 hover:border-slate-300 bg-white/70"
@@ -419,6 +499,36 @@ function InterviewSetupContent() {
                   <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wide block mb-2">
                     Chọn bản CV để đối chiếu:
                   </label>
+                  {cvs.length === 0 ? (
+                    <div className="p-5 rounded-2xl bg-slate-50/80 border border-dashed border-slate-300 text-center space-y-3">
+                      <p className="text-xs font-semibold text-slate-700">
+                        Bạn chưa có bản CV nào trên hệ thống.
+                      </p>
+                      <p className="text-[11px] text-slate-500 max-w-md mx-auto">
+                        Hãy tải CV lên để AI đặt câu hỏi xác thực dự án cá nhân, hoặc chuyển sang chế độ phỏng vấn thuần JD để bắt đầu ngay.
+                      </p>
+                      <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                        <Link
+                          href="/cv?action=upload"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-xs"
+                        >
+                          <FileText className="w-3.5 h-3.5" />
+                          <span>Tải CV lên ngay</span>
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setHasUserToggledPracticeMode(true);
+                            setPracticeMode("without_cv");
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold transition cursor-pointer"
+                        >
+                          <UserX className="w-3.5 h-3.5" />
+                          <span>Chuyển sang phỏng vấn thuần JD</span>
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {cvs.map((cv) => {
                       const isSelected = selectedCvId === cv.id;
@@ -462,6 +572,7 @@ function InterviewSetupContent() {
                       );
                     })}
                   </div>
+                  )}
                 </div>
               )}
             </section>
@@ -482,30 +593,97 @@ function InterviewSetupContent() {
                 </div>
               </div>
 
-              {/* Voice-First Experience Banner */}
-              <div className="p-4 rounded-2xl border border-emerald-600 bg-gradient-to-br from-emerald-50/70 via-teal-50/40 to-white/80 backdrop-blur-md ring-2 ring-emerald-500/20 shadow-xs mb-4">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-xs">
-                      <Mic className="w-4 h-4" />
+              {/* Interview Interaction Mode Selector */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+                <button
+                  type="button"
+                  onClick={() => setInterviewMode("VOICE")}
+                  className={`p-4 rounded-2xl border text-left transition cursor-pointer ${
+                    interviewMode === "VOICE"
+                      ? "border-emerald-600 bg-gradient-to-br from-emerald-50/70 via-teal-50/40 to-white/80 ring-2 ring-emerald-500/20 shadow-xs"
+                      : "border-slate-200/80 bg-white/70 hover:border-slate-300"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <div className="flex items-center gap-2">
+                      <div className={`w-7 h-7 rounded-xl flex items-center justify-center ${interviewMode === "VOICE" ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-600"}`}>
+                        <Mic className="w-3.5 h-3.5" />
+                      </div>
+                      <span className="font-extrabold text-xs text-slate-900">Đàm thoại Giọng nói (Voice)</span>
                     </div>
-                    <div>
-                      <span className="font-extrabold text-xs sm:text-sm text-slate-900">
-                        Đàm thoại Trực tiếp bằng Giọng nói
+                    {interviewMode === "VOICE" && (
+                      <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">
+                        Khuyên dùng
                       </span>
-                      <span className="text-[11px] text-slate-500 block">
-                        Tương tác âm thanh thời gian thực hai chiều (Speech-to-Speech)
-                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-600 leading-relaxed">
+                    Giao tiếp 1-1 qua micro thời gian thực, hỗ trợ chuyển văn bản trực tiếp và ngắt lời tự nhiên.
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setInterviewMode("TEXT")}
+                  className={`p-4 rounded-2xl border text-left transition cursor-pointer ${
+                    interviewMode === "TEXT"
+                      ? "border-emerald-600 bg-emerald-50/60 ring-2 ring-emerald-500/20 shadow-xs"
+                      : "border-slate-200/80 bg-white/70 hover:border-slate-300"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <div className="flex items-center gap-2">
+                      <div className={`w-7 h-7 rounded-xl flex items-center justify-center ${interviewMode === "TEXT" ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-600"}`}>
+                        <FileText className="w-3.5 h-3.5" />
+                      </div>
+                      <span className="font-extrabold text-xs text-slate-900">Phỏng vấn Văn bản (Text)</span>
                     </div>
                   </div>
-                  <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100/90 px-2.5 py-0.5 rounded-full border border-emerald-200/80 shadow-2xs">
-                    Gemini 3.8 Live
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-600 leading-relaxed font-normal pt-1">
-                  Đàm thoại tự nhiên qua micro. AI tự động lắng nghe, xử lý ngôn ngữ tự nhiên và chuyển tiếp các chặng phỏng vấn thích ứng theo năng lực của bạn.
-                </p>
+                  <p className="text-[11px] text-slate-600 leading-relaxed">
+                    Trả lời bằng bàn phím trong môi trường yên tĩnh hoặc không có micro, vẫn giữ trọn vẹn AI Adaptive Rubric.
+                  </p>
+                </button>
               </div>
+
+              {/* Voice Engine Selector (when VOICE mode is selected) */}
+              {interviewMode === "VOICE" && (
+                <div className="mb-4 pt-3 border-t border-slate-100/80">
+                  <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block mb-2">
+                    Động cơ âm thanh AI:
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {[
+                      {
+                        id: "LIVE_S2S" as const,
+                        label: "Gemini Live S2S (Độ trễ cực thấp)",
+                        sub: "Âm thanh song công tự nhiên trực tiếp từ Gemini Live",
+                      },
+                      {
+                        id: "CASCADED" as const,
+                        label: "Cascaded STT → LLM → TTS",
+                        sub: "Ổn định cao, tách bước nhận diện giọng nói và đánh giá",
+                      },
+                    ].map((eng) => {
+                      const active = voiceProvider === eng.id;
+                      return (
+                        <button
+                          key={eng.id}
+                          type="button"
+                          onClick={() => setVoiceProvider(eng.id)}
+                          className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                            active
+                              ? "border-emerald-600 bg-emerald-50/70 text-slate-900 ring-1 ring-emerald-500/30"
+                              : "border-slate-200 bg-white/80 text-slate-600 hover:bg-slate-50"
+                          }`}
+                        >
+                          <span className="font-bold text-xs block">{eng.label}</span>
+                          <span className="text-[10px] text-slate-500 block mt-0.5">{eng.sub}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* Language Selection */}
               <div className="pt-3 border-t border-slate-100/80">
@@ -555,7 +733,7 @@ function InterviewSetupContent() {
                   </span>
                 </div>
                 <span className="px-2.5 py-0.5 bg-white/10 text-slate-300 rounded-full text-[10px] font-bold border border-white/10">
-                  Voice Live
+                  {interviewMode === "VOICE" ? (voiceProvider === "LIVE_S2S" ? "Voice Live S2S" : "Voice Cascaded") : "Text Mode"}
                 </span>
               </div>
 
@@ -596,7 +774,15 @@ function InterviewSetupContent() {
                   </div>
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-slate-400">Tương tác:</span>
-                    <span className="font-semibold text-white">Giọng nói 1-1 (Voice)</span>
+                    <span className="font-semibold text-white">
+                      {interviewMode === "VOICE"
+                        ? `Giọng nói (${voiceProvider === "LIVE_S2S" ? "Gemini Live" : "Cascaded"})`
+                        : "Văn bản (Text Chat)"}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-400">Lộ trình hỏi:</span>
+                    <span className="font-semibold text-emerald-300">Thích ứng theo năng lực</span>
                   </div>
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-slate-400">Ngôn ngữ:</span>

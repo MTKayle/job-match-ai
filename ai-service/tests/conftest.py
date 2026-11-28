@@ -6,6 +6,7 @@ from pathlib import Path
 
 os.environ.setdefault("JWT_SECRET_KEY", "test-secret-key-that-is-long-enough-for-security")
 os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite://")
+os.environ.setdefault("KAFKA_BOOTSTRAP_SERVERS", "disabled")
 
 import app.db.models  # noqa: F401
 import pytest

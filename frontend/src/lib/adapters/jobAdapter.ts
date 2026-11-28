@@ -107,13 +107,6 @@ export function inferWorkplaceType(location: string = ""): WorkplaceType {
   return "On-site";
 }
 
-const DEFAULT_COMPANY_LOGOS = [
-  "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=100&auto=format&fit=crop&q=80",
-  "https://images.unsplash.com/photo-1572021335469-31706a17aaef?w=100&auto=format&fit=crop&q=80",
-  "https://images.unsplash.com/photo-1549923746-c502d488b3ea?w=100&auto=format&fit=crop&q=80",
-  "https://images.unsplash.com/photo-1551434678-e076c223a692?w=100&auto=format&fit=crop&q=80",
-];
-
 export function getCompanyLogoFallback(companyName: string = ""): string {
   const lower = companyName.toLowerCase();
   if (lower.includes("fpt")) return "/images/companies/fpt.svg";
@@ -135,12 +128,7 @@ export function getCompanyLogoFallback(companyName: string = ""): string {
   if (lower.includes("unilever")) return "/images/companies/unilever.svg";
   if (lower.includes("honda")) return "/images/companies/honda.svg";
 
-  let hash = 0;
-  for (let i = 0; i < companyName.length; i++) {
-    hash = companyName.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  const index = Math.abs(hash) % DEFAULT_COMPANY_LOGOS.length;
-  return DEFAULT_COMPANY_LOGOS[index];
+  return `https://ui-avatars.com/api/?name=${encodeURIComponent(companyName || "JM")}&background=18181b&color=ffffff&bold=true&size=128`;
 }
 
 /**
@@ -291,11 +279,11 @@ export function adaptBackendJob(
     id: backendJob.id,
     title: backendJob.title,
     company: backendJob.companyName || "Doanh nghiệp",
+    companyName: backendJob.companyName || "Doanh nghiệp",
     companyLogo:
-      (typeof window !== "undefined" &&
-        (localStorage.getItem(`job_logo_${backendJob.id}`) || localStorage.getItem("company_logo_custom"))) ||
+      (typeof window !== "undefined" && localStorage.getItem(`job_logo_${backendJob.id}`)) ||
       getCompanyLogoFallback(backendJob.companyName),
-    companyTagline: "Doanh nghiệp đã xác minh",
+    companyTagline: "Doanh nghiệp tuyển dụng",
     location: backendJob.location || "Toàn quốc",
     workplaceType: inferWorkplaceType(backendJob.location),
     employmentType: mapBackendJobType(backendJob.jobType),
@@ -304,23 +292,22 @@ export function adaptBackendJob(
     experienceLevel: formatExperience(backendJob.experienceMin, backendJob.experienceMax, backendJob.jobLevel),
     minSalary: backendJob.salaryMin,
     maxSalary: backendJob.salaryMax,
+    salaryMin: backendJob.salaryMin,
+    salaryMax: backendJob.salaryMax,
     currency: backendJob.salaryCurrency || "VND",
     description: backendJob.description,
     roleSummary: parsed.summary || backendJob.title,
     responsibilities: finalResponsibilities,
     requirements: finalRequirements,
-    skillsRequired:
-      reqSkills.length > 0
-        ? reqSkills
-        : parsed.requirements.length > 0
-        ? parsed.requirements
-        : ["Giao tiếp tốt", "Làm việc nhóm"],
+    skillsRequired: reqSkills.length > 0 ? reqSkills : parsed.requirements,
     skillsPreferred: prefSkills,
     benefits: finalBenefits,
     postedDate: backendJob.createdAt || new Date().toISOString(),
-    deadline: backendJob.closesOn || new Date(Date.now() + 30 * 86400000).toISOString(),
+    deadline: backendJob.closesOn || "",
     recruiterId: backendJob.createdById || "",
     applicantsCount: backendJob.applicantCount ?? 0,
+    applicantCount: backendJob.applicantCount ?? 0,
+    status: backendJob.jobStatus,
     isFeatured: backendJob.jobStatus === "PUBLISHED",
   };
 }

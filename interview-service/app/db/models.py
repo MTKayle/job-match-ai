@@ -54,7 +54,7 @@ class InterviewSession(Base):
     followups_in_state: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     mode: Mapped[str] = mapped_column(String(20), default="TEXT", nullable=False)
     language: Mapped[str] = mapped_column(String(20), default="flexible", nullable=False)
-    max_questions: Mapped[int] = mapped_column(Integer, default=5, nullable=False)
+    max_questions: Mapped[int | None] = mapped_column(Integer, default=None, nullable=True)
     voice_provider: Mapped[str] = mapped_column(
         String(20), default="LIVE_S2S", server_default="LIVE_S2S", nullable=False
     )

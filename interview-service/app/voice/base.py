@@ -77,7 +77,7 @@ class SessionContext:
     snapshot_data: dict[str, Any] | None = None
     has_cv: bool = False
     language: str = "flexible"
-    max_questions: int = 5
+    max_questions: int | None = None
     voice_config: dict[str, Any] | None = None
     current_state: str = "INTRODUCTION"
     is_initial_start: bool = False
@@ -88,6 +88,8 @@ class SessionContext:
     turns_in_state: int = 0
     followups_in_state: int = 0
     history: list[dict[str, Any]] = field(default_factory=list)
+    candidate_id: UUID | str | None = None
+    job_id: UUID | str | None = None
 
     @property
     def db_session_id(self) -> UUID:

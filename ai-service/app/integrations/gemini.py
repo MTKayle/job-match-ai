@@ -30,6 +30,10 @@ _TRANSIENT_KEYWORDS = (
     "rate limit",
     "DeadlineExceeded",
     "504",
+    "timeout",
+    "timed out",
+    "ReadTimeout",
+    "ConnectTimeout",
 )
 
 _MODEL_UNAVAILABLE_KEYWORDS = (
@@ -73,9 +77,14 @@ class GeminiAIProvider(AIProvider):
         self.embedding_model = embedding_model or settings.gemini_embedding_model
         self.max_retries = getattr(settings, "gemini_max_retries", 3)
         self.retry_delay = getattr(settings, "gemini_retry_delay", 1.5)
+        timeout_secs = float(getattr(settings, "gemini_timeout_seconds", 30.0) or 30.0)
+        timeout_ms = int(max(5.0, timeout_secs) * 1000)
 
         if self.api_key:
-            self.client: genai.Client | None = genai.Client(api_key=self.api_key)
+            self.client: genai.Client | None = genai.Client(
+                api_key=self.api_key,
+                http_options=types.HttpOptions(timeout=timeout_ms),
+            )
         else:
             self.client = None
             logger.warning(
@@ -101,6 +110,14 @@ class GeminiAIProvider(AIProvider):
                         model=current_model,
                         contents=prompt,
                     )
+                    try:
+                        from app.services.usage_tracker import (
+                            extract_generate_usage,
+                            record_in_current_scope,
+                        )
+                        record_in_current_scope(extract_generate_usage(response, current_model))
+                    except Exception:
+                        pass
                     return response.text or ""
                 except Exception as exc:
                     last_exception = exc
@@ -202,6 +219,14 @@ class GeminiAIProvider(AIProvider):
                         contents=prompt,
                         config=config,
                     )
+                    try:
+                        from app.services.usage_tracker import (
+                            extract_generate_usage,
+                            record_in_current_scope,
+                        )
+                        record_in_current_scope(extract_generate_usage(response, current_model))
+                    except Exception:
+                        pass
                     raw_text = response.text or "{}"
                     data = json.loads(raw_text)
                     return schema.model_validate(data)
@@ -294,6 +319,14 @@ class GeminiAIProvider(AIProvider):
                     contents=text,
                     config=config,
                 )
+                try:
+                    from app.services.usage_tracker import (
+                        extract_embedding_usage,
+                        record_in_current_scope,
+                    )
+                    record_in_current_scope(extract_embedding_usage(result, text, self.embedding_model))
+                except Exception:
+                    pass
 
                 if result.embeddings and len(result.embeddings) > 0 and result.embeddings[0].values:
                     return list(result.embeddings[0].values)

@@ -44,6 +44,14 @@ public interface JobRepository extends JpaRepository<Job, UUID> {
     // Admin queries
     long countByJobStatus(JobStatus jobStatus);
 
+    long countByCompanyIdAndJobStatus(UUID companyId, JobStatus jobStatus);
+
+    long countByJobStatusAndIsActiveTrue(JobStatus jobStatus);
+
+    long countByCompanyId(UUID companyId);
+
+    long countByCompanyIdAndJobStatusAndIsActiveTrue(UUID companyId, JobStatus jobStatus);
+
     Page<Job> findByJobStatus(JobStatus jobStatus, Pageable pageable);
 
     Page<Job> findByTitleContainingIgnoreCase(String title, Pageable pageable);

@@ -12,6 +12,10 @@ class AIProvider(ABC):
         """Generate free-form text response from the model."""
         raise NotImplementedError
 
+    async def generate_text(self, prompt: str, *, metadata: Mapping[str, object] | None = None) -> str:
+        """Convenience alias for generate() for text-generation callers."""
+        return await self.generate(prompt, metadata=metadata)
+
     @abstractmethod
     async def generate_structured(
         self,

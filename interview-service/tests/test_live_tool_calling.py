@@ -590,3 +590,104 @@ async def test_fallback_emits_gemini_context_updated():
     assert len(updated_events) >= 1
     assert updated_events[0].data["turn"] == provider.current_question_number
 
+
+@pytest.mark.asyncio
+async def test_gemini_live_session_enables_context_window_compression():
+    """Verify GeminiLiveSession configures ContextWindowCompressionConfig with SlidingWindow."""
+    from unittest.mock import patch
+    from app.ai.live_client import GeminiLiveSession, settings
+
+    mock_session = MagicMock()
+    mock_cm = MagicMock()
+    mock_cm.__aenter__ = AsyncMock(return_value=mock_session)
+    mock_cm.__aexit__ = AsyncMock(return_value=False)
+
+    mock_client = MagicMock()
+    mock_client.aio.live.connect = MagicMock(return_value=mock_cm)
+
+    with patch.object(settings, "gemini_api_key", "test-key"), \
+         patch("app.ai.live_client.genai.Client", return_value=mock_client):
+        async with GeminiLiveSession(
+            session_id=uuid4(),
+            snapshot_data={"job": {"title": "Backend Engineer", "level": "JUNIOR", "required_skills": ["Java"]}},
+            has_cv=False,
+            language="vi",
+        ):
+            pass
+
+    mock_client.aio.live.connect.assert_called_once()
+    cfg = mock_client.aio.live.connect.call_args.kwargs["config"]
+    assert cfg.context_window_compression is not None
+    assert cfg.context_window_compression.trigger_tokens == 16000
+    assert cfg.context_window_compression.sliding_window is not None
+    assert cfg.context_window_compression.sliding_window.target_tokens == 8000
+
+
+@pytest.mark.asyncio
+async def test_live_s2s_skips_context_update_when_stage_and_objective_unchanged():
+    """Follow-ups/clarifications within the same stage+objective rely on tool_response without resending full SI."""
+    provider = LiveS2SProvider()
+    events_emitted = []
+
+    async def _on_event(event: VoiceEvent):
+        events_emitted.append(event)
+
+    provider._on_event = _on_event
+    mock_gemini = MagicMock()
+    mock_gemini.send_tool_response = AsyncMock()
+    mock_gemini.update_system_instruction = AsyncMock()
+    provider._gemini = mock_gemini
+    provider.current_state = InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    provider.current_question_number = 2
+    provider._last_candidate_answer = "Em dùng Redis nhưng chưa nhớ rõ TTL."
+
+    provider.context_manager = InterviewContextManager(
+        session_id=str(uuid4()),
+        snapshot_data={
+            "job": {
+                "title": "Backend Engineer",
+                "level": "MID_LEVEL",
+                "required_skills": ["Redis", "Kafka"],
+            }
+        },
+        has_cv=False,
+        initial_state=InterviewStage.TECHNICAL_SKILL_ASSESSMENT,
+    )
+
+    followup_call = MagicMock()
+    followup_call.id = "call_followup_same_obj"
+    followup_call.name = "propose_turn_decision"
+    followup_call.args = {
+        "action": "ASK_FOLLOW_UP",
+        "answer_quality": "PARTIAL",
+        "evidence_quote": "chưa nhớ rõ TTL",
+    }
+
+    await provider._handle_propose_turn_decision(followup_call)
+
+    # Same stage (TECHNICAL) & same objective (Redis, main_q 1) -> skip full SI resend!
+    mock_gemini.update_system_instruction.assert_not_called()
+    assert not [e for e in events_emitted if e.type == VoiceEventType.GEMINI_CONTEXT_UPDATED]
+    assert mock_gemini.send_tool_response.call_count == 1
+    resp = mock_gemini.send_tool_response.call_args[1]["function_responses"][0].response
+    assert resp["action"] == "ASK_FOLLOW_UP"
+    assert resp["spoken_directive"]
+
+    # Now advance to next question -> objective/main_q changes -> MUST call send_context_update!
+    provider._last_candidate_answer = (
+        "Trong dự án trước em đã dùng Redis Sorted Set kết hợp TTL tự động xóa key hết hạn "
+        "để lưu trữ và cập nhật bảng xếp hạng người dùng realtime theo điểm số tránh OOM."
+    )
+    next_q_call = MagicMock()
+    next_q_call.id = "call_next_main_q"
+    next_q_call.name = "propose_turn_decision"
+    next_q_call.args = {
+        "action": "ASK_NEW_QUESTION",
+        "answer_quality": "EXCELLENT",
+        "evidence_quote": "Redis Sorted Set kết hợp TTL tự động xóa key hết hạn",
+    }
+
+    await provider._handle_propose_turn_decision(next_q_call)
+    assert mock_gemini.update_system_instruction.call_count == 1
+    assert len([e for e in events_emitted if e.type == VoiceEventType.GEMINI_CONTEXT_UPDATED]) == 1
+

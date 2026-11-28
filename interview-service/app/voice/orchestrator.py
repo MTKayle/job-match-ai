@@ -179,27 +179,35 @@ class InterviewOrchestrator:
         source_turn_id = str(self.tracker.current_turn_id) if self.tracker.current_turn_id else None
         assessment_started_at = time.perf_counter()
         try:
-            proposal = await asyncio.wait_for(
-                self.llm.generate_structured(
-                    build_cumulative_assessment_prompt(
-                        stage=self.current_state,
-                        target_objective=self.current_objective,
-                        current_question=current_question,
-                        answer=clean_text,
-                        source_turn_id=source_turn_id,
-                        state=self.assessment_state,
-                        followups_in_stage=self.followups_in_state,
-                        allowed_actions=[
-                            AssessmentAction.ASK_FOLLOW_UP,
-                            AssessmentAction.ASK_NEW_QUESTION,
-                            AssessmentAction.ADVANCE_STAGE,
-                            AssessmentAction.COMPLETE_INTERVIEW,
-                        ],
+            from app.services.usage_tracker import usage_scope
+            async with usage_scope(
+                "INTERVIEW_CASCADED_LLM",
+                session_id=self.session_id,
+                candidate_id=getattr(self.context, "candidate_id", None),
+                job_id=getattr(self.context, "job_id", None),
+                session_ref=f"{self.session_id}:assess:t{self.current_question_number}",
+            ):
+                proposal = await asyncio.wait_for(
+                    self.llm.generate_structured(
+                        build_cumulative_assessment_prompt(
+                            stage=self.current_state,
+                            target_objective=self.current_objective,
+                            current_question=current_question,
+                            answer=clean_text,
+                            source_turn_id=source_turn_id,
+                            state=self.assessment_state,
+                            followups_in_stage=self.followups_in_state,
+                            allowed_actions=[
+                                AssessmentAction.ASK_FOLLOW_UP,
+                                AssessmentAction.ASK_NEW_QUESTION,
+                                AssessmentAction.ADVANCE_STAGE,
+                                AssessmentAction.COMPLETE_INTERVIEW,
+                            ],
+                        ),
+                        CumulativeAssessment,
                     ),
-                    CumulativeAssessment,
-                ),
-                timeout=_ASSESSMENT_TIMEOUT_SECONDS,
-            )
+                    timeout=_ASSESSMENT_TIMEOUT_SECONDS,
+                )
             assessment = CumulativeAssessment.model_validate(proposal)
         except TimeoutError:
             logger.warning(
@@ -386,29 +394,37 @@ class InterviewOrchestrator:
         async def _llm_producer() -> None:
             nonlocal t_first_token
             try:
-                async for token in self.llm.generate_streaming(prompt):
-                    if t_first_token is None:
-                        t_first_token = time.monotonic()
-                        logger.info(
-                            "Latency LLM first token: response=%s ttft_ms=%.1f",
-                            response_id,
-                            (t_first_token - t_start) * 1000,
-                        )
+                from app.services.usage_tracker import usage_scope
+                async with usage_scope(
+                    "INTERVIEW_CASCADED_LLM",
+                    session_id=self.session_id,
+                    candidate_id=getattr(self.context, "candidate_id", None),
+                    job_id=getattr(self.context, "job_id", None),
+                    session_ref=f"{self.session_id}:stream:t{self.current_question_number}",
+                ):
+                    async for token in self.llm.generate_streaming(prompt):
+                        if t_first_token is None:
+                            t_first_token = time.monotonic()
+                            logger.info(
+                                "Latency LLM first token: response=%s ttft_ms=%.1f",
+                                response_id,
+                                (t_first_token - t_start) * 1000,
+                            )
 
-                    if self.is_interrupted or self._current_response_id != response_id:
-                        logger.info("LLM generation halted by barge-in for response %s", response_id)
-                        break
-
-                    full_response_text.append(token)
-                    for sentence in self.segmenter.add_token(token):
                         if self.is_interrupted or self._current_response_id != response_id:
+                            logger.info("LLM generation halted by barge-in for response %s", response_id)
                             break
-                        await sentence_queue.put(sentence)
 
-                # Flush remaining buffer
-                if not self.is_interrupted and self._current_response_id == response_id:
-                    for sentence in self.segmenter.flush():
-                        await sentence_queue.put(sentence)
+                        full_response_text.append(token)
+                        for sentence in self.segmenter.add_token(token):
+                            if self.is_interrupted or self._current_response_id != response_id:
+                                break
+                            await sentence_queue.put(sentence)
+
+                    # Flush remaining buffer
+                    if not self.is_interrupted and self._current_response_id == response_id:
+                        for sentence in self.segmenter.flush():
+                            await sentence_queue.put(sentence)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:

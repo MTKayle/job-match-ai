@@ -13,6 +13,8 @@ import com.jobmatch.module.application.repository.ApplicationRepository;
 import com.jobmatch.module.application.repository.MatchResultRepository;
 import com.jobmatch.module.auth.entity.User;
 import com.jobmatch.module.auth.repository.UserRepository;
+import com.jobmatch.module.billing.entity.QuotaReservation;
+import com.jobmatch.module.billing.service.EntitlementService;
 import com.jobmatch.module.candidate.entity.CV;
 import com.jobmatch.module.candidate.entity.CandidateProfile;
 import com.jobmatch.module.candidate.repository.CVRepository;
@@ -44,6 +46,7 @@ public class MatchService {
     private final CVRepository cvRepository;
     private final AiServiceClient aiServiceClient;
     private final UserRepository userRepository;
+    private final EntitlementService entitlementService;
 
     @Transactional
     public MatchResultResponse getMatchResult(UUID userId, UUID jobId) {
@@ -307,6 +310,9 @@ public class MatchService {
             throw new ForbiddenException("You don't have permission to view this job's ranking");
         }
 
+        // Billing gatekeeper: yêu cầu gói có bật AI_RANKING
+        entitlementService.requireFeatureAccess(userId, EntitlementService.FEATURE_AI_RANKING, "RECRUITER_STARTER");
+
         return matchResultRepository.findByJobIdOrderByOverallScoreDesc(jobId, pageable)
                 .map(match -> {
                     // If candidate already applied, prioritize their actual ApplicationMatch
@@ -356,19 +362,18 @@ public class MatchService {
                 .build();
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public CandidateDeepMatchResult getCandidateCoaching(UUID userId, UUID jobId, UUID cvId, boolean forceRefresh) {
         return getCandidateCoaching(userId, jobId, cvId, forceRefresh, "vi");
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public CandidateDeepMatchResult getCandidateCoaching(UUID userId, UUID jobId, UUID cvId, boolean forceRefresh, String locale) {
         CandidateProfile candidate = candidateProfileRepository.findByUserId(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Candidate profile not found"));
 
-        if (!jobRepository.existsById(jobId)) {
-            throw new ResourceNotFoundException("Job", "id", jobId);
-        }
+        Job job = jobRepository.findById(jobId)
+                .orElseThrow(() -> new ResourceNotFoundException("Job", "id", jobId));
 
         if (cvId == null) {
             List<CV> cvs = cvRepository.findByCandidateIdOrderByCreatedAtDesc(candidate.getId());
@@ -381,6 +386,33 @@ public class MatchService {
                     .orElseThrow(() -> new ForbiddenException("You don't have permission to use this CV"));
         }
 
-        return aiServiceClient.computeCandidateDeepMatch(candidate.getId(), cvId, jobId, forceRefresh, locale);
+        String effectiveLocale = (locale != null && !locale.isBlank()) ? locale : "vi";
+        int jdVersion = job.getVersion() != null ? job.getVersion() : 1;
+        boolean hasCached = !forceRefresh && matchResultRepository.existsCachedCandidateInsight(
+                candidate.getId(), cvId, jobId, jdVersion, effectiveLocale);
+
+        if (hasCached) {
+            return aiServiceClient.computeCandidateDeepMatch(candidate.getId(), cvId, jobId, false, effectiveLocale);
+        }
+
+        QuotaReservation res = entitlementService.reserveQuota(
+                userId,
+                EntitlementService.FEATURE_DEEP_MATCH,
+                "deep-match:" + UUID.randomUUID(),
+                null,
+                "CANDIDATE_FREE"
+        );
+
+        CandidateDeepMatchResult result = aiServiceClient.computeCandidateDeepMatch(
+                candidate.getId(), cvId, jobId, forceRefresh, effectiveLocale);
+
+        if (res != null && res.getSessionRef() != null) {
+            if (result == null || Boolean.TRUE.equals(result.getCached())) {
+                entitlementService.refundReservation(res.getSessionRef(), 0, 1);
+            } else {
+                entitlementService.commitReservation(res.getSessionRef());
+            }
+        }
+        return result;
     }
 }

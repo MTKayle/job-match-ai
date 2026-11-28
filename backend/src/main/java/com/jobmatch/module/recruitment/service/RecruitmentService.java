@@ -1,6 +1,5 @@
 package com.jobmatch.module.recruitment.service;
 
-import com.jobmatch.core.client.AiServiceClient;
 import com.jobmatch.core.event.EventPublisher;
 import com.jobmatch.core.event.JobPublishedEvent;
 import com.jobmatch.core.event.JobUpdatedEvent;
@@ -10,6 +9,7 @@ import com.jobmatch.core.exception.ForbiddenException;
 import com.jobmatch.core.exception.ResourceNotFoundException;
 import com.jobmatch.module.auth.entity.User;
 import com.jobmatch.module.auth.repository.UserRepository;
+import com.jobmatch.module.billing.service.EntitlementService;
 import com.jobmatch.module.recruitment.dto.CompanyRequest;
 import com.jobmatch.module.recruitment.dto.CompanyResponse;
 import com.jobmatch.module.recruitment.dto.JobRequest;
@@ -51,9 +51,9 @@ public class RecruitmentService {
     private final JobRequirementRepository jobRequirementRepository;
     private final SkillRepository skillRepository;
     private final UserRepository userRepository;
-    private final AiServiceClient aiServiceClient;
     private final EventPublisher eventPublisher;
     private final com.jobmatch.module.application.repository.ApplicationRepository applicationRepository;
+    private final EntitlementService entitlementService;
 
     // ==========================================
     // COMPANY
@@ -231,26 +231,13 @@ public class RecruitmentService {
         job.setSalaryMax(request.getSalaryMax());
         job.setSalaryCurrency(request.getSalaryCurrency());
         job.setClosesOn(request.getClosesOn());
+        job.setVersion((job.getVersion() != null ? job.getVersion() : 1) + 1);
 
         job = jobRepository.save(job);
 
         // J5-3: Publish JobUpdatedEvent if job is already PUBLISHED (AI needs to re-embed)
         if (job.getJobStatus() == JobStatus.PUBLISHED) {
-            List<String> requiredSkillNames = jobRequirementRepository
-                    .findByJobIdOrderByCategoryAscNameAsc(job.getId())
-                    .stream()
-                    .map(r -> r.getName())
-                    .toList();
-
-            JobUpdatedEvent event = JobUpdatedEvent.builder()
-                    .jobId(job.getId())
-                    .title(job.getTitle())
-                    .description(job.getDescription())
-                    .requiredSkills(requiredSkillNames)
-                    .minExperienceYears(job.getExperienceMin())
-                    .location(job.getLocation())
-                    .build();
-            eventPublisher.publishJobUpdated(event);
+            publishJobUpdatedEvent(job);
         }
 
         return JobResponse.fromEntity(job);
@@ -270,6 +257,10 @@ public class RecruitmentService {
                     "INVALID_JOB_TRANSITION"
             );
         }
+
+        // Billing gatekeeper: kiểm tra giới hạn số tin đăng ACTIVE của công ty
+        long activeJobsCount = jobRepository.countByCompanyIdAndJobStatus(job.getCompany().getId(), JobStatus.PUBLISHED);
+        entitlementService.checkCountQuota(userId, EntitlementService.FEATURE_ACTIVE_JOBS, activeJobsCount, "RECRUITER_STARTER");
 
         if (job.getExperienceMin() == null) {
             throw new BadRequestException("Job must specify required experience before publishing", "MISSING_EXPERIENCE_RANGE");
@@ -320,6 +311,7 @@ public class RecruitmentService {
         }
 
         job.setJobStatus(JobStatus.CLOSED);
+        job.setIsActive(false);
         job = jobRepository.save(job);
         log.info("Closed job: {}", jobId);
         return JobResponse.fromEntity(job);
@@ -362,12 +354,13 @@ public class RecruitmentService {
                 .build();
 
         req = jobRequirementRepository.save(req);
+        bumpVersionAndPublishIfPublished(job);
         return JobRequirementResponse.fromEntity(req);
     }
 
     @Transactional
     public JobRequirementResponse updateRequirement(UUID userId, UUID jobId, UUID reqId, JobRequirementRequest request) {
-        getOwnedJob(userId, jobId); // ownership check
+        Job job = getOwnedJob(userId, jobId); // ownership check
 
         JobRequirement req = jobRequirementRepository.findByIdAndJobId(reqId, jobId)
                 .orElseThrow(() -> new ResourceNotFoundException("JobRequirement", "id", reqId));
@@ -388,22 +381,50 @@ public class RecruitmentService {
         }
 
         req = jobRequirementRepository.save(req);
+        bumpVersionAndPublishIfPublished(job);
         return JobRequirementResponse.fromEntity(req);
     }
 
     @Transactional
     public void deleteRequirement(UUID userId, UUID jobId, UUID reqId) {
-        getOwnedJob(userId, jobId); // ownership check
+        Job job = getOwnedJob(userId, jobId); // ownership check
 
         JobRequirement req = jobRequirementRepository.findByIdAndJobId(reqId, jobId)
                 .orElseThrow(() -> new ResourceNotFoundException("JobRequirement", "id", reqId));
 
         jobRequirementRepository.delete(req);
+        bumpVersionAndPublishIfPublished(job);
     }
 
     // ==========================================
     // HELPERS
     // ==========================================
+
+    private void bumpVersionAndPublishIfPublished(Job job) {
+        if (job.getJobStatus() == JobStatus.PUBLISHED) {
+            job.setVersion((job.getVersion() != null ? job.getVersion() : 1) + 1);
+            job = jobRepository.save(job);
+            publishJobUpdatedEvent(job);
+        }
+    }
+
+    private void publishJobUpdatedEvent(Job job) {
+        List<String> requiredSkillNames = jobRequirementRepository
+                .findByJobIdOrderByCategoryAscNameAsc(job.getId())
+                .stream()
+                .map(JobRequirement::getName)
+                .toList();
+
+        JobUpdatedEvent event = JobUpdatedEvent.builder()
+                .jobId(job.getId())
+                .title(job.getTitle())
+                .description(job.getDescription())
+                .requiredSkills(requiredSkillNames)
+                .minExperienceYears(job.getExperienceMin())
+                .location(job.getLocation())
+                .build();
+        eventPublisher.publishJobUpdated(event);
+    }
 
     private RecruiterProfile getRecruiterProfileByUserId(UUID userId) {
         RecruiterProfile recruiter = recruiterProfileRepository.findByUserId(userId)

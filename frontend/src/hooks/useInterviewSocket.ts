@@ -55,11 +55,22 @@ export interface InterviewSocketState {
   sendSpeechEnded: () => void;
   sendInterrupt: (reason?: string) => void;
   sendComplete: () => void;
+  reconnect: () => void;
   disconnect: () => void;
 }
 
+function appendTranscriptSegment(prev: string, seg: string): string {
+  const cleanSeg = seg.replace(/\s+/g, " ").trim();
+  if (!cleanSeg) return prev;
+  if (!prev) return cleanSeg;
+  const cleanPrev = prev.trimEnd();
+  if (/^[,.;:!?)\]]/.test(cleanSeg)) {
+    return `${cleanPrev}${cleanSeg}`;
+  }
+  return `${cleanPrev} ${cleanSeg}`.replace(/\s{2,}/g, " ");
+}
+
 export function getWsBaseUrl(): string {
-  console.warn("[getWsBaseUrl] env var:", process.env.NEXT_PUBLIC_INTERVIEW_WS_URL, "window.location:", typeof window !== "undefined" ? window.location.href : "SSR");
   if (process.env.NEXT_PUBLIC_INTERVIEW_WS_URL) {
     return process.env.NEXT_PUBLIC_INTERVIEW_WS_URL;
   }
@@ -107,6 +118,9 @@ export function useInterviewSocket({
   const reconnectAttemptsRef = useRef(0);
   const reconnectTimerRef = useRef<NodeJS.Timeout | null>(null);
   const isManuallyClosedRef = useRef(false);
+  const isCompletedRef = useRef(false);
+  const fatalErrorRef = useRef<string | null>(null);
+  const hasReceivedReadyRef = useRef(false);
   const connectRef = useRef<() => void>(() => {});
   const activeResponseIdRef = useRef<string | null>(null);
 
@@ -168,6 +182,8 @@ export function useInterviewSocket({
     setStatus("CONNECTING");
     setLastError(null);
     isManuallyClosedRef.current = false;
+    fatalErrorRef.current = null;
+    hasReceivedReadyRef.current = false;
 
     // Detach and clean up any existing socket before opening a new one
     if (socketRef.current) {
@@ -185,7 +201,7 @@ export function useInterviewSocket({
     try {
       const baseUrl = getWsBaseUrl();
       const wsUrl = `${baseUrl}/ws/interview/${sessionId}?token=${encodeURIComponent(token)}`;
-      console.warn(`[useInterviewSocket] Connecting to: ${wsUrl}`);
+      console.debug(`[useInterviewSocket] Connecting to: ${wsUrl}`);
       const ws = new WebSocket(wsUrl);
       ws.binaryType = "arraybuffer";
       socketRef.current = ws;
@@ -194,7 +210,6 @@ export function useInterviewSocket({
         if (socketRef.current !== ws) return;
         console.log(`[useInterviewSocket] Connected successfully to: ${wsUrl}`);
         setStatus("CONNECTED");
-        reconnectAttemptsRef.current = 0;
       };
 
       ws.onmessage = (event) => {
@@ -215,6 +230,10 @@ export function useInterviewSocket({
           switch (data.type) {
             // Protocol v2: Session handshake ready
             case "SESSION_READY": {
+              hasReceivedReadyRef.current = true;
+              reconnectAttemptsRef.current = 0;
+              fatalErrorRef.current = null;
+              setLastError(null);
               activeResponseIdRef.current = null;
               const raw = data as unknown as Record<string, unknown>;
               const readyState =
@@ -255,7 +274,7 @@ export function useInterviewSocket({
               }
               if (data.text) {
                 const segText = data.text;
-                setCurrentAiStream((prev) => (prev ? `${prev} ${segText}` : segText));
+                setCurrentAiStream((prev) => appendTranscriptSegment(prev, segText));
                 setMessages((prev) => {
                   const last = prev[prev.length - 1];
                   if (last && last.speaker === "AI" && last.isStreaming) {
@@ -263,7 +282,7 @@ export function useInterviewSocket({
                       ...prev.slice(0, -1),
                       {
                         ...last,
-                        text: last.text ? `${last.text} ${segText}`.trim() : segText,
+                        text: appendTranscriptSegment(last.text, segText),
                       },
                     ];
                   }
@@ -272,7 +291,7 @@ export function useInterviewSocket({
                     {
                       id: `msg-ai-${data.responseId || Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
                       speaker: "AI",
-                      text: segText,
+                      text: appendTranscriptSegment("", segText),
                       timestamp: new Date(),
                       isStreaming: true,
                     },
@@ -299,7 +318,10 @@ export function useInterviewSocket({
                 setCurrentState(stageInResponse);
               }
               setMessages((prev) => {
-                const finalAiText = typeof data.text === "string" ? data.text.trim() : "";
+                const finalAiText =
+                  typeof data.text === "string"
+                    ? data.text.replace(/\s+([,.;:!?])/g, "$1").replace(/\s{2,}/g, " ").trim()
+                    : "";
                 const lastIdx = prev.length - 1;
                 if (finalAiText && lastIdx >= 0 && prev[lastIdx].speaker === "AI") {
                   const updated = [...prev];
@@ -533,6 +555,7 @@ export function useInterviewSocket({
               break;
 
             case "SESSION_COMPLETED":
+              isCompletedRef.current = true;
               setIsThinking(false);
               setStatus("COMPLETED");
               setOverallScore(data.overallScore ?? null);
@@ -554,7 +577,17 @@ export function useInterviewSocket({
 
             case "ERROR": {
               setIsThinking(false);
-              const err = data.detail || `Server error code ${data.code}`;
+              const err = data.detail || `Lỗi máy chủ phỏng vấn (mã ${data.code})`;
+              const isFatal =
+                !hasReceivedReadyRef.current ||
+                data.code === 401 ||
+                data.code === 403 ||
+                data.code === 404 ||
+                data.code === 500;
+              if (isFatal) {
+                fatalErrorRef.current = err;
+                setStatus("ERROR");
+              }
               setLastError(err);
               if (onErrorRef.current) onErrorRef.current(err);
               break;
@@ -569,9 +602,9 @@ export function useInterviewSocket({
       };
 
       ws.onerror = (err) => {
-        if (socketRef.current !== ws || isManuallyClosedRef.current) return;
+        if (socketRef.current !== ws || isManuallyClosedRef.current || isCompletedRef.current) return;
         console.warn("[useInterviewSocket] WebSocket error event:", err);
-        setLastError("Lỗi kết nối máy chủ phỏng vấn.");
+        setLastError((prev) => prev || "Lỗi kết nối máy chủ phỏng vấn.");
         setStatus("ERROR");
         if (onErrorRef.current) onErrorRef.current("Lỗi kết nối máy chủ.");
       };
@@ -580,15 +613,34 @@ export function useInterviewSocket({
         if (socketRef.current !== ws) return;
         console.warn(`[useInterviewSocket] WebSocket closed: code=${event.code}, reason='${event.reason}', clean=${event.wasClean}`);
         setIsThinking(false);
+        if (isCompletedRef.current) {
+          setStatus("COMPLETED");
+          return;
+        }
         if (isManuallyClosedRef.current) {
           setStatus("DISCONNECTED");
           return;
         }
 
-        // Fatal auth or forbidden error -> do not loop reconnect
-        if (event.code === 4401 || event.code === 4403) {
+        // Fatal server/config error already delivered via ERROR message -> stop looping reconnects
+        if (fatalErrorRef.current) {
           setStatus("ERROR");
-          setLastError(event.code === 4401 ? "Token không hợp lệ hoặc đã hết hạn." : "Phiên phỏng vấn đã đóng hoặc bị từ chối.");
+          setLastError(fatalErrorRef.current);
+          return;
+        }
+
+        // Fatal auth, forbidden, or server init error -> do not loop reconnect
+        if (event.code === 4401 || event.code === 4403 || event.code === 4500) {
+          setStatus("ERROR");
+          setLastError(
+            (prev) =>
+              prev ||
+              (event.code === 4401
+                ? "Token không hợp lệ hoặc đã hết hạn."
+                : event.code === 4403
+                ? "Phiên phỏng vấn đã đóng hoặc bị từ chối."
+                : "Máy chủ phỏng vấn gặp sự cố khởi tạo. Vui lòng thử lại sau.")
+          );
           return;
         }
 
@@ -601,8 +653,10 @@ export function useInterviewSocket({
             connectRef.current();
           }, delay);
         } else {
-          setStatus("DISCONNECTED");
-          setLastError(`Mất kết nối với máy chủ phỏng vấn (code: ${event.code}).`);
+          setStatus("ERROR");
+          setLastError(
+            (prev) => prev || `Mất kết nối với máy chủ phỏng vấn sau nhiều lần thử (mã: ${event.code}).`
+          );
         }
       };
     } catch (err) {
@@ -659,6 +713,7 @@ export function useInterviewSocket({
     if (!trimmed) return;
 
     if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
+      setIsThinking(true);
       socketRef.current.send(JSON.stringify({ type: "TEXT", text: trimmed }));
 
       setMessages((prev) => [
@@ -722,6 +777,29 @@ export function useInterviewSocket({
     }
   }, []);
 
+  const reconnect = useCallback(() => {
+    if (reconnectTimerRef.current) {
+      clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+    fatalErrorRef.current = null;
+    isCompletedRef.current = false;
+    isManuallyClosedRef.current = false;
+    reconnectAttemptsRef.current = 0;
+    if (socketRef.current) {
+      const ws = socketRef.current;
+      socketRef.current = null;
+      try {
+        ws.onopen = null;
+        ws.onmessage = null;
+        ws.onerror = null;
+        ws.onclose = null;
+        ws.close();
+      } catch {}
+    }
+    connectRef.current();
+  }, []);
+
   const disconnect = useCallback(() => {
     isManuallyClosedRef.current = true;
     if (reconnectTimerRef.current) {
@@ -764,6 +842,7 @@ export function useInterviewSocket({
     sendSpeechEnded,
     sendInterrupt,
     sendComplete,
+    reconnect,
     disconnect,
   };
 }

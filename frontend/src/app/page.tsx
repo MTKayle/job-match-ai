@@ -4,6 +4,11 @@ import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAppStore } from "@/store/useAppStore";
+import { assistantChatApi } from "@/lib/api/assistant";
+import { listPublicJobsApi } from "@/lib/api/job";
+import { adaptBackendJob } from "@/lib/adapters/jobAdapter";
+import { formatSalary } from "@/lib/utils";
+import { Job } from "@/types";
 import { CompanyMarquee } from "@/components/shared/CompanyMarquee";
 import { FeaturedJobsSection } from "@/components/home/FeaturedJobsSection";
 import { RealtimeSearchDropdownContent } from "@/components/shared/RealtimeSearch";
@@ -28,7 +33,7 @@ import {
 
 export default function HomePage() {
   const router = useRouter();
-  const { language } = useAppStore();
+  const { language, currentRole } = useAppStore();
   const isVi = language === "vi";
 
   const [searchTitle, setSearchTitle] = useState("");
@@ -36,7 +41,33 @@ export default function HomePage() {
   const [selectedFilter, setSelectedFilter] = useState("all");
   const [isMascotOpen, setIsMascotOpen] = useState(false);
   const [isHeroSearchOpen, setIsHeroSearchOpen] = useState(false);
+  const [popularJobs, setPopularJobs] = useState<Job[]>([]);
+  const [popularTotal, setPopularTotal] = useState(0);
+  const [popularLoading, setPopularLoading] = useState(true);
   const heroSearchContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    setPopularLoading(true);
+    listPublicJobsApi({ size: 8 })
+      .then((res) => {
+        if (!active) return;
+        const adapted = (res?.content || []).map((b) => adaptBackendJob(b));
+        setPopularJobs(adapted);
+        setPopularTotal(res?.totalElements ?? adapted.length);
+      })
+      .catch(() => {
+        if (!active) return;
+        setPopularJobs([]);
+        setPopularTotal(0);
+      })
+      .finally(() => {
+        if (active) setPopularLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -95,59 +126,80 @@ export default function HomePage() {
     }
   }, [chatMessages, isMascotOpen]);
 
-  const handleSendChatMessage = (textToSend?: string) => {
-    const text = textToSend || chatInput;
-    if (!text.trim() || isAiTyping) return;
+  const handleSendChatMessage = async (textToSend?: string) => {
+    const text = (textToSend || chatInput).trim();
+    if (!text || isAiTyping) return;
 
+    const nowLabel = new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
     const userMsg: ChatMessage = {
       id: `user-${Date.now()}`,
       sender: "user",
-      text: text.trim(),
-      timestamp: "Vừa xong",
+      text,
+      timestamp: nowLabel,
     };
+    const nextHistory = [...chatMessages, userMsg].slice(-8).map((m) => ({
+      role: (m.sender === "user" ? "user" : "assistant") as "user" | "assistant",
+      content: m.text,
+    }));
+
     setChatMessages((prev) => [...prev, userMsg]);
     if (!textToSend) setChatInput("");
     setIsAiTyping(true);
 
-    setTimeout(() => {
-      let reply = "";
-      let link: string | undefined = undefined;
-      let linkText: string | undefined = undefined;
+    const lower = text.toLowerCase();
+    let link: string | undefined;
+    let linkText: string | undefined;
+    if (lower.includes("cv") || lower.includes("hồ sơ") || lower.includes("resume")) {
+      link = "/cv";
+      linkText = isVi ? "Quản lý & Tạo CV ngay" : "Manage CVs";
+    } else if (lower.includes("phỏng vấn") || lower.includes("interview")) {
+      link = "/interview";
+      linkText = isVi ? "Luyện phỏng vấn AI" : "Practice Interview";
+    } else if (lower.includes("việc") || lower.includes("job") || lower.includes("tuyển")) {
+      link = "/jobs";
+      linkText = isVi ? "Xem danh sách việc làm" : "Browse Jobs";
+    }
 
-      const lower = text.toLowerCase();
-      if (lower.includes("cv") || lower.includes("hồ sơ")) {
-        reply = isVi
-          ? "Bạn có thể tải CV lên hoặc tạo CV trực tuyến chuẩn ATS tại Studio. Hệ thống sẽ bóc tách kinh nghiệm và chấm điểm kỹ năng tương thích."
-          : "You can upload or build ATS-standard CVs in our Studio. AI will parse your skills and benchmark them.";
-        link = "/cv";
-        linkText = isVi ? "Quản lý & Tạo CV ngay" : "Manage CVs";
-      } else if (lower.includes("phỏng vấn") || lower.includes("interview")) {
-        reply = isVi
-          ? "Tính năng Giả lập Phỏng vấn AI giúp bạn luyện tập đối thoại trực tiếp theo mô hình STAR, có chấm điểm và đề xuất cải thiện tức thì."
-          : "AI Mock Interview provides real-time STAR dialogue simulation with instant feedback.";
-        link = "/interview";
-        linkText = isVi ? "Luyện phỏng vấn AI" : "Practice Interview";
-      } else {
-        reply = isVi
-          ? `Tôi đã ghi nhận yêu cầu: "${text}". Hãy nhập chức danh công việc trên thanh tìm kiếm để tra cứu vị trí phù hợp nhất.`
-          : `Noted your query: "${text}". Please use the search bar above to explore matching positions.`;
-        link = "/jobs";
-        linkText = isVi ? "Xem danh sách việc làm" : "Browse Jobs";
-      }
+    try {
+      const assistantRole: "candidate" | "recruiter" | "guest" =
+        currentRole === "recruiter"
+          ? "recruiter"
+          : currentRole === "candidate"
+          ? "candidate"
+          : "guest";
+      const res = await assistantChatApi({
+        message: text,
+        role: assistantRole,
+        language: isVi ? "vi" : "en",
+        history: nextHistory.slice(0, -1),
+      });
 
       setChatMessages((prev) => [
         ...prev,
         {
           id: `ai-${Date.now()}`,
           sender: "ai",
-          text: reply,
+          text: res.reply,
           link,
           linkText,
-          timestamp: "Vừa xong",
+          timestamp: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }),
         },
       ]);
+    } catch (err: any) {
+      setChatMessages((prev) => [
+        ...prev,
+        {
+          id: `ai-err-${Date.now()}`,
+          sender: "ai",
+          text: isVi
+            ? `Xin lỗi, trợ lý AI đang tạm gián đoạn (${err?.message || "không thể kết nối"}). Bạn vui lòng thử gửi lại sau giây lát.`
+            : `Sorry, the AI assistant is temporarily unavailable (${err?.message || "connection error"}). Please try again shortly.`,
+          timestamp: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }),
+        },
+      ]);
+    } finally {
       setIsAiTyping(false);
-    }, 700);
+    }
   };
 
   const [categoryPage, setCategoryPage] = useState(0);
@@ -286,142 +338,51 @@ export default function HomePage() {
   const categories = [
     {
       name: isVi ? "Kỹ sư CNTT & Lập trình" : "IT & Software Engineering",
-      count: isVi ? "140+ Việc làm" : "140+ Jobs",
       image: "/images/categories/cat_it.webp",
       query: "Engineer",
       tag: isVi ? "Công nghệ cao" : "Tech",
     },
     {
       name: isVi ? "Quản lý & Điều hành" : "Management & Executive",
-      count: isVi ? "65+ Việc làm" : "65+ Jobs",
       image: "/images/categories/cat_management.webp",
       query: "Manager",
       tag: isVi ? "Lãnh đạo" : "Leadership",
     },
     {
       name: isVi ? "Sáng tạo & Thiết kế số" : "Digital & UI/UX Creative",
-      count: isVi ? "80+ Việc làm" : "80+ Jobs",
       image: "/images/categories/cat_creative.webp",
       query: "Creative",
       tag: isVi ? "Thiết kế số" : "UI/UX",
     },
     {
       name: isVi ? "Kế toán & Kiểm toán" : "Accounting & Financial Audit",
-      count: isVi ? "45+ Việc làm" : "45+ Jobs",
       image: "/images/categories/cat_accounting.webp",
       query: "Accounting",
       tag: isVi ? "Tài chính" : "Audit",
     },
     {
       name: isVi ? "Kinh doanh & Tiếp thị" : "Sales & Growth Marketing",
-      count: isVi ? "75+ Việc làm" : "75+ Jobs",
       image: "/images/categories/cat_sales.webp",
       query: "Marketing",
       tag: isVi ? "Tăng trưởng" : "Growth",
     },
     {
       name: isVi ? "Pháp chế & Luật Doanh nghiệp" : "Corporate Legal & Law",
-      count: isVi ? "25+ Việc làm" : "25+ Jobs",
       image: "/images/categories/cat_legal.webp",
       query: "Legal",
       tag: isVi ? "Pháp chế" : "Legal",
     },
     {
       name: isVi ? "Tài chính & Fintech số" : "Fintech & Digital Banking",
-      count: isVi ? "90+ Việc làm" : "90+ Jobs",
       image: "/images/categories/cat_fintech.webp",
       query: "Fintech",
       tag: isVi ? "Fintech" : "Fintech",
     },
     {
       name: isVi ? "Thiết kế & Nghệ thuật Thị giác" : "Visual Arts & Brand Design",
-      count: isVi ? "60+ Việc làm" : "60+ Jobs",
       image: "/images/categories/cat_art.webp",
       query: "Design",
       tag: isVi ? "Nghệ thuật" : "Art",
-    },
-  ];
-
-  const popularJobs = [
-    {
-      id: "pj-1",
-      title: "Senior AI Software Engineer",
-      company: "FPT Software & AI Hub",
-      companyLogo: "/images/companies/fpt.svg",
-      location: "TP. Hồ Chí Minh",
-      salary: "35 - 55 triệu VND",
-      type: "Full Time",
-      matchScore: 94,
-    },
-    {
-      id: "pj-2",
-      title: "Fullstack Web Developer (React/Node)",
-      company: "Viettel Solutions",
-      companyLogo: "/images/companies/viettel.svg",
-      location: "Hà Nội",
-      salary: "25 - 40 triệu VND",
-      type: "Full Time",
-      matchScore: 91,
-    },
-    {
-      id: "pj-3",
-      title: "Product UI/UX Designer",
-      company: "MoMo Financial Services",
-      companyLogo: "/images/companies/momo.svg",
-      location: "TP. Hồ Chí Minh",
-      salary: "22 - 38 triệu VND",
-      type: "Remote",
-      matchScore: 89,
-    },
-    {
-      id: "pj-4",
-      title: "Backend Engineer (Go, Microservices)",
-      company: "VNG Corporation",
-      companyLogo: "/images/companies/vng.svg",
-      location: "TP. Hồ Chí Minh",
-      salary: "30 - 48 triệu VND",
-      type: "Full Time",
-      matchScore: 88,
-    },
-    {
-      id: "pj-5",
-      title: "Cloud DevOps Specialist",
-      company: "MBBank Digital",
-      companyLogo: "/images/companies/mbbank.png",
-      location: "Hà Nội",
-      salary: "28 - 45 triệu VND",
-      type: "Full Time",
-      matchScore: 86,
-    },
-    {
-      id: "pj-6",
-      title: "Mobile Engineer (React Native / Flutter)",
-      company: "Shopee Vietnam",
-      companyLogo: "/images/companies/shopee.svg",
-      location: "TP. Hồ Chí Minh",
-      salary: "26 - 42 triệu VND",
-      type: "Remote",
-      matchScore: 85,
-    },
-    {
-      id: "pj-7",
-      title: "Data Analyst & Business Intelligence",
-      company: "Grab Vietnam",
-      companyLogo: "/images/companies/grab.svg",
-      location: "TP. Hồ Chí Minh",
-      salary: "20 - 32 triệu VND",
-      type: "Full Time",
-      matchScore: 83,
-    },
-    {
-      id: "pj-8",
-      title: "Technical Product Manager",
-      company: "Samsung R&D Vietnam",
-      companyLogo: "/images/companies/samsung.svg",
-      location: "Hà Nội",
-      salary: "40 - 65 triệu VND",
-      type: "Full Time",
-      matchScore: 92,
     },
   ];
 
@@ -894,9 +855,6 @@ export default function HomePage() {
                   <span className="absolute top-2 left-2 px-2 py-0.5 rounded text-[10px] font-medium bg-zinc-900/80 text-white backdrop-blur-xs">
                     {cat.tag}
                   </span>
-                  <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded text-[10px] font-mono font-medium bg-white text-zinc-950 shadow-xs border border-zinc-200">
-                    {cat.count}
-                  </span>
                 </div>
 
                 {/* Content */}
@@ -933,9 +891,9 @@ export default function HomePage() {
           <div className="inline-flex items-center p-1 bg-zinc-100 rounded-xl border border-zinc-200 text-xs font-medium">
             {[
               { id: "all", label: isVi ? "Tất cả" : "All" },
-              { id: "Full Time", label: isVi ? "Toàn thời gian" : "Full Time" },
+              { id: "On-site", label: isVi ? "Tại văn phòng" : "On-site" },
+              { id: "Hybrid", label: "Hybrid" },
               { id: "Remote", label: isVi ? "Làm từ xa" : "Remote" },
-              { id: "Match ≥ 85%", label: isVi ? "Độ phù hợp ≥ 85%" : "Match ≥ 85%" },
             ].map((f) => (
               <button
                 key={f.id}
@@ -953,63 +911,72 @@ export default function HomePage() {
           </div>
         </div>
 
-        {/* 8 Job Cards Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          {popularJobs
-            .filter((j) => {
-              if (selectedFilter === "Full Time") return j.type === "Full Time";
-              if (selectedFilter === "Remote") return j.type === "Remote";
-              if (selectedFilter === "Match ≥ 85%") return j.matchScore >= 85;
-              return true;
-            })
-            .map((job) => (
-              <div
-                key={job.id}
-                className="bg-white p-4 rounded-2xl border border-zinc-200/90 hover:border-zinc-400 hover:shadow-xl hover:-translate-y-1 transition-all duration-200 flex flex-col justify-between space-y-4 group/card"
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    {/* Authentic Company Logo */}
-                    <div className="w-10 h-10 rounded-xl border border-zinc-200 bg-white p-1 flex items-center justify-center shrink-0 shadow-2xs group-hover/card:scale-105 transition-transform">
-                      <img
-                        src={job.companyLogo}
-                        alt={job.company}
-                        className="w-full h-full object-contain"
-                      />
-                    </div>
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/90 shadow-2xs">
-                      <Sparkles className="w-3 h-3 text-emerald-600" />
-                      {job.matchScore}% Match
-                    </span>
-                  </div>
-
-                  <h3 className="font-bold text-xs sm:text-sm text-zinc-950 mt-3 line-clamp-1 group-hover/card:text-zinc-700 transition-colors">
-                    {job.title}
-                  </h3>
-                  <p className="text-xs text-zinc-600 mt-0.5">{job.company}</p>
-                  <p className="text-[11px] text-zinc-400 mt-1 font-mono">
-                    {job.location}
-                  </p>
-                </div>
-
-                <div className="space-y-3 pt-3 border-t border-zinc-100">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-mono font-bold text-zinc-950">{job.salary}</span>
-                    <span className="px-2 py-0.5 bg-zinc-100 text-zinc-700 text-[10px] rounded-md font-medium border border-zinc-200">
-                      {job.type}
-                    </span>
-                  </div>
-
-                  <Link
-                    href={`/jobs`}
-                    className="w-full py-2 bg-zinc-900 hover:bg-black text-white font-semibold text-xs rounded-xl shadow-xs hover:shadow-md transition-all text-center block active:scale-[0.98]"
-                  >
-                    {isVi ? "Ứng tuyển ngay" : "Apply Now"}
-                  </Link>
-                </div>
-              </div>
+        {/* 8 Live Job Cards Grid */}
+        {popularLoading ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="h-56 bg-zinc-50 rounded-2xl border border-zinc-200 animate-pulse p-4" />
             ))}
-        </div>
+          </div>
+        ) : popularJobs.filter((j) => selectedFilter === "all" || j.workplaceType === selectedFilter).length === 0 ? (
+          <div className="py-10 text-center text-xs text-zinc-500 border border-dashed border-zinc-200 rounded-2xl">
+            {isVi
+              ? "Chưa có vị trí tuyển dụng phù hợp với bộ lọc này."
+              : "No live openings match this filter yet."}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            {popularJobs
+              .filter((j) => selectedFilter === "all" || j.workplaceType === selectedFilter)
+              .map((job) => (
+                <div
+                  key={job.id}
+                  className="bg-white p-4 rounded-2xl border border-zinc-200/90 hover:border-zinc-400 hover:shadow-xl hover:-translate-y-1 transition-all duration-200 flex flex-col justify-between space-y-4 group/card"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="w-10 h-10 rounded-xl border border-zinc-200 bg-white p-1 flex items-center justify-center shrink-0 shadow-2xs group-hover/card:scale-105 transition-transform">
+                        <img
+                          src={job.companyLogo}
+                          alt={job.company}
+                          className="w-full h-full object-contain rounded-lg"
+                        />
+                      </div>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-zinc-100 text-zinc-700 border border-zinc-200/90">
+                        {job.experienceLevel || "Full-time"}
+                      </span>
+                    </div>
+
+                    <h3 className="font-bold text-xs sm:text-sm text-zinc-950 mt-3 line-clamp-1 group-hover/card:text-zinc-700 transition-colors">
+                      {job.title}
+                    </h3>
+                    <p className="text-xs text-zinc-600 mt-0.5 truncate">{job.company}</p>
+                    <p className="text-[11px] text-zinc-400 mt-1 font-mono truncate">
+                      {job.location}
+                    </p>
+                  </div>
+
+                  <div className="space-y-3 pt-3 border-t border-zinc-100">
+                    <div className="flex items-center justify-between text-xs gap-2">
+                      <span className="font-mono font-bold text-zinc-950 truncate">
+                        {formatSalary(job.minSalary, job.maxSalary)}
+                      </span>
+                      <span className="px-2 py-0.5 bg-zinc-100 text-zinc-700 text-[10px] rounded-md font-medium border border-zinc-200 shrink-0">
+                        {job.workplaceType}
+                      </span>
+                    </div>
+
+                    <Link
+                      href={`/jobs?jobId=${job.id}`}
+                      className="w-full py-2 bg-zinc-900 hover:bg-black text-white font-semibold text-xs rounded-xl shadow-xs hover:shadow-md transition-all text-center block active:scale-[0.98]"
+                    >
+                      {isVi ? "Xem chi tiết & Ứng tuyển" : "View & Apply"}
+                    </Link>
+                  </div>
+                </div>
+              ))}
+          </div>
+        )}
 
         <div className="mt-8 flex items-center justify-between pt-4 border-t border-zinc-100 text-xs">
           <Link
@@ -1018,7 +985,9 @@ export default function HomePage() {
           >
             {isVi ? "Xem toàn bộ việc làm trên hệ thống →" : "Explore all open jobs →"}
           </Link>
-          <span className="text-zinc-400 font-mono">Trang 1 / 4</span>
+          <span className="text-zinc-400 font-mono">
+            {isVi ? `${popularTotal} vị trí đang mở` : `${popularTotal} open roles`}
+          </span>
         </div>
       </section>
 

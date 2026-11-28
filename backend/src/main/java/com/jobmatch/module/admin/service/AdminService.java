@@ -24,15 +24,26 @@ import com.jobmatch.module.recruitment.repository.JobRequirementRepository;
 import com.jobmatch.module.recruitment.repository.RecruiterProfileRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.RestClient;
 
+import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.net.URI;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -54,9 +65,28 @@ public class AdminService {
     private final CVRepository cvRepository;
     private final JobRequirementRepository jobRequirementRepository;
 
+    @Autowired(required = false)
+    private DataSource dataSource;
+
+    @Value("${server.port:8180}")
+    private int serverPort = 8180;
+
+    @Value("${spring.datasource.url:jdbc:postgresql://localhost:5433/jobmatch}")
+    private String datasourceUrl = "jdbc:postgresql://localhost:5433/jobmatch";
+
+    @Value("${spring.kafka.bootstrap-servers:localhost:9092}")
+    private String kafkaBootstrapServers = "localhost:9092";
+
+    @Value("${app.ai-service.base-url:http://localhost:8201}")
+    private String aiServiceBaseUrl = "http://localhost:8201";
+
+    @Value("${app.interview-service.base-url:http://localhost:8202}")
+    private String interviewServiceBaseUrl = "http://localhost:8202";
+
     @Transactional(readOnly = true)
     public AdminStatsResponse getDashboardStats() {
         long totalUsers = userRepository.count();
+        long activeUsers = userRepository.countByIsActiveTrue();
         long totalCandidates = userRepository.countByRole(UserRole.CANDIDATE);
         long totalRecruiters = userRepository.countByRole(UserRole.RECRUITER);
         long totalAdmins = userRepository.countByRole(UserRole.ADMIN);
@@ -69,17 +99,12 @@ public class AdminService {
         long totalApplications = applicationRepository.count();
         long totalCompanies = companyRepository.count();
 
-        // Calculate Average Match Score from DB
+        // Calculate real Average Match Score across all ApplicationMatch rows via SQL AVG()
         BigDecimal avgMatch = BigDecimal.valueOf(0.0);
         try {
-            List<ApplicationMatch> matches = applicationMatchRepository.findAll(PageRequest.of(0, 100)).getContent();
-            if (!matches.isEmpty()) {
-                double avg = matches.stream()
-                        .map(m -> m.getOverallScore() != null ? m.getOverallScore().doubleValue() : 0.0)
-                        .mapToDouble(Double::doubleValue)
-                        .average()
-                        .orElse(0.0);
-                double scaled = avg <= 1.0 ? avg * 100 : avg;
+            Double avg = applicationMatchRepository.findAverageOverallScore();
+            if (avg != null && !avg.isNaN()) {
+                double scaled = avg <= 1.0 ? avg * 100.0 : avg;
                 avgMatch = BigDecimal.valueOf(scaled).setScale(1, RoundingMode.HALF_UP);
             }
         } catch (Exception e) {
@@ -109,7 +134,7 @@ public class AdminService {
                 .totalCandidates(totalCandidates)
                 .totalRecruiters(totalRecruiters)
                 .totalAdmins(totalAdmins)
-                .activeUsers(totalUsers)
+                .activeUsers(activeUsers)
                 .totalJobs(totalJobs)
                 .publishedJobs(publishedJobs)
                 .draftJobs(draftJobs)
@@ -127,7 +152,7 @@ public class AdminService {
         boolean hasSearch = search != null && !search.trim().isEmpty();
 
         if (role != null && hasSearch) {
-            usersPage = userRepository.findByRoleAndFullNameContainingIgnoreCase(role, search.trim(), pageable);
+            usersPage = userRepository.findByRoleAndSearch(role, search.trim(), pageable);
         } else if (role != null) {
             usersPage = userRepository.findByRole(role, pageable);
         } else if (hasSearch) {
@@ -384,8 +409,10 @@ public class AdminService {
         Page<Company> companiesPage = companyRepository.findAll(pageable);
         return companiesPage.map(c -> {
             long totalJobs = 0;
+            long activeJobs = 0;
             try {
-                totalJobs = jobRepository.findByCompanyIdOrderByCreatedAtDesc(c.getId()).size();
+                totalJobs = jobRepository.countByCompanyId(c.getId());
+                activeJobs = jobRepository.countByCompanyIdAndJobStatusAndIsActiveTrue(c.getId(), JobStatus.PUBLISHED);
             } catch (Exception ignored) {
             }
 
@@ -395,7 +422,7 @@ public class AdminService {
                     .website(c.getWebsite())
                     .description(c.getDescription())
                     .totalJobs(totalJobs)
-                    .activeJobs(totalJobs)
+                    .activeJobs(activeJobs)
                     .createdAt(c.getCreatedAt())
                     .updatedAt(c.getUpdatedAt())
                     .build();
@@ -430,14 +457,15 @@ public class AdminService {
         company.setWebsite(request.getWebsite());
         company.setDescription(request.getDescription());
         Company saved = companyRepository.save(company);
-        long totalJobs = jobRepository.findByCompanyIdOrderByCreatedAtDesc(saved.getId()).size();
+        long totalJobs = jobRepository.countByCompanyId(saved.getId());
+        long activeJobs = jobRepository.countByCompanyIdAndJobStatusAndIsActiveTrue(saved.getId(), JobStatus.PUBLISHED);
         return AdminCompanyResponse.builder()
                 .id(saved.getId())
                 .name(saved.getName())
                 .website(saved.getWebsite())
                 .description(saved.getDescription())
                 .totalJobs(totalJobs)
-                .activeJobs(totalJobs)
+                .activeJobs(activeJobs)
                 .createdAt(saved.getCreatedAt())
                 .updatedAt(saved.getUpdatedAt())
                 .build();
@@ -453,9 +481,17 @@ public class AdminService {
     @Transactional(readOnly = true)
     public List<AdminSkillMarketResponse> getSkillMarketAnalytics() {
         List<JobRequirement> reqs = jobRequirementRepository.findAll();
-        Map<String, Long> demandMap = reqs.stream()
-                .filter(r -> r.getName() != null && !r.getName().trim().isEmpty())
-                .collect(Collectors.groupingBy(r -> r.getName().trim(), Collectors.counting()));
+        Map<String, Long> demandMap = new HashMap<>();
+        Map<String, String> categoryMap = new HashMap<>();
+        for (JobRequirement r : reqs) {
+            if (r.getName() != null && !r.getName().trim().isEmpty()) {
+                String name = r.getName().trim();
+                demandMap.merge(name, 1L, Long::sum);
+                if (r.getCategory() != null && !r.getCategory().isBlank()) {
+                    categoryMap.putIfAbsent(name, r.getCategory().trim().toUpperCase());
+                }
+            }
+        }
 
         List<CandidateSkill> candSkills = candidateSkillRepository.findAll();
         Map<String, Long> supplyMap = candSkills.stream()
@@ -469,13 +505,181 @@ public class AdminService {
         return allSkillNames.stream()
                 .map(name -> AdminSkillMarketResponse.builder()
                         .skillName(name)
-                        .category("TECHNICAL")
+                        .category(categoryMap.getOrDefault(name, "GENERAL"))
                         .demandJobCount(demandMap.getOrDefault(name, 0L))
                         .supplyCandidateCount(supplyMap.getOrDefault(name, 0L))
                         .build())
                 .sorted((a, b) -> Long.compare(b.getDemandJobCount(), a.getDemandJobCount()))
                 .limit(20)
                 .toList();
+    }
+
+    /**
+     * Live health probe for all 5 infrastructure components (Backend, PostgreSQL, Kafka, AI Service, Interview Service).
+     */
+    public AdminSystemHealthResponse getSystemHealth() {
+        List<AdminSystemHealthResponse.ServiceHealthItem> items = new ArrayList<>();
+
+        // 1. Backend itself
+        items.add(AdminSystemHealthResponse.ServiceHealthItem.builder()
+                .key("backend")
+                .name("Spring Boot Backend Core")
+                .port(serverPort)
+                .status("UP")
+                .latencyMs(0L)
+                .detail("Core REST API responding")
+                .build());
+
+        // 2. PostgreSQL DB probe
+        items.add(probePostgres());
+
+        // 3. Apache Kafka TCP probe
+        items.add(probeKafka());
+
+        // 4. AI Service HTTP /health probe
+        items.add(probeHttpService("ai-service", "FastAPI AI Matching Service", aiServiceBaseUrl, 8201));
+
+        // 5. Interview Service HTTP /health probe
+        items.add(probeHttpService("interview-service", "FastAPI Live Interview Service", interviewServiceBaseUrl, 8202));
+
+        return AdminSystemHealthResponse.builder()
+                .checkedAt(Instant.now().toString())
+                .services(items)
+                .build();
+    }
+
+    private AdminSystemHealthResponse.ServiceHealthItem probePostgres() {
+        long start = System.currentTimeMillis();
+        int port = extractPortFromJdbcUrl(datasourceUrl, 5433);
+        if (dataSource == null) {
+            return AdminSystemHealthResponse.ServiceHealthItem.builder()
+                    .key("postgres")
+                    .name("PostgreSQL + pgvector")
+                    .port(port)
+                    .status("DOWN")
+                    .latencyMs(0L)
+                    .detail("DataSource not configured")
+                    .build();
+        }
+        try (Connection conn = dataSource.getConnection();
+             PreparedStatement ps = conn.prepareStatement("SELECT 1")) {
+            ps.setQueryTimeout(2);
+            ps.executeQuery();
+            long elapsed = System.currentTimeMillis() - start;
+            return AdminSystemHealthResponse.ServiceHealthItem.builder()
+                    .key("postgres")
+                    .name("PostgreSQL + pgvector")
+                    .port(port)
+                    .status("UP")
+                    .latencyMs(elapsed)
+                    .detail("SELECT 1 OK")
+                    .build();
+        } catch (Exception ex) {
+            long elapsed = System.currentTimeMillis() - start;
+            return AdminSystemHealthResponse.ServiceHealthItem.builder()
+                    .key("postgres")
+                    .name("PostgreSQL + pgvector")
+                    .port(port)
+                    .status("DOWN")
+                    .latencyMs(elapsed)
+                    .detail("DB probe failed: " + ex.getMessage())
+                    .build();
+        }
+    }
+
+    private AdminSystemHealthResponse.ServiceHealthItem probeKafka() {
+        long start = System.currentTimeMillis();
+        String firstBroker = kafkaBootstrapServers != null && !kafkaBootstrapServers.isBlank()
+                ? kafkaBootstrapServers.split(",")[0].trim()
+                : "localhost:9092";
+        String host = "localhost";
+        int port = 9092;
+        int colonIdx = firstBroker.lastIndexOf(':');
+        if (colonIdx > 0) {
+            host = firstBroker.substring(0, colonIdx);
+            try {
+                port = Integer.parseInt(firstBroker.substring(colonIdx + 1));
+            } catch (NumberFormatException ignored) {
+                port = 9092;
+            }
+        }
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress(host, port), 1500);
+            long elapsed = System.currentTimeMillis() - start;
+            return AdminSystemHealthResponse.ServiceHealthItem.builder()
+                    .key("kafka")
+                    .name("Apache Kafka Broker")
+                    .port(port)
+                    .status("UP")
+                    .latencyMs(elapsed)
+                    .detail("Broker reachable at " + host + ":" + port)
+                    .build();
+        } catch (Exception ex) {
+            long elapsed = System.currentTimeMillis() - start;
+            return AdminSystemHealthResponse.ServiceHealthItem.builder()
+                    .key("kafka")
+                    .name("Apache Kafka Broker")
+                    .port(port)
+                    .status("DOWN")
+                    .latencyMs(elapsed)
+                    .detail("Unreachable at " + host + ":" + port)
+                    .build();
+        }
+    }
+
+    private AdminSystemHealthResponse.ServiceHealthItem probeHttpService(
+            String key, String name, String baseUrl, int defaultPort
+    ) {
+        long start = System.currentTimeMillis();
+        int port = defaultPort;
+        try {
+            URI uri = URI.create(baseUrl);
+            if (uri.getPort() > 0) {
+                port = uri.getPort();
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+            factory.setConnectTimeout(2000);
+            factory.setReadTimeout(2500);
+            RestClient client = RestClient.builder()
+                    .baseUrl(baseUrl)
+                    .requestFactory(factory)
+                    .build();
+            var response = client.get().uri("/health").retrieve().toBodilessEntity();
+            long elapsed = System.currentTimeMillis() - start;
+            boolean ok = response.getStatusCode().is2xxSuccessful();
+            return AdminSystemHealthResponse.ServiceHealthItem.builder()
+                    .key(key)
+                    .name(name)
+                    .port(port)
+                    .status(ok ? "UP" : "DOWN")
+                    .latencyMs(elapsed)
+                    .detail(ok ? "HTTP " + response.getStatusCode().value() + " OK" : "HTTP " + response.getStatusCode().value())
+                    .build();
+        } catch (Exception ex) {
+            long elapsed = System.currentTimeMillis() - start;
+            return AdminSystemHealthResponse.ServiceHealthItem.builder()
+                    .key(key)
+                    .name(name)
+                    .port(port)
+                    .status("DOWN")
+                    .latencyMs(elapsed)
+                    .detail("Unreachable (" + baseUrl + "/health)")
+                    .build();
+        }
+    }
+
+    private int extractPortFromJdbcUrl(String jdbcUrl, int defaultPort) {
+        if (jdbcUrl == null) return defaultPort;
+        try {
+            String stripped = jdbcUrl.startsWith("jdbc:") ? jdbcUrl.substring(5) : jdbcUrl;
+            URI uri = URI.create(stripped);
+            return uri.getPort() > 0 ? uri.getPort() : defaultPort;
+        } catch (Exception ignored) {
+            return defaultPort;
+        }
     }
 
     private AdminUserResponse mapUserToResponse(User user) {

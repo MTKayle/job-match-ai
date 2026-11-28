@@ -19,7 +19,7 @@ export interface CreateInterviewSessionRequest {
   idempotencyKey?: string;
   mode?: InterviewMode;
   language?: InterviewLanguage;
-  maxQuestions?: number;
+  maxQuestions?: number | null;
   voiceProvider?: string;
 }
 
@@ -34,7 +34,7 @@ export interface InterviewSessionResponse {
   status: InterviewSessionStatus;
   mode: InterviewMode;
   language: string;
-  maxQuestions: number;
+  maxQuestions?: number | null;
   sessionToken: string;
   tokenExpiresAt: string;
   startedAt?: string | null;

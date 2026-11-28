@@ -50,9 +50,14 @@ public class InternalInterviewController {
     @PostMapping("/{sessionId}/status")
     public ResponseEntity<Map<String, String>> updateStatus(
             @PathVariable UUID sessionId,
-            @RequestParam InterviewSessionStatus status
+            @RequestParam InterviewSessionStatus status,
+            @RequestParam(required = false) Integer turnCount
     ) {
-        interviewService.updateStatus(sessionId, status);
+        if (turnCount == null) {
+            interviewService.updateStatus(sessionId, status);
+        } else {
+            interviewService.updateStatus(sessionId, status, turnCount);
+        }
         return ResponseEntity.ok(Map.of("status", "SUCCESS", "message", "Status updated to " + status));
     }
 }

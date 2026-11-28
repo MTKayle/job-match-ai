@@ -63,6 +63,80 @@ class GeminiTranscribeLiveAdapter(STTAdapter):
         self._language: str = "vi"
         self._language_codes: list[str] = ["vi-VN", "en-US"]
         self._ready_event: asyncio.Event = asyncio.Event()
+        self._connected_at: float = 0.0
+        self._stable_connection_seconds: float = 15.0
+        self._billing_session_id: str | None = None
+        self._billing_candidate_id: str | None = None
+        self._billing_job_id: str | None = None
+        self._pcm_bytes_sent: int = 0
+        self._stt_turn_seq: int = 0
+        self._pending_usage_meta: Any | None = None
+        self._turn_transcript_chars: int = 0
+
+    def set_billing_context(
+        self,
+        *,
+        session_id: Any,
+        candidate_id: Any = None,
+        job_id: Any = None,
+    ) -> None:
+        """Attach session & candidate identifiers for non-blocking billing telemetry."""
+        self._billing_session_id = str(session_id) if session_id else None
+        self._billing_candidate_id = str(candidate_id) if candidate_id else None
+        self._billing_job_id = str(job_id) if job_id else None
+
+    def _flush_billing_usage(self) -> None:
+        """Schedule asynchronous billing telemetry for accumulated STT audio/usage without blocking."""
+        if not self._billing_session_id:
+            self._pcm_bytes_sent = 0
+            self._pending_usage_meta = None
+            self._turn_transcript_chars = 0
+            return
+        if self._pcm_bytes_sent <= 0 and self._pending_usage_meta is None:
+            return
+
+        dur_secs = int(round(self._pcm_bytes_sent / 32000.0)) if self._pcm_bytes_sent > 0 else 0
+        if self._pcm_bytes_sent > 0 and dur_secs == 0:
+            dur_secs = 1
+
+        meta = self._pending_usage_meta
+        out_chars = self._turn_transcript_chars
+        self._pcm_bytes_sent = 0
+        self._pending_usage_meta = None
+        self._turn_transcript_chars = 0
+
+        try:
+            from app.services.usage_tracker import (
+                dispatch_usage_async,
+                extract_usage_metadata,
+            )
+
+            self._stt_turn_seq += 1
+            entry = extract_usage_metadata(meta, self.model_name, duration_secs=dur_secs)
+            if not entry:
+                audio_tok = max(25, dur_secs * 25)
+                est_out = max(4, out_chars // 4) if out_chars > 0 else 0
+                entry = {
+                    "modelId": self.model_name,
+                    "inputTokens": audio_tok,
+                    "outputTokens": est_out,
+                    "cachedTokens": 0,
+                    "thoughtsTokens": 0,
+                    "audioInputTokens": audio_tok,
+                    "audioOutputTokens": 0,
+                    "toolUseTokens": 0,
+                    "durationSecs": dur_secs,
+                    "tokenSource": "ESTIMATED",
+                }
+
+            entry["featureKey"] = "INTERVIEW_STT"
+            entry["sessionId"] = self._billing_session_id
+            entry["candidateId"] = self._billing_candidate_id
+            entry["jobId"] = self._billing_job_id
+            entry["sessionRef"] = f"{self._billing_session_id}:stt:t{self._stt_turn_seq}"[:100]
+            dispatch_usage_async(entry)
+        except Exception:
+            pass
 
     def _resolve_client(self) -> genai.Client:
         """Resolve Google GenAI client instance."""
@@ -103,6 +177,7 @@ class GeminiTranscribeLiveAdapter(STTAdapter):
         if self._live_session_factory is not None:
             self._cm = self._live_session_factory(model=self.model_name, config=config)
             self._session = await self._cm.__aenter__()
+            self._connected_at = time.monotonic()
             self._ready_event.set()
             return
 
@@ -111,6 +186,7 @@ class GeminiTranscribeLiveAdapter(STTAdapter):
 
         self._cm = self._client.aio.live.connect(model=self.model_name, config=config)
         self._session = await self._cm.__aenter__()
+        self._connected_at = time.monotonic()
         self._ready_event.set()
         logger.info(
             "Gemini Live Transcribe session opened: model=%s mode=%s languages=%s",
@@ -153,6 +229,7 @@ class GeminiTranscribeLiveAdapter(STTAdapter):
                 return
 
         if self._session is not None:
+            self._pcm_bytes_sent += len(chunk)
             await self._session.send_realtime_input(
                 audio=types.Blob(data=chunk, mime_type="audio/pcm;rate=16000")
             )
@@ -187,8 +264,8 @@ class GeminiTranscribeLiveAdapter(STTAdapter):
         logger.info("Resetting STT session for next candidate turn...")
         self._ready_event.clear()
 
-        # Stop the old receive iterator before closing its websocket. Otherwise
-        # it can reconnect itself and write a late final into the next utterance.
+        # Stop the old receive iterator before closing its websocket and flushing usage
+        # so any usage_metadata received before cancel is captured before fallback.
         current_task = asyncio.current_task()
         if (
             self._receive_task is not None
@@ -201,6 +278,8 @@ class GeminiTranscribeLiveAdapter(STTAdapter):
             except asyncio.CancelledError:
                 pass
         self._receive_task = None
+
+        self._flush_billing_usage()
 
         # Drain pending queue
         while not self._queue.empty():
@@ -237,6 +316,8 @@ class GeminiTranscribeLiveAdapter(STTAdapter):
                 pass
             self._receive_task = None
 
+        self._flush_billing_usage()
+
         await self._queue.put(None)
 
         if self._cm is not None:
@@ -258,6 +339,9 @@ class GeminiTranscribeLiveAdapter(STTAdapter):
                 async for response in self._session.receive():
                     if self._closed:
                         break
+                    resp_usage = getattr(response, "usage_metadata", None)
+                    if resp_usage is not None:
+                        self._pending_usage_meta = resp_usage
                     content = getattr(response, "server_content", None)
                     if not content:
                         continue
@@ -292,6 +376,7 @@ class GeminiTranscribeLiveAdapter(STTAdapter):
                         elif isinstance(final, str):
                             final_text = final.strip()
                     if final_text:
+                        self._turn_transcript_chars += len(final_text)
                         await self._queue.put(
                             TranscriptChunk(
                                 text=final_text,
@@ -311,6 +396,14 @@ class GeminiTranscribeLiveAdapter(STTAdapter):
             except Exception as exc:
                 if self._closed:
                     break
+                # If the stream stayed alive past the stability threshold (e.g. a 60s
+                # server idle timeout like 1008), treat this drop as a fresh reconnect
+                # instead of counting it toward consecutive startup failures.
+                if (
+                    self._connected_at > 0.0
+                    and (time.monotonic() - self._connected_at) >= self._stable_connection_seconds
+                ):
+                    attempt = 0
                 attempt += 1
                 if attempt > self.max_retries:
                     logger.error("STT connection exhausted retries: %s", exc)

@@ -49,36 +49,28 @@ export function resolveCompanyLogo(companyName: string, brand?: string, fallback
   if (brand && BRAND_LOGOS[brand.toLowerCase()]) {
     return BRAND_LOGOS[brand.toLowerCase()];
   }
-  const lower = companyName.toLowerCase();
+  const lower = (companyName || "").toLowerCase();
   for (const [key, logoPath] of Object.entries(BRAND_LOGOS)) {
     if (lower.includes(key)) {
       return logoPath;
     }
   }
-  if (fallback && fallback.startsWith("data:image")) {
+  if (fallback && (fallback.startsWith("data:image") || fallback.startsWith("http") || fallback.startsWith("/"))) {
     return fallback;
   }
-  return "/images/companies/fpt.svg";
+  const initials = encodeURIComponent((companyName || "JM").trim());
+  return `https://ui-avatars.com/api/?name=${initials}&background=18181b&color=ffffff&bold=true&size=128`;
 }
 
-// Top hiring enterprises with authentic logo images
-export const TOP_SEARCH_COMPANIES = [
-  { name: "FPT Software", brand: "fpt", logo: "/images/companies/fpt.svg", jobsCount: 38, field: "Công nghệ thông tin" },
-  { name: "Shopee Vietnam", brand: "shopee", logo: "/images/companies/shopee.svg", jobsCount: 24, field: "E-Commerce & Tech" },
-  { name: "Ví MoMo", brand: "momo", logo: "/images/companies/momo.svg", jobsCount: 19, field: "Fintech & Smart Wallet" },
-  { name: "VNG Corporation", brand: "vng", logo: "/images/companies/vng.svg", jobsCount: 31, field: "Internet & Gaming" },
-  { name: "Viettel Group", brand: "viettel", logo: "/images/companies/viettel.svg", jobsCount: 45, field: "Viễn thông & An ninh mạng" },
-  { name: "MBBank", brand: "mbbank", logo: "/images/companies/mbbank.png", jobsCount: 22, field: "Ngân hàng số" },
-  { name: "Techcombank", brand: "techcombank", logo: "/images/companies/techcombank.png", jobsCount: 20, field: "Ngân hàng & Tài chính" },
-  { name: "Grab Vietnam", brand: "grab", logo: "/images/companies/grab.svg", jobsCount: 17, field: "Siêu ứng dụng vận tải" },
-];
+// Top hiring enterprises directory (counts are computed dynamically from live jobs)
+export const TOP_SEARCH_COMPANIES: { name: string; brand?: string; logo: string; jobsCount?: number; field: string }[] = [];
 
 // Hot career categories with authentic .webp images
 export const HOT_SEARCH_CATEGORIES = [
-  { name: "IT & Phần mềm", image: "/images/categories/cat_it.webp", query: "IT Phần mềm", count: "1,200+ việc" },
-  { name: "Tài chính & Fintech", image: "/images/categories/cat_fintech.webp", query: "Fintech Ngân hàng", count: "850+ việc" },
-  { name: "Kinh doanh & Sales", image: "/images/categories/cat_sales.webp", query: "Kinh doanh Sales", count: "920+ việc" },
-  { name: "Thiết kế & UI/UX", image: "/images/categories/cat_creative.webp", query: "UI UX Design", count: "430+ việc" },
+  { name: "IT & Phần mềm", image: "/images/categories/cat_it.webp", query: "IT Phần mềm", subtitle: "Khám phá vị trí" },
+  { name: "Tài chính & Fintech", image: "/images/categories/cat_fintech.webp", query: "Fintech Ngân hàng", subtitle: "Khám phá vị trí" },
+  { name: "Kinh doanh & Sales", image: "/images/categories/cat_sales.webp", query: "Kinh doanh Sales", subtitle: "Khám phá vị trí" },
+  { name: "Thiết kế & UI/UX", image: "/images/categories/cat_creative.webp", query: "UI UX Design", subtitle: "Khám phá vị trí" },
 ];
 
 // Popular keywords with emoji / icon badges
@@ -109,131 +101,32 @@ export interface UnifiedSearchJob {
   isAiMatch?: boolean;
 }
 
-// Pool of jobs combining top enterprises and mock data
-export const SEARCH_JOBS_POOL: UnifiedSearchJob[] = [
-  {
-    id: "f0000000-0000-0000-0000-000000000001",
-    title: "Senior Data Analyst - Growth & E-Commerce Campaign Analytics",
-    company: "Shopee Vietnam Pte. Ltd.",
-    brand: "shopee",
-    logo: "/images/companies/shopee.svg",
-    salary: "32 - 48 triệu",
-    location: "Hồ Chí Minh",
-    workplaceType: "Hybrid",
-    skills: ["SQL Optimization", "Python", "Tableau", "E-Commerce Metrics"],
-    isHot: true,
-  },
-  {
-    id: "f0000000-0000-0000-0000-000000000002",
-    title: "Senior UI/UX Designer - Smart Wallet & FinTech Ecosystem",
-    company: "Ví Điện Tử MoMo (M-Service)",
-    brand: "momo",
-    logo: "/images/companies/momo.svg",
-    salary: "28 - 42 triệu",
-    location: "Hồ Chí Minh",
-    workplaceType: "Hybrid",
-    skills: ["Figma Design System", "User Research", "Interaction Design", "Fintech Mobile"],
-    isHot: true,
-    isAiMatch: true,
-  },
-  {
-    id: "f0000000-0000-0000-0000-000000000003",
-    title: "Senior Fullstack AI Engineer (Next.js 15, Python & LLM Pipelines)",
-    company: "Tập Đoàn FPT - FPT Software Global",
-    brand: "fpt",
-    logo: "/images/companies/fpt.svg",
-    salary: "35 - 55 triệu",
-    location: "Hà Nội",
-    workplaceType: "Hybrid",
-    skills: ["Next.js", "React", "Python", "GenAI", "LangChain"],
-    isHot: true,
-    isAiMatch: true,
-  },
-  {
-    id: "f0000000-0000-0000-0000-000000000004",
-    title: "Chuyên Viên Giải Pháp Cloud & An Ninh Mạng SOC L2",
-    company: "Tập Đoàn Công Nghiệp - Viễn Thông Quân Đội (Viettel)",
-    brand: "viettel",
-    logo: "/images/companies/viettel.svg",
-    salary: "28 - 45 triệu",
-    location: "Hà Nội",
-    workplaceType: "On-site",
-    skills: ["Cloud Architecture", "SOC Analysis", "Kubernetes", "Linux Security"],
+// Kept empty for backwards compatibility; all results are loaded live from backend API
+export const SEARCH_JOBS_POOL: UnifiedSearchJob[] = [];
+
+function mapBackendJobToSearchJob(j: any): UnifiedSearchJob {
+  const companyName = j.companyName || "Doanh nghiệp";
+  const minM = j.salaryMin ? Math.round(j.salaryMin / 1000000) : 0;
+  const maxM = j.salaryMax ? Math.round(j.salaryMax / 1000000) : 0;
+  const salaryStr =
+    minM > 0 && maxM > 0
+      ? `${minM} - ${maxM} triệu`
+      : minM > 0
+      ? `Từ ${minM} triệu`
+      : "Thỏa thuận";
+
+  return {
+    id: j.id,
+    title: j.title,
+    company: companyName,
+    logo: resolveCompanyLogo(companyName, undefined, j.companyLogoUrl),
+    salary: salaryStr,
+    location: j.location || "Toàn quốc",
+    workplaceType: j.jobType === "FULL_TIME" ? "Toàn thời gian" : j.jobType === "REMOTE" ? "Remote" : "Linh hoạt",
+    skills: j.jobLevel ? [j.jobLevel] : [],
     isHot: false,
-  },
-  {
-    id: "f0000000-0000-0000-0000-000000000005",
-    title: "Giám Đốc Khách Hàng Ưu Tiên (Priority Banking Relationship Manager)",
-    company: "Ngân Hàng TMCP Kỹ Thương Việt Nam (Techcombank)",
-    brand: "techcombank",
-    logo: "/images/companies/techcombank.png",
-    salary: "30 - 50 triệu",
-    location: "Hà Nội",
-    workplaceType: "On-site",
-    skills: ["Quản lý gia sản", "Chứng khoán", "Bảo hiểm nhân thọ", "Tư vấn đầu tư"],
-    isHot: true,
-  },
-  {
-    id: "f0000000-0000-0000-0000-000000000006",
-    title: "Kỹ Sư Nghiên Cứu & Phát Triển Xe Điện Thông Minh (Smart EV Systems)",
-    company: "VinFast Auto Global - Tập Đoàn Vingroup",
-    brand: "vinfast",
-    logo: "/images/companies/vinfast.svg",
-    salary: "35 - 65 triệu",
-    location: "Hải Phòng / Hà Nội",
-    workplaceType: "On-site",
-    skills: ["Embedded C++", "CAN Bus", "Battery Management", "IoT Telematics"],
-    isHot: true,
-  },
-  {
-    id: "f0000000-0000-0000-0000-000000000007",
-    title: "Trưởng Nhóm Phát Triển Sản Phẩm Số (Digital Product Owner)",
-    company: "Ngân Hàng TMCP Quân Đội (MBBank)",
-    brand: "mbbank",
-    logo: "/images/companies/mbbank.png",
-    salary: "35 - 50 triệu",
-    location: "Hà Nội",
-    workplaceType: "Hybrid",
-    skills: ["Agile/Scrum", "Product Roadmap", "Mobile Banking", "Data Driven"],
-    isHot: false,
-  },
-  {
-    id: "f0000000-0000-0000-0000-000000000008",
-    title: "Senior Backend Game Engineer (Golang, Microservices & High-Load)",
-    company: "VNG Corporation - Zalo & ZingPlay Studios",
-    brand: "vng",
-    logo: "/images/companies/vng.svg",
-    salary: "35 - 58 triệu",
-    location: "Hồ Chí Minh",
-    workplaceType: "On-site",
-    skills: ["Golang", "Microservices", "Kafka", "Redis", "Distributed System"],
-    isHot: true,
-    isAiMatch: true,
-  },
-  {
-    id: "job-1",
-    title: "Senior / Middle Frontend Engineer (React, Next.js)",
-    company: "TechNova Solutions",
-    logo: "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 80' width='80' height='80'><rect width='80' height='80' rx='18' fill='%230F172A'/><path d='M22 28L40 18L58 28V52L40 62L22 52Z' stroke='%23009951' stroke-width='4' fill='none'/><path d='M30 35H50M40 35V52' stroke='%2334D399' stroke-width='4' stroke-linecap='round'/><circle cx='40' cy='26' r='3' fill='%2310B981'/></svg>",
-    salary: "25 - 42 triệu",
-    location: "TP. Hồ Chí Minh",
-    workplaceType: "Hybrid",
-    skills: ["React", "Next.js", "TypeScript", "Tailwind CSS"],
-    isHot: true,
-  },
-  {
-    id: "job-2",
-    title: "AI Web Application Engineer (GenAI & LLM Integration)",
-    company: "FPT Software & AI Hub",
-    brand: "fpt",
-    logo: "/images/companies/fpt.svg",
-    salary: "20 - 35 triệu",
-    location: "TP. Hồ Chí Minh",
-    workplaceType: "Hybrid",
-    skills: ["React", "Next.js", "TypeScript", "Node.js", "LLM"],
-    isHot: true,
-  },
-];
+  };
+}
 
 // Helper to highlight matched query substring
 function HighlightText({ text, query }: { text: string; query: string }) {
@@ -278,6 +171,22 @@ export function RealtimeSearchDropdownContent({
 
   // Live PostgreSQL Jobs via Debounced API
   const [dbJobs, setDbJobs] = useState<UnifiedSearchJob[]>([]);
+  const [initialJobs, setInitialJobs] = useState<UnifiedSearchJob[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    listPublicJobsApi({ size: 20 })
+      .then((res) => {
+        if (!active || !res?.content) return;
+        setInitialJobs(res.content.map(mapBackendJobToSearchJob));
+      })
+      .catch(() => {
+        if (active) setInitialJobs([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!cleanQuery) {
@@ -288,51 +197,14 @@ export function RealtimeSearchDropdownContent({
     const timer = setTimeout(() => {
       listPublicJobsApi({ keyword: cleanQuery, size: 8 })
         .then((res) => {
-          if (!res?.content) return;
-          const mapped: UnifiedSearchJob[] = res.content.map((j) => {
-            const compLower = j.companyName.toLowerCase();
-            let brand = "shopee";
-            if (compLower.includes("momo")) brand = "momo";
-            else if (compLower.includes("fpt")) brand = "fpt";
-            else if (compLower.includes("viettel")) brand = "viettel";
-            else if (compLower.includes("techcombank")) brand = "techcombank";
-            else if (compLower.includes("vng")) brand = "vng";
-            else if (compLower.includes("vinfast")) brand = "vinfast";
-            else if (compLower.includes("samsung")) brand = "samsung";
-            else if (compLower.includes("grab")) brand = "grab";
-            else if (compLower.includes("mbbank")) brand = "mbbank";
-            else if (compLower.includes("vietcombank")) brand = "vietcombank";
-            else if (compLower.includes("vpbank")) brand = "vpbank";
-            else if (compLower.includes("mwg") || compLower.includes("thế giới di động")) brand = "mwg";
-            else if (compLower.includes("tiki")) brand = "tiki";
-
-            const minM = j.salaryMin ? Math.round(j.salaryMin / 1000000) : 0;
-            const maxM = j.salaryMax ? Math.round(j.salaryMax / 1000000) : 0;
-            const salaryStr = minM > 0 && maxM > 0 ? `${minM} - ${maxM} triệu` : minM > 0 ? `Từ ${minM} triệu` : "Thỏa thuận";
-
-            return {
-              id: j.id,
-              title: j.title,
-              company: j.companyName,
-              brand,
-              logo: BRAND_LOGOS[brand] || "/images/companies/shopee.svg",
-              salary: salaryStr,
-              location: j.location || "Toàn quốc",
-              workplaceType: j.jobType === "FULL_TIME" ? "Toàn thời gian" : "Linh hoạt",
-              skills: [j.jobLevel || "Kỹ năng chuyên môn"],
-              isHot: true,
-            };
-          });
-          setDbJobs(mapped);
+          if (!res?.content) {
+            setDbJobs([]);
+            return;
+          }
+          setDbJobs(res.content.map(mapBackendJobToSearchJob));
         })
         .catch(() => {
-          // Fallback to local pool if network issue
-          const fallback = SEARCH_JOBS_POOL.filter((job) => {
-            const matchTitle = job.title.toLowerCase().includes(cleanQuery);
-            const matchCompany = job.company.toLowerCase().includes(cleanQuery);
-            return matchTitle || matchCompany;
-          }).slice(0, 5);
-          setDbJobs(fallback);
+          setDbJobs([]);
         });
     }, 200);
 
@@ -341,13 +213,32 @@ export function RealtimeSearchDropdownContent({
 
   const filteredJobs = dbJobs;
 
+  // Dynamically derive top hiring enterprises from live open jobs
+  const liveCompanies = useMemo(() => {
+    const map = new Map<string, { name: string; logo: string; jobsCount: number; location: string }>();
+    for (const j of initialJobs) {
+      const existing = map.get(j.company);
+      if (existing) {
+        existing.jobsCount += 1;
+      } else {
+        map.set(j.company, {
+          name: j.company,
+          logo: j.logo,
+          jobsCount: 1,
+          location: j.location,
+        });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => b.jobsCount - a.jobsCount);
+  }, [initialJobs]);
+
   // Realtime Filtered Companies
   const matchingCompanies = useMemo(() => {
     if (!cleanQuery) return [];
-    return TOP_SEARCH_COMPANIES.filter(
-      (c) => c.name.toLowerCase().includes(cleanQuery) || c.field.toLowerCase().includes(cleanQuery)
+    return liveCompanies.filter(
+      (c) => c.name.toLowerCase().includes(cleanQuery) || c.location.toLowerCase().includes(cleanQuery)
     );
-  }, [cleanQuery]);
+  }, [cleanQuery, liveCompanies]);
 
   // Realtime Filtered Categories
   const matchingCategories = useMemo(() => {
@@ -409,7 +300,7 @@ export function RealtimeSearchDropdownContent({
                         </p>
                         <ShieldCheck className="w-3 h-3 text-zinc-900 shrink-0" />
                       </div>
-                      <p className="text-[10px] text-slate-500 truncate">{comp.field}</p>
+                      <p className="text-[10px] text-slate-500 truncate">{comp.location}</p>
                       <span className="text-[9px] font-semibold text-zinc-900 bg-zinc-100 px-1.5 py-0.2 rounded inline-block mt-0.5">
                         {comp.jobsCount} {isVi ? "vị trí đang tuyển" : "openings"}
                       </span>
@@ -528,7 +419,7 @@ export function RealtimeSearchDropdownContent({
                       <p className="text-xs font-bold text-slate-800 group-hover:text-black truncate">
                         {cat.name}
                       </p>
-                      <p className="text-[10px] text-slate-400">{cat.count}</p>
+                      <p className="text-[10px] text-slate-400">{cat.subtitle}</p>
                     </div>
                   </div>
                 ))}
@@ -602,42 +493,44 @@ export function RealtimeSearchDropdownContent({
         </div>
       </div>
 
-      {/* 2. Top Hiring Enterprises with Authentic Brand Logos (Images!) */}
-      <div className="p-3 bg-slate-50/50">
-        <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center justify-between mb-2 px-1">
-          <div className="flex items-center gap-1">
-            <Building2 className="w-3.5 h-3.5 text-zinc-900" />
-            <span>{isVi ? "Doanh nghiệp hàng đầu tuyển dụng" : "Top Hiring Brands"}</span>
+      {/* 2. Top Hiring Enterprises (Dynamically derived from live jobs) */}
+      {liveCompanies.length > 0 && (
+        <div className="p-3 bg-slate-50/50">
+          <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center justify-between mb-2 px-1">
+            <div className="flex items-center gap-1">
+              <Building2 className="w-3.5 h-3.5 text-zinc-900" />
+              <span>{isVi ? "Doanh nghiệp đang tuyển dụng" : "Top Hiring Brands"}</span>
+            </div>
+            <span className="text-[9px] font-bold text-zinc-900 bg-zinc-100 border border-zinc-200 px-2 py-0.5 rounded-full">
+              {isVi ? "Đang mở tuyển" : "Live"}
+            </span>
           </div>
-          <span className="text-[9px] font-bold text-zinc-900 bg-zinc-100 border border-zinc-200 px-2 py-0.5 rounded-full">
-            {isVi ? "Xác thực 100%" : "Verified"}
-          </span>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {liveCompanies.slice(0, 6).map((comp, idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => onSelectCompany(comp.name)}
+                className="p-2 bg-white rounded-xl border border-slate-200/90 hover:border-zinc-900 hover:shadow-xs transition cursor-pointer flex items-center gap-2 group text-left"
+              >
+                <div className="w-8 h-8 rounded-lg bg-white border border-slate-100 p-1 shrink-0 flex items-center justify-center shadow-2xs group-hover:scale-105 transition">
+                  <img src={comp.logo} alt={comp.name} className="w-full h-full object-contain rounded" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[11px] font-bold text-slate-800 group-hover:text-black transition truncate">
+                    {comp.name}
+                  </p>
+                  <p className="text-[9px] text-zinc-900 font-semibold truncate">
+                    {comp.jobsCount} {isVi ? "việc" : "jobs"}
+                  </p>
+                </div>
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-          {TOP_SEARCH_COMPANIES.slice(0, 6).map((comp, idx) => (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => onSelectCompany(comp.name)}
-              className="p-2 bg-white rounded-xl border border-slate-200/90 hover:border-zinc-900 hover:shadow-xs transition cursor-pointer flex items-center gap-2 group text-left"
-            >
-              <div className="w-8 h-8 rounded-lg bg-white border border-slate-100 p-1 shrink-0 flex items-center justify-center shadow-2xs group-hover:scale-105 transition">
-                <img src={comp.logo} alt={comp.name} className="w-full h-full object-contain" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-[11px] font-bold text-slate-800 group-hover:text-black transition truncate">
-                  {comp.name}
-                </p>
-                <p className="text-[9px] text-zinc-900 font-semibold truncate">
-                  {comp.jobsCount} {isVi ? "việc" : "jobs"}
-                </p>
-              </div>
-            </button>
-          ))}
-        </div>
-      </div>
+      )}
 
-      {/* 3. Featured Jobs Today (WITH REAL COMPANY LOGOS!) */}
+      {/* 3. Featured Jobs Today (Live from backend) */}
       <div className="p-3">
         <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2 flex items-center justify-between px-1">
           <div className="flex items-center gap-1">
@@ -647,34 +540,39 @@ export function RealtimeSearchDropdownContent({
           <span className="text-[9px] text-slate-400 font-medium">{isVi ? "Cập nhật liên tục" : "Live Feed"}</span>
         </div>
         <div className="space-y-1.5">
-          {SEARCH_JOBS_POOL.slice(0, 3).map((j) => (
-            <div
-              key={j.id}
-              onClick={() => onSelectJob(j.id, j.title)}
-              className="p-2.5 bg-white rounded-xl border border-slate-200/70 hover:border-zinc-800 hover:bg-zinc-50 transition cursor-pointer flex items-center justify-between gap-2 group shadow-2xs"
-            >
-              <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                {/* Real Company Logo Image */}
-                <div className="w-9 h-9 rounded-lg bg-white border border-slate-200/80 p-1 shrink-0 flex items-center justify-center shadow-2xs group-hover:scale-105 transition">
-                  <img src={j.logo} alt={j.company} className="w-full h-full object-contain" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold text-slate-900 group-hover:text-black transition truncate">
-                    {j.title}
-                  </p>
-                  <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-slate-500 truncate">
-                    <span className="font-semibold text-slate-700">{j.company}</span>
-                    <CheckCircle2 className="w-2.5 h-2.5 text-zinc-900 shrink-0" />
-                    <span>•</span>
-                    <span>{j.location}</span>
+          {initialJobs.length === 0 ? (
+            <p className="text-[11px] text-slate-400 px-1 py-2">
+              {isVi ? "Nhập từ khóa để tìm kiếm việc làm đang tuyển..." : "Type a keyword to search open positions..."}
+            </p>
+          ) : (
+            initialJobs.slice(0, 3).map((j) => (
+              <div
+                key={j.id}
+                onClick={() => onSelectJob(j.id, j.title)}
+                className="p-2.5 bg-white rounded-xl border border-slate-200/70 hover:border-zinc-800 hover:bg-zinc-50 transition cursor-pointer flex items-center justify-between gap-2 group shadow-2xs"
+              >
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <div className="w-9 h-9 rounded-lg bg-white border border-slate-200/80 p-1 shrink-0 flex items-center justify-center shadow-2xs group-hover:scale-105 transition">
+                    <img src={j.logo} alt={j.company} className="w-full h-full object-contain rounded" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-bold text-slate-900 group-hover:text-black transition truncate">
+                      {j.title}
+                    </p>
+                    <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-slate-500 truncate">
+                      <span className="font-semibold text-slate-700">{j.company}</span>
+                      <CheckCircle2 className="w-2.5 h-2.5 text-zinc-900 shrink-0" />
+                      <span>•</span>
+                      <span>{j.location}</span>
+                    </div>
                   </div>
                 </div>
+                <span className="text-[10px] font-bold text-zinc-900 bg-zinc-100 border border-zinc-300 px-2 py-0.5 rounded-md shrink-0">
+                  {j.salary}
+                </span>
               </div>
-              <span className="text-[10px] font-bold text-zinc-900 bg-zinc-100 border border-zinc-300 px-2 py-0.5 rounded-md shrink-0">
-                {j.salary}
-              </span>
-            </div>
-          ))}
+            ))
+          )}
         </div>
       </div>
 
@@ -698,7 +596,7 @@ export function RealtimeSearchDropdownContent({
                 <p className="text-xs font-bold text-slate-800 group-hover:text-black truncate">
                   {cat.name}
                 </p>
-                <p className="text-[10px] text-slate-400 font-medium">{cat.count}</p>
+                <p className="text-[10px] text-slate-400 font-medium">{cat.subtitle}</p>
               </div>
             </div>
           ))}

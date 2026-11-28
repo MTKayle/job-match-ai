@@ -45,6 +45,7 @@ export default function InterviewReportPage({
   const sessionId = resolvedParams.sessionId;
 
   const [reportData, setReportData] = useState<InterviewReportResponse | null>(null);
+  const [sessionMode, setSessionMode] = useState<"VOICE" | "TEXT" | null>(null);
   const [parsedReport, setParsedReport] = useState<RubricEvaluationReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -55,12 +56,24 @@ export default function InterviewReportPage({
       setLoading(true);
       setError(null);
       try {
-        const data = await getInterviewReportApi(sessionId);
-        setReportData(data);
+        const [reportResult, sessionResult] = await Promise.allSettled([
+          getInterviewReportApi(sessionId),
+          getInterviewSessionApi(sessionId),
+        ]);
+
+        const sessionMeta = sessionResult.status === "fulfilled" ? sessionResult.value : null;
+        if (sessionMeta?.mode) {
+          setSessionMode(sessionMeta.mode);
+        }
+
+        const data = reportResult.status === "fulfilled" ? reportResult.value : null;
+        if (data) {
+          setReportData(data);
+        }
 
         // Parse finalReport if it's a string
         let rubric: RubricEvaluationReport | null = null;
-        if (data.finalReport) {
+        if (data?.finalReport) {
           if (typeof data.finalReport === "string") {
             try {
               rubric = JSON.parse(data.finalReport);
@@ -73,19 +86,24 @@ export default function InterviewReportPage({
         }
 
         if (rubric) {
-          // Normalize rubric scores from backend if present
+          // Normalize rubric scores from backend without injecting synthetic default scores
           const raw = rubric as any;
           if (raw.rubric_scores) {
-            rubric.technical_competence =
-              raw.rubric_scores.technical_competence?.score ?? rubric.technical_competence ?? 0.4;
-            rubric.problem_solving =
-              raw.rubric_scores.problem_solving?.score ?? rubric.problem_solving ?? 0.4;
-            rubric.practical_evidence =
-              raw.rubric_scores.practical_evidence?.score ?? rubric.practical_evidence ?? 0.35;
-            rubric.communication =
-              raw.rubric_scores.communication?.score ?? rubric.communication ?? 0.45;
-            rubric.skill_match =
-              raw.rubric_scores.skill_match?.score ?? rubric.skill_match ?? 0.4;
+            if (raw.rubric_scores.technical_competence?.score !== undefined) {
+              rubric.technical_competence = raw.rubric_scores.technical_competence.score;
+            }
+            if (raw.rubric_scores.problem_solving?.score !== undefined) {
+              rubric.problem_solving = raw.rubric_scores.problem_solving.score;
+            }
+            if (raw.rubric_scores.practical_evidence?.score !== undefined) {
+              rubric.practical_evidence = raw.rubric_scores.practical_evidence.score;
+            }
+            if (raw.rubric_scores.communication?.score !== undefined) {
+              rubric.communication = raw.rubric_scores.communication.score;
+            }
+            if (raw.rubric_scores.skill_match?.score !== undefined) {
+              rubric.skill_match = raw.rubric_scores.skill_match.score;
+            }
           }
           if (!rubric.areas_for_improvement && raw.improvements) {
             rubric.areas_for_improvement = raw.improvements;
@@ -100,27 +118,23 @@ export default function InterviewReportPage({
             rubric.qa_history = raw.qa_history;
           }
           setParsedReport(rubric);
-        } else {
-          // Attempt session lookup to see if report is still processing
-          const session = await getInterviewSessionApi(sessionId);
-          if (session) {
-            setReportData({
-              sessionId: session.id,
-              candidateId: session.candidateId,
-              jobId: session.jobId,
-              status: session.status,
-              overallScore: session.overallScore ?? null,
-              finalReport: null,
-              createdAt: session.createdAt,
-            });
-            if (session.status === "ACTIVE" || session.status === "PENDING") {
-              setError("Buổi phỏng vấn vẫn đang diễn ra hoặc chưa hoàn thành đánh giá. Vui lòng hoàn tất cuộc trò chuyện.");
-            } else {
-              setError("Báo cáo đánh giá đang được AI khởi tạo hoặc phiên phỏng vấn kết thúc bất thường.");
-            }
+        } else if (sessionMeta) {
+          setReportData({
+            sessionId: sessionMeta.id,
+            candidateId: sessionMeta.candidateId,
+            jobId: sessionMeta.jobId,
+            status: sessionMeta.status,
+            overallScore: sessionMeta.overallScore ?? null,
+            finalReport: null,
+            createdAt: sessionMeta.createdAt,
+          });
+          if (sessionMeta.status === "ACTIVE" || sessionMeta.status === "PENDING") {
+            setError("Buổi phỏng vấn vẫn đang diễn ra hoặc chưa hoàn thành đánh giá. Bạn có thể quay lại phòng phỏng vấn để tiếp tục.");
           } else {
-            setError("Không tìm thấy thông tin phiên phỏng vấn.");
+            setError("Báo cáo đánh giá đang được AI khởi tạo hoặc phiên phỏng vấn kết thúc bất thường.");
           }
+        } else {
+          setError("Không tìm thấy thông tin phiên phỏng vấn.");
         }
       } catch (err: unknown) {
         console.warn("Failed to load interview report:", err);
@@ -149,16 +163,19 @@ export default function InterviewReportPage({
   }
 
   if (error || !parsedReport) {
+    const canResume = reportData?.status === "ACTIVE" || reportData?.status === "PENDING";
     return (
       <div className="max-w-lg mx-auto my-20 p-8 bg-white/80 backdrop-blur-2xl rounded-3xl border border-rose-200/80 text-center space-y-4 shadow-[0_16px_40px_rgba(225,29,72,0.06)]">
         <div className="w-14 h-14 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto border border-rose-200">
           <AlertTriangle className="w-7 h-7" />
         </div>
-        <h2 className="text-lg font-extrabold text-slate-900">Không tìm thấy báo cáo phỏng vấn</h2>
+        <h2 className="text-lg font-extrabold text-slate-900">
+          {canResume ? "Phiên phỏng vấn chưa hoàn tất" : "Không tìm thấy báo cáo phỏng vấn"}
+        </h2>
         <p className="text-xs text-slate-500 leading-relaxed max-w-sm mx-auto">
           {error || "Phiên phỏng vấn chưa hoàn tất hoặc không tồn tại trên hệ thống."}
         </p>
-        <div className="pt-2 flex items-center justify-center gap-3">
+        <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
           <Link
             href="/interview"
             className="inline-flex items-center gap-2 px-4 py-2.5 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-50 transition shadow-2xs"
@@ -166,13 +183,23 @@ export default function InterviewReportPage({
             <ArrowLeft className="w-4 h-4" />
             <span>Về Hub Phỏng vấn</span>
           </Link>
-          <Link
-            href="/interview/new"
-            className="inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-extrabold transition shadow-md shadow-emerald-600/25"
-          >
-            <span>Tạo phỏng vấn mới</span>
-            <ArrowRight className="w-4 h-4" />
-          </Link>
+          {canResume ? (
+            <Link
+              href={`/interview/${sessionId}`}
+              className="inline-flex items-center gap-2 px-5 py-2.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-extrabold transition shadow-md shadow-amber-500/25"
+            >
+              <span>Tiếp tục phỏng vấn</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          ) : (
+            <Link
+              href="/interview/new"
+              className="inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-extrabold transition shadow-md shadow-emerald-600/25"
+            >
+              <span>Tạo phỏng vấn mới</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          )}
         </div>
       </div>
     );
@@ -356,7 +383,9 @@ export default function InterviewReportPage({
                 {parsedReport.total_turns || qaHistory.length || 1} lượt trao đổi
               </span>
               <span>•</span>
-              <span className="text-emerald-400 font-semibold">Gemini 3.8 Live Speech-to-Speech</span>
+              <span className="text-emerald-400 font-semibold">
+                {sessionMode === "TEXT" ? "Phỏng vấn Văn bản AI" : "Gemini Live Speech-to-Speech"}
+              </span>
             </div>
           </div>
 
@@ -610,14 +639,20 @@ export default function InterviewReportPage({
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
               <span>Điểm Mạnh Nổi Bật</span>
             </h3>
-            <ul className="space-y-2.5">
-              {(parsedReport.strengths || []).map((s, idx) => (
-                <li key={idx} className="text-xs text-slate-700 flex items-start gap-2.5 leading-relaxed bg-emerald-50/30 p-2.5 rounded-xl border border-emerald-100/70">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 mt-1.5 shrink-0" />
-                  <span>{s}</span>
-                </li>
-              ))}
-            </ul>
+            {(parsedReport.strengths || []).length > 0 ? (
+              <ul className="space-y-2.5">
+                {(parsedReport.strengths || []).map((s, idx) => (
+                  <li key={idx} className="text-xs text-slate-700 flex items-start gap-2.5 leading-relaxed bg-emerald-50/30 p-2.5 rounded-xl border border-emerald-100/70">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 mt-1.5 shrink-0" />
+                    <span>{s}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-slate-400 italic bg-slate-50/70 p-3.5 rounded-xl border border-slate-200/60">
+                Chưa ghi nhận điểm mạnh nổi bật trong phiên phỏng vấn này.
+              </p>
+            )}
           </div>
 
           {/* Areas for Improvement */}
@@ -626,14 +661,20 @@ export default function InterviewReportPage({
               <AlertTriangle className="w-4 h-4 text-amber-600" />
               <span>Điểm Cần Ưu Tiên Cải Thiện</span>
             </h3>
-            <ul className="space-y-2.5">
-              {(parsedReport.areas_for_improvement || []).map((item, idx) => (
-                <li key={idx} className="text-xs text-slate-700 flex items-start gap-2.5 leading-relaxed bg-amber-50/30 p-2.5 rounded-xl border border-amber-100/70">
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 mt-1.5 shrink-0" />
-                  <span>{item}</span>
-                </li>
-              ))}
-            </ul>
+            {(parsedReport.areas_for_improvement || []).length > 0 ? (
+              <ul className="space-y-2.5">
+                {(parsedReport.areas_for_improvement || []).map((item, idx) => (
+                  <li key={idx} className="text-xs text-slate-700 flex items-start gap-2.5 leading-relaxed bg-amber-50/30 p-2.5 rounded-xl border border-amber-100/70">
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 mt-1.5 shrink-0" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-slate-400 italic bg-slate-50/70 p-3.5 rounded-xl border border-slate-200/60">
+                Chưa có khuyến nghị cải thiện cụ thể cho phiên phỏng vấn này.
+              </p>
+            )}
           </div>
         </div>
 
@@ -732,7 +773,20 @@ export default function InterviewReportPage({
                         <span className="px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[10px]">
                           Lượt #{q.turn_index}
                         </span>
-                        <span className="text-slate-500 font-semibold">• Giai đoạn: {q.stage}</span>
+                        <span className="text-slate-500 font-semibold">
+                          • Giai đoạn:{" "}
+                          {q.stage === "INTRODUCTION"
+                            ? "Giới thiệu"
+                            : q.stage === "CV_VERIFICATION"
+                            ? "Xác thực CV"
+                            : q.stage === "TECHNICAL_SKILL_ASSESSMENT"
+                            ? "Chuyên môn kỹ thuật"
+                            : q.stage === "PROBLEM_SOLVING"
+                            ? "Xử lý tình huống"
+                            : q.stage === "CLOSING" || q.stage === "COMPLETED"
+                            ? "Tổng kết"
+                            : q.stage}
+                        </span>
                       </div>
                       <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-800 space-y-1">
                         <p className="font-bold text-emerald-900 flex items-center gap-1.5">

@@ -84,6 +84,7 @@ class CascadedVoiceProvider(VoiceProvider):
         self.context = context
         self.on_event = on_event
         self._closed = False
+        self._completed = False
         self._speech_end_sent = False
         self._last_final_text = None
 
@@ -117,6 +118,15 @@ class CascadedVoiceProvider(VoiceProvider):
                     adaptation_phrases=vocab_data["adaptation_phrases"],
                     system_instruction=vocab_data["system_instruction"],
                 )
+        if self._stt is not None and callable(getattr(type(self._stt), "set_billing_context", None)):
+            try:
+                self._stt.set_billing_context(
+                    session_id=getattr(context, "db_session_id", context.session_id),
+                    candidate_id=getattr(context, "candidate_id", None),
+                    job_id=getattr(context, "job_id", None),
+                )
+            except Exception:
+                pass
 
         # Initialize LLM adapter
         if self._llm is None:
@@ -215,7 +225,16 @@ class CascadedVoiceProvider(VoiceProvider):
     async def complete_session(self) -> dict[str, Any] | None:
         """Finalize and evaluate complete interview session."""
         if self._orchestrator is not None:
-            return await self._orchestrator.complete_interview()
+            report = await self._orchestrator.complete_interview()
+            self._completed = True
+            sid = getattr(self.context, "db_session_id", None) if self.context else None
+            if sid is not None:
+                try:
+                    from app.services.usage_tracker import flush_session_to_kafka
+                    await flush_session_to_kafka(sid, reason="complete_session")
+                except Exception as exc:
+                    logger.debug("Cascaded usage settlement flush skipped: %s", exc)
+            return report
         return None
 
     async def close_session(self) -> None:
@@ -254,6 +273,16 @@ class CascadedVoiceProvider(VoiceProvider):
                 await self._tts.close()
             except Exception as exc:
                 logger.warning("Error closing TTS adapter in session: %s", exc)
+
+        if self.context is not None:
+            try:
+                from app.services.usage_tracker import flush_session_if_finalized
+                await flush_session_if_finalized(
+                    self.context.db_session_id,
+                    completed=bool(getattr(self, "_completed", False)),
+                )
+            except Exception as exc:
+                logger.debug("Cascaded usage close_session flush skipped: %s", exc)
 
         logger.info("CascadedVoiceProvider session closed.")
 

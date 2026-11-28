@@ -23,7 +23,7 @@ class CreateInternalSessionRequest(BaseModel):
     idempotency_key: str | None = Field(default=None, alias="idempotencyKey")
     mode: str = Field(default="TEXT")
     language: str = Field(default="flexible")
-    max_questions: int = Field(default=5, alias="maxQuestions", ge=1, le=20)
+    max_questions: int | None = Field(default=None, alias="maxQuestions", ge=1)
     snapshot_data: dict[str, Any] | None = Field(default=None, alias="snapshotData")
     voice_provider: str | None = Field(default="LIVE_S2S", alias="voiceProvider")
     provider_config: dict[str, Any] | None = Field(default=None, alias="providerConfig")
@@ -50,7 +50,7 @@ class InterviewSessionResponse(BaseModel):
     followups_in_state: int = Field(default=0, alias="followupsInState")
     mode: str
     language: str
-    max_questions: int = Field(alias="maxQuestions")
+    max_questions: int | None = Field(default=None, alias="maxQuestions")
     voice_provider: str = Field(default="LIVE_S2S", alias="voiceProvider")
     provider_config: dict[str, Any] | None = Field(default=None, alias="providerConfig")
     session_token: str | None = Field(default=None, alias="sessionToken")

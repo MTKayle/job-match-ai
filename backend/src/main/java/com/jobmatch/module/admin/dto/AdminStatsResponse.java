@@ -20,6 +20,7 @@ public class AdminStatsResponse {
     private long activeUsers;
 
     private long totalJobs;
+    private long activeJobs;
     private long publishedJobs;
     private long draftJobs;
     private long closedJobs;

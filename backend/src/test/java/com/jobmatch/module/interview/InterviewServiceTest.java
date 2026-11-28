@@ -69,6 +69,7 @@ class InterviewServiceTest {
     @Mock private JobRequirementRepository jobRequirementRepository;
     @Mock private ApplicationRepository applicationRepository;
     @Mock private InterviewServiceClient interviewServiceClient;
+    @Mock private com.jobmatch.module.billing.service.EntitlementService entitlementService;
 
     @Spy private ObjectMapper objectMapper = new ObjectMapper();
 
