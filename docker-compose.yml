@@ -153,6 +153,37 @@ services:
     networks:
       - jobmatch-network
 
+  notification-service:
+    build:
+      context: ./notification-service
+      dockerfile: Dockerfile
+    container_name: jobmatch-notification-service
+    ports:
+      - "8203:8003"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-jobmatch}:${POSTGRES_PASSWORD:-jobmatch}@postgres:5432/${POSTGRES_DB:-jobmatch}
+      REDIS_URL: redis://redis:6379/0
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      AI_INTERNAL_KEY: ${AI_INTERNAL_KEY:-dev-internal-key-change-in-prod}
+      UNSUBSCRIBE_HMAC_SECRET: ${UNSUBSCRIBE_HMAC_SECRET:-dev-unsubscribe-hmac-secret-change-in-prod}
+      FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:3000}
+      NOTIFICATION_PUBLIC_BASE_URL: ${NOTIFICATION_PUBLIC_BASE_URL:-http://localhost:8203}
+      MAIL_PROVIDER: ${MAIL_PROVIDER:-brevo}
+      MAIL_DRY_RUN: ${MAIL_DRY_RUN:-false}
+      MAIL_FROM_EMAIL: ${MAIL_FROM_EMAIL:-noreply@jobmatch.local}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-JobMatch AI}
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      BREVO_WEBHOOK_TOKEN: ${BREVO_WEBHOOK_TOKEN:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - jobmatch-network
+
 volumes:
   postgres_data:
   kafka_data:

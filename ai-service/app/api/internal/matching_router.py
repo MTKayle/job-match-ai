@@ -1838,7 +1838,14 @@ async def get_recommendations(
             WHERE r.candidate_id = :candidate_id
               AND j.is_active = true
               AND j.job_status = 'PUBLISHED'
-            ORDER BY r.score DESC
+              AND (j.closes_on IS NULL OR j.closes_on >= CURRENT_DATE)
+              AND j.created_at >= CURRENT_TIMESTAMP - INTERVAL '60 days'
+              AND NOT EXISTS (
+                  SELECT 1 FROM applications a
+                  WHERE a.candidate_id = :candidate_id
+                    AND a.job_id = j.id
+              )
+            ORDER BY r.score DESC, r.updated_at DESC
             LIMIT :limit
             """
         )
@@ -1977,8 +1984,10 @@ class BatchRefreshRequest(BaseModel):
     """Parameters for offline batch recommendation refresh."""
 
     days_active: int | None = Field(default=30, description="Process candidates active within last N days")
-    top_k: int | None = Field(default=50, description="Top K recommendations to save per candidate")
+    top_k: int | None = Field(default=100, description="Max qualifying jobs (>= min_score) stored per candidate per run")
     batch_size: int | None = Field(default=200, description="Candidate chunk size per transaction commit")
+    incremental: bool = Field(default=True, description="Scan only ~26h new/updated jobs for existing candidates")
+    job_max_age_days: int | None = Field(default=60, description="Purge/ignore jobs published older than N days")
 
 
 class BatchRefreshResponse(BaseModel):
@@ -2013,6 +2022,8 @@ async def trigger_batch_refresh(
         days_active=req.days_active,
         top_k=req.top_k,
         batch_size=req.batch_size,
+        incremental=req.incremental,
+        job_max_age_days=req.job_max_age_days,
     )
     return BatchRefreshResponse(**result)
 

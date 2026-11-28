@@ -6,6 +6,7 @@ import com.jobmatch.core.event.ApplicationCreatedEvent;
 import com.jobmatch.core.event.ApplicationCvUpdatedEvent;
 import com.jobmatch.core.event.ApplicationStatusChangedEvent;
 import com.jobmatch.core.event.EventPublisher;
+import com.jobmatch.core.event.KafkaTopics;
 import com.jobmatch.core.exception.ApplicationLockedException;
 import com.jobmatch.core.exception.ConflictException;
 import com.jobmatch.core.exception.ForbiddenException;
@@ -66,6 +67,7 @@ public class ApplicationService {
     private final StorageService storageService;
     private final EventPublisher eventPublisher;
     private final EntitlementService entitlementService;
+    private final com.jobmatch.module.notification.service.OutboxService outboxService;
     private final com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
 
     public record CvFileData(byte[] content, String filename, String contentType) {}
@@ -120,7 +122,7 @@ public class ApplicationService {
 
         historyRepository.save(history);
 
-        // J5-3: Publish ApplicationCreatedEvent — replaces CompletableFuture.runAsync
+        // J5-3 + Outbox: Persist outbox in same transaction & attempt immediate async publish
         ApplicationCreatedEvent event = ApplicationCreatedEvent.builder()
                 .applicationId(application.getId())
                 .candidateId(candidate.getId())
@@ -129,7 +131,17 @@ public class ApplicationService {
                 .status(ApplicationStatus.APPLIED.name())
                 .appliedAt(application.getCreatedAt() != null ? application.getCreatedAt().toInstant() : java.time.Instant.now())
                 .build();
-        eventPublisher.publishApplicationCreated(event);
+        UUID outboxId = outboxService.recordEvent(
+                "Application", application.getId(), event, KafkaTopics.APPLICATION_EVENTS, job.getId().toString()
+        );
+        var createdFuture = eventPublisher.publishApplicationCreated(event);
+        if (createdFuture != null) {
+            createdFuture.whenComplete((res, ex) -> {
+                if (ex == null) {
+                    outboxService.markPublished(outboxId);
+                }
+            });
+        }
 
         return mapToResponse(application);
     }
@@ -172,7 +184,7 @@ public class ApplicationService {
 
         historyRepository.save(history);
 
-        // J5-3: Publish ApplicationStatusChangedEvent — replaces CompletableFuture.runAsync
+        // J5-3 + Outbox: Persist outbox in same transaction & attempt immediate async publish
         ApplicationStatusChangedEvent event = ApplicationStatusChangedEvent.builder()
                 .applicationId(application.getId())
                 .candidateId(application.getCandidate().getId())
@@ -183,7 +195,17 @@ public class ApplicationService {
                 .note(request.getNote())
                 .changedAt(java.time.Instant.now())
                 .build();
-        eventPublisher.publishApplicationStatusChanged(event);
+        UUID outboxId = outboxService.recordEvent(
+                "Application", application.getId(), event, KafkaTopics.APPLICATION_EVENTS, application.getJob().getId().toString()
+        );
+        var statusFuture = eventPublisher.publishApplicationStatusChanged(event);
+        if (statusFuture != null) {
+            statusFuture.whenComplete((res, ex) -> {
+                if (ex == null) {
+                    outboxService.markPublished(outboxId);
+                }
+            });
+        }
 
         return mapToResponse(application);
     }

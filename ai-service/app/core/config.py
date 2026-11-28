@@ -72,8 +72,15 @@ class Settings(BaseSettings):
     # False (recommended in production): Skip real-time fan-out write.
     # On-demand HNSW queries serve live users, batch cron serves digests.
     enable_realtime_reco_refresh: bool = False
+    enable_batch_reco_scheduler: bool = True
+    batch_reco_cron_hour: int = 2
+    batch_reco_cron_minute: int = 0
+    batch_reco_timezone: str = "Asia/Ho_Chi_Minh"
     batch_reco_days_active: int = 30
-    batch_reco_top_k: int = 50
+    batch_reco_top_k: int = 100
+    batch_reco_min_score: float = 0.55
+    batch_reco_job_max_age_days: int = 60
+    batch_reco_incremental_hours: int = 26
     batch_reco_candidate_batch_size: int = 200
 
     model_config = SettingsConfigDict(

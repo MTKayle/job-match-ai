@@ -438,6 +438,15 @@ async def handle_cv_uploaded(payload: dict) -> None:  # type: ignore[type-arg]
                 cv_id,
                 candidate_id,
             )
+            try:
+                from app.services.recommendation_batch_service import refresh_candidate_recommendations
+                await refresh_candidate_recommendations(db, candidate_id)
+            except Exception as reco_exc:
+                logger.debug(
+                    "[CV_UPLOADED] Non-critical recommendation refresh skipped for candidate_id=%s: %s",
+                    candidate_id,
+                    reco_exc,
+                )
         except Exception as exc:
             await db.rollback()
             logger.error(
@@ -485,6 +494,15 @@ async def handle_candidate_profile_updated(payload: dict) -> None:  # type: igno
                 candidate_id,
                 embed_res.sections_processed,
             )
+            try:
+                from app.services.recommendation_batch_service import refresh_candidate_recommendations
+                await refresh_candidate_recommendations(db, candidate_id)
+            except Exception as reco_exc:
+                logger.debug(
+                    "[CANDIDATE_PROFILE_UPDATED] Non-critical recommendation refresh skipped for candidate_id=%s: %s",
+                    candidate_id,
+                    reco_exc,
+                )
         except Exception as exc:
             await db.rollback()
             logger.error(

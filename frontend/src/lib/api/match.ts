@@ -147,13 +147,60 @@ export async function getJobCandidatesRankingApi(
   });
 }
 
+export interface BackendRecommendedJobResponse extends BackendJobResponse {
+  score?: number | null;
+  matchedSkills?: string[];
+}
+
+export interface NotificationPreferenceResponse {
+  emailApplicationUpdates: boolean;
+  emailJobAlerts: boolean;
+  jobAlertFrequency: "DAILY" | "WEEKLY" | "OFF";
+  minMatchScore: number;
+  emailBounced: boolean;
+  preferredLocale: "vi" | "en";
+}
+
 /**
  * Candidate: Get top recommended jobs based on CV embedding & skills
  */
-export async function getRecommendedJobsApi(limit: number = 10): Promise<BackendJobResponse[]> {
-  return apiClient<BackendJobResponse[]>(`/api/v1/candidates/me/recommendations?limit=${limit}`, {
+export async function getRecommendedJobsApi(limit: number = 10): Promise<BackendRecommendedJobResponse[]> {
+  return apiClient<BackendRecommendedJobResponse[]>(`/api/v1/candidates/me/recommendations?limit=${limit}`, {
     method: "GET",
     requiresAuth: true,
+  });
+}
+
+/**
+ * Candidate: Get paginated precomputed recommended jobs directly from PostgreSQL
+ */
+export async function getRecommendedJobsPagedApi(
+  page: number = 0,
+  size: number = 12
+): Promise<PageResponse<BackendRecommendedJobResponse>> {
+  return apiClient<PageResponse<BackendRecommendedJobResponse>>(
+    `/api/v1/candidates/me/recommendations/paged?page=${page}&size=${size}`,
+    {
+      method: "GET",
+      requiresAuth: true,
+    }
+  );
+}
+
+export async function getNotificationPreferencesApi(): Promise<NotificationPreferenceResponse> {
+  return apiClient<NotificationPreferenceResponse>("/api/v1/candidates/me/notification-preferences", {
+    method: "GET",
+    requiresAuth: true,
+  });
+}
+
+export async function updateNotificationPreferencesApi(
+  payload: Partial<Omit<NotificationPreferenceResponse, "emailBounced">>
+): Promise<NotificationPreferenceResponse> {
+  return apiClient<NotificationPreferenceResponse>("/api/v1/candidates/me/notification-preferences", {
+    method: "PUT",
+    requiresAuth: true,
+    body: JSON.stringify(payload),
   });
 }
 
