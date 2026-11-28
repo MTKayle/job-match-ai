@@ -51,6 +51,8 @@ function extractErrorDetails(errData: any): Record<string, unknown> | undefined 
   const base = errData.details && typeof errData.details === "object" ? { ...errData.details } : {};
   if (errData.featureKey !== undefined) base.featureKey = errData.featureKey;
   if (errData.upgradeRequired !== undefined) base.upgradeRequired = errData.upgradeRequired;
+  if (errData.retryAfterSeconds !== undefined) base.retryAfterSeconds = errData.retryAfterSeconds;
+  if (errData.remainingAttempts !== undefined) base.remainingAttempts = errData.remainingAttempts;
   return Object.keys(base).length > 0 ? base : undefined;
 }
 

@@ -18,6 +18,7 @@ from app.providers.base import EmailDeliveryError, EmailProvider
 from app.services.notification_processor import (
     handle_application_status_changed,
     handle_daily_job_alert_digest,
+    handle_password_reset_otp_requested,
     handle_payment_succeeded,
 )
 
@@ -46,6 +47,10 @@ async def _dispatch_notification_payload(
                 )
             elif event_type == "PAYMENT_SUCCEEDED":
                 await handle_payment_succeeded(
+                    db=db, provider=provider, rate_limiter=rate_limiter, payload=payload
+                )
+            elif event_type == "PASSWORD_RESET_OTP_REQUESTED":
+                await handle_password_reset_otp_requested(
                     db=db, provider=provider, rate_limiter=rate_limiter, payload=payload
                 )
             else:

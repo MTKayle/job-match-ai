@@ -5,6 +5,7 @@ from __future__ import annotations
 from app.templates.email_renderer import (
     render_application_status_email,
     render_job_alert_digest_email,
+    render_password_reset_otp_email,
     render_payment_succeeded_email,
 )
 
@@ -60,3 +61,18 @@ def test_render_payment_succeeded_receipt_escapes_and_formats_vnd() -> None:
     assert "29/11/2026 00:00" in html_body
     assert "/pricing" in html_body
     assert "99.000 VND" in text_body
+
+
+def test_render_password_reset_otp_email_escapes_and_highlights_code() -> None:
+    subject, html_body, text_body = render_password_reset_otp_email(
+        recipient_name="Lan <Admin>",
+        otp="482910",
+        expiry_minutes=5,
+        locale="vi",
+    )
+    assert "482910" in subject
+    assert "482910" in html_body
+    assert "Lan &lt;Admin&gt;" in html_body
+    assert "<Admin>" not in html_body
+    assert "5 phút" in html_body
+    assert "482910" in text_body

@@ -18,6 +18,7 @@ from app.providers.base import EmailDeliveryError, EmailMessage, EmailProvider
 from app.templates.email_renderer import (
     render_application_status_email,
     render_job_alert_digest_email,
+    render_password_reset_otp_email,
     render_payment_succeeded_email,
 )
 
@@ -326,6 +327,103 @@ async def handle_payment_succeeded(
     )
 
 
+async def handle_password_reset_otp_requested(
+    *,
+    db: AsyncSession,
+    provider: EmailProvider,
+    rate_limiter: AsyncTokenBucket,
+    payload: dict[str, Any],
+) -> str:
+    """Process PASSWORD_RESET_OTP_REQUESTED async email without ever logging the OTP."""
+    otp_req_raw = payload.get("otp_request_id") or payload.get("otpRequestId")
+    user_id_raw = payload.get("user_id") or payload.get("userId")
+    email_raw = str(payload.get("email") or "").strip().lower()
+    otp = str(payload.get("otp") or "").strip()
+
+    if not otp_req_raw or not email_raw or not otp:
+        return "SKIPPED_INVALID"
+
+    try:
+        otp_request_id = UUID(str(otp_req_raw))
+        user_id = UUID(str(user_id_raw)) if user_id_raw else None
+    except (ValueError, TypeError):
+        return "SKIPPED_INVALID"
+
+    idempotency_key = f"PWD_RESET_OTP:{otp_request_id}"[:200]
+    if await _is_already_sent(db, idempotency_key):
+        return "SKIPPED_DUPLICATE"
+
+    ctx = await _fetch_password_reset_email_context(
+        db, otp_request_id=otp_request_id, email=email_raw
+    )
+    if ctx is None or not ctx.get("is_active"):
+        return "SKIPPED_INACTIVE"
+
+    # If user already clicked resend / consumed / expired before Kafka delivery -> skip stale OTP
+    if (
+        ctx.get("consumed_at") is not None
+        or ctx.get("invalidated_at") is not None
+        or ctx.get("is_expired")
+    ):
+        await _record_log(
+            db,
+            idempotency_key=idempotency_key,
+            user_id=ctx.get("user_id") or user_id,
+            recipient_email=ctx["email"],
+            notification_type="PASSWORD_RESET_OTP",
+            reference_id=otp_request_id,
+            status="SKIPPED_STALE",
+        )
+        await db.commit()
+        return "SKIPPED_STALE"
+
+    resolved_user_id = ctx.get("user_id") or user_id or otp_request_id
+    recipient_email = ctx["email"]
+    if ctx.get("email_bounced"):
+        await _record_log(
+            db,
+            idempotency_key=idempotency_key,
+            user_id=resolved_user_id,
+            recipient_email=recipient_email,
+            notification_type="PASSWORD_RESET_OTP",
+            reference_id=otp_request_id,
+            status="SKIPPED_PREFERENCE",
+        )
+        await db.commit()
+        return "SKIPPED_PREFERENCE"
+
+    recipient_name = str(
+        ctx.get("full_name") or payload.get("recipient_name") or payload.get("recipientName") or recipient_email
+    )
+    locale = str(payload.get("locale") or ctx.get("preferred_locale") or "vi")
+    expiry_minutes = int(payload.get("expiry_minutes") or payload.get("expiryMinutes") or 5)
+
+    subject, html_body, text_body = render_password_reset_otp_email(
+        recipient_name=recipient_name,
+        otp=otp,
+        expiry_minutes=expiry_minutes,
+        locale=locale,
+    )
+
+    return await _deliver_and_audit(
+        db=db,
+        provider=provider,
+        rate_limiter=rate_limiter,
+        idempotency_key=idempotency_key,
+        user_id=resolved_user_id,
+        notification_type="PASSWORD_RESET_OTP",
+        reference_id=otp_request_id,
+        email_msg=EmailMessage(
+            to_email=recipient_email,
+            to_name=recipient_name,
+            subject=subject,
+            html_body=html_body,
+            text_body=text_body,
+            tags=["auth", "password-reset-otp"],
+        ),
+    )
+
+
 async def _deliver_and_audit(
     *,
     db: AsyncSession,
@@ -506,6 +604,37 @@ async def _fetch_payment_email_context(
             """
         ),
         {"uid": user_id, "order_code": order_code},
+    )
+    row = res.mappings().first()
+    return dict(row) if row else None
+
+
+async def _fetch_password_reset_email_context(
+    db: AsyncSession,
+    *,
+    otp_request_id: UUID,
+    email: str,
+) -> dict[str, Any] | None:
+    res = await db.execute(
+        text(
+            """
+            SELECT u.id AS user_id,
+                   u.email,
+                   u.full_name,
+                   u.is_active,
+                   COALESCE(unp.email_bounced, false) AS email_bounced,
+                   COALESCE(unp.preferred_locale, 'vi') AS preferred_locale,
+                   pro.consumed_at,
+                   pro.invalidated_at,
+                   (pro.expires_at < timezone('utc', now())) AS is_expired
+            FROM password_reset_otps pro
+            JOIN users u ON lower(u.email) = lower(pro.email)
+            LEFT JOIN user_notification_preferences unp ON unp.user_id = u.id
+            WHERE pro.id = :otp_id
+              AND lower(pro.email) = :email
+            """
+        ),
+        {"otp_id": otp_request_id, "email": email},
     )
     row = res.mappings().first()
     return dict(row) if row else None

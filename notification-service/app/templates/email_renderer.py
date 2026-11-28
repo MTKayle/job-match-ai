@@ -318,3 +318,66 @@ def render_payment_succeeded_email(
         )
 
     return subject, _wrap_layout(title=subject, body_html=body_html, unsubscribe_url=None, locale=lang), text_body
+
+
+def render_password_reset_otp_email(
+    *,
+    recipient_name: str,
+    otp: str,
+    expiry_minutes: int = 5,
+    locale: str = "vi",
+) -> tuple[str, str, str]:
+    """Render Forgot-Password 6-digit OTP email -> (subject, html_body, text_body)."""
+    lang = "en" if str(locale).lower().startswith("en") else "vi"
+    otp_clean = _esc(otp)
+
+    if lang == "en":
+        subject = f"[JobMatch AI] Password Reset Code: {otp}"
+        body_html = f"""
+            <p style="margin:0 0 12px;font-size:15px;">Hi <strong>{_esc(recipient_name)}</strong>,</p>
+            <p style="margin:0 0 16px;font-size:15px;line-height:1.5;">
+              We received a request to reset your JobMatch AI password. Use the 6-digit verification code below:
+            </p>
+            <div style="margin:20px 0;padding:18px;border-radius:12px;background:#f8fafc;border:1px solid #cbd5e1;text-align:center;">
+              <span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:32px;font-weight:800;letter-spacing:8px;color:#0f172a;">
+                {otp_clean}
+              </span>
+            </div>
+            <p style="margin:0 0 10px;font-size:13px;color:#475569;">
+              This code expires in <strong>{int(expiry_minutes)} minutes</strong> and becomes invalid immediately if you request a new code or enter it incorrectly 5 times.
+            </p>
+            <p style="margin:0;font-size:12px;color:#64748b;">
+              If you did not request a password reset, you can safely ignore this email. Never share this code with anyone.
+            </p>
+        """
+        text_body = (
+            f"Hi {recipient_name},\n"
+            f"Your JobMatch AI password reset code is: {otp}\n"
+            f"This code expires in {int(expiry_minutes)} minutes. Do not share it with anyone."
+        )
+    else:
+        subject = f"[JobMatch AI] Mã xác thực đặt lại mật khẩu: {otp}"
+        body_html = f"""
+            <p style="margin:0 0 12px;font-size:15px;">Xin chào <strong>{_esc(recipient_name)}</strong>,</p>
+            <p style="margin:0 0 16px;font-size:15px;line-height:1.5;">
+              Chúng tôi nhận được yêu cầu đặt lại mật khẩu tài khoản JobMatch AI của bạn. Vui lòng nhập mã OTP 6 chữ số dưới đây:
+            </p>
+            <div style="margin:20px 0;padding:18px;border-radius:12px;background:#f8fafc;border:1px solid #cbd5e1;text-align:center;">
+              <span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:32px;font-weight:800;letter-spacing:8px;color:#0f172a;">
+                {otp_clean}
+              </span>
+            </div>
+            <p style="margin:0 0 10px;font-size:13px;color:#475569;">
+              Mã có hiệu lực trong <strong>{int(expiry_minutes)} phút</strong>. Mã cũ sẽ tự động bị vô hiệu hóa nếu bạn bấm gửi lại mã mới hoặc nhập sai quá 5 lần.
+            </p>
+            <p style="margin:0;font-size:12px;color:#64748b;">
+              Nếu bạn không yêu cầu đặt lại mật khẩu, hãy bỏ qua email này. Tuyệt đối không chia sẻ mã OTP cho bất kỳ ai.
+            </p>
+        """
+        text_body = (
+            f"Xin chao {recipient_name},\n"
+            f"Ma OTP dat lai mat khau JobMatch AI cua ban la: {otp}\n"
+            f"Ma co hieu luc trong {int(expiry_minutes)} phut. Khong chia se ma nay cho bat ky ai."
+        )
+
+    return subject, _wrap_layout(title=subject, body_html=body_html, unsubscribe_url=None, locale=lang), text_body

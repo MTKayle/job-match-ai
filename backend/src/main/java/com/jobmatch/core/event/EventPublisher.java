@@ -96,6 +96,18 @@ public class EventPublisher {
         return sendEvent(KafkaTopics.NOTIFICATION_EVENTS, key, event);
     }
 
+    /**
+     * Publish PASSWORD_RESET_OTP_REQUESTED event to topic jobmatch.notification-events.
+     * Partition key: userId (or normalized email)
+     */
+    public CompletableFuture<SendResult<String, Object>> publishPasswordResetOtpRequested(
+            PasswordResetOtpRequestedEvent event) {
+        String key = event.getUserId() != null
+                ? event.getUserId().toString()
+                : event.getEmail();
+        return sendEvent(KafkaTopics.NOTIFICATION_EVENTS, key, event);
+    }
+
     // =========================================================================
     // Internal Helper
     // =========================================================================

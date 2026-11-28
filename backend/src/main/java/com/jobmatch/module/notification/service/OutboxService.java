@@ -69,6 +69,9 @@ public class OutboxService {
             if (!"PUBLISHED".equals(row.getStatus())) {
                 row.setStatus("PUBLISHED");
                 row.setPublishedAt(Instant.now());
+                if ("PASSWORD_RESET_OTP_REQUESTED".equals(row.getEventType())) {
+                    row.setPayloadJson("{\"redacted\":true}");
+                }
                 outboxEventRepository.save(row);
             }
         });
@@ -95,6 +98,9 @@ public class OutboxService {
                 kafkaTemplate.send(event.getTopic(), event.getPartitionKey(), payload).get();
                 event.setStatus("PUBLISHED");
                 event.setPublishedAt(Instant.now());
+                if ("PASSWORD_RESET_OTP_REQUESTED".equals(event.getEventType())) {
+                    event.setPayloadJson("{\"redacted\":true}");
+                }
                 outboxEventRepository.save(event);
                 log.info("[Outbox] Relayed pending event id={} type={}", event.getId(), event.getEventType());
             } catch (Exception ex) {
