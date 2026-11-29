@@ -284,7 +284,10 @@ export function adaptBackendJob(
       (typeof window !== "undefined" && localStorage.getItem(`job_logo_${backendJob.id}`)) ||
       getCompanyLogoFallback(backendJob.companyName),
     companyTagline: "Doanh nghiệp tuyển dụng",
-    location: backendJob.location || "Toàn quốc",
+    location:
+      (backendJob.location || "Toàn quốc").replace(/\s*\((Hybrid|Remote|On-site)\)\s*$/i, "").trim() ||
+      backendJob.location ||
+      "Toàn quốc",
     workplaceType: inferWorkplaceType(backendJob.location),
     employmentType: mapBackendJobType(backendJob.jobType),
     experienceMin: backendJob.experienceMin,

@@ -76,6 +76,7 @@ function GithubIcon({ className = "w-4 h-4" }: { className?: string }) {
 function ProfileContent() {
   const router = useRouter();
   const {
+    isAuthenticated,
     currentRole,
     candidate,
     recruiter,
@@ -209,6 +210,7 @@ function ProfileContent() {
 
   // Fetch real candidate or recruiter profile from backend on mount
   useEffect(() => {
+    if (!isAuthenticated) return;
     if (currentRole === "candidate") {
       getProfileApi()
         .then((p) => {
@@ -285,11 +287,11 @@ function ProfileContent() {
         })
         .catch(() => {});
     }
-  }, [currentRole]);
+  }, [isAuthenticated, currentRole]);
 
   // Auto-fill from active CV if profile data, skills, experiences, or educations are missing
   useEffect(() => {
-    if (currentRole === "candidate" && primaryCv && primaryCv.extractedData) {
+    if (isAuthenticated && currentRole === "candidate" && primaryCv && primaryCv.extractedData) {
       const ext = primaryCv.extractedData;
       
       setName((prev) => (!prev || prev === "Ứng viên" ? (ext.fullName || prev) : prev));
