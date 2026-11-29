@@ -12,8 +12,10 @@ import com.jobmatch.module.auth.dto.TokenResponse;
 import com.jobmatch.module.auth.dto.UserResponse;
 import com.jobmatch.module.auth.entity.RefreshToken;
 import com.jobmatch.module.auth.entity.User;
+import com.jobmatch.module.auth.entity.UserOAuthAccount;
 import com.jobmatch.module.auth.entity.UserRole;
 import com.jobmatch.module.auth.repository.RefreshTokenRepository;
+import com.jobmatch.module.auth.repository.UserOAuthAccountRepository;
 import com.jobmatch.module.auth.repository.UserRepository;
 import com.jobmatch.module.recruitment.entity.Company;
 import com.jobmatch.module.recruitment.entity.RecruiterProfile;
@@ -34,6 +36,7 @@ import java.util.UUID;
 public class AuthService {
 
     private final UserRepository userRepository;
+    private final UserOAuthAccountRepository userOAuthAccountRepository;
     private final RefreshTokenRepository refreshTokenRepository;
     private final CompanyRepository companyRepository;
     private final RecruiterProfileRepository recruiterProfileRepository;
@@ -79,7 +82,7 @@ public class AuthService {
         TokenResponse tokens = createTokenPair(user);
         return AuthResponse.builder()
                 .tokens(tokens)
-                .user(UserResponse.fromEntity(user))
+                .user(UserResponse.fromEntity(user, resolveAvatarUrl(user.getId())))
                 .build();
     }
 
@@ -114,7 +117,7 @@ public class AuthService {
 
         return AuthResponse.builder()
                 .tokens(tokens)
-                .user(UserResponse.fromEntity(user))
+                .user(UserResponse.fromEntity(user, resolveAvatarUrl(user.getId())))
                 .build();
     }
 
@@ -164,7 +167,18 @@ public class AuthService {
         User user = userRepository.findByIdAndIsActiveTrue(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
 
-        return UserResponse.fromEntity(user);
+        return UserResponse.fromEntity(user, resolveAvatarUrl(user.getId()));
+    }
+
+    private String resolveAvatarUrl(UUID userId) {
+        if (userId == null || userOAuthAccountRepository == null) {
+            return null;
+        }
+        return userOAuthAccountRepository.findByUserId(userId).stream()
+                .map(UserOAuthAccount::getAvatarUrl)
+                .filter(url -> url != null && !url.isBlank())
+                .findFirst()
+                .orElse(null);
     }
 
     private TokenResponse createTokenPair(User user) {

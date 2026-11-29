@@ -761,6 +761,7 @@ export function Navbar() {
                       <img
                         src={activeAvatar}
                         alt="Avatar"
+                        referrerPolicy="no-referrer"
                         className="w-8 h-8 rounded-full object-cover border border-zinc-200 shrink-0"
                       />
                       <span
@@ -984,6 +985,7 @@ export function Navbar() {
                   <img
                     src={activeAvatar}
                     alt="Avatar"
+                    referrerPolicy="no-referrer"
                     className="w-9 h-9 rounded-full object-cover border border-emerald-300"
                   />
                   <div>

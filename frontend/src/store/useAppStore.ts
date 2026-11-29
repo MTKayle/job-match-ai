@@ -94,6 +94,21 @@ interface AppState {
 
 export const LOCALE_STORAGE_KEY = "jobmatch_locale";
 
+function isPlaceholderAvatar(url?: string | null): boolean {
+  if (!url || !url.trim()) return true;
+  return url.includes("ui-avatars.com");
+}
+
+function resolveAccountAvatar(localAvatar?: string | null, backendAvatar?: string | null): string {
+  if (localAvatar && !isPlaceholderAvatar(localAvatar)) {
+    return localAvatar;
+  }
+  if (backendAvatar && backendAvatar.trim()) {
+    return backendAvatar.trim();
+  }
+  return "";
+}
+
 // Always initialize deterministically as "vi" on SSR & first client paint;
 // AuthInitializer syncs any persisted "en" preference after hydration.
 const getInitialLanguage = (): "vi" | "en" => "vi";
@@ -673,9 +688,7 @@ export const useAppStore = create<AppState>((set, get) => ({
                 location: candProfile?.location || localCandData.location || "",
                 bio: candProfile?.summary || localCandData.bio || "",
                 phone: localCandData.phone || "",
-                avatar:
-                  localCandData.avatar ||
-                  `https://ui-avatars.com/api/?name=${encodeURIComponent(user.fullName || "User")}&background=0D8ABC&color=fff`,
+                avatar: resolveAccountAvatar(localCandData.avatar, user.avatarUrl),
                 skills:
                   candProfile?.skills && candProfile.skills.length > 0
                     ? candProfile.skills.map((s: any) => s.name || s)
@@ -706,7 +719,13 @@ export const useAppStore = create<AppState>((set, get) => ({
             : state.candidate,
         recruiter:
           role === "recruiter"
-            ? { ...state.recruiter, id: user.id, name: user.fullName, email: user.email }
+            ? {
+                ...state.recruiter,
+                id: user.id,
+                name: user.fullName,
+                email: user.email,
+                avatar: resolveAccountAvatar(state.recruiter.avatar, user.avatarUrl),
+              }
             : state.recruiter,
         admin:
           role === "admin"
@@ -791,9 +810,7 @@ export const useAppStore = create<AppState>((set, get) => ({
                 location: candProfile?.location || localCandData.location || "",
                 bio: candProfile?.summary || localCandData.bio || "",
                 phone: localCandData.phone || "",
-                avatar:
-                  localCandData.avatar ||
-                  `https://ui-avatars.com/api/?name=${encodeURIComponent(res.user.fullName || "User")}&background=0D8ABC&color=fff`,
+                avatar: resolveAccountAvatar(localCandData.avatar, res.user.avatarUrl),
                 skills:
                   candProfile?.skills && candProfile.skills.length > 0
                     ? candProfile.skills.map((s: any) => s.name || s)
@@ -829,9 +846,7 @@ export const useAppStore = create<AppState>((set, get) => ({
                 id: res.user.id,
                 name: res.user.fullName,
                 email: res.user.email,
-                avatar:
-                  state.recruiter.avatar ||
-                  `https://ui-avatars.com/api/?name=${encodeURIComponent(res.user.fullName || "Recruiter")}&background=0D8ABC&color=fff`,
+                avatar: resolveAccountAvatar(state.recruiter.avatar, res.user.avatarUrl),
               }
             : state.recruiter,
         admin:
@@ -894,7 +909,8 @@ export const useAppStore = create<AppState>((set, get) => ({
           if (res.avatarUrl && role === "candidate") {
             const raw = localStorage.getItem(`jobmatch_cand_${res.user.id}`);
             const parsed = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
-            if (!parsed.avatar) {
+            const existingAvatar = typeof parsed.avatar === "string" ? parsed.avatar : "";
+            if (isPlaceholderAvatar(existingAvatar)) {
               localStorage.setItem(
                 `jobmatch_cand_${res.user.id}`,
                 JSON.stringify({ ...parsed, avatar: res.avatarUrl })
@@ -910,7 +926,9 @@ export const useAppStore = create<AppState>((set, get) => ({
         set((state) => ({
           recruiter: {
             ...state.recruiter,
-            avatar: state.recruiter.avatar || res.avatarUrl || "",
+            avatar: isPlaceholderAvatar(state.recruiter.avatar)
+              ? res.avatarUrl || ""
+              : state.recruiter.avatar,
           },
         }));
       }

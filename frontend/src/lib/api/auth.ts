@@ -14,6 +14,7 @@ export interface BackendUser {
   role: "CANDIDATE" | "RECRUITER" | "ADMIN";
   isActive: boolean;
   createdAt: string;
+  avatarUrl?: string | null;
 }
 
 export interface AuthTokens {
