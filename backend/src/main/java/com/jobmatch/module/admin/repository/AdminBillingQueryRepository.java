@@ -172,6 +172,9 @@ public class AdminBillingQueryRepository {
                     u.id AS user_id,
                     u.full_name,
                     u.email,
+                    (SELECT uo.avatar_url FROM user_oauth_accounts uo
+                     WHERE uo.user_id = u.id AND uo.avatar_url IS NOT NULL AND uo.avatar_url <> ''
+                     ORDER BY uo.created_at DESC LIMIT 1) AS avatar_url,
                     u.role::text AS user_role,
                     COALESCE(SUM(o.amount_vnd), 0) AS total_paid_vnd,
                     COUNT(o.id) AS paid_orders,
@@ -192,6 +195,7 @@ public class AdminBillingQueryRepository {
                     .userId(rs.getObject("user_id", UUID.class))
                     .fullName(rs.getString("full_name"))
                     .email(rs.getString("email"))
+                    .avatarUrl(rs.getString("avatar_url"))
                     .role(rs.getString("user_role"))
                     .totalPaidVnd(paidVnd)
                     .paidOrders(rs.getLong("paid_orders"))
@@ -336,6 +340,9 @@ public class AdminBillingQueryRepository {
                     u.id AS user_id,
                     u.full_name,
                     u.email,
+                    (SELECT uo.avatar_url FROM user_oauth_accounts uo
+                     WHERE uo.user_id = u.id AND uo.avatar_url IS NOT NULL AND uo.avatar_url <> ''
+                     ORDER BY uo.created_at DESC LIMIT 1) AS avatar_url,
                     u.role::text AS user_role,
                     (SELECT us.plan_id FROM user_subscriptions us
                      WHERE us.user_id = u.id AND us.status = 'ACTIVE' AND (us.expires_at IS NULL OR us.expires_at > NOW())
@@ -359,6 +366,7 @@ public class AdminBillingQueryRepository {
                     .userId(rs.getObject("user_id", UUID.class))
                     .fullName(rs.getString("full_name"))
                     .email(rs.getString("email"))
+                    .avatarUrl(rs.getString("avatar_url"))
                     .role(rs.getString("user_role"))
                     .currentPlanId(rs.getString("current_plan_id"))
                     .calls(rs.getLong("calls"))

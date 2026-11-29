@@ -91,12 +91,21 @@ export function Navbar() {
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [failedNavAvatar, setFailedNavAvatar] = useState<string | null>(null);
   const currentAvatarRaw = currentRole === "admin" ? admin?.avatar : currentRole === "candidate" ? candidate.avatar : recruiter.avatar;
   const currentUserName = (currentRole === "admin" ? admin?.name : currentRole === "candidate" ? candidate.name : recruiter.name) || "User";
-  const activeAvatar =
-    currentAvatarRaw && currentAvatarRaw.trim()
-      ? currentAvatarRaw
-      : `https://ui-avatars.com/api/?name=${encodeURIComponent(currentUserName)}&background=0D8ABC&color=fff`;
+  const normalizedAvatar =
+    currentAvatarRaw && currentAvatarRaw.trim() && !currentAvatarRaw.includes("ui-avatars.com")
+      ? currentAvatarRaw.trim()
+      : "";
+  const canShowNavAvatar = Boolean(normalizedAvatar && normalizedAvatar !== failedNavAvatar);
+  const userInitials = currentUserName
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part.charAt(0).toUpperCase())
+    .join("") || "U";
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -786,12 +795,19 @@ export function Navbar() {
                     className="flex items-center gap-2 p-1.5 rounded-xl hover:bg-zinc-100 transition cursor-pointer shrink-0"
                   >
                     <div className="relative shrink-0">
-                      <img
-                        src={activeAvatar}
-                        alt="Avatar"
-                        referrerPolicy="no-referrer"
-                        className="w-8 h-8 rounded-full object-cover border border-zinc-200 shrink-0"
-                      />
+                      {canShowNavAvatar ? (
+                        <img
+                          src={normalizedAvatar}
+                          alt={currentUserName}
+                          referrerPolicy="no-referrer"
+                          onError={() => setFailedNavAvatar(normalizedAvatar)}
+                          className="w-8 h-8 rounded-full object-cover border border-zinc-200 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#00875a] to-teal-700 text-white text-xs font-bold flex items-center justify-center border border-emerald-200 shrink-0">
+                          {userInitials}
+                        </div>
+                      )}
                       <span
                         className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-white ${
                           currentRole === "candidate" ? "bg-emerald-500" : "bg-blue-600"
@@ -1023,12 +1039,19 @@ export function Navbar() {
             {isAuthenticated ? (
               <div className="flex items-center justify-between p-3 bg-white rounded-2xl border border-slate-200/80 shadow-2xs">
                 <div className="flex items-center gap-2.5">
-                  <img
-                    src={activeAvatar}
-                    alt="Avatar"
-                    referrerPolicy="no-referrer"
-                    className="w-9 h-9 rounded-full object-cover border border-emerald-300"
-                  />
+                  {canShowNavAvatar ? (
+                    <img
+                      src={normalizedAvatar}
+                      alt={currentUserName}
+                      referrerPolicy="no-referrer"
+                      onError={() => setFailedNavAvatar(normalizedAvatar)}
+                      className="w-9 h-9 rounded-full object-cover border border-emerald-300"
+                    />
+                  ) : (
+                    <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#00875a] to-teal-700 text-white text-xs font-bold flex items-center justify-center border border-emerald-300 shrink-0">
+                      {userInitials}
+                    </div>
+                  )}
                   <div>
                     <p className="text-xs font-bold text-slate-900 leading-none">
                       {currentUserName}

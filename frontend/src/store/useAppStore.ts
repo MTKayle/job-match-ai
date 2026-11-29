@@ -733,7 +733,7 @@ export const useAppStore = create<AppState>((set, get) => ({
                 id: user.id,
                 name: user.fullName,
                 email: user.email,
-                avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(user.fullName || "Admin")}&background=4F46E5&color=fff`,
+                avatar: resolveAccountAvatar(state.admin.avatar, user.avatarUrl),
               }
             : state.admin,
       }));
@@ -866,7 +866,7 @@ export const useAppStore = create<AppState>((set, get) => ({
                 id: res.user.id,
                 name: res.user.fullName,
                 email: res.user.email,
-                avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(res.user.fullName || "Admin")}&background=4F46E5&color=fff`,
+                avatar: resolveAccountAvatar(state.admin.avatar, res.user.avatarUrl),
               }
             : state.admin,
       }));
@@ -942,6 +942,15 @@ export const useAppStore = create<AppState>((set, get) => ({
               : state.recruiter.avatar,
           },
         }));
+      } else if (res.avatarUrl && role === "admin") {
+        set((state) => ({
+          admin: {
+            ...state.admin,
+            avatar: isPlaceholderAvatar(state.admin.avatar)
+              ? res.avatarUrl || ""
+              : state.admin.avatar,
+          },
+        }));
       }
 
       return { success: true, role, isNewUser: res.isNewUser };
@@ -980,7 +989,7 @@ export const useAppStore = create<AppState>((set, get) => ({
                 name: res.user.fullName,
                 email: res.user.email,
                 phone: "",
-                avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(res.user.fullName || "User")}&background=0D8ABC&color=fff`,
+                avatar: res.user.avatarUrl || "",
                 title: "",
                 bio: "",
                 location: "",
@@ -994,7 +1003,7 @@ export const useAppStore = create<AppState>((set, get) => ({
                 id: res.user.id,
                 name: res.user.fullName,
                 email: res.user.email,
-                avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(res.user.fullName || "User")}&background=0D8ABC&color=fff`,
+                avatar: res.user.avatarUrl || "",
                 companyName: companyName?.trim() || "",
                 companyLogo: "",
                 companyWebsite: "",

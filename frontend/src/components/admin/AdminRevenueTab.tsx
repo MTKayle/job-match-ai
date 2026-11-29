@@ -519,7 +519,7 @@ export default function AdminRevenueTab({ isVi, onNotify }: AdminRevenueTabProps
                   <tr key={u.userId} className="hover:bg-slate-50/70">
                     <th scope="row" className="px-4 py-3 font-semibold text-slate-900">
                       <div className="flex items-center gap-2.5">
-                        <AdminUserAvatar name={u.fullName} role={u.role} size="sm" />
+                        <AdminUserAvatar src={u.avatarUrl} name={u.fullName} role={u.role} size="sm" />
                         <div className="min-w-0">
                           <div className="truncate max-w-[190px]">{u.fullName}</div>
                           <div className="text-[11px] font-normal text-slate-500 truncate max-w-[190px]">

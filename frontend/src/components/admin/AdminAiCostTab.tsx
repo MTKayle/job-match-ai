@@ -690,7 +690,7 @@ export default function AdminAiCostTab({ isVi, onNotify }: AdminAiCostTabProps) 
                   <tr key={c.userId} className={c.negativeMargin ? "bg-rose-50/35" : "hover:bg-slate-50/70"}>
                     <th scope="row" className="px-4 py-3 font-semibold text-slate-900">
                       <div className="flex items-center gap-2.5">
-                        <AdminUserAvatar name={c.fullName} size="sm" />
+                        <AdminUserAvatar src={c.avatarUrl} name={c.fullName} role={c.role} size="sm" />
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
                             <span className="truncate max-w-[155px]">{c.fullName}</span>

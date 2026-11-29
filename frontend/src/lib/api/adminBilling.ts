@@ -24,6 +24,7 @@ export interface TopSpenderItem {
   userId: string;
   fullName: string;
   email: string;
+  avatarUrl?: string | null;
   role: string;
   totalPaidVnd: number;
   paidOrders: number;
@@ -96,6 +97,7 @@ export interface TopAiConsumerItem {
   userId: string;
   fullName: string;
   email: string;
+  avatarUrl?: string | null;
   role: string;
   currentPlanId: string | null;
   calls: number;
