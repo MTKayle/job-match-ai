@@ -49,7 +49,7 @@ export function ExplainableAiModal({
           <button
             type="button"
             onClick={onClose}
-            className="px-5 py-2.5 bg-zinc-950 hover:bg-zinc-800 text-white rounded-full font-medium text-xs transition cursor-pointer"
+            className="px-5 py-2.5 bg-[#009951] hover:bg-[#008043] text-white rounded-full font-medium text-xs transition cursor-pointer"
           >
             {isVi ? "Đã hiểu & Đóng" : "Got it & Close"}
           </button>

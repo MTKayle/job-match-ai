@@ -762,9 +762,20 @@ export const useAppStore = create<AppState>((set, get) => ({
       }
       get().syncNotifications().catch(() => {});
       get().syncSubscription().catch(() => {});
-    } catch {
+    } catch (err: unknown) {
+      const status = typeof err === "object" && err !== null && "status" in err
+        ? Number((err as { status: unknown }).status)
+        : 0;
+      if (status === 401 || status === 403) {
+        clearStoredTokens();
+        logoutApi().catch(() => {});
+      }
       // Offline / invalid token -> graceful fallback
-      set({ isAuthenticated: false, isLoadingAuth: false, backendConnected: false });
+      set({
+        isAuthenticated: false,
+        isLoadingAuth: false,
+        backendConnected: status !== 0,
+      });
     }
   },
 

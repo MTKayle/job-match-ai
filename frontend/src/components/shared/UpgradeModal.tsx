@@ -207,7 +207,7 @@ export function UpgradeModal() {
       {upgradeModal.isOpen && (
       <div className="relative overflow-hidden">
         {/* Top Accent Banner */}
-        <div className="bg-gradient-to-r from-zinc-950 via-emerald-950 to-zinc-900 px-6 py-5 text-white">
+        <div className="bg-gradient-to-r from-[#041f18] via-[#06382b] to-[#0f172a] px-6 py-5 text-white">
           <button
             type="button"
             onClick={closeUpgradeModal}
@@ -317,8 +317,8 @@ export function UpgradeModal() {
                       onClick={() => handleQuickCheckout(plan.id)}
                       className={`mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-bold transition cursor-pointer disabled:opacity-60 ${
                         isPro
-                          ? "bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm"
-                          : "bg-zinc-950 text-white hover:bg-zinc-800"
+                          ? "bg-[#009951] text-white hover:bg-[#008043] shadow-sm"
+                          : "bg-slate-800 text-white hover:bg-[#009951]"
                       }`}
                     >
                       {isLoading ? (

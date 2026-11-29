@@ -320,7 +320,14 @@ export async function apiClient<T>(endpoint: string, options: RequestOptions = {
   }
 
   // Handle 401 Unauthorized -> Attempt token refresh
-  if (response.status === 401 && requiresAuth && !endpoint.includes("/api/v1/auth/")) {
+  const isAuthBypassRefresh =
+    endpoint.includes("/api/v1/auth/login") ||
+    endpoint.includes("/api/v1/auth/register") ||
+    endpoint.includes("/api/v1/auth/refresh") ||
+    endpoint.includes("/api/v1/auth/logout") ||
+    endpoint.includes("/api/v1/auth/oauth/");
+
+  if (response.status === 401 && requiresAuth && !isAuthBypassRefresh) {
     if (!isRefreshing) {
       isRefreshing = true;
       const newToken = await refreshAccessToken();
@@ -347,6 +354,9 @@ export async function apiClient<T>(endpoint: string, options: RequestOptions = {
         }
         if (retryRes.status === 204) return null as T;
         return (await retryRes.json()) as T;
+      } else {
+        clearStoredTokens();
+        throw new ApiError(401, "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.", "UNAUTHORIZED");
       }
     } else {
       // Wait for ongoing refresh

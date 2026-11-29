@@ -865,7 +865,7 @@ function ProfileContent() {
       {saveSuccess && (
         <div
           className={`fixed bottom-6 right-6 z-50 text-white px-5 py-3 rounded-2xl shadow-xl flex items-center gap-3 animate-in fade-in slide-in-from-bottom-5 duration-300 ${
-            saveIsError ? "bg-rose-600" : "bg-zinc-900"
+            saveIsError ? "bg-rose-600" : "bg-emerald-950"
           }`}
         >
           <div className="w-7 h-7 rounded-full bg-white/20 flex items-center justify-center">
@@ -1020,7 +1020,7 @@ function ProfileContent() {
             <button
               onClick={() => handleSave()}
               disabled={isSaving}
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-xl shadow-xs transition cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#009951] hover:bg-[#008043] text-white text-xs font-semibold rounded-xl shadow-xs transition cursor-pointer disabled:opacity-50"
             >
               <Save className="w-3.5 h-3.5" />
               <span>{isSaving ? "Đang lưu..." : "Lưu thay đổi"}</span>
@@ -1481,7 +1481,7 @@ function ProfileContent() {
                         <button
                           type="button"
                           onClick={handleAddExperience}
-                          className="px-4 py-2 bg-zinc-900 hover:bg-black text-white text-xs font-bold rounded-lg transition cursor-pointer"
+                          className="px-4 py-2 bg-[#009951] hover:bg-[#008043] text-white text-xs font-bold rounded-lg transition cursor-pointer"
                         >
                           Lưu vị trí
                         </button>
@@ -1654,7 +1654,7 @@ function ProfileContent() {
                         <button
                           type="button"
                           onClick={handleAddEducation}
-                          className="px-4 py-2 bg-zinc-900 hover:bg-black text-white text-xs font-bold rounded-lg transition cursor-pointer"
+                          className="px-4 py-2 bg-[#009951] hover:bg-[#008043] text-white text-xs font-bold rounded-lg transition cursor-pointer"
                         >
                           Lưu học vấn
                         </button>
@@ -1782,7 +1782,7 @@ function ProfileContent() {
                           <button
                             type="button"
                             onClick={handleAddCertificate}
-                            className="px-4 py-1.5 bg-zinc-900 hover:bg-black text-white text-xs font-bold rounded-lg cursor-pointer"
+                            className="px-4 py-1.5 bg-[#009951] hover:bg-[#008043] text-white text-xs font-bold rounded-lg cursor-pointer"
                           >
                             Lưu chứng chỉ
                           </button>
@@ -1872,7 +1872,7 @@ function ProfileContent() {
                           <button
                             type="button"
                             onClick={handleAddLanguage}
-                            className="px-4 py-1.5 bg-zinc-900 hover:bg-black text-white text-xs font-bold rounded-lg cursor-pointer"
+                            className="px-4 py-1.5 bg-[#009951] hover:bg-[#008043] text-white text-xs font-bold rounded-lg cursor-pointer"
                           >
                             Lưu ngoại ngữ
                           </button>
@@ -2045,7 +2045,7 @@ function ProfileContent() {
                         onChange={(e) => setIsOpenToWork(e.target.checked)}
                         className="sr-only peer"
                       />
-                      <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-zinc-900"></div>
+                      <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#009951]"></div>
                     </label>
                   </div>
 
@@ -2066,7 +2066,7 @@ function ProfileContent() {
                         onChange={(e) => setEmailAlerts(e.target.checked)}
                         className="sr-only peer"
                       />
-                      <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-zinc-900"></div>
+                      <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#009951]"></div>
                     </label>
                   </div>
 
@@ -2087,7 +2087,7 @@ function ProfileContent() {
                         onChange={(e) => setAiInterviewInvites(e.target.checked)}
                         className="sr-only peer"
                       />
-                      <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-zinc-900"></div>
+                      <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#009951]"></div>
                     </label>
                   </div>
                 </div>

@@ -409,8 +409,8 @@ export default function PricingPage() {
                           isCurrentPlan && !isAddon
                             ? "border border-emerald-200 bg-emerald-50 text-emerald-700 cursor-default"
                             : isPro
-                            ? "bg-emerald-600 text-white hover:bg-emerald-700 shadow-md shadow-emerald-600/20"
-                            : "bg-zinc-950 text-white hover:bg-zinc-800"
+                            ? "bg-[#009951] text-white hover:bg-[#008043] shadow-md shadow-emerald-600/20"
+                            : "bg-slate-800 text-white hover:bg-[#009951]"
                         }`}
                       >
                         {isLoading ? (

@@ -437,8 +437,8 @@ export default function RecruiterJobsPage() {
             onClick={() => setStatusFilter("ALL")}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
               statusFilter === "ALL"
-                ? "bg-zinc-950 text-white shadow-xs"
-                : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200"
+                ? "bg-[#009951] text-white shadow-xs"
+                : "bg-zinc-100 text-zinc-600 hover:bg-emerald-50 hover:text-[#00875a]"
             }`}
           >
             <span>Tất cả</span>
@@ -1017,7 +1017,7 @@ export default function RecruiterJobsPage() {
         <div
           className={`fixed bottom-6 right-6 z-50 px-4 py-3 rounded-2xl shadow-xl text-xs font-bold flex items-center gap-2 border ${
             feedbackToast.type === "success"
-              ? "bg-zinc-900 text-white border-zinc-700"
+              ? "bg-emerald-950 text-white border-emerald-700"
               : "bg-rose-600 text-white border-rose-500"
           }`}
         >
@@ -1053,7 +1053,7 @@ export default function RecruiterJobsPage() {
                 type="button"
                 onClick={handleConfirmClose}
                 disabled={actionLoadingId === confirmCloseJob.id}
-                className="px-4 py-2 bg-zinc-900 hover:bg-black text-white text-xs font-bold rounded-xl cursor-pointer disabled:opacity-50"
+                className="px-4 py-2 bg-[#009951] hover:bg-[#008043] text-white text-xs font-bold rounded-xl cursor-pointer disabled:opacity-50"
               >
                 {actionLoadingId === confirmCloseJob.id ? "Đang đóng..." : "Xác nhận đóng tin"}
               </button>
@@ -1190,7 +1190,7 @@ export default function RecruiterJobsPage() {
                 <button
                   type="submit"
                   disabled={editSaving}
-                  className="inline-flex items-center gap-1.5 px-5 py-2 bg-zinc-900 hover:bg-black text-white rounded-xl font-bold cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-5 py-2 bg-[#009951] hover:bg-[#008043] text-white rounded-xl font-bold cursor-pointer disabled:opacity-50"
                 >
                   {editSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   <span>{editSaving ? "Đang lưu..." : "Lưu thay đổi"}</span>

@@ -414,8 +414,8 @@ function ApplicantsRankingContent() {
                 onClick={() => setMinScoreFilter(0)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
                   minScoreFilter === 0
-                    ? "bg-slate-900 text-white border-slate-900"
-                    : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                    ? "bg-[#009951] text-white border-[#009951]"
+                    : "bg-white text-slate-600 border-slate-200 hover:bg-emerald-50/70 hover:text-[#00875a]"
                 }`}
               >
                 Tất cả
@@ -828,8 +828,8 @@ function ApplicantsRankingContent() {
                 onClick={() => setInspectTab("ai")}
                 className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
                   inspectTab === "ai"
-                    ? "bg-slate-900 text-white shadow-xs"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    ? "bg-[#009951] text-white shadow-xs"
+                    : "bg-slate-100 text-slate-600 hover:bg-emerald-50 hover:text-[#00875a]"
                 }`}
               >
                 <Bot className="w-4 h-4 text-amber-400" />
@@ -1268,11 +1268,11 @@ function ApplicantsRankingContent() {
 
                       return (
                         <>
-                          <div className="p-4 bg-gradient-to-r from-zinc-900 via-zinc-950 to-black rounded-2xl text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md border border-zinc-800">
+                          <div className="p-4 bg-gradient-to-r from-[#041f18] via-[#06382b] to-[#0f172a] rounded-2xl text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md border border-emerald-800/60">
                             <div>
                               <div className="flex items-center gap-2">
-                                <Bot className="w-4 h-4 text-amber-400" />
-                                <span className="text-[10px] uppercase font-bold text-zinc-400 tracking-wider">
+                                <Bot className="w-4 h-4 text-emerald-300" />
+                                <span className="text-[10px] uppercase font-bold text-emerald-200/80 tracking-wider">
                                   {isEn ? "Bar-Raiser Hiring Recommendation" : "Khuyến nghị tuyển dụng Bar-Raiser"}
                                 </span>
                               </div>
@@ -1441,7 +1441,7 @@ function ApplicantsRankingContent() {
                                       className="p-3 bg-white rounded-xl border border-zinc-200 space-y-1.5 shadow-2xs"
                                     >
                                       <div className="flex items-start gap-2">
-                                        <span className="w-5 h-5 rounded-md bg-zinc-900 text-white font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
+                                        <span className="w-5 h-5 rounded-md bg-[#009951] text-white font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
                                           Q{idx + 1}
                                         </span>
                                         <span className="font-bold text-slate-900 text-xs">{qText}</span>

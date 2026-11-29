@@ -20,33 +20,33 @@ export function Footer() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
         <div className="flex flex-col lg:flex-row items-center justify-between gap-8">
           <Link href="/" className="shrink-0 hover:opacity-90 transition">
-            <JobMatchLogo size="sm" variant="monochrome" />
+            <JobMatchLogo size="sm" variant="emerald" />
           </Link>
 
-          <nav className="flex flex-wrap items-center justify-center gap-x-6 sm:gap-x-8 gap-y-2.5 text-xs sm:text-sm font-semibold text-zinc-800">
-            <Link href="/jobs" className="hover:text-zinc-950 transition-colors">
+          <nav className="flex flex-wrap items-center justify-center gap-x-6 sm:gap-x-8 gap-y-2.5 text-xs sm:text-sm font-semibold text-slate-700">
+            <Link href="/jobs" className="hover:text-[#00875a] transition-colors">
               {isVi ? "Dành cho Ứng viên" : "For Candidates"}
             </Link>
-            <Link href="/recruiter/dashboard" className="hover:text-zinc-950 transition-colors">
+            <Link href="/recruiter/dashboard" className="hover:text-[#00875a] transition-colors">
               {isVi ? "Nhà tuyển dụng" : "Recruiters"}
             </Link>
-            <Link href="/interview" className="hover:text-zinc-950 transition-colors">
+            <Link href="/interview" className="hover:text-[#00875a] transition-colors">
               {isVi ? "Phỏng vấn AI" : "AI Interview"}
             </Link>
-            <Link href="/cv" className="hover:text-zinc-950 transition-colors">
+            <Link href="/cv" className="hover:text-[#00875a] transition-colors">
               {isVi ? "Quản lý CV" : "CV Studio"}
             </Link>
-            <Link href="/jobs/all" className="hover:text-zinc-950 transition-colors">
+            <Link href="/jobs/all" className="hover:text-[#00875a] transition-colors">
               {isVi ? "Tất cả việc làm" : "All Jobs"}
             </Link>
-            <Link href="/pricing" className="hover:text-zinc-950 transition-colors">
+            <Link href="/pricing" className="hover:text-[#00875a] transition-colors">
               {isVi ? "Bảng giá dịch vụ" : "Pricing"}
             </Link>
           </nav>
 
-          <div className="flex items-center gap-2 text-xs text-zinc-500 shrink-0">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-zinc-100 border border-zinc-200 font-medium text-zinc-700">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+          <div className="flex items-center gap-2 text-xs shrink-0">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50/80 border border-emerald-200/80 font-semibold text-emerald-800">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
               AI Recruitment & Interview Platform
             </span>
           </div>

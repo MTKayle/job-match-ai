@@ -1643,13 +1643,13 @@ function CVBuilderContent() {
             <div className="shrink-0 flex items-center justify-center md:justify-end">
               <div className="relative group cursor-pointer">
                 {/* Luminous ambient aura on hover */}
-                <div className="absolute -inset-3 bg-gradient-to-r from-zinc-900/10 to-zinc-700/10 rounded-full blur-xl opacity-0 group-hover:opacity-100 transition-all duration-500 scale-90 group-hover:scale-110 pointer-events-none" />
+                <div className="absolute -inset-3 bg-gradient-to-r from-emerald-400/20 to-teal-400/20 rounded-full blur-xl opacity-50 group-hover:opacity-100 transition-all duration-500 scale-90 group-hover:scale-110 pointer-events-none" />
 
                 {/* Interactive Mascot Speech Bubble on Hover */}
-                <div className="absolute -top-10 left-1/2 -translate-x-1/2 md:translate-x-0 md:left-auto md:right-0 w-max max-w-[calc(100vw-2.5rem)] px-4 py-2 bg-white/95 backdrop-blur-md rounded-2xl border border-zinc-200 shadow-xl flex items-center gap-2 text-xs font-bold text-zinc-800 opacity-0 group-hover:opacity-100 translate-y-1.5 group-hover:translate-y-0 transition-all duration-300 pointer-events-none z-20 whitespace-nowrap">
-                  <span className="text-zinc-900 text-sm shrink-0">✨</span>
+                <div className="absolute -top-10 left-1/2 -translate-x-1/2 md:translate-x-0 md:left-auto md:right-0 w-max max-w-[calc(100vw-2.5rem)] px-4 py-2 bg-white/95 backdrop-blur-md rounded-2xl border border-emerald-200 shadow-xl flex items-center gap-2 text-xs font-bold text-slate-800 opacity-0 group-hover:opacity-100 translate-y-1.5 group-hover:translate-y-0 transition-all duration-300 pointer-events-none z-20 whitespace-nowrap">
+                  <span className="text-emerald-600 text-sm shrink-0">✨</span>
                   <span>Cùng mình tạo CV điểm 10 chuẩn ATS nhé!</span>
-                  <span className="w-2.5 h-2.5 bg-white border-r border-b border-zinc-200 absolute -bottom-1.5 left-1/2 -translate-x-1/2 md:left-auto md:right-14 md:translate-x-0 rotate-45" />
+                  <span className="w-2.5 h-2.5 bg-white border-r border-b border-emerald-200 absolute -bottom-1.5 left-1/2 -translate-x-1/2 md:left-auto md:right-14 md:translate-x-0 rotate-45" />
                 </div>
 
                 <img
@@ -1659,10 +1659,10 @@ function CVBuilderContent() {
                 />
 
                 {/* Tactile Subtitle badge matching home page AI trigger */}
-                <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap px-3 py-1 rounded-full bg-zinc-900 border border-zinc-700/80 shadow-md text-[10px] font-semibold text-white flex items-center gap-1.5 group-hover:border-zinc-500 transition">
+                <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap px-3 py-1 rounded-full bg-gradient-to-r from-[#064e3b] to-[#0f766e] border border-emerald-400/40 shadow-md text-[10px] font-semibold text-white flex items-center gap-1.5 transition">
                   <span className="relative flex h-2 w-2">
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400"></span>
                   </span>
                   <span>AI CV Designer</span>
                 </div>
@@ -1684,8 +1684,8 @@ function CVBuilderContent() {
                     onClick={() => setSelectedCategory(tab.id as any)}
                     className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs transition-all cursor-pointer whitespace-nowrap ${
                       isActive
-                        ? "bg-zinc-900 text-white font-semibold shadow-xs border border-zinc-900"
-                        : "bg-white text-zinc-700 hover:text-zinc-950 hover:bg-zinc-100 border border-zinc-200/90 shadow-2xs font-medium"
+                        ? "bg-[#009951] text-white font-semibold shadow-xs border border-[#009951]"
+                        : "bg-white text-zinc-700 hover:text-[#00875a] hover:bg-emerald-50/70 border border-zinc-200/90 shadow-2xs font-medium"
                     }`}
                   >
                     <Icon className={`w-3.5 h-3.5 transition-colors ${isActive ? "text-white" : "text-zinc-500"}`} />
@@ -1747,7 +1747,7 @@ function CVBuilderContent() {
               return (
                 <div
                   key={template.id}
-                  className="rounded-2xl p-4 bg-zinc-50/70 hover:bg-zinc-100/80 border border-zinc-200/90 hover:border-zinc-900/30 hover:-translate-y-1 hover:shadow-xl transition-all duration-300 flex flex-col group relative"
+                  className="rounded-2xl p-4 bg-zinc-50/70 hover:bg-emerald-50/40 border border-zinc-200/90 hover:border-emerald-300 hover:-translate-y-1 hover:shadow-xl transition-all duration-300 flex flex-col group relative"
                 >
                   {/* Visual A4 Mount Box: Uniform 475px height across ALL templates */}
                   <div
@@ -1775,7 +1775,7 @@ function CVBuilderContent() {
                           e.stopPropagation();
                           handleDirectUseTemplate(template);
                         }}
-                        className="w-[84%] py-3 px-6 bg-zinc-900 hover:bg-black text-white rounded-xl text-base font-bold shadow-xl shadow-zinc-950/20 flex items-center justify-center cursor-pointer transition-all duration-300 ease-out transform opacity-0 translate-y-4 group-hover:opacity-100 group-hover:translate-y-0 active:scale-95"
+                        className="w-[84%] py-3 px-6 bg-[#009951] hover:bg-[#008043] text-white rounded-xl text-base font-bold shadow-xl shadow-emerald-950/20 flex items-center justify-center cursor-pointer transition-all duration-300 ease-out transform opacity-0 translate-y-4 group-hover:opacity-100 group-hover:translate-y-0 active:scale-95"
                       >
                         <span>Dùng mẫu</span>
                       </button>
@@ -1983,7 +1983,7 @@ function CVBuilderContent() {
                       type="button"
                       onClick={() => handleSaveCV("update")}
                       disabled={isSavingCv}
-                      className="px-4 py-1.5 rounded-lg text-xs font-bold text-white bg-zinc-900 hover:bg-black disabled:opacity-60 shadow-sm transition cursor-pointer flex items-center gap-1.5"
+                      className="px-4 py-1.5 rounded-lg text-xs font-bold text-white bg-[#009951] hover:bg-[#008043] disabled:opacity-60 shadow-sm transition cursor-pointer flex items-center gap-1.5"
                     >
                       {isSavingCv ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
                       <span>{isSavingCv ? "Đang lưu..." : "Lưu thay đổi"}</span>
@@ -1994,7 +1994,7 @@ function CVBuilderContent() {
                     type="button"
                     onClick={() => handleSaveCV("new")}
                     disabled={isSavingCv}
-                    className="px-4 py-1.5 rounded-lg text-xs font-bold text-white bg-zinc-900 hover:bg-black disabled:opacity-60 shadow-sm transition cursor-pointer flex items-center gap-1.5"
+                    className="px-4 py-1.5 rounded-lg text-xs font-bold text-white bg-[#009951] hover:bg-[#008043] disabled:opacity-60 shadow-sm transition cursor-pointer flex items-center gap-1.5"
                   >
                     {isSavingCv ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
                     <span>{isSavingCv ? "Đang xuất PDF & Lưu..." : "Lưu CV (PDF)"}</span>
@@ -2009,7 +2009,7 @@ function CVBuilderContent() {
                 type="button"
                 onClick={() => setMobileView("form")}
                 className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition ${
-                  mobileView === "form" ? "bg-zinc-900 text-white" : "bg-zinc-100 text-zinc-600"
+                  mobileView === "form" ? "bg-[#009951] text-white" : "bg-zinc-100 text-zinc-600"
                 }`}
               >
                 ✏️ Chỉnh sửa nội dung
@@ -2018,7 +2018,7 @@ function CVBuilderContent() {
                 type="button"
                 onClick={() => setMobileView("preview")}
                 className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition ${
-                  mobileView === "preview" ? "bg-zinc-900 text-white" : "bg-zinc-100 text-zinc-600"
+                  mobileView === "preview" ? "bg-[#009951] text-white" : "bg-zinc-100 text-zinc-600"
                 }`}
               >
                 👁️ Xem trước A4

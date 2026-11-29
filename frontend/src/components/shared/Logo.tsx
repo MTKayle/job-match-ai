@@ -69,12 +69,12 @@ export function JobMatchLogo({
             xmlns="http://www.w3.org/2000/svg"
             className="shrink-0 overflow-visible"
           >
-            <circle cx="7.5" cy={dimensions.dotY} r={dimensions.dotR} fill="#1e293b" />
-            <path d="M3 11H12L10.8 15.5H4.2L3 11Z" fill="#1e293b" />
-            <path d="M3 11L7.5 12.2L12 11L7.5 10.2L3 11Z" fill="#334155" opacity="0.8" />
+            <circle cx="7.5" cy={dimensions.dotY} r={dimensions.dotR} fill={isEmerald ? "#00b14f" : "#1e293b"} />
+            <path d="M3 11H12L10.8 15.5H4.2L3 11Z" fill={isEmerald ? "#009951" : "#1e293b"} />
+            <path d="M3 11L7.5 12.2L12 11L7.5 10.2L3 11Z" fill={isEmerald ? "#059669" : "#334155"} opacity="0.85" />
             <path d="M4.2 15.5H7.5V35L2.2 28.5L4.2 15.5Z" fill="#1e293b" />
-            <path d="M7.5 15.5H10.8L12.8 28.5L7.5 35V15.5Z" fill="#334155" />
-            <path d="M7.5 15.5V35" stroke="#64748b" strokeWidth="0.6" strokeOpacity="0.8" />
+            <path d="M7.5 15.5H10.8L12.8 28.5L7.5 35V15.5Z" fill={isEmerald ? "#00b14f" : "#334155"} />
+            <path d="M7.5 15.5V35" stroke={isEmerald ? "#34d399" : "#64748b"} strokeWidth="0.6" strokeOpacity="0.8" />
           </svg>
         </div>
 

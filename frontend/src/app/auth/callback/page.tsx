@@ -138,7 +138,7 @@ function OAuthCallbackContent() {
               <Link
                 href="/jobs"
                 onClick={() => openAuthModal("login")}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors"
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#009951] hover:bg-[#008043] text-white text-xs font-semibold transition-colors"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>{isVi ? "Quay lại đăng nhập" : "Back to Sign In"}</span>

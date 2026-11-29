@@ -492,7 +492,7 @@ export default function NewJobPostingPage() {
                 {/* Upload Action & Presets */}
                 <div className="flex-1 space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-zinc-950 hover:bg-zinc-800 text-white rounded-lg text-xs font-medium cursor-pointer transition shadow-2xs">
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#009951] hover:bg-[#008043] text-white rounded-lg text-xs font-semibold cursor-pointer transition shadow-2xs">
                       <Upload className="w-3.5 h-3.5" />
                       <span>{logoFileName ? "Thay đổi ảnh logo" : "Tải ảnh logo lên"}</span>
                       <input
@@ -528,8 +528,8 @@ export default function NewJobPostingPage() {
                           }}
                           className={`px-2 py-0.5 rounded text-[11px] border transition-colors flex items-center gap-1 ${
                             isActive
-                              ? "bg-zinc-900 text-white border-zinc-900 font-medium"
-                              : "bg-white text-zinc-700 border-zinc-200 hover:border-zinc-400"
+                              ? "bg-[#009951] text-white border-[#009951] font-medium"
+                              : "bg-white text-zinc-700 border-zinc-200 hover:border-emerald-400"
                           }`}
                         >
                           {isActive && <Check className="w-2.5 h-2.5" />}
@@ -699,8 +699,8 @@ export default function NewJobPostingPage() {
                       onClick={() => handleToggleBenefit(benefit)}
                       className={`text-xs px-2.5 py-1 rounded border transition-colors ${
                         isSelected
-                          ? "bg-zinc-900 text-white border-zinc-900"
-                          : "bg-white text-zinc-700 border-zinc-200 hover:border-zinc-400"
+                          ? "bg-[#009951] text-white border-[#009951] font-medium"
+                          : "bg-white text-zinc-700 border-zinc-200 hover:border-emerald-400"
                       }`}
                     >
                       {benefit}
@@ -863,7 +863,7 @@ export default function NewJobPostingPage() {
               <button
                 type="submit"
                 disabled={loading || savingDraft || !title.trim()}
-                className="px-6 py-2.5 bg-zinc-950 hover:bg-zinc-800 disabled:bg-zinc-300 text-white text-xs font-medium rounded-md transition-colors shadow-xs cursor-pointer"
+                className="px-6 py-2.5 bg-[#009951] hover:bg-[#008043] disabled:bg-zinc-300 text-white text-xs font-semibold rounded-md transition-colors shadow-xs cursor-pointer"
               >
                 {loading ? (
                   <span className="flex items-center gap-2">

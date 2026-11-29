@@ -465,7 +465,7 @@ function JobsPageContent() {
           <button
             type="button"
             onClick={loadJobs}
-            className="flex items-center justify-center gap-2 py-2.5 px-6 rounded-xl bg-zinc-900 hover:bg-black text-white text-xs sm:text-sm font-semibold shadow-xs hover:shadow transition cursor-pointer shrink-0"
+            className="flex items-center justify-center gap-2 py-2.5 px-6 rounded-xl bg-[#009951] hover:bg-[#008043] text-white text-xs sm:text-sm font-semibold shadow-xs hover:shadow transition cursor-pointer shrink-0"
           >
             <Search className="w-4 h-4" />
             <span>{isEn ? "Search Jobs" : "Tìm việc"}</span>
@@ -490,8 +490,8 @@ function JobsPageContent() {
             }}
             className={`px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
               !onlySaved && !onlyMatched && minScoreFilter === 0 && locationFilter === "Tất cả địa điểm" && workplaceFilter === "Tất cả"
-                ? "bg-zinc-900 text-white border-zinc-900"
-                : "bg-zinc-50 text-zinc-600 border-zinc-200 hover:bg-zinc-100"
+                ? "bg-[#009951] text-white border-[#009951] shadow-xs font-semibold"
+                : "bg-zinc-50 text-zinc-600 border-zinc-200 hover:bg-emerald-50/70 hover:text-[#00875a]"
             }`}
           >
             Tất cả ({jobs.length})
@@ -502,11 +502,11 @@ function JobsPageContent() {
             onClick={() => setOnlyMatched(!onlyMatched)}
             className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
               onlyMatched
-                ? "bg-zinc-900 text-white border-zinc-900 shadow-xs font-bold"
-                : "bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100"
+                ? "bg-gradient-to-r from-[#009951] to-teal-600 text-white border-emerald-600 shadow-xs font-bold"
+                : "bg-emerald-50/60 text-emerald-800 border-emerald-200/80 hover:bg-emerald-100/70"
             }`}
           >
-            <Sparkles className="w-3 h-3 text-emerald-500" />
+            <Sparkles className={`w-3 h-3 ${onlyMatched ? "text-emerald-100" : "text-emerald-600"}`} />
             <span>Gợi ý AI cho bạn</span>
           </button>
 
@@ -515,8 +515,8 @@ function JobsPageContent() {
             onClick={() => setOnlySaved(!onlySaved)}
             className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
               onlySaved
-                ? "bg-zinc-900 text-white border-zinc-900 shadow-2xs font-bold"
-                : "bg-zinc-50 text-zinc-600 border-zinc-200 hover:bg-zinc-100"
+                ? "bg-rose-600 text-white border-rose-600 shadow-2xs font-bold"
+                : "bg-zinc-50 text-zinc-600 border-zinc-200 hover:bg-rose-50/70 hover:text-rose-700"
             }`}
           >
             <Bookmark className={`w-3.5 h-3.5 ${onlySaved ? "fill-white text-white" : "text-zinc-500"}`} />
@@ -528,11 +528,11 @@ function JobsPageContent() {
             onClick={() => setMinScoreFilter(minScoreFilter === 85 ? 0 : 85)}
             className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
               minScoreFilter === 85
-                ? "bg-zinc-900 text-white border-zinc-900 shadow-xs"
-                : "bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100"
+                ? "bg-amber-500 text-white border-amber-500 shadow-xs font-bold"
+                : "bg-amber-50/60 text-amber-800 border-amber-200/80 hover:bg-amber-100/70"
             }`}
           >
-            <Sparkles className="w-3 h-3 text-amber-500" />
+            <Sparkles className={`w-3 h-3 ${minScoreFilter === 85 ? "text-white" : "text-amber-500"}`} />
             <span>Độ phù hợp AI &ge; 85%</span>
           </button>
 
@@ -541,8 +541,8 @@ function JobsPageContent() {
             onClick={() => setWorkplaceFilter(workplaceFilter === "Hybrid" ? "Tất cả" : "Hybrid")}
             className={`px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
               workplaceFilter === "Hybrid"
-                ? "bg-zinc-900 text-white border-zinc-900 shadow-2xs"
-                : "bg-zinc-50 text-zinc-600 border-zinc-200 hover:bg-zinc-100"
+                ? "bg-[#009951] text-white border-[#009951] shadow-2xs font-semibold"
+                : "bg-zinc-50 text-zinc-600 border-zinc-200 hover:bg-emerald-50/70 hover:text-[#00875a]"
             }`}
           >
             Làm việc Hybrid
@@ -553,15 +553,15 @@ function JobsPageContent() {
             onClick={() => setWorkplaceFilter(workplaceFilter === "Remote" ? "Tất cả" : "Remote")}
             className={`px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
               workplaceFilter === "Remote"
-                ? "bg-zinc-900 text-white border-zinc-900 shadow-2xs"
-                : "bg-zinc-50 text-zinc-600 border-zinc-200 hover:bg-zinc-100"
+                ? "bg-[#009951] text-white border-[#009951] shadow-2xs font-semibold"
+                : "bg-zinc-50 text-zinc-600 border-zinc-200 hover:bg-emerald-50/70 hover:text-[#00875a]"
             }`}
           >
             Làm việc từ xa (Remote)
           </button>
 
-          <span className="ml-auto text-xs font-medium text-zinc-600 bg-zinc-50 px-2.5 py-0.5 rounded-full border border-zinc-200/80 hidden sm:inline-flex items-center gap-1 shrink-0">
-            <ShieldCheck className="w-3.5 h-3.5 text-zinc-700" />
+          <span className="ml-auto text-xs font-medium text-emerald-800 bg-emerald-50/70 px-2.5 py-0.5 rounded-full border border-emerald-200/80 hidden sm:inline-flex items-center gap-1 shrink-0">
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
             100% Tin tuyển dụng đã kiểm duyệt
           </span>
         </div>
@@ -645,7 +645,7 @@ function JobsPageContent() {
                 <button
                   type="button"
                   onClick={() => setOnlySaved(false)}
-                  className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-zinc-900 text-white hover:bg-black transition cursor-pointer"
+                  className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-[#009951] text-white hover:bg-[#008043] transition cursor-pointer"
                 >
                   Xem tất cả việc làm
                 </button>

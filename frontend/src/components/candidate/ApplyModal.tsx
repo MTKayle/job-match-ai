@@ -281,7 +281,7 @@ export function ApplyModal({ job, matchScore, isOpen, onClose, onSuccess }: Appl
                 <button
                   type="submit"
                   disabled={loading}
-                  className="flex items-center gap-2 px-5 py-2 text-xs font-bold text-white bg-zinc-900 hover:bg-black rounded-xl shadow-md transition disabled:opacity-50"
+                  className="flex items-center gap-2 px-5 py-2 text-xs font-bold text-white bg-[#009951] hover:bg-[#008043] rounded-xl shadow-md transition disabled:opacity-50"
                 >
                   {loading ? (
                     <>

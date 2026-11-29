@@ -726,7 +726,7 @@ function InterviewSetupContent() {
 
           {/* RIGHT COLUMN: Summary & Action (Liquid Glass Floating Panel) */}
           <div className="lg:col-span-5 xl:col-span-4 lg:sticky lg:top-6 space-y-4">
-            <div className="bg-gradient-to-b from-slate-900 via-slate-950 to-black text-white rounded-3xl p-6 shadow-[0_16px_48px_rgba(0,0,0,0.35)] border border-white/10 ring-1 ring-white/5 relative overflow-hidden">
+            <div className="bg-gradient-to-b from-[#041f18] via-[#06382b] to-[#0f172a] text-white rounded-3xl p-6 shadow-[0_16px_48px_rgba(4,47,36,0.35)] border border-emerald-700/40 ring-1 ring-emerald-400/20 relative overflow-hidden">
               {/* Liquid Ambient Glow inside summary */}
               <div className="absolute top-0 right-0 w-48 h-48 bg-emerald-500/15 blur-3xl pointer-events-none rounded-full" />
 
