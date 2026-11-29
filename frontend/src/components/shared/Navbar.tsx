@@ -197,6 +197,7 @@ export function Navbar() {
     { href: "/cv/builder", label: isVi ? "Tạo CV" : "Create CV", icon: LayoutTemplate, hasDropdown: true, dropdownKey: "cv" },
     { href: "/interview", label: isVi ? "Phỏng vấn AI" : "AI Interview", icon: MessageSquareCode, hasDropdown: true, dropdownKey: "interview" },
     { href: "/applications", label: isVi ? "Đã ứng tuyển" : "Applications", icon: Send },
+    { href: "/pricing", label: isVi ? "Bảng giá" : "Pricing", icon: Crown },
   ];
 
   const recruiterNav: NavItem[] = [
@@ -204,6 +205,7 @@ export function Navbar() {
     { href: "/recruiter/jobs", label: isVi ? "Tin tuyển dụng" : "Job Postings", icon: Briefcase },
     { href: "/recruiter/applicants", label: isVi ? "Xếp hạng ứng viên" : "Applicants Rank", icon: Layers, badge: isVi ? "So khớp AI" : "AI Match", badgeColor: "emerald" },
     { href: "/recruiter/jobs/new", label: isVi ? "Đăng tin mới" : "Post Job", icon: Building2 },
+    { href: "/pricing", label: isVi ? "Bảng giá" : "Pricing", icon: Crown },
   ];
 
   const adminNav: NavItem[] = [
@@ -269,6 +271,9 @@ export function Navbar() {
       const header = document.querySelector("header");
       if (header && !header.contains(e.target as Node)) {
         setActiveDropdown(null);
+        setShowLangMenu(false);
+        setShowNotifications(false);
+        setShowUserMenu(false);
       }
     };
     document.addEventListener("click", handleGlobalClick);
@@ -593,7 +598,12 @@ export function Navbar() {
             {/* Language Switcher with Flags */}
             <div className="relative">
               <button
-                onClick={() => setShowLangMenu(!showLangMenu)}
+                onClick={() => {
+                  setActiveDropdown(null);
+                  setShowNotifications(false);
+                  setShowUserMenu(false);
+                  setShowLangMenu((prev) => !prev);
+                }}
                 className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200/90 bg-white/80 hover:bg-emerald-50/60 hover:border-emerald-300 transition text-xs font-semibold text-slate-700 shadow-2xs cursor-pointer"
                 title="Đổi ngôn ngữ / Change language"
               >
@@ -678,7 +688,15 @@ export function Navbar() {
                 {/* Notification Bell */}
                 <div className="relative">
                   <button
-                    onClick={() => setShowNotifications(!showNotifications)}
+                    onClick={() => {
+                      const next = !showNotifications;
+                      setShowNotifications(next);
+                      if (next) {
+                        setShowUserMenu(false);
+                        setShowLangMenu(false);
+                        setActiveDropdown(null);
+                      }
+                    }}
                     className="p-2 text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100 rounded-lg relative transition cursor-pointer"
                     title={isVi ? "Thông báo" : "Notifications"}
                   >
@@ -787,7 +805,15 @@ export function Navbar() {
                 {/* User Profile */}
                 <div className="relative shrink-0">
                   <button
-                    onClick={() => setShowUserMenu(!showUserMenu)}
+                    onClick={() => {
+                      const next = !showUserMenu;
+                      setShowUserMenu(next);
+                      if (next) {
+                        setShowNotifications(false);
+                        setShowLangMenu(false);
+                        setActiveDropdown(null);
+                      }
+                    }}
                     className="flex items-center gap-2 p-1.5 rounded-xl hover:bg-zinc-100 transition cursor-pointer shrink-0"
                   >
                     <div className="relative shrink-0">
@@ -825,7 +851,17 @@ export function Navbar() {
                               : "text-blue-600 font-semibold"
                           }
                         >
-                          {currentRole === "admin" ? "Quản trị" : currentRole === "candidate" ? "Ứng viên" : "Tuyển dụng"}
+                          {currentRole === "admin"
+                            ? isVi
+                              ? "Quản trị"
+                              : "Admin"
+                            : currentRole === "candidate"
+                            ? isVi
+                              ? "Ứng viên"
+                              : "Candidate"
+                            : isVi
+                            ? "Tuyển dụng"
+                            : "Recruiter"}
                         </span>
                       </span>
                     </div>
@@ -1171,7 +1207,7 @@ export function Navbar() {
             if (timeoutRef.current) clearTimeout(timeoutRef.current);
           }}
           onMouseLeave={handleNavContainerLeave}
-          className="absolute left-0 right-0 top-full bg-white/98 backdrop-blur-xl border-t border-slate-100 shadow-2xl rounded-b-3xl border-b border-slate-200/90 z-50 animate-mega-enter"
+          className="absolute left-0 right-0 top-full bg-white/98 backdrop-blur-xl border-t border-slate-100 shadow-2xl rounded-b-3xl border-b border-slate-200/90 z-40 animate-mega-enter"
         >
           {/* Invisible hover bridge to prevent cursor gap drop */}
           <div className="absolute -top-3 left-0 right-0 h-4" />
@@ -1278,7 +1314,7 @@ export function Navbar() {
                 {[
                   "Việc làm Sản xuất",
                   "Việc làm Bán lẻ - Hàng tiêu dùng - FMCG",
-                  "Việc làm IT - Phần mềm",
+                  "Việc làm Thương mại điện tử",
                   "Việc làm Xây dựng",
                   "Việc làm Giáo dục / Đào tạo",
                   "Việc làm Tài chính & Fintech",

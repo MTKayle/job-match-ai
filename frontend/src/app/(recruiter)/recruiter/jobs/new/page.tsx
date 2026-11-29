@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createJobApi, addJobRequirementApi, publishJobApi, BackendJobLevel } from "@/lib/api/job";
 import { generateJdApi } from "@/lib/api/assistant";
-import { mapFrontendJobTypeToBackend, formatExperience } from "@/lib/adapters/jobAdapter";
+import { mapFrontendJobTypeToBackend, formatExperience, getCompanyLogoFallback } from "@/lib/adapters/jobAdapter";
 import { listCompaniesApi, createCompanyApi } from "@/lib/api/company";
 import { getRecruiterProfileApi, updateRecruiterProfileApi } from "@/lib/api/recruiter";
 import { useAppStore } from "@/store/useAppStore";
@@ -40,7 +40,6 @@ export const EXPERIENCE_OPTIONS: ExperienceOption[] = [
 ];
 
 const PRESET_LOGOS = [
-  { name: "FPT Software", url: "/images/companies/fpt.svg" },
   { name: "TechNova", url: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=120&auto=format&fit=crop&q=80" },
   { name: "VNG Corp", url: "https://images.unsplash.com/photo-1572021335469-31706a17aaef?w=120&auto=format&fit=crop&q=80" },
   { name: "Viettel", url: "https://images.unsplash.com/photo-1549923746-c502d488b3ea?w=120&auto=format&fit=crop&q=80" },
@@ -53,7 +52,11 @@ export default function NewJobPostingPage() {
 
   // Job Form State
   const [title, setTitle] = useState("");
-  const [companyLogo, setCompanyLogo] = useState<string>("/images/companies/fpt.svg");
+  const [companyLogo, setCompanyLogo] = useState<string>("");
+  const resolvedCompanyLogo = useMemo(
+    () => companyLogo || getCompanyLogoFallback(recruiter.companyName || "Doanh nghiệp"),
+    [companyLogo, recruiter.companyName]
+  );
   const [logoFileName, setLogoFileName] = useState<string>("");
   const [customLogoUrl, setCustomLogoUrl] = useState<string>("");
   const [workplaceType, setWorkplaceType] = useState<WorkplaceType>("Hybrid");
@@ -92,8 +95,10 @@ export default function NewJobPostingPage() {
   ]);
 
   const [loading, setLoading] = useState(false);
+  const [savingDraft, setSavingDraft] = useState(false);
   const [isAiGenerating, setIsAiGenerating] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [savedDraftSuccess, setSavedDraftSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Common quick benefit chips
@@ -273,10 +278,22 @@ export default function NewJobPostingPage() {
     return score;
   }, [title, isSalaryNegotiable, minSalary, maxSalary, skillsRequired, description, responsibilities, requirements]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitJob = async (publishNow: boolean) => {
     if (!title.trim()) return;
-    setLoading(true);
+    setErrorMessage(null);
+    if (publishNow) {
+      setLoading(true);
+    } else {
+      setSavingDraft(true);
+    }
+
+    const baseLoc = location.trim() || "TP. Hồ Chí Minh";
+    const formattedLocation =
+      workplaceType === "Remote" && !/remote|từ xa/i.test(baseLoc)
+        ? `${baseLoc} (Remote)`
+        : workplaceType === "Hybrid" && !/hybrid|linh hoạt/i.test(baseLoc)
+        ? `${baseLoc} (Hybrid)`
+        : baseLoc;
 
     const fullDescription = `${description}\n\n### Trách nhiệm công việc:\n${responsibilities}\n\n### Yêu cầu ứng viên:\n${requirements}\n\n### Quyền lợi:\n• ${selectedBenefits.join("\n• ")}`;
 
@@ -294,7 +311,7 @@ export default function NewJobPostingPage() {
           if (!targetComp) {
             targetComp = await createCompanyApi({
               name: recruiter.companyName || "Doanh nghiệp",
-              website: recruiter.companyWebsite || "https://example.com",
+              website: recruiter.companyWebsite?.trim() || undefined,
               description: "Doanh nghiệp tuyển dụng.",
             });
           }
@@ -309,7 +326,7 @@ export default function NewJobPostingPage() {
       const newJob = await createJobApi({
         title,
         description: fullDescription,
-        location,
+        location: formattedLocation,
         jobType: mapFrontendJobTypeToBackend(employmentType),
         jobLevel: selectedExp.level,
         experienceMin: selectedExp.min,
@@ -338,30 +355,44 @@ export default function NewJobPostingPage() {
             localStorage.setItem(`job_logo_${newJob.id}`, companyLogo);
           } catch {}
         }
-        try {
-          await publishJobApi(newJob.id);
-        } catch (pubErr: any) {
-          if (pubErr?.status === 402) {
-            setErrorMessage(
-              "Tin đã được lưu ở trạng thái Nháp (Draft), nhưng bạn đã đạt giới hạn tin tuyển dụng active của gói hiện tại. Vui lòng nâng cấp Business Pro để xuất bản."
-            );
-            setLoading(false);
-            return;
+        if (publishNow) {
+          try {
+            await publishJobApi(newJob.id);
+          } catch (pubErr: any) {
+            if (pubErr?.status === 402) {
+              setErrorMessage(
+                "Tin đã được lưu ở trạng thái Nháp (Draft), nhưng bạn đã đạt giới hạn tin tuyển dụng active của gói hiện tại. Vui lòng nâng cấp Business Pro để xuất bản."
+              );
+              setLoading(false);
+              setSavingDraft(false);
+              return;
+            }
+            throw pubErr;
           }
         }
       }
 
-      setSuccess(true);
+      if (publishNow) {
+        setSuccess(true);
+      } else {
+        setSavedDraftSuccess(true);
+      }
       setTimeout(() => {
         router.push("/recruiter/jobs");
       }, 1000);
       return;
     } catch (err: any) {
       console.error("Job creation failed:", err);
-      setErrorMessage(err.message || "Không thể đăng tin tuyển dụng vào cơ sở dữ liệu. Vui lòng kiểm tra lại thông tin.");
+      setErrorMessage(err?.message || "Không thể đăng tin tuyển dụng vào cơ sở dữ liệu. Vui lòng kiểm tra lại thông tin.");
     } finally {
       setLoading(false);
+      setSavingDraft(false);
     }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitJob(true);
   };
 
   return (
@@ -434,7 +465,7 @@ export default function NewJobPostingPage() {
                   <button
                     type="button"
                     onClick={() => {
-                      setCompanyLogo("/images/companies/fpt.svg");
+                      setCompanyLogo("");
                       setLogoFileName("");
                       setCustomLogoUrl("");
                     }}
@@ -450,7 +481,7 @@ export default function NewJobPostingPage() {
                 {/* Logo Preview Frame */}
                 <div className="w-16 h-16 rounded-xl border border-zinc-300 bg-white p-2 flex items-center justify-center shrink-0 shadow-2xs">
                   <img
-                    src={companyLogo || "/images/companies/fpt.svg"}
+                    src={resolvedCompanyLogo}
                     alt="Logo preview"
                     className="w-full h-full object-contain"
                   />
@@ -803,22 +834,42 @@ export default function NewJobPostingPage() {
               Hủy bỏ
             </Link>
 
-            <button
-              type="submit"
-              disabled={loading || !title.trim()}
-              className="px-6 py-2.5 bg-zinc-950 hover:bg-zinc-800 disabled:bg-zinc-300 text-white text-xs font-medium rounded-md transition-colors shadow-xs"
-            >
-              {loading ? (
-                <span className="flex items-center gap-2">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  Đang xử lý...
-                </span>
-              ) : success ? (
-                "Đã đăng tin thành công"
-              ) : (
-                "Đăng tin tuyển dụng"
-              )}
-            </button>
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => submitJob(false)}
+                disabled={loading || savingDraft || !title.trim()}
+                className="px-4 py-2.5 bg-white hover:bg-zinc-50 disabled:bg-zinc-100 disabled:text-zinc-400 text-zinc-800 border border-zinc-300 text-xs font-medium rounded-md transition-colors cursor-pointer"
+              >
+                {savingDraft ? (
+                  <span className="flex items-center gap-2">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    Đang lưu nháp...
+                  </span>
+                ) : savedDraftSuccess ? (
+                  "Đã lưu bản nháp"
+                ) : (
+                  "Lưu bản nháp"
+                )}
+              </button>
+
+              <button
+                type="submit"
+                disabled={loading || savingDraft || !title.trim()}
+                className="px-6 py-2.5 bg-zinc-950 hover:bg-zinc-800 disabled:bg-zinc-300 text-white text-xs font-medium rounded-md transition-colors shadow-xs cursor-pointer"
+              >
+                {loading ? (
+                  <span className="flex items-center gap-2">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    Đang xử lý...
+                  </span>
+                ) : success ? (
+                  "Đã đăng tin thành công"
+                ) : (
+                  "Đăng tin tuyển dụng"
+                )}
+              </button>
+            </div>
           </div>
         </form>
 
@@ -833,7 +884,7 @@ export default function NewJobPostingPage() {
             <div className="flex items-start gap-3.5">
               <div className="w-12 h-12 rounded-lg border border-zinc-200 bg-white p-1.5 flex items-center justify-center shrink-0">
                 <img
-                  src={companyLogo || "/images/companies/fpt.svg"}
+                  src={resolvedCompanyLogo}
                   alt="Company Logo"
                   className="w-full h-full object-contain"
                 />

@@ -204,6 +204,7 @@ export function UpgradeModal() {
       }}
       className="m-auto w-[min(94vw,640px)] rounded-3xl border border-zinc-200 bg-white p-0 text-slate-900 shadow-2xl"
     >
+      {upgradeModal.isOpen && (
       <div className="relative overflow-hidden">
         {/* Top Accent Banner */}
         <div className="bg-gradient-to-r from-zinc-950 via-emerald-950 to-zinc-900 px-6 py-5 text-white">
@@ -221,9 +222,9 @@ export function UpgradeModal() {
             <span>{isVi ? "Hạn mức gói dịch vụ" : "Plan Quota"}</span>
           </div>
 
-          <h1 id={headingId} className="text-lg sm:text-xl font-extrabold tracking-tight pr-8">
+          <h2 id={headingId} className="text-lg sm:text-xl font-extrabold tracking-tight pr-8">
             {copy.title}
-          </h1>
+          </h2>
           <p className="mt-1.5 text-xs sm:text-sm text-zinc-300 leading-relaxed">{copy.desc}</p>
         </div>
 
@@ -372,6 +373,7 @@ export function UpgradeModal() {
           </div>
         </div>
       </div>
+      )}
     </dialog>
   );
 }

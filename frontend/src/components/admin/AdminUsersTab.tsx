@@ -466,6 +466,7 @@ export default function AdminUsersTab({
             type="button"
             disabled={page <= 0 || loading}
             onClick={() => setPage((p) => Math.max(0, p - 1))}
+            aria-label={isVi ? "Trang trước" : "Previous page"}
             className="p-1.5 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 disabled:opacity-40 cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
@@ -474,6 +475,7 @@ export default function AdminUsersTab({
             type="button"
             disabled={page + 1 >= totalPages || loading}
             onClick={() => setPage((p) => p + 1)}
+            aria-label={isVi ? "Trang sau" : "Next page"}
             className="p-1.5 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 disabled:opacity-40 cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />
@@ -511,6 +513,7 @@ export default function AdminUsersTab({
             type="button"
             autoFocus
             onClick={closeProfileModal}
+            aria-label={isVi ? "Đóng hộp thoại" : "Close dialog"}
             className="p-2 rounded-xl hover:bg-zinc-100 text-zinc-400 hover:text-zinc-600 transition cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -735,23 +738,40 @@ export default function AdminUsersTab({
 
                   {inspectingProfile.quotas && inspectingProfile.quotas.length > 0 ? (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {inspectingProfile.quotas.map((q) => (
-                        <div
-                          key={q.featureKey}
-                          className="p-2.5 rounded-xl bg-white border border-zinc-200 flex items-center justify-between"
-                        >
-                          <div>
-                            <div className="font-mono font-bold text-[11px] text-zinc-800">{q.featureKey}</div>
-                            <div className="text-[10px] text-zinc-400">{q.periodType}</div>
+                      {inspectingProfile.quotas.map((q) => {
+                        const featureLabelMap: Record<string, { vi: string; en: string }> = {
+                          DEEP_MATCH: { vi: "Deep Match AI", en: "Deep Match AI" },
+                          INTERVIEW_S2S: { vi: "Phỏng vấn AI (S2S)", en: "AI Interview (S2S)" },
+                          ACTIVE_JOBS: { vi: "Tin tuyển dụng Active", en: "Active Jobs" },
+                          AI_RANKING: { vi: "Xếp hạng ứng viên AI", en: "AI Candidate Ranking" },
+                          AI_SCREENING: { vi: "Sàng lọc CV AI", en: "AI CV Screening" },
+                        };
+                        const periodLabelMap: Record<string, { vi: string; en: string }> = {
+                          DAILY: { vi: "Theo ngày", en: "Daily" },
+                          MONTHLY: { vi: "Theo tháng", en: "Monthly" },
+                          WEEKLY: { vi: "Theo tuần", en: "Weekly" },
+                          LIFETIME: { vi: "Trọn đời", en: "Lifetime" },
+                        };
+                        const fLabel = featureLabelMap[q.featureKey]?.[isVi ? "vi" : "en"] || q.featureKey;
+                        const pLabel = periodLabelMap[q.periodType]?.[isVi ? "vi" : "en"] || q.periodType;
+                        return (
+                          <div
+                            key={q.featureKey}
+                            className="p-2.5 rounded-xl bg-white border border-zinc-200 flex items-center justify-between"
+                          >
+                            <div>
+                              <div className="font-semibold text-[11px] text-zinc-800">{fLabel}</div>
+                              <div className="text-[10px] text-zinc-400">{pLabel}</div>
+                            </div>
+                            <div className="text-right font-mono font-bold text-zinc-900">
+                              {q.periodRemaining === -1 ? "∞" : q.periodRemaining}
+                              {q.addonRemaining > 0 && (
+                                <span className="text-emerald-600 ml-1">(+{q.addonRemaining})</span>
+                              )}
+                            </div>
                           </div>
-                          <div className="text-right font-mono font-bold text-zinc-900">
-                            {q.periodRemaining === -1 ? "∞" : q.periodRemaining}
-                            {q.addonRemaining > 0 && (
-                              <span className="text-emerald-600 ml-1">(+{q.addonRemaining})</span>
-                            )}
-                          </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   ) : (
                     <div className="text-[11px] text-zinc-400">

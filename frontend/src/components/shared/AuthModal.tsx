@@ -121,7 +121,12 @@ export function AuthModal() {
             : "Cannot connect to Backend server (port 8180). Please check the connection and try again."
         );
       } else {
-        setErrorMsg(result.error || (isVi ? "Email hoặc mật khẩu không chính xác." : "Invalid email or password."));
+        const rawErr = result.error || "";
+        const localizedErr =
+          isVi && /invalid email or password/i.test(rawErr)
+            ? "Email hoặc mật khẩu không chính xác."
+            : rawErr;
+        setErrorMsg(localizedErr || (isVi ? "Email hoặc mật khẩu không chính xác." : "Invalid email or password."));
       }
     }
   };
@@ -159,13 +164,17 @@ export function AuthModal() {
 
     if (result.success) {
       setSuccessMsg(
-        isVi
+        selectedRole === "recruiter"
+          ? isVi
+            ? "Đăng ký thành công! Đang chuyển sang bảng điều khiển Tuyển dụng..."
+            : "Registration successful! Redirecting to Recruiter Dashboard..."
+          : isVi
           ? "Đăng ký thành công! Đang chuyển sang trang thiết lập hồ sơ..."
           : "Registration successful! Redirecting to profile setup..."
       );
       setTimeout(() => {
         closeAuthModal();
-        router.push("/profile?onboarding=true");
+        router.push(selectedRole === "recruiter" ? "/recruiter/dashboard" : "/profile?onboarding=true");
       }, 500);
     } else {
       if (result.error && result.error.includes("Không thể kết nối đến máy chủ")) {

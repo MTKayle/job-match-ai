@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAppStore } from "@/store/useAppStore";
 import { listPublicJobsApi } from "@/lib/api/job";
-import { getJobMatchApi } from "@/lib/api/match";
 import { adaptBackendJob } from "@/lib/adapters/jobAdapter";
 import { formatSalary, formatDate } from "@/lib/utils";
 import {
@@ -63,17 +62,21 @@ function AllJobsContent() {
   const [onlySaved, setOnlySaved] = useState(filterParam === "saved");
   const [scoreSortOrder, setScoreSortOrder] = useState<"desc" | "asc">("desc");
 
-  const { savedJobIds, toggleSaveJob, appliedJobIds, syncAppliedJobs } = useAppStore();
+  const { language, isAuthenticated, currentRole, savedJobIds, toggleSaveJob, appliedJobIds, syncAppliedJobs } =
+    useAppStore();
+  const isEn = language === "en";
 
   useEffect(() => {
-    syncAppliedJobs();
-  }, [syncAppliedJobs]);
+    if (isAuthenticated && currentRole === "candidate") {
+      syncAppliedJobs();
+    }
+  }, [isAuthenticated, currentRole, syncAppliedJobs]);
 
   useEffect(() => {
     setOnlySaved(filterParam === "saved");
   }, [filterParam]);
 
-  // Load live published jobs from backend
+  // Load live published jobs from backend (no N+1 match storm)
   useEffect(() => {
     const fetchAllJobs = async () => {
       setLoading(true);
@@ -87,37 +90,30 @@ function AllJobsContent() {
         });
 
         if (pageRes && pageRes.content) {
-          const backendItems: GridJobItem[] = await Promise.all(
-            pageRes.content.map(async (bJob) => {
-              const adapted = adaptBackendJob(bJob);
-              let score = 0;
-              try {
-                const matchRes = await getJobMatchApi(bJob.id);
-                if (matchRes && matchRes.overallScore !== undefined && matchRes.overallScore !== null) {
-                  const s = Number(matchRes.overallScore);
-                  score = s <= 1 ? Math.round(s * 100) : Math.round(s);
-                }
-              } catch {
-                // unauthenticated or unscored
-              }
-
-              return {
-                id: adapted.id,
-                title: adapted.title,
-                company: adapted.company,
-                companyLogo: adapted.companyLogo,
-                salary: `${formatSalary(adapted.minSalary, adapted.maxSalary)} / tháng`,
-                location: adapted.location,
-                experience: adapted.experienceLevel || "Toàn thời gian",
-                skills: adapted.skillsRequired || [],
-                postedTime: formatDate(adapted.postedDate),
-                matchScore: score,
-                badges: score >= 90 ? ["HOT", "PRO"] : score >= 80 ? ["PRO"] : [],
-                workplaceType: adapted.workplaceType || "On-site",
-                isBackend: true,
-              };
-            })
-          );
+          const backendItems: GridJobItem[] = pageRes.content.map((bJob) => {
+            const adapted = adaptBackendJob(bJob);
+            return {
+              id: adapted.id,
+              title: adapted.title,
+              company: adapted.company,
+              companyLogo: adapted.companyLogo,
+              salary: `${formatSalary(adapted.minSalary, adapted.maxSalary, adapted.currency, language)} / ${
+                isEn ? "mo" : "tháng"
+              }`,
+              location: adapted.location,
+              experience: adapted.experienceLevel || (isEn ? "Full-time" : "Toàn thời gian"),
+              skills: adapted.skillsRequired || [],
+              postedTime: formatDate(
+                adapted.postedDate,
+                isEn ? "en-US" : "vi-VN",
+                isEn ? "Recently" : "Mới đăng"
+              ),
+              matchScore: 0,
+              badges: [],
+              workplaceType: adapted.workplaceType || "On-site",
+              isBackend: true,
+            };
+          });
           combined.push(...backendItems);
         }
       } catch {
@@ -129,7 +125,7 @@ function AllJobsContent() {
     };
 
     fetchAllJobs();
-  }, [searchQuery, queryParam, locationFilter]);
+  }, [searchQuery, queryParam, locationFilter, language, isEn]);
 
   // Filter and sort jobs
   const filteredAndSortedJobs = useMemo(() => {

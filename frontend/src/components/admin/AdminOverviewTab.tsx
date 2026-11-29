@@ -141,6 +141,14 @@ export default function AdminOverviewTab({
             <span className="text-blue-600 font-bold">
               {stats?.totalRecruiters ?? stats?.recruiterCount ?? 0} {isVi ? "NTD" : "Recruiters"}
             </span>
+            {(stats?.totalAdmins ?? 0) > 0 && (
+              <>
+                <span>•</span>
+                <span className="text-amber-600 font-bold">
+                  {stats?.totalAdmins} Admin
+                </span>
+              </>
+            )}
             {(stats?.lockedUsers ?? 0) > 0 && (
               <>
                 <span>•</span>

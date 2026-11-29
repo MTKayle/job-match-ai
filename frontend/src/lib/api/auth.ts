@@ -31,6 +31,7 @@ export interface RegisterParams {
   email: string;
   password: string;
   role: "CANDIDATE" | "RECRUITER";
+  companyName?: string;
 }
 
 /**
@@ -45,6 +46,7 @@ export async function registerApi(params: RegisterParams): Promise<AuthResponse>
       email: params.email,
       password: params.password,
       role: params.role,
+      companyName: params.companyName?.trim() || undefined,
     }),
   });
 

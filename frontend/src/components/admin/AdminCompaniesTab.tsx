@@ -354,6 +354,7 @@ export default function AdminCompaniesTab({
             type="button"
             disabled={page <= 0 || loading}
             onClick={() => setPage((p) => Math.max(0, p - 1))}
+            aria-label={isVi ? "Trang trước" : "Previous page"}
             className="p-1.5 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 disabled:opacity-40 cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
@@ -362,6 +363,7 @@ export default function AdminCompaniesTab({
             type="button"
             disabled={page + 1 >= totalPages || loading}
             onClick={() => setPage((p) => p + 1)}
+            aria-label={isVi ? "Trang sau" : "Next page"}
             className="p-1.5 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 disabled:opacity-40 cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />

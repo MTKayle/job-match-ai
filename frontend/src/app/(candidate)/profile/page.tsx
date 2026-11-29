@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect, Suspense } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams, useRouter } from "next/navigation";
 import { useAppStore } from "@/store/useAppStore";
 import {
   getProfileApi,
@@ -74,10 +74,12 @@ function GithubIcon({ className = "w-4 h-4" }: { className?: string }) {
 }
 
 function ProfileContent() {
+  const router = useRouter();
   const {
     currentRole,
     candidate,
     recruiter,
+    subscription,
     updateCandidate,
     updateRecruiter,
     language,
@@ -754,8 +756,12 @@ function ProfileContent() {
     if (bio?.trim()) score += 15;
     return Math.min(score, 100);
   };
+  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   const completeness = calculateCompleteness();
-  const needsProfileCompletion = isOnboarding || completeness < 70;
+  const needsProfileCompletion =
+    currentRole === "candidate" &&
+    !onboardingDismissed &&
+    (completeness < 70 || (isOnboarding && completeness < 100));
 
   const handleSave = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -822,6 +828,10 @@ function ProfileContent() {
         });
       }
 
+      setOnboardingDismissed(true);
+      if (isOnboarding) {
+        router.replace("/profile");
+      }
       showNotice(isVi ? "Đã lưu thông tin tài khoản thành công!" : "Account settings saved successfully!");
     } catch (err: any) {
       showNotice(err?.message || (isVi ? "Không thể lưu thay đổi lên máy chủ." : "Failed to save settings."), true);
@@ -861,7 +871,13 @@ function ProfileContent() {
           <div className="absolute top-4 right-4 flex items-center gap-2">
             <span className="px-3 py-1 bg-white/20 backdrop-blur-md text-white text-xs font-semibold rounded-full border border-white/30 flex items-center gap-1.5 shadow-2xs">
               <ShieldCheck className="w-3.5 h-3.5 text-zinc-200" />
-              {currentRole === "candidate" ? "Tài khoản Ứng viên Xác thực" : "Tài khoản Nhà tuyển dụng Pro"}
+              {currentRole === "candidate"
+                ? subscription?.planTier === "PRO"
+                  ? "Tài khoản Ứng viên Pro"
+                  : "Tài khoản Ứng viên Xác thực"
+                : subscription?.planTier === "PRO" || subscription?.planTier === "BUSINESS"
+                ? subscription?.planName || "Tài khoản Nhà tuyển dụng Pro"
+                : "Tài khoản Nhà tuyển dụng"}
             </span>
           </div>
         </div>
@@ -871,12 +887,18 @@ function ProfileContent() {
           <div className="flex flex-col sm:flex-row items-center sm:items-end gap-5">
             {/* Avatar with Camera upload trigger */}
             <div className="relative group shrink-0 -mt-16 sm:-mt-20">
-              <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl overflow-hidden ring-4 ring-white bg-zinc-100 shadow-xl border border-zinc-200">
-                <img
-                  src={avatar}
-                  alt={name}
-                  className="w-full h-full object-cover object-top"
-                />
+              <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl overflow-hidden ring-4 ring-white bg-zinc-100 shadow-xl border border-zinc-200 flex items-center justify-center">
+                {avatar ? (
+                  <img
+                    src={avatar}
+                    alt={name || "Avatar"}
+                    className="w-full h-full object-cover object-top"
+                  />
+                ) : (
+                  <span className="text-2xl font-black text-zinc-500">
+                    {(name || email || "JM").slice(0, 2).toUpperCase()}
+                  </span>
+                )}
               </div>
 
               <button
@@ -936,13 +958,23 @@ function ProfileContent() {
 
           {/* Quick Header Actions */}
           <div className="flex items-center gap-2.5 justify-center sm:justify-end flex-wrap">
-            <Link
-              href="/cv"
-              className="inline-flex items-center gap-2 px-4 py-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-xs font-bold rounded-xl transition shadow-2xs"
-            >
-              <FileText className="w-3.5 h-3.5 text-zinc-900" />
-              <span>Quản lý CV ({cvs.length})</span>
-            </Link>
+            {currentRole === "candidate" ? (
+              <Link
+                href="/cv"
+                className="inline-flex items-center gap-2 px-4 py-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-xs font-bold rounded-xl transition shadow-2xs"
+              >
+                <FileText className="w-3.5 h-3.5 text-zinc-900" />
+                <span>Quản lý CV ({cvs.length})</span>
+              </Link>
+            ) : (
+              <Link
+                href="/recruiter/jobs"
+                className="inline-flex items-center gap-2 px-4 py-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-xs font-bold rounded-xl transition shadow-2xs"
+              >
+                <Briefcase className="w-3.5 h-3.5 text-zinc-900" />
+                <span>Quản lý tin tuyển dụng</span>
+              </Link>
+            )}
 
             {currentRole === "candidate" && primaryCv && (
               <button
@@ -1075,7 +1107,8 @@ function ProfileContent() {
                 icon: Bell,
                 desc: "Chế độ tìm việc, thông báo cơ hội"
               }
-            ].map((tab) => {
+            ].filter((tab) => currentRole === "candidate" || tab.id === "personal")
+             .map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
               return (
@@ -1109,33 +1142,37 @@ function ProfileContent() {
 
           {/* CV & Quick Summary Box */}
           <div className="bg-white rounded-2xl border border-zinc-200 shadow-sm p-5 space-y-4">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
-              CV Đang Hoạt Động
-            </h3>
+            {currentRole === "candidate" && (
+              <>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
+                  CV Đang Hoạt Động
+                </h3>
 
-            {primaryCv && (
-              <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200/80 space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <FileText className="w-4 h-4 text-zinc-900" />
-                    <span className="text-xs font-bold text-zinc-900 line-clamp-1">{primaryCv.title}</span>
+                {primaryCv && (
+                  <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200/80 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <FileText className="w-4 h-4 text-zinc-900" />
+                        <span className="text-xs font-bold text-zinc-900 line-clamp-1">{primaryCv.title}</span>
+                      </div>
+                      <span className="text-[10px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded font-bold">
+                        Bản chính
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-zinc-500">
+                      {primaryCv.fileName} ({primaryCv.fileSize})
+                    </p>
+                    <div className="pt-2 border-t border-zinc-200/60 flex items-center justify-between">
+                      <Link
+                        href="/cv"
+                        className="text-xs font-bold text-zinc-900 hover:underline flex items-center gap-1"
+                      >
+                        Quản lý toàn bộ CV <ArrowRight className="w-3 h-3" />
+                      </Link>
+                    </div>
                   </div>
-                  <span className="text-[10px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded font-bold">
-                    Bản chính
-                  </span>
-                </div>
-                <p className="text-[11px] text-zinc-500">
-                  {primaryCv.fileName} ({primaryCv.fileSize})
-                </p>
-                <div className="pt-2 border-t border-zinc-200/60 flex items-center justify-between">
-                  <Link
-                    href="/cv"
-                    className="text-xs font-bold text-zinc-900 hover:underline flex items-center gap-1"
-                  >
-                    Quản lý toàn bộ CV <ArrowRight className="w-3 h-3" />
-                  </Link>
-                </div>
-              </div>
+                )}
+              </>
             )}
 
             <div className="pt-2 space-y-2.5 text-xs text-zinc-600">

@@ -416,6 +416,7 @@ export default function AdminJobsTab({
             type="button"
             disabled={page <= 0 || loading}
             onClick={() => setPage((p) => Math.max(0, p - 1))}
+            aria-label={isVi ? "Trang trước" : "Previous page"}
             className="p-1.5 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 disabled:opacity-40 cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
@@ -424,6 +425,7 @@ export default function AdminJobsTab({
             type="button"
             disabled={page + 1 >= totalPages || loading}
             onClick={() => setPage((p) => p + 1)}
+            aria-label={isVi ? "Trang sau" : "Next page"}
             className="p-1.5 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 disabled:opacity-40 cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />
@@ -458,6 +460,7 @@ export default function AdminJobsTab({
             type="button"
             autoFocus
             onClick={closeDetailModal}
+            aria-label={isVi ? "Đóng hộp thoại" : "Close dialog"}
             className="p-2 rounded-xl hover:bg-zinc-100 text-zinc-400 hover:text-zinc-600 transition cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -532,8 +535,27 @@ export default function AdminJobsTab({
                 <h4 className="font-bold text-zinc-900 mb-2">
                   {isVi ? "Mô tả công việc (JD)" : "Job Description"}
                 </h4>
-                <div className="p-4 rounded-2xl bg-zinc-50 border border-zinc-200/80 whitespace-pre-wrap leading-relaxed text-zinc-700 max-h-64 overflow-y-auto">
-                  {jobDetail.description}
+                <div className="p-4 rounded-2xl bg-zinc-50 border border-zinc-200/80 leading-relaxed text-zinc-700 max-h-64 overflow-y-auto space-y-1.5">
+                  {(jobDetail.description || "").split("\n").map((rawLine, idx) => {
+                    const line = rawLine.trim();
+                    if (!line) return <div key={idx} className="h-1" />;
+                    if (line.startsWith("### ")) {
+                      return (
+                        <h5 key={idx} className="font-bold text-zinc-900 text-xs pt-2 first:pt-0">
+                          {line.replace(/^###\s*/, "")}
+                        </h5>
+                      );
+                    }
+                    if (line.startsWith("- ") || line.startsWith("• ")) {
+                      return (
+                        <div key={idx} className="flex items-start gap-2 pl-1">
+                          <span className="text-zinc-400">•</span>
+                          <span>{line.replace(/^[-•]\s*/, "")}</span>
+                        </div>
+                      );
+                    }
+                    return <p key={idx}>{line}</p>;
+                  })}
                 </div>
               </div>
 

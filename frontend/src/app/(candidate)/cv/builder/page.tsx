@@ -49,7 +49,7 @@ const COLOR_OPTIONS = [
   { name: "Obsidian Black", hex: "#18181b" },
   { name: "Executive Navy", hex: "#1e3a8a" },
   { name: "Classic Slate", hex: "#475569" },
-  { name: "Emerald TopCV", hex: "#00b14f" },
+  { name: "Emerald Standard", hex: "#00b14f" },
   { name: "Ruby Coral", hex: "#e11d48" },
   { name: "Royal Purple", hex: "#7c3aed" },
 ];
@@ -74,13 +74,13 @@ interface TemplateOption {
 }
 
 const DEMO_DUNG: CV["extractedData"] = {
-  fullName: "Lê Quang Dũng",
+  fullName: "Nguyễn Hoàng Nam",
   title: "Business Development Executive",
   avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=300&auto=format&fit=crop&q=80",
-  email: "dung.le@topcv.vn",
+  email: "nam.nguyen@jobmatch.ai",
   phone: "0123456789",
   location: "Ba Đình, Hà Nội",
-  website: "linkedin.com/in/dung-le",
+  website: "linkedin.com/in/nam-nguyen",
   summary:
     "Với hơn 2 năm kinh nghiệm công tác ở vị trí nhân viên phát triển kinh doanh tại các doanh nghiệp lớn trong và ngoài nước, tôi có khả năng xây dựng phát triển chiến lược kinh doanh và mở rộng mạng lưới khách hàng tiềm năng. Mục tiêu trở thành Trưởng nhóm phát triển kinh doanh trong 2 năm tới.",
   skills: ["B2B Sales", "Đàm phán thương mại", "Phân tích thị trường", "CRM Salesforce"],
@@ -120,7 +120,7 @@ const DEMO_TRANG: CV["extractedData"] = {
   fullName: "Nguyễn Minh Trang",
   title: "Audit Intern",
   avatar: "https://images.unsplash.com/photo-1580489944761-15a19d654956?w=300&auto=format&fit=crop&q=80",
-  email: "trang@topcv.vn",
+  email: "trang.nguyen@jobmatch.ai",
   phone: "0943 562 612",
   location: "Thanh Xuân, Hà Nội",
   summary:
@@ -152,7 +152,7 @@ const DEMO_NHU: CV["extractedData"] = {
   fullName: "Nguyễn Quỳnh Như",
   title: "Quản lý nhà hàng",
   avatar: "https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?w=300&auto=format&fit=crop&q=80",
-  email: "quynhnhu@topcv.vn",
+  email: "quynhnhu@jobmatch.ai",
   phone: "0978 123 456",
   location: "Cầu Giấy, Hà Nội",
   summary:
@@ -193,7 +193,7 @@ const DEMO_NHU: CV["extractedData"] = {
 const DEMO_LONG: CV["extractedData"] = {
   fullName: "Vũ Hoàng Long",
   title: "Data Analyst & Business Intelligence",
-  email: "hoanglong.vu@topcv.vn",
+  email: "hoanglong.vu@jobmatch.ai",
   phone: "0912 345 678",
   location: "Cầu Giấy, Hà Nội",
   summary:
@@ -441,7 +441,7 @@ const DEMO_TOPCV_DYNAMIC: CV["extractedData"] = {
   fullName: "Lê Hoàng Phúc",
   title: "Digital Marketing & Social Growth Specialist",
   avatar: "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=300&auto=format&fit=crop&q=80",
-  email: "hoangphuc.le@topcv.vn",
+  email: "hoangphuc.le@jobmatch.ai",
   phone: "0981 334 455",
   location: "Đống Đa, Hà Nội",
   summary:
@@ -638,15 +638,15 @@ const TEMPLATE_OPTIONS: TemplateOption[] = [
       { name: "Obsidian Black", hex: "#18181b" },
       { name: "Executive Navy", hex: "#1e3a8a" },
       { name: "Classic Slate", hex: "#475569" },
-      { name: "Emerald TopCV", hex: "#00b14f" },
+      { name: "Emerald Standard", hex: "#00b14f" },
       { name: "Crimson Red", hex: "#dc2626" },
     ],
-    candidateName: "Lê Quang Dũng",
+    candidateName: "Nguyễn Hoàng Nam",
     roleName: "Business Development Executive",
     category: "simple",
     styles: ["simple", "ats"],
     tag: "Đơn giản • Dễ đọc",
-    badge: "Chuẩn TopCV",
+    badge: "Chuẩn JobMatch",
     icon: "📄",
     description: "Tuyển chọn thiết kế tinh giản chuẩn 2026, tối ưu tính dễ đọc và phân tách đề mục rõ ràng.",
     recommendedFor: "Kinh doanh, Sales, Văn phòng, Hành chính",
@@ -662,7 +662,7 @@ const TEMPLATE_OPTIONS: TemplateOption[] = [
       { name: "Obsidian Black", hex: "#18181b" },
       { name: "Executive Navy", hex: "#1e3a8a" },
       { name: "Classic Charcoal", hex: "#334155" },
-      { name: "Emerald TopCV", hex: "#00b14f" },
+      { name: "Emerald Standard", hex: "#00b14f" },
       { name: "Bordeaux Ruby", hex: "#9f1239" },
     ],
     candidateName: "Nguyễn Minh Trang",
@@ -886,9 +886,9 @@ const TEMPLATE_OPTIONS: TemplateOption[] = [
   },
   {
     id: "topcv-dynamic",
-    name: "Mẫu CV TopCV Năng Động (Fresher)",
-    styleTitle: "TopCV Năng Động (Fresher)",
-    tags: ["TopCV", "Năng động", "Gen Z"],
+    name: "Mẫu CV Năng Động (Fresher)",
+    styleTitle: "Năng Động (Fresher)",
+    tags: ["JobMatch", "Năng động", "Gen Z"],
     colorPalette: [
       { name: "Obsidian Black", hex: "#18181b" },
       { name: "Vibrant Orange", hex: "#ea580c" },
@@ -900,9 +900,9 @@ const TEMPLATE_OPTIONS: TemplateOption[] = [
     category: "simple",
     styles: ["simple", "modern", "ats"],
     tag: "Năng Động • Gen Z",
-    badge: "Chuẩn TopCV",
+    badge: "Chuẩn JobMatch",
     icon: "🚀",
-    description: "Mẫu CV Năng Động được yêu thích nhất trên TopCV dành cho sinh viên mới ra trường và nhân sự trẻ tuổi bứt phá.",
+    description: "Mẫu CV Năng Động được yêu thích nhất trên JobMatch AI dành cho sinh viên mới ra trường và nhân sự trẻ tuổi bứt phá.",
     recommendedFor: "Sinh viên mới tốt nghiệp, Thực tập sinh, Gen Z Marketer",
     highlights: ["Avatar viền tròn nổi bật", "Ưu tiên hoạt động & dự án", "Màu sắc tươi trẻ năng động"],
     demoData: DEMO_TOPCV_DYNAMIC,
@@ -1010,6 +1010,32 @@ const STYLE_METADATA: Record<string, { name: string; highlight: string; descript
   },
 };
 
+function mergeCandidateProfileData(
+  base: CV["extractedData"],
+  cand?: {
+    name?: string;
+    email?: string;
+    phone?: string;
+    title?: string;
+    location?: string;
+    bio?: string;
+    skills?: string[];
+  }
+): CV["extractedData"] {
+  if (!cand) return base;
+  const resolvedName = cand.name && cand.name !== "Ứng viên" ? cand.name : base.fullName;
+  return {
+    ...base,
+    fullName: resolvedName,
+    email: cand.email || base.email,
+    phone: cand.phone || base.phone,
+    title: cand.title || base.title,
+    location: cand.location || base.location,
+    summary: cand.bio || base.summary,
+    skills: cand.skills && cand.skills.length > 0 ? cand.skills : base.skills,
+  };
+}
+
 function CVBuilderContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -1037,8 +1063,12 @@ function CVBuilderContent() {
   const [mobileView, setMobileView] = useState<"form" | "preview">("form");
 
   // CV Data State
-  const [cvTitle, setCvTitle] = useState("CV Kỹ Sư Phần Mềm - " + candidate.name);
-  const [formData, setFormData] = useState<CV["extractedData"]>(DEMO_DUNG);
+  const [cvTitle, setCvTitle] = useState(
+    "CV " + (candidate.title || "Chuyên Nghiệp") + " - " + (candidate.name || "Ứng viên")
+  );
+  const [formData, setFormData] = useState<CV["extractedData"]>(() =>
+    mergeCandidateProfileData(DEMO_DUNG, candidate)
+  );
   const [toastMessage, setToastMessage] = useState<string>("");
 
   // Zoom modal state for gallery
@@ -1129,8 +1159,9 @@ function CVBuilderContent() {
       const targetTpl = TEMPLATE_OPTIONS.find((t) => t.id === urlTemplate);
       setSelectedTemplate(urlTemplate);
       if (targetTpl?.demoData) {
-        setFormData(targetTpl.demoData);
-        setCvTitle(`CV ${targetTpl.roleName} - ${targetTpl.demoData.fullName || candidate.name}`);
+        const merged = mergeCandidateProfileData(targetTpl.demoData, candidate);
+        setFormData(merged);
+        setCvTitle(`CV ${targetTpl.roleName} - ${merged.fullName || candidate.name}`);
       }
       if (targetTpl?.colorPalette && targetTpl.colorPalette.length > 0) {
         setAccentColor(targetTpl.colorPalette[0].hex);
@@ -1153,12 +1184,10 @@ function CVBuilderContent() {
     setAccentColor(chosenColor);
     setCardColors((prev) => ({ ...prev, [tplId]: chosenColor }));
 
-    // Load exact template's demo content so the editor displays that exact role & layout
-    const templateData = template.demoData || DEFAULT_DEMO_CV;
-    setFormData({
-      ...templateData,
-    });
-    setCvTitle(`CV ${template.demoData?.title || template.roleName} - ${candidate.name}`);
+    // Overlay signed-in candidate profile data over template demo structure
+    const templateData = mergeCandidateProfileData(template.demoData || DEFAULT_DEMO_CV, candidate);
+    setFormData(templateData);
+    setCvTitle(`CV ${templateData.title || template.roleName} - ${templateData.fullName || candidate.name}`);
 
     // Go straight into editor
     setViewMode("editor");
@@ -1484,11 +1513,11 @@ function CVBuilderContent() {
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-8 pt-1">
             <div className="max-w-3xl">
               <h1 className="text-2xl sm:text-3xl lg:text-[34px] font-black text-zinc-950 tracking-tight leading-tight">
-                Mẫu CV xin việc tiếng Việt{" "}
+                {`Mẫu CV xin việc tiếng Việt `}
                 <span className="text-zinc-900 underline underline-offset-8 decoration-zinc-300">
                   {activeMeta.highlight}
-                </span>{" "}
-                chuẩn 2026
+                </span>
+                {` chuẩn 2026`}
               </h1>
               <p className="mt-3 text-xs sm:text-sm text-zinc-600 leading-relaxed max-w-2xl font-normal">
                 {activeMeta.description}

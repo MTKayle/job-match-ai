@@ -323,8 +323,9 @@ export default function InterviewHubPage() {
             </div>
 
             <h1 className="text-2xl sm:text-3xl lg:text-[34px] font-black text-slate-900 tracking-tight leading-tight">
-              Luyện phỏng vấn cùng AI{" "}
-              <span className="text-zinc-900">{activeMeta.highlight}</span> chuẩn 2026
+              {`Luyện phỏng vấn cùng AI `}
+              <span className="text-zinc-900">{activeMeta.highlight}</span>
+              {` chuẩn 2026`}
             </h1>
 
             <p className="mt-3 text-xs sm:text-sm text-slate-600 leading-relaxed max-w-2xl font-normal">

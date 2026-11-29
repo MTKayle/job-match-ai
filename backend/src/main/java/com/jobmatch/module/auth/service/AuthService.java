@@ -15,6 +15,10 @@ import com.jobmatch.module.auth.entity.User;
 import com.jobmatch.module.auth.entity.UserRole;
 import com.jobmatch.module.auth.repository.RefreshTokenRepository;
 import com.jobmatch.module.auth.repository.UserRepository;
+import com.jobmatch.module.recruitment.entity.Company;
+import com.jobmatch.module.recruitment.entity.RecruiterProfile;
+import com.jobmatch.module.recruitment.repository.CompanyRepository;
+import com.jobmatch.module.recruitment.repository.RecruiterProfileRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -31,6 +35,8 @@ public class AuthService {
 
     private final UserRepository userRepository;
     private final RefreshTokenRepository refreshTokenRepository;
+    private final CompanyRepository companyRepository;
+    private final RecruiterProfileRepository recruiterProfileRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
 
@@ -54,6 +60,21 @@ public class AuthService {
 
         user = userRepository.save(user);
         log.info("Registered new user with id: {} and role: {}", user.getId(), user.getRole());
+
+        if (user.getRole() == UserRole.RECRUITER) {
+            String rawCompanyName = (request.getCompanyName() != null && !request.getCompanyName().isBlank())
+                    ? request.getCompanyName().trim()
+                    : user.getFullName() + " Company";
+            Company company = companyRepository.findByNameIgnoreCase(rawCompanyName)
+                    .orElseGet(() -> companyRepository.save(Company.builder().name(rawCompanyName).build()));
+            RecruiterProfile recruiterProfile = RecruiterProfile.builder()
+                    .user(user)
+                    .company(company)
+                    .title("Talent Acquisition")
+                    .build();
+            recruiterProfileRepository.save(recruiterProfile);
+            log.info("Provisioned RecruiterProfile and Company '{}' for recruiter {}", company.getName(), user.getId());
+        }
 
         TokenResponse tokens = createTokenPair(user);
         return AuthResponse.builder()

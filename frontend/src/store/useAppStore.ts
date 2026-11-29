@@ -91,14 +91,38 @@ interface AppState {
 
 export const LOCALE_STORAGE_KEY = "jobmatch_locale";
 
-const getInitialLanguage = (): "vi" | "en" => {
-  if (typeof window === "undefined") return "vi";
-  try {
-    const raw = localStorage.getItem(LOCALE_STORAGE_KEY);
-    if (raw === "en" || raw === "vi") return raw;
-  } catch {}
-  return "vi";
-};
+// Always initialize deterministically as "vi" on SSR & first client paint;
+// AuthInitializer syncs any persisted "en" preference after hydration.
+const getInitialLanguage = (): "vi" | "en" => "vi";
+
+let lastAppliedSyncAt = 0;
+let appliedSyncInFlight: Promise<
+  Awaited<ReturnType<typeof import("@/lib/api/application").listCandidateApplicationsApi>> | null
+> | null = null;
+let cachedCandidateApps: Awaited<
+  ReturnType<typeof import("@/lib/api/application").listCandidateApplicationsApi>
+> | null = null;
+
+async function fetchCandidateApplicationsShared() {
+  const now = Date.now();
+  if (cachedCandidateApps && now - lastAppliedSyncAt < 3000) {
+    return cachedCandidateApps;
+  }
+  if (appliedSyncInFlight) {
+    return appliedSyncInFlight;
+  }
+  appliedSyncInFlight = (async () => {
+    try {
+      const res = await listCandidateApplicationsApi({ size: 50 });
+      lastAppliedSyncAt = Date.now();
+      cachedCandidateApps = res;
+      return res;
+    } finally {
+      appliedSyncInFlight = null;
+    }
+  })();
+  return appliedSyncInFlight;
+}
 
 function getUserScopedStorageKey(prefix: string): string {
   if (typeof window === "undefined") return `${prefix}_guest`;
@@ -421,7 +445,7 @@ export const useAppStore = create<AppState>((set, get) => ({
           return;
         }
       } else if (role === "candidate") {
-        const res = await listCandidateApplicationsApi({ size: 30 });
+        const res = await fetchCandidateApplicationsShared();
         if (res && res.content && Array.isArray(res.content)) {
           const candNotifs: AppNotification[] = res.content.map((app) => {
             const notifId = `notif-cand-app-${app.id}`;
@@ -780,7 +804,13 @@ export const useAppStore = create<AppState>((set, get) => ({
     try {
       set({ isLoadingAuth: true, authError: null });
       const backendRole = role === "recruiter" ? "RECRUITER" : "CANDIDATE";
-      const res = await registerApi({ fullName, email, password, role: backendRole });
+      const res = await registerApi({
+        fullName,
+        email,
+        password,
+        role: backendRole,
+        companyName: role === "recruiter" ? companyName : undefined,
+      });
 
       set((state) => ({
         isAuthenticated: true,
@@ -823,6 +853,26 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (role === "candidate") {
         get().fetchBackendCvs();
         get().syncAppliedJobs().catch(() => {});
+      } else if (role === "recruiter") {
+        try {
+          const recProfile = await getRecruiterProfileApi();
+          if (recProfile) {
+            set((state) => ({
+              recruiter: {
+                ...state.recruiter,
+                companyId: recProfile.companyId || state.recruiter.companyId,
+                companyName: recProfile.companyName || state.recruiter.companyName,
+              },
+            }));
+          }
+        } catch {
+          // Non-fatal fallback
+        }
+      }
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem("jobmatch_user_role", role);
+        } catch {}
       }
       get().syncNotifications().catch(() => {});
       get().syncSubscription().catch(() => {});
@@ -942,19 +992,22 @@ export const useAppStore = create<AppState>((set, get) => ({
     }),
 
   syncAppliedJobs: async () => {
+    if (!get().isAuthenticated || get().currentRole !== "candidate") {
+      lastAppliedSyncAt = 0;
+      cachedCandidateApps = null;
+      set({ appliedJobIds: [] });
+      return;
+    }
+    const token = typeof window !== "undefined" ? localStorage.getItem("jobmatch_access_token") : null;
+    if (!token) {
+      lastAppliedSyncAt = 0;
+      cachedCandidateApps = null;
+      set({ appliedJobIds: [] });
+      return;
+    }
+
     try {
-      const role = get().currentRole;
-      if (role !== "candidate") {
-        set({ appliedJobIds: [] });
-        return;
-      }
-      const token = typeof window !== "undefined" ? localStorage.getItem("jobmatch_access_token") : null;
-      if (!token) {
-        set({ appliedJobIds: [] });
-        return;
-      }
-      const { listCandidateApplicationsApi } = await import("@/lib/api/application");
-      const res = await listCandidateApplicationsApi({ size: 100 });
+      const res = await fetchCandidateApplicationsShared();
       if (res && res.content && Array.isArray(res.content)) {
         const backendAppliedJobIds = res.content
           .map((a) => a.jobId)

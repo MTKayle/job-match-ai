@@ -326,7 +326,7 @@ export default function ApplicationsPage() {
               </div>
 
               <h1 className="text-2xl sm:text-3xl lg:text-[34px] font-black text-slate-900 tracking-tight leading-tight">
-                Theo Dõi Đơn Ứng Tuyển{" "}
+                {`Theo Dõi Đơn Ứng Tuyển `}
                 <span className="text-zinc-900">Trực Quan & Tự Động</span>
               </h1>
 
@@ -388,7 +388,7 @@ export default function ApplicationsPage() {
             <div className="flex items-baseline gap-2">
               <span className="text-2xl sm:text-3xl font-black text-slate-900">{stats.total}</span>
               <span className="text-[11px] font-semibold text-zinc-700 bg-zinc-100 px-1.5 py-0.5 rounded">
-                100% hoạt động
+                {stats.total > 0 ? "100% hoạt động" : "Chưa có đơn"}
               </span>
             </div>
           </div>
@@ -404,7 +404,7 @@ export default function ApplicationsPage() {
             <div className="flex items-baseline gap-2">
               <span className="text-2xl sm:text-3xl font-black text-zinc-900">{stats.interviewCount}</span>
               <span className="text-[11px] font-semibold text-zinc-700 bg-zinc-100 px-1.5 py-0.5 rounded">
-                Cần phản hồi
+                {stats.interviewCount > 0 ? "Cần phản hồi" : "Chờ lịch hẹn"}
               </span>
             </div>
           </div>
@@ -420,7 +420,7 @@ export default function ApplicationsPage() {
             <div className="flex items-baseline gap-2">
               <span className="text-2xl sm:text-3xl font-black text-zinc-900">{stats.screeningCount}</span>
               <span className="text-[11px] font-semibold text-zinc-700 bg-zinc-100 px-1.5 py-0.5 rounded">
-                Xử lý 24-48h
+                {stats.screeningCount > 0 ? "Xử lý 24-48h" : "Sẵn sàng nộp"}
               </span>
             </div>
           </div>
@@ -436,7 +436,7 @@ export default function ApplicationsPage() {
             <div className="flex items-baseline gap-2">
               <span className="text-2xl sm:text-3xl font-black text-zinc-950">{stats.avgScore}%</span>
               <span className="text-[11px] font-semibold text-zinc-700 bg-zinc-100 px-1.5 py-0.5 rounded">
-                Chuẩn ATS cao
+                {stats.avgScore > 0 ? (stats.avgScore >= 75 ? "Chuẩn ATS cao" : "Đang tối ưu") : "Chưa có dữ liệu"}
               </span>
             </div>
           </div>

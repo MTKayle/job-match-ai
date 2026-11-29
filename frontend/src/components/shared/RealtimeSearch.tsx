@@ -698,12 +698,12 @@ export function RealtimeSearch({ className = "", isMobile = false, onSelect }: R
           }}
           placeholder={
             isVi
-              ? currentRole === "candidate"
-                ? "Tìm việc theo chức danh, kỹ năng..."
-                : "Tìm ứng viên, kỹ năng cần tuyển..."
-              : currentRole === "candidate"
-              ? "Search jobs by title, skills..."
-              : "Search candidates, skills..."
+              ? currentRole === "recruiter"
+                ? "Tìm ứng viên, kỹ năng cần tuyển..."
+                : "Tìm việc theo chức danh, kỹ năng..."
+              : currentRole === "recruiter"
+              ? "Search candidates, skills..."
+              : "Search jobs by title, skills..."
           }
           className={`w-full pl-9 pr-8 py-2 bg-white text-xs sm:text-sm text-slate-900 placeholder-slate-400 rounded-xl border transition-all duration-200 shadow-2xs ${
             isOpen

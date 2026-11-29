@@ -243,6 +243,12 @@ export default function PricingPage() {
                       ? isVi ? "Phỏng vấn AI" : "AI Interviews"
                       : q.featureKey === "DEEP_MATCH"
                       ? isVi ? "Deep Match" : "Deep Match"
+                      : q.featureKey === "ACTIVE_JOBS"
+                      ? isVi ? "Tin tuyển dụng Active" : "Active Jobs"
+                      : q.featureKey === "AI_RANKING"
+                      ? isVi ? "AI Xếp hạng ứng viên" : "AI Candidate Ranking"
+                      : q.featureKey === "AI_SCREENING"
+                      ? isVi ? "AI Sàng lọc hồ sơ" : "AI CV Screening"
                       : q.featureKey}
                   </div>
                   <div className="mt-0.5 font-extrabold text-zinc-950 flex items-center gap-1.5">
