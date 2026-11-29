@@ -168,10 +168,12 @@ services:
       UNSUBSCRIBE_HMAC_SECRET: ${UNSUBSCRIBE_HMAC_SECRET:-dev-unsubscribe-hmac-secret-change-in-prod}
       FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:-http://localhost:3000}
       NOTIFICATION_PUBLIC_BASE_URL: ${NOTIFICATION_PUBLIC_BASE_URL:-http://localhost:8203}
-      MAIL_PROVIDER: ${MAIL_PROVIDER:-brevo}
+      MAIL_PROVIDER: ${MAIL_PROVIDER:-resend}
       MAIL_DRY_RUN: ${MAIL_DRY_RUN:-false}
-      MAIL_FROM_EMAIL: ${MAIL_FROM_EMAIL:-noreply@jobmatch.local}
+      MAIL_FROM_EMAIL: ${MAIL_FROM_EMAIL:-onboarding@resend.dev}
       MAIL_FROM_NAME: ${MAIL_FROM_NAME:-JobMatch AI}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      RESEND_WEBHOOK_SECRET: ${RESEND_WEBHOOK_SECRET:-}
       BREVO_API_KEY: ${BREVO_API_KEY:-}
       BREVO_WEBHOOK_TOKEN: ${BREVO_WEBHOOK_TOKEN:-}
     depends_on:

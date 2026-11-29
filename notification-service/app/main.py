@@ -26,6 +26,7 @@ from app.kafka.consumers import (
 )
 from app.providers.base import EmailProvider
 from app.providers.brevo_provider import BrevoEmailProvider
+from app.providers.resend_provider import ResendEmailProvider
 from app.providers.smtp_provider import SmtpEmailProvider
 from app.services.digest_scheduler import morning_digest_scheduler_loop
 
@@ -33,11 +34,15 @@ logger = logging.getLogger(__name__)
 
 
 def _build_provider() -> EmailProvider:
-    if settings.mail_provider.lower() == "smtp":
+    provider_name = settings.mail_provider.strip().lower()
+    if provider_name == "smtp":
         logger.info("Using SMTP EmailProvider (%s:%d)", settings.smtp_host, settings.smtp_port)
         return SmtpEmailProvider()
-    logger.info("Using Brevo REST API v3 EmailProvider (dry_run=%s)", settings.mail_dry_run)
-    return BrevoEmailProvider()
+    if provider_name == "brevo":
+        logger.info("Using Brevo REST API v3 EmailProvider (dry_run=%s)", settings.mail_dry_run)
+        return BrevoEmailProvider()
+    logger.info("Using Resend REST API EmailProvider (dry_run=%s)", settings.mail_dry_run)
+    return ResendEmailProvider()
 
 
 @asynccontextmanager

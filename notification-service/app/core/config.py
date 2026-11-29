@@ -36,14 +36,19 @@ class Settings(BaseSettings):
     max_retry_attempts: int = 3
     retry_delay_seconds: float = 10.0
 
-    # Mail Provider (default: Brevo REST API v3)
-    mail_provider: str = "brevo"  # "brevo" | "smtp"
+    # Mail Provider (default: Resend REST API)
+    mail_provider: str = "resend"  # "resend" | "brevo" | "smtp"
     mail_dry_run: bool = False
-    mail_from_email: str = "noreply@jobmatch.local"
+    mail_from_email: str = "onboarding@resend.dev"
     mail_from_name: str = "JobMatch AI"
     mail_rate_limit_per_second: float = 10.0
 
-    # Brevo settings
+    # Resend settings (primary)
+    resend_api_key: str = ""
+    resend_api_url: str = "https://api.resend.com/emails"
+    resend_webhook_secret: str = ""
+
+    # Brevo settings (optional fallback)
     brevo_api_key: str = ""
     brevo_api_url: str = "https://api.brevo.com/v3/smtp/email"
     brevo_webhook_token: str = ""

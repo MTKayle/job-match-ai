@@ -148,6 +148,61 @@ async def brevo_webhook(
     return {"status": "ok", "processed": processed}
 
 
+@router.post("/webhooks/resend", tags=["webhooks"])
+async def resend_webhook(
+    request: Request,
+    token: str | None = Query(default=None),
+    x_webhook_token: str | None = Header(default=None, alias="X-Webhook-Token"),
+    db: AsyncSession = Depends(get_db_session),
+) -> dict[str, Any]:
+    """Handle Resend webhook events (email.bounced, email.complained)."""
+    if settings.resend_webhook_secret:
+        supplied = x_webhook_token or token or ""
+        if not hmac.compare_digest(supplied, settings.resend_webhook_secret):
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid webhook token")
+
+    body = await request.json()
+    events = body if isinstance(body, list) else [body]
+    processed = 0
+    now = datetime.now(timezone.utc)
+
+    for evt in events:
+        if not isinstance(evt, dict):
+            continue
+        event_type = str(evt.get("type") or "").lower()
+        data = evt.get("data") if isinstance(evt.get("data"), dict) else {}
+        raw_to = data.get("to")
+        recipients = raw_to if isinstance(raw_to, list) else ([raw_to] if raw_to else [])
+        msg_id = str(data.get("email_id") or data.get("message_id") or "").strip()
+
+        if event_type in {"email.bounced", "email.complained"} and recipients:
+            for rec in recipients:
+                email = str(rec or "").strip().lower()
+                if not email:
+                    continue
+                await db.execute(
+                    text(
+                        """
+                        INSERT INTO user_notification_preferences (user_id, email_bounced, unsubscribed_at, updated_at)
+                        SELECT id, true, :now, :now FROM users WHERE LOWER(email) = :email
+                        ON CONFLICT (user_id) DO UPDATE SET
+                            email_bounced = true,
+                            updated_at = :now
+                        """
+                    ),
+                    {"email": email, "now": now},
+                )
+            if msg_id:
+                await db.execute(
+                    text("UPDATE notification_logs SET status = 'BOUNCED', error_message = :err WHERE provider_message_id = :mid"),
+                    {"err": f"Resend webhook: {event_type}", "mid": msg_id},
+                )
+            processed += 1
+
+    await db.commit()
+    return {"status": "ok", "processed": processed}
+
+
 @router.post("/internal/digest/trigger", dependencies=[Depends(require_internal_key)], tags=["internal"])
 async def trigger_digest_manually(request: Request) -> dict[str, Any]:
     """Manually trigger morning job alert digest fan-out for ops/testing."""
