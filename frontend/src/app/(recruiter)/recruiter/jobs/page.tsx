@@ -18,6 +18,13 @@ import { adaptBackendJob } from "@/lib/adapters/jobAdapter";
 import { Job } from "@/types";
 import { formatSalary, formatDate } from "@/lib/utils";
 import { useAppStore } from "@/store/useAppStore";
+import { SmartAutocompleteInput } from "@/components/shared/SmartAutocompleteInput";
+import {
+  JOB_TITLES,
+  VIETNAM_LOCATIONS,
+  ALL_SKILL_SUGGESTIONS,
+  JOB_SEARCH_SUGGESTIONS,
+} from "@/lib/data/cvSuggestions";
 import {
   Briefcase,
   Plus,
@@ -132,12 +139,13 @@ export default function RecruiterJobsPage() {
     }
   };
 
-  const handleAddEditSkill = async () => {
-    if (!editJob || !editNewSkill.trim()) return;
+  const handleAddEditSkill = async (explicitSkill?: string) => {
+    const trimmed = (explicitSkill ?? editNewSkill).trim();
+    if (!editJob || !trimmed) return;
     try {
       const created = await addJobRequirementApi(editJob.id, {
         category: "SKILL",
-        name: editNewSkill.trim(),
+        name: trimmed,
         isRequired: true,
       });
       setEditRequirements((prev) => [...prev, created]);
@@ -494,24 +502,27 @@ export default function RecruiterJobsPage() {
 
         {/* Right Controls: Search, Sort, View Toggle */}
         <div className="flex items-center gap-3 flex-wrap">
-          <div className="relative flex-1 sm:w-64">
-            <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5 pointer-events-none" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Tìm theo chức danh, kỹ năng..."
-              className="w-full pl-9 pr-3 py-1.5 text-xs bg-zinc-50 focus:bg-white rounded-xl border border-zinc-200 focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 outline-none transition"
-            />
-            {query && (
-              <button
-                onClick={() => setQuery("")}
-                className="absolute right-2.5 top-2.5 text-zinc-400 hover:text-zinc-600"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
+          <SmartAutocompleteInput
+            value={query}
+            onChange={setQuery}
+            suggestions={JOB_SEARCH_SUGGESTIONS}
+            openOnFocus={false}
+            wrapperClassName="relative flex-1 sm:w-64"
+            leftIcon={<Search className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5 pointer-events-none z-10" />}
+            rightElement={
+              query ? (
+                <button
+                  type="button"
+                  onClick={() => setQuery("")}
+                  className="absolute right-2.5 top-2.5 text-zinc-400 hover:text-zinc-600 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              ) : undefined
+            }
+            placeholder="Tìm theo chức danh, kỹ năng..."
+            className="w-full pl-9 pr-7 py-1.5 text-xs bg-zinc-50 focus:bg-white rounded-xl border border-zinc-200 focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 outline-none transition"
+          />
 
           <select
             value={sortBy}
@@ -1066,21 +1077,26 @@ export default function RecruiterJobsPage() {
             <form onSubmit={handleSaveEditJob} className="space-y-4 text-xs">
               <div>
                 <label className="block font-bold text-zinc-700 mb-1">Chức danh *</label>
-                <input
-                  type="text"
+                <SmartAutocompleteInput
                   required
                   value={editTitle}
-                  onChange={(e) => setEditTitle(e.target.value)}
+                  onChange={setEditTitle}
+                  suggestions={JOB_TITLES}
+                  wrapperClassName="relative w-full"
+                  dropdownClassName="z-50"
                   className="w-full px-3 py-2 border border-zinc-300 rounded-xl focus:border-zinc-900 outline-none"
                 />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-zinc-700 mb-1">Địa điểm</label>
-                  <input
-                    type="text"
+                  <SmartAutocompleteInput
                     value={editLocation}
-                    onChange={(e) => setEditLocation(e.target.value)}
+                    onChange={setEditLocation}
+                    suggestions={VIETNAM_LOCATIONS}
+                    maxResults={10}
+                    wrapperClassName="relative w-full"
+                    dropdownClassName="z-50"
                     className="w-full px-3 py-2 border border-zinc-300 rounded-xl focus:border-zinc-900 outline-none"
                   />
                 </div>
@@ -1143,17 +1159,21 @@ export default function RecruiterJobsPage() {
                   ))}
                 </div>
                 <div className="flex gap-2">
-                  <input
-                    type="text"
+                  <SmartAutocompleteInput
                     value={editNewSkill}
-                    onChange={(e) => setEditNewSkill(e.target.value)}
+                    onChange={setEditNewSkill}
+                    suggestions={ALL_SKILL_SUGGESTIONS}
+                    clearOnSelect
+                    onSelectItem={(val) => handleAddEditSkill(val)}
+                    onEnterPress={() => handleAddEditSkill()}
+                    dropdownClassName="z-50"
                     placeholder="Thêm kỹ năng (VD: Spring Boot, React...)"
-                    className="flex-1 px-3 py-1.5 border border-zinc-300 rounded-xl focus:border-zinc-900 outline-none"
+                    className="w-full px-3 py-1.5 border border-zinc-300 rounded-xl focus:border-zinc-900 outline-none"
                   />
                   <button
                     type="button"
-                    onClick={handleAddEditSkill}
-                    className="px-3 py-1.5 bg-zinc-100 hover:bg-zinc-200 text-zinc-800 font-bold rounded-xl border border-zinc-200 cursor-pointer"
+                    onClick={() => handleAddEditSkill()}
+                    className="px-3 py-1.5 bg-zinc-100 hover:bg-zinc-200 text-zinc-800 font-bold rounded-xl border border-zinc-200 cursor-pointer shrink-0"
                   >
                     + Thêm
                   </button>

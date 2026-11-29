@@ -29,6 +29,20 @@ import { getRecruiterProfileApi, updateRecruiterProfileApi } from "@/lib/api/rec
 import { listCompaniesApi, createCompanyApi } from "@/lib/api/company";
 import { formatDate } from "@/lib/utils";
 import { CandidateExperienceItem, CandidateEducationItem } from "@/types";
+import { SmartAutocompleteInput } from "@/components/shared/SmartAutocompleteInput";
+import {
+  JOB_TITLES,
+  VIETNAM_LOCATIONS,
+  ALL_SKILL_SUGGESTIONS,
+  DEGREE_TYPES,
+  VIETNAM_UNIVERSITIES,
+  FIELD_OF_STUDY_SUGGESTIONS,
+  CERTIFICATIONS_SUGGESTIONS,
+  CERTIFICATION_ISSUERS,
+  LANGUAGE_NAMES,
+  SALARY_EXPECTATIONS,
+  WORK_PREFERENCES,
+} from "@/lib/data/cvSuggestions";
 import {
   User,
   Mail,
@@ -511,9 +525,9 @@ function ProfileContent() {
     e.target.value = "";
   };
 
-  const handleAddSkill = async (e?: React.FormEvent | React.MouseEvent | React.KeyboardEvent) => {
+  const handleAddSkill = async (e?: React.FormEvent | React.MouseEvent | React.KeyboardEvent, explicitSkill?: string) => {
     if (e) e.preventDefault();
-    const trimmed = newSkill.trim();
+    const trimmed = (explicitSkill ?? newSkill).trim();
     if (trimmed && !skills.includes(trimmed)) {
       const updated = [...skills, trimmed];
       setSkills(updated);
@@ -1232,17 +1246,16 @@ function ProfileContent() {
                     <label className="block text-xs font-bold text-zinc-700 mb-1.5">
                       Chức danh chuyên môn / Vị trí mục tiêu <span className="text-red-500">*</span>
                     </label>
-                    <div className="relative">
-                      <Briefcase className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="text"
-                        value={title}
-                        onChange={(e) => setTitle(e.target.value)}
-                        placeholder="VD: Kỹ sư Phần mềm (React / Next.js / AI)"
-                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-zinc-200 text-xs sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-zinc-900/10 focus:border-zinc-900"
-                        required
-                      />
-                    </div>
+                    <SmartAutocompleteInput
+                      value={title}
+                      onChange={setTitle}
+                      suggestions={JOB_TITLES}
+                      required
+                      wrapperClassName="relative w-full"
+                      leftIcon={<Briefcase className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none z-10" />}
+                      placeholder="VD: Kỹ sư Phần mềm (React / Next.js / AI)"
+                      className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-zinc-200 text-xs sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-zinc-900/10 focus:border-zinc-900"
+                    />
                   </div>
 
                   {/* Email */}
@@ -1285,16 +1298,16 @@ function ProfileContent() {
                     <label className="block text-xs font-bold text-zinc-700 mb-1.5">
                       Địa điểm làm việc (Tỉnh / Thành phố)
                     </label>
-                    <div className="relative">
-                      <MapPin className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="text"
-                        value={location}
-                        onChange={(e) => setLocation(e.target.value)}
-                        placeholder="VD: TP. Hồ Chí Minh, Hà Nội, Đà Nẵng..."
-                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-zinc-200 text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-zinc-900/10 focus:border-zinc-900"
-                      />
-                    </div>
+                    <SmartAutocompleteInput
+                      value={location}
+                      onChange={setLocation}
+                      suggestions={VIETNAM_LOCATIONS}
+                      maxResults={10}
+                      wrapperClassName="relative w-full"
+                      leftIcon={<MapPin className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none z-10" />}
+                      placeholder="VD: TP. Hồ Chí Minh, Hà Nội, Đà Nẵng..."
+                      className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-zinc-200 text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-zinc-900/10 focus:border-zinc-900"
+                    />
                   </div>
 
                   {/* Bio */}
@@ -1352,23 +1365,20 @@ function ProfileContent() {
 
                   {/* Add skill input */}
                   <div className="flex items-center gap-2 max-w-md">
-                    <input
-                      type="text"
+                    <SmartAutocompleteInput
                       value={newSkill}
-                      onChange={(e) => setNewSkill(e.target.value)}
+                      onChange={setNewSkill}
+                      suggestions={ALL_SKILL_SUGGESTIONS}
+                      clearOnSelect
+                      onSelectItem={(val) => handleAddSkill(undefined, val)}
+                      onEnterPress={() => handleAddSkill()}
                       placeholder="Thêm kỹ năng mới (ví dụ: Docker, GraphQL...)"
-                      className="flex-1 px-3.5 py-2 rounded-xl border border-zinc-200 text-xs focus:outline-none focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900"
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          handleAddSkill(e);
-                        }
-                      }}
+                      className="w-full px-3.5 py-2 rounded-xl border border-zinc-200 text-xs focus:outline-none focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900"
                     />
                     <button
                       type="button"
-                      onClick={handleAddSkill}
-                      className="px-3.5 py-2 bg-zinc-100 hover:bg-zinc-200 hover:text-zinc-950 text-zinc-700 text-xs font-bold rounded-xl transition cursor-pointer flex items-center gap-1 border border-zinc-200"
+                      onClick={(e) => handleAddSkill(e)}
+                      className="px-3.5 py-2 bg-zinc-100 hover:bg-zinc-200 hover:text-zinc-950 text-zinc-700 text-xs font-bold rounded-xl transition cursor-pointer flex items-center gap-1 border border-zinc-200 shrink-0"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Thêm</span>
@@ -1405,12 +1415,13 @@ function ProfileContent() {
                           <label className="block text-[11px] font-bold text-zinc-600 mb-1">
                             Vị trí / Chức danh <span className="text-red-500">*</span>
                           </label>
-                          <input
-                            type="text"
+                          <SmartAutocompleteInput
                             value={expRole}
-                            onChange={(e) => setExpRole(e.target.value)}
+                            onChange={setExpRole}
+                            suggestions={JOB_TITLES}
+                            wrapperClassName="relative w-full"
                             placeholder="VD: Backend Software Engineer"
-                            className="w-full px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold focus:outline-none focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900"
+                            className="w-full px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold bg-white focus:outline-none focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900"
                           />
                         </div>
                         <div>
@@ -1549,36 +1560,39 @@ function ProfileContent() {
                           <label className="block text-[11px] font-bold text-zinc-600 mb-1">
                             Bằng cấp / Trình độ <span className="text-red-500">*</span>
                           </label>
-                          <input
-                            type="text"
+                          <SmartAutocompleteInput
                             value={eduDegree}
-                            onChange={(e) => setEduDegree(e.target.value)}
+                            onChange={setEduDegree}
+                            suggestions={DEGREE_TYPES}
+                            wrapperClassName="relative w-full"
                             placeholder="VD: Cử nhân, Kỹ sư, Thạc sĩ..."
-                            className="w-full px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold focus:outline-none focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900"
+                            className="w-full px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold bg-white focus:outline-none focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900"
                           />
                         </div>
                         <div>
                           <label className="block text-[11px] font-bold text-zinc-600 mb-1">
                             Tên trường / Cơ sở đào tạo <span className="text-red-500">*</span>
                           </label>
-                          <input
-                            type="text"
+                          <SmartAutocompleteInput
                             value={eduInstitution}
-                            onChange={(e) => setEduInstitution(e.target.value)}
+                            onChange={setEduInstitution}
+                            suggestions={VIETNAM_UNIVERSITIES}
+                            wrapperClassName="relative w-full"
                             placeholder="VD: Trường Đại học Ngoại Thương, ĐH Bách Khoa..."
-                            className="w-full px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold focus:outline-none focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900"
+                            className="w-full px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold bg-white focus:outline-none focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900"
                           />
                         </div>
                         <div>
                           <label className="block text-[11px] font-bold text-zinc-600 mb-1">
                             Chuyên ngành đào tạo
                           </label>
-                          <input
-                            type="text"
+                          <SmartAutocompleteInput
                             value={eduFieldOfStudy}
-                            onChange={(e) => setEduFieldOfStudy(e.target.value)}
+                            onChange={setEduFieldOfStudy}
+                            suggestions={FIELD_OF_STUDY_SUGGESTIONS}
+                            wrapperClassName="relative w-full"
                             placeholder="VD: Quản trị Kinh doanh, CNTT, Kinh tế..."
-                            className="w-full px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold focus:outline-none focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900"
+                            className="w-full px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold bg-white focus:outline-none focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900"
                           />
                         </div>
                         <div className="grid grid-cols-2 gap-2">
@@ -1723,25 +1737,27 @@ function ProfileContent() {
                     {showAddCert && (
                       <div className="p-4 rounded-xl bg-zinc-50 border border-zinc-200 space-y-3">
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                          <input
-                            type="text"
+                          <SmartAutocompleteInput
                             value={certName}
-                            onChange={(e) => setCertName(e.target.value)}
+                            onChange={setCertName}
+                            suggestions={CERTIFICATIONS_SUGGESTIONS}
+                            wrapperClassName="relative w-full"
                             placeholder="Tên chứng chỉ (VD: AWS SAA) *"
-                            className="px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold focus:outline-none focus:border-zinc-900"
+                            className="w-full px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold bg-white focus:outline-none focus:border-zinc-900"
                           />
-                          <input
-                            type="text"
+                          <SmartAutocompleteInput
                             value={certIssuer}
-                            onChange={(e) => setCertIssuer(e.target.value)}
+                            onChange={setCertIssuer}
+                            suggestions={CERTIFICATION_ISSUERS}
+                            wrapperClassName="relative w-full"
                             placeholder="Tổ chức cấp (VD: Amazon Web Services)"
-                            className="px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold focus:outline-none focus:border-zinc-900"
+                            className="w-full px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold bg-white focus:outline-none focus:border-zinc-900"
                           />
                           <input
                             type="date"
                             value={certIssuedOn}
                             onChange={(e) => setCertIssuedOn(e.target.value)}
-                            className="px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold focus:outline-none focus:border-zinc-900"
+                            className="px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold bg-white focus:outline-none focus:border-zinc-900"
                           />
                         </div>
                         <div className="flex items-center gap-2">
@@ -1814,12 +1830,13 @@ function ProfileContent() {
                     {showAddLang && (
                       <div className="p-4 rounded-xl bg-zinc-50 border border-zinc-200 space-y-3">
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          <input
-                            type="text"
+                          <SmartAutocompleteInput
                             value={langName}
-                            onChange={(e) => setLangName(e.target.value)}
+                            onChange={setLangName}
+                            suggestions={LANGUAGE_NAMES}
+                            wrapperClassName="relative w-full"
                             placeholder="Ngôn ngữ (VD: Tiếng Anh, Tiếng Nhật) *"
-                            className="px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold focus:outline-none focus:border-zinc-900"
+                            className="w-full px-3 py-2 rounded-lg border border-zinc-200 text-xs font-semibold bg-white focus:outline-none focus:border-zinc-900"
                           />
                           <select
                             value={langProficiency}
@@ -1884,10 +1901,11 @@ function ProfileContent() {
                     <label className="block text-xs font-bold text-zinc-700 mb-1.5">
                       Mức lương mong muốn
                     </label>
-                    <input
-                      type="text"
+                    <SmartAutocompleteInput
                       value={salaryExpectation}
-                      onChange={(e) => setSalaryExpectation(e.target.value)}
+                      onChange={setSalaryExpectation}
+                      suggestions={SALARY_EXPECTATIONS}
+                      wrapperClassName="relative w-full"
                       placeholder="20,000,000 - 30,000,000 VNĐ"
                       className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-xs sm:text-sm font-semibold focus:outline-none focus:border-zinc-900"
                     />
@@ -1897,10 +1915,11 @@ function ProfileContent() {
                     <label className="block text-xs font-bold text-zinc-700 mb-1.5">
                       Hình thức làm việc ưu tiên
                     </label>
-                    <input
-                      type="text"
+                    <SmartAutocompleteInput
                       value={workPreference}
-                      onChange={(e) => setWorkPreference(e.target.value)}
+                      onChange={setWorkPreference}
+                      suggestions={WORK_PREFERENCES}
+                      wrapperClassName="relative w-full"
                       placeholder="Toàn thời gian (Full-time) / Hybrid / Remote"
                       className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 text-xs sm:text-sm font-semibold focus:outline-none focus:border-zinc-900"
                     />

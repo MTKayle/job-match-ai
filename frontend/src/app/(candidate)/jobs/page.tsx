@@ -11,6 +11,8 @@ import { MatchScoreCard } from "@/components/candidate/MatchScoreCard";
 import { SkillGapView } from "@/components/candidate/SkillGapView";
 import { CareerCoachingCard } from "@/components/candidate/CareerCoachingCard";
 import { ApplyModal } from "@/components/candidate/ApplyModal";
+import { SmartAutocompleteInput } from "@/components/shared/SmartAutocompleteInput";
+import { JOB_SEARCH_SUGGESTIONS } from "@/lib/data/cvSuggestions";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -409,26 +411,21 @@ function JobsPageContent() {
       <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-2 sm:p-2.5 mb-6">
         <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2">
           {/* Keyword Search */}
-          <div className="flex-1 relative flex items-center min-w-0">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
-            <input
-              type="text"
-              placeholder={
-                isEn
-                  ? "Job title, keywords, or skills (React, Next.js, AI...)"
-                  : "Chức danh, từ khóa hoặc kỹ năng (React, Next.js, AI...)"
-              }
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  loadJobs();
-                }
-              }}
-              className="w-full pl-10 pr-3 py-2.5 text-xs sm:text-sm bg-transparent border-0 focus:ring-0 outline-none text-slate-900 placeholder:text-slate-400 font-medium"
-            />
-          </div>
+          <SmartAutocompleteInput
+            value={searchQuery}
+            onChange={setSearchQuery}
+            suggestions={JOB_SEARCH_SUGGESTIONS}
+            openOnFocus={false}
+            onEnterPress={() => loadJobs()}
+            wrapperClassName="flex-1 relative flex items-center min-w-0"
+            leftIcon={<Search className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none z-10" />}
+            placeholder={
+              isEn
+                ? "Job title, keywords, or skills (React, Next.js, AI...)"
+                : "Chức danh, từ khóa hoặc kỹ năng (React, Next.js, AI...)"
+            }
+            className="w-full pl-10 pr-3 py-2.5 text-xs sm:text-sm bg-transparent border-0 focus:ring-0 outline-none text-slate-900 placeholder:text-slate-400 font-medium"
+          />
 
           <div className="hidden md:block w-px h-8 bg-slate-200" />
 

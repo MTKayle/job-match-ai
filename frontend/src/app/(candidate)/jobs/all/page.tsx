@@ -10,6 +10,8 @@ import { formatSalary, formatDate } from "@/lib/utils";
 import {
   CompanyBrandLogo,
 } from "@/components/home/FeaturedJobsSection";
+import { SmartAutocompleteInput } from "@/components/shared/SmartAutocompleteInput";
+import { JOB_SEARCH_SUGGESTIONS } from "@/lib/data/cvSuggestions";
 import {
   Search,
   MapPin,
@@ -220,16 +222,16 @@ function AllJobsContent() {
         <div className="bg-white rounded-2xl p-3 border border-zinc-200/90 shadow-xs mb-6">
           <div className="flex flex-col md:flex-row gap-2.5">
             {/* Input Search */}
-            <div className="flex-1 relative flex items-center">
-              <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 pointer-events-none" />
-              <input
-                type="text"
-                placeholder="Chức danh, từ khóa hoặc kỹ năng (React, Next.js, AI, SQL...)"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 text-xs sm:text-sm bg-transparent border-0 focus:ring-0 outline-none text-zinc-900 placeholder:text-zinc-400 font-medium"
-              />
-            </div>
+            <SmartAutocompleteInput
+              value={searchQuery}
+              onChange={setSearchQuery}
+              suggestions={JOB_SEARCH_SUGGESTIONS}
+              openOnFocus={false}
+              wrapperClassName="flex-1 relative flex items-center min-w-0"
+              leftIcon={<Search className="w-4 h-4 text-zinc-400 absolute left-3.5 pointer-events-none z-10" />}
+              placeholder="Chức danh, từ khóa hoặc kỹ năng (React, Next.js, AI, SQL...)"
+              className="w-full pl-10 pr-4 py-2.5 text-xs sm:text-sm bg-transparent border-0 focus:ring-0 outline-none text-zinc-900 placeholder:text-zinc-400 font-medium"
+            />
 
             <div className="hidden md:block w-px h-8 bg-zinc-200 self-center" />
 

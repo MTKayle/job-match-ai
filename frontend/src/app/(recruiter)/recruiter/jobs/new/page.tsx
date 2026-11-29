@@ -11,6 +11,8 @@ import { getRecruiterProfileApi, updateRecruiterProfileApi } from "@/lib/api/rec
 import { useAppStore } from "@/store/useAppStore";
 import { WorkplaceType, EmploymentType } from "@/types";
 import { formatSalary } from "@/lib/utils";
+import { SmartAutocompleteInput } from "@/components/shared/SmartAutocompleteInput";
+import { JOB_TITLES, VIETNAM_LOCATIONS, ALL_SKILL_SUGGESTIONS } from "@/lib/data/cvSuggestions";
 import { ArrowLeft, Loader2, X, AlertCircle, Upload, Image as ImageIcon, Trash2, Check } from "lucide-react";
 
 export interface ExperienceOption {
@@ -246,9 +248,9 @@ export default function NewJobPostingPage() {
     }
   };
 
-  const handleAddSkill = (e: React.KeyboardEvent | React.MouseEvent) => {
-    if ("key" in e && e.key !== "Enter") return;
-    const trimmed = skillInput.trim();
+  const handleAddSkill = (e?: React.KeyboardEvent | React.MouseEvent, explicitSkill?: string) => {
+    if (e && "key" in e && e.key !== "Enter") return;
+    const trimmed = (explicitSkill ?? skillInput).trim();
     if (trimmed && !skillsRequired.includes(trimmed)) {
       setSkillsRequired([...skillsRequired, trimmed]);
       setSkillInput("");
@@ -544,11 +546,12 @@ export default function NewJobPostingPage() {
               <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
                 Chức danh công việc *
               </label>
-              <input
-                type="text"
+              <SmartAutocompleteInput
                 required
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={setTitle}
+                suggestions={JOB_TITLES}
+                wrapperClassName="relative w-full"
                 placeholder="Ví dụ: Senior Frontend Engineer (React, Next.js)"
                 className="w-full px-3.5 py-2 text-sm bg-white border border-zinc-300 rounded-md focus:outline-none focus:border-zinc-900 transition-colors"
               />
@@ -610,10 +613,12 @@ export default function NewJobPostingPage() {
                 <label className="block text-xs font-semibold text-zinc-700 mb-1.5">
                   Địa điểm làm việc
                 </label>
-                <input
-                  type="text"
+                <SmartAutocompleteInput
                   value={location}
-                  onChange={(e) => setLocation(e.target.value)}
+                  onChange={setLocation}
+                  suggestions={VIETNAM_LOCATIONS}
+                  maxResults={10}
+                  wrapperClassName="relative w-full"
                   placeholder="Ví dụ: TP. Hồ Chí Minh"
                   className="w-full px-3.5 py-2 text-sm bg-white border border-zinc-300 rounded-md focus:outline-none focus:border-zinc-900"
                 />
@@ -716,18 +721,20 @@ export default function NewJobPostingPage() {
 
             <div>
               <div className="flex gap-2">
-                <input
-                  type="text"
+                <SmartAutocompleteInput
                   value={skillInput}
-                  onChange={(e) => setSkillInput(e.target.value)}
-                  onKeyDown={handleAddSkill}
+                  onChange={setSkillInput}
+                  suggestions={ALL_SKILL_SUGGESTIONS}
+                  clearOnSelect
+                  onSelectItem={(val) => handleAddSkill(undefined, val)}
+                  onEnterPress={() => handleAddSkill()}
                   placeholder="Gõ tên kỹ năng (ví dụ: React, Docker...) rồi nhấn Enter"
-                  className="flex-1 px-3.5 py-2 text-sm bg-white border border-zinc-300 rounded-md focus:outline-none focus:border-zinc-900"
+                  className="w-full px-3.5 py-2 text-sm bg-white border border-zinc-300 rounded-md focus:outline-none focus:border-zinc-900"
                 />
                 <button
                   type="button"
-                  onClick={handleAddSkill}
-                  className="px-4 py-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-xs font-medium rounded-md border border-zinc-200 transition-colors"
+                  onClick={(e) => handleAddSkill(e)}
+                  className="px-4 py-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-xs font-medium rounded-md border border-zinc-200 transition-colors shrink-0"
                 >
                   Thêm
                 </button>

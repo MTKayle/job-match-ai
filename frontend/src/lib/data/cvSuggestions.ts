@@ -48,20 +48,49 @@ export const JOB_TITLES: SuggestionItem[] = [
 ];
 
 export const VIETNAM_LOCATIONS: SuggestionItem[] = [
-  { value: "TP. Hồ Chí Minh", subtitle: "Miền Nam", keywords: ["hcm", "sai gon", "tphcm"] },
-  { value: "Quận 1, TP. Hồ Chí Minh", subtitle: "TP. Hồ Chí Minh", keywords: ["q1", "hcm"] },
-  { value: "Quận 7, TP. Hồ Chí Minh", subtitle: "TP. Hồ Chí Minh", keywords: ["q7", "phu my hung"] },
-  { value: "TP. Thủ Đức, TP. Hồ Chí Minh", subtitle: "TP. Hồ Chí Minh", keywords: ["thu duc", "khu cong nghe cao"] },
-  { value: "Hà Nội", subtitle: "Miền Bắc", keywords: ["hn", "ha noi"] },
-  { value: "Cầu Giấy, Hà Nội", subtitle: "Hà Nội", keywords: ["cau giay", "duy tan"] },
+  { value: "TP. Hồ Chí Minh", subtitle: "Miền Nam", keywords: ["hcm", "sai gon", "tphcm", "ho chi minh"] },
+  { value: "Quận 1, TP. Hồ Chí Minh", subtitle: "TP. Hồ Chí Minh", keywords: ["q1", "hcm", "quan 1"] },
+  { value: "Quận 3, TP. Hồ Chí Minh", subtitle: "TP. Hồ Chí Minh", keywords: ["q3", "hcm", "quan 3"] },
+  { value: "Quận 7, TP. Hồ Chí Minh", subtitle: "TP. Hồ Chí Minh", keywords: ["q7", "phu my hung", "hcm"] },
+  { value: "Bình Thạnh, TP. Hồ Chí Minh", subtitle: "TP. Hồ Chí Minh", keywords: ["binh thanh", "hcm"] },
+  { value: "Tân Bình, TP. Hồ Chí Minh", subtitle: "TP. Hồ Chí Minh", keywords: ["tan binh", "hcm"] },
+  { value: "TP. Thủ Đức, TP. Hồ Chí Minh", subtitle: "TP. Hồ Chí Minh", keywords: ["thu duc", "q2", "q9", "khu cong nghe cao"] },
+  { value: "Hà Nội", subtitle: "Miền Bắc", keywords: ["hn", "ha noi", "hanoi"] },
+  { value: "Cầu Giấy, Hà Nội", subtitle: "Hà Nội", keywords: ["cau giay", "duy tan", "hn"] },
   { value: "Ba Đình, Hà Nội", subtitle: "Hà Nội", keywords: ["ba dinh", "hn"] },
   { value: "Đống Đa, Hà Nội", subtitle: "Hà Nội", keywords: ["dong da", "hn"] },
-  { value: "Nam Từ Liêm, Hà Nội", subtitle: "Hà Nội", keywords: ["my dinh", "nam tu liem"] },
-  { value: "Đà Nẵng", subtitle: "Miền Trung", keywords: ["dn", "da nang"] },
+  { value: "Nam Từ Liêm, Hà Nội", subtitle: "Hà Nội", keywords: ["my dinh", "nam tu liem", "hn"] },
+  { value: "Thanh Xuân, Hà Nội", subtitle: "Hà Nội", keywords: ["thanh xuan", "hn"] },
+  { value: "Hoàn Kiếm, Hà Nội", subtitle: "Hà Nội", keywords: ["hoan kiem", "hn"] },
+  { value: "Đà Nẵng", subtitle: "Miền Trung", keywords: ["dn", "da nang", "danang"] },
   { value: "Hải Phòng", subtitle: "Miền Bắc", keywords: ["hp", "hai phong"] },
   { value: "Cần Thơ", subtitle: "Miền Tây", keywords: ["ct", "can tho"] },
-  { value: "Bình Dương", subtitle: "Miền Nam", keywords: ["bd", "binh duong"] },
-  { value: "Làm việc từ xa (Remote)", subtitle: "Linh hoạt", keywords: ["remote", "wfh"] },
+  { value: "Bình Dương", subtitle: "Miền Nam", keywords: ["bd", "binh duong", "thu dau mot", "di an"] },
+  { value: "Đồng Nai", subtitle: "Miền Nam", keywords: ["dong nai", "bien hoa"] },
+  { value: "Bà Rịa - Vũng Tàu", subtitle: "Miền Nam", keywords: ["vung tau", "ba ria", "brvt"] },
+  { value: "Khánh Hòa (Nha Trang)", subtitle: "Miền Trung", keywords: ["nha trang", "khanh hoa"] },
+  { value: "Thừa Thiên Huế", subtitle: "Miền Trung", keywords: ["hue", "thua thien hue"] },
+  { value: "Lâm Đồng (Đà Lạt)", subtitle: "Tây Nguyên", keywords: ["da lat", "lam dong"] },
+  { value: "Bắc Ninh", subtitle: "Miền Bắc", keywords: ["bac ninh", "bn"] },
+  { value: "Quảng Ninh", subtitle: "Miền Bắc", keywords: ["quang ninh", "ha long"] },
+  { value: "Hải Dương", subtitle: "Miền Bắc", keywords: ["hai duong"] },
+  { value: "Hưng Yên", subtitle: "Miền Bắc", keywords: ["hung yen", "ecopark"] },
+  { value: "Vĩnh Phúc", subtitle: "Miền Bắc", keywords: ["vinh phuc", "vinh yen"] },
+  { value: "Thái Nguyên", subtitle: "Miền Bắc", keywords: ["thai nguyen"] },
+  { value: "Bắc Giang", subtitle: "Miền Bắc", keywords: ["bac giang"] },
+  { value: "Thanh Hóa", subtitle: "Miền Trung", keywords: ["thanh hoa"] },
+  { value: "Nghệ An (Vinh)", subtitle: "Miền Trung", keywords: ["nghe an", "vinh"] },
+  { value: "Bình Định (Quy Nhơn)", subtitle: "Miền Trung", keywords: ["quy nhon", "binh dinh"] },
+  { value: "Quảng Nam", subtitle: "Miền Trung", keywords: ["quang nam", "hoi an", "tam ky"] },
+  { value: "Phú Yên", subtitle: "Miền Trung", keywords: ["phu yen", "tuy hoa"] },
+  { value: "Đắk Lắk (Buôn Ma Thuột)", subtitle: "Tây Nguyên", keywords: ["dak lak", "buon ma thuot", "bmt"] },
+  { value: "Long An", subtitle: "Miền Tây", keywords: ["long an", "tan an"] },
+  { value: "Tiền Giang", subtitle: "Miền Tây", keywords: ["tien giang", "my tho"] },
+  { value: "An Giang", subtitle: "Miền Tây", keywords: ["an giang", "long xuyen"] },
+  { value: "Kiên Giang (Phú Quốc)", subtitle: "Miền Tây", keywords: ["kien giang", "phu quoc", "rach gia"] },
+  { value: "Tây Ninh", subtitle: "Miền Nam", keywords: ["tay ninh"] },
+  { value: "Làm việc từ xa (Remote)", subtitle: "Linh hoạt", keywords: ["remote", "wfh", "tu xa"] },
+  { value: "Linh hoạt (Hybrid)", subtitle: "Linh hoạt", keywords: ["hybrid", "linh hoat"] },
 ];
 
 export const VIETNAM_UNIVERSITIES: SuggestionItem[] = [
@@ -252,6 +281,105 @@ export const LANGUAGES_SUGGESTIONS: SuggestionItem[] = [
   { value: "Tiếng Hàn (TOPIK 4)", subtitle: "Ngoại ngữ" },
   { value: "Tiếng Trung (HSK 5)", subtitle: "Ngoại ngữ" },
 ];
+
+export const DEGREE_TYPES: SuggestionItem[] = [
+  { value: "Cử nhân", subtitle: "Đại học (Bachelor)", keywords: ["cu nhan", "bachelor", "dai hoc"] },
+  { value: "Kỹ sư", subtitle: "Đại học (Engineer)", keywords: ["ky su", "engineer", "dai hoc"] },
+  { value: "Thạc sĩ", subtitle: "Sau đại học (Master / MBA)", keywords: ["thac si", "master", "mba"] },
+  { value: "Tiến sĩ", subtitle: "Sau đại học (PhD)", keywords: ["tien si", "phd"] },
+  { value: "Cao đẳng", subtitle: "College", keywords: ["cao dang", "college"] },
+  { value: "Trung cấp", subtitle: "Trung cấp nghề", keywords: ["trung cap"] },
+  { value: "Chứng chỉ nghề / Bootcamp", subtitle: "Đào tạo chuyên sâu", keywords: ["bootcamp", "chung chi"] },
+];
+
+export const FIELD_OF_STUDY_SUGGESTIONS: SuggestionItem[] = [
+  { value: "Công nghệ Thông tin", subtitle: "IT & Phần mềm", keywords: ["cntt", "it", "information technology"] },
+  { value: "Khoa học Máy tính", subtitle: "IT & AI", keywords: ["cs", "computer science"] },
+  { value: "Kỹ thuật Phần mềm", subtitle: "IT & Phần mềm", keywords: ["se", "software engineering"] },
+  { value: "Trí tuệ Nhân tạo & Khoa học Dữ liệu", subtitle: "Data & AI", keywords: ["ai", "data science", "ml"] },
+  { value: "Hệ thống Thông tin Quản lý", subtitle: "IT & Kinh doanh", keywords: ["mis", "httt"] },
+  { value: "An toàn Thông tin", subtitle: "An ninh mạng", keywords: ["attt", "cyber security"] },
+  { value: "Kỹ thuật Máy tính / Điện tử Viễn thông", subtitle: "Phần cứng & Nhúng", keywords: ["dtvt", "embedded", "iot"] },
+  { value: "Thiết kế Đồ họa / UI-UX", subtitle: "Thiết kế", keywords: ["design", "do hoa", "ui ux"] },
+  { value: "Quản trị Kinh doanh", subtitle: "Kinh doanh", keywords: ["qtkd", "bba", "business"] },
+  { value: "Marketing / Truyền thông Đa phương tiện", subtitle: "Marketing", keywords: ["marketing", "pr", "media"] },
+  { value: "Thương mại Điện tử", subtitle: "Kinh doanh số", keywords: ["tmdt", "ecommerce"] },
+  { value: "Kinh doanh Quốc tế", subtitle: "Kinh doanh", keywords: ["kdqt", "international business"] },
+  { value: "Tài chính - Ngân hàng", subtitle: "Tài chính", keywords: ["tcnh", "finance", "banking"] },
+  { value: "Kế toán - Kiểm toán", subtitle: "Kế toán", keywords: ["ke toan", "kiem toan", "audit"] },
+  { value: "Kinh tế Đối ngoại / Kinh tế học", subtitle: "Kinh tế", keywords: ["kinh te", "economics"] },
+  { value: "Quản trị Nhân lực", subtitle: "Nhân sự", keywords: ["hr", "nhan luc", "nhan su"] },
+  { value: "Logistics & Quản lý Chuỗi cung ứng", subtitle: "Vận hành", keywords: ["logistics", "supply chain"] },
+  { value: "Ngôn ngữ Anh", subtitle: "Ngoại ngữ", keywords: ["tieng anh", "english"] },
+  { value: "Ngôn ngữ Nhật / Hàn / Trung", subtitle: "Ngoại ngữ", keywords: ["tieng nhat", "tieng han", "tieng trung"] },
+  { value: "Luật Kinh tế", subtitle: "Pháp lý", keywords: ["luat", "law"] },
+];
+
+export const CERTIFICATION_ISSUERS: SuggestionItem[] = [
+  { value: "Amazon Web Services (AWS)", subtitle: "Cloud", keywords: ["aws", "amazon"] },
+  { value: "Google", subtitle: "Cloud / Data / UX", keywords: ["google", "gcp"] },
+  { value: "Microsoft", subtitle: "Azure / Office", keywords: ["microsoft", "azure"] },
+  { value: "Meta", subtitle: "Frontend / Marketing", keywords: ["meta", "facebook"] },
+  { value: "British Council", subtitle: "IELTS", keywords: ["ielts", "british council"] },
+  { value: "IDP Education", subtitle: "IELTS", keywords: ["ielts", "idp"] },
+  { value: "IIG Việt Nam (ETS)", subtitle: "TOEIC / TOEFL", keywords: ["toeic", "iig", "ets"] },
+  { value: "Scrum.org", subtitle: "Agile / Scrum", keywords: ["psm", "scrum"] },
+  { value: "Project Management Institute (PMI)", subtitle: "PMP / CAPM", keywords: ["pmi", "pmp"] },
+  { value: "ACCA", subtitle: "Kế toán / Kiểm toán", keywords: ["acca"] },
+  { value: "CFA Institute", subtitle: "Tài chính", keywords: ["cfa"] },
+  { value: "ISTQB", subtitle: "QA / Testing", keywords: ["istqb", "tester"] },
+  { value: "Cisco", subtitle: "Networking", keywords: ["ccna", "cisco"] },
+  { value: "Oracle", subtitle: "Java / Database", keywords: ["ocp", "oracle", "java"] },
+  { value: "The Japan Foundation", subtitle: "JLPT", keywords: ["jlpt", "tieng nhat"] },
+  { value: "Coursera / DeepLearning.AI", subtitle: "AI & Tech", keywords: ["coursera", "deeplearning"] },
+];
+
+export const LANGUAGE_NAMES: SuggestionItem[] = [
+  { value: "Tiếng Anh", subtitle: "English", keywords: ["english", "anh", "en"] },
+  { value: "Tiếng Việt", subtitle: "Vietnamese", keywords: ["vietnamese", "viet", "vi"] },
+  { value: "Tiếng Nhật", subtitle: "Japanese", keywords: ["japanese", "nhat", "jlpt"] },
+  { value: "Tiếng Trung", subtitle: "Chinese", keywords: ["chinese", "trung", "hsk"] },
+  { value: "Tiếng Hàn", subtitle: "Korean", keywords: ["korean", "han", "topik"] },
+  { value: "Tiếng Pháp", subtitle: "French", keywords: ["french", "phap"] },
+  { value: "Tiếng Đức", subtitle: "German", keywords: ["german", "duc"] },
+  { value: "Tiếng Tây Ban Nha", subtitle: "Spanish", keywords: ["spanish", "tay ban nha"] },
+];
+
+export const SALARY_EXPECTATIONS: SuggestionItem[] = [
+  { value: "Thỏa thuận", subtitle: "Linh hoạt theo năng lực", keywords: ["thoa thuan", "negotiable"] },
+  { value: "8,000,000 - 12,000,000 VNĐ", subtitle: "Fresher / Junior", keywords: ["8", "10", "12", "fresher"] },
+  { value: "12,000,000 - 18,000,000 VNĐ", subtitle: "Junior", keywords: ["12", "15", "18", "junior"] },
+  { value: "18,000,000 - 25,000,000 VNĐ", subtitle: "Middle", keywords: ["18", "20", "25", "middle"] },
+  { value: "25,000,000 - 35,000,000 VNĐ", subtitle: "Middle / Senior", keywords: ["25", "30", "35", "senior"] },
+  { value: "35,000,000 - 50,000,000 VNĐ", subtitle: "Senior", keywords: ["35", "40", "50", "senior"] },
+  { value: "50,000,000 - 70,000,000 VNĐ", subtitle: "Lead / Manager", keywords: ["50", "60", "70", "lead"] },
+  { value: "Trên 70,000,000 VNĐ", subtitle: "Principal / Director", keywords: ["70", "100", "director"] },
+  { value: "$1,000 - $1,500 / tháng", subtitle: "USD", keywords: ["usd", "1000", "1500"] },
+  { value: "$1,500 - $2,500 / tháng", subtitle: "USD", keywords: ["usd", "2000", "2500"] },
+  { value: "$2,500 - $4,000 / tháng", subtitle: "USD", keywords: ["usd", "3000", "4000"] },
+];
+
+export const WORK_PREFERENCES: SuggestionItem[] = [
+  { value: "Toàn thời gian (Full-time)", subtitle: "Tại văn phòng / Linh hoạt", keywords: ["fulltime", "full-time", "toan thoi gian"] },
+  { value: "Làm việc kết hợp (Hybrid)", subtitle: "Văn phòng + Từ xa", keywords: ["hybrid", "ket hop", "linh hoat"] },
+  { value: "Làm việc từ xa (Remote)", subtitle: "100% Online", keywords: ["remote", "wfh", "tu xa"] },
+  { value: "Toàn thời gian (Full-time) / Hybrid", subtitle: "Phổ biến nhất", keywords: ["fulltime", "hybrid"] },
+  { value: "Bán thời gian (Part-time)", subtitle: "Linh hoạt giờ giấc", keywords: ["parttime", "part-time", "ban thoi gian"] },
+  { value: "Thực tập (Internship)", subtitle: "Sinh viên / Mới tốt nghiệp", keywords: ["intern", "thuc tap"] },
+  { value: "Hợp đồng dự án (Contract / Freelance)", subtitle: "Theo dự án", keywords: ["contract", "freelance", "du an"] },
+];
+
+export const JOB_SEARCH_SUGGESTIONS: SuggestionItem[] = Array.from(
+  new Map(
+    [
+      ...JOB_TITLES.map((item) => ({
+        ...item,
+        value: item.value.replace(/\s*\([^)]*\)\s*/g, "").trim(),
+      })),
+      ...ALL_SKILL_SUGGESTIONS,
+    ].map((item) => [item.value.toLowerCase(), item])
+  ).values()
+);
 
 export const TECH_STACK_SUGGESTIONS = [
   "React", "Next.js", "TypeScript", "Node.js", "Java Spring Boot",

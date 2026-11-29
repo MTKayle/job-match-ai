@@ -8,6 +8,8 @@ import { listPublicJobsApi } from "@/lib/api/job";
 import { adaptBackendJob } from "@/lib/adapters/jobAdapter";
 import { createInterviewSessionApi } from "@/lib/api/interview";
 import { resolveCompanyLogo } from "@/components/shared/RealtimeSearch";
+import { SmartAutocompleteInput } from "@/components/shared/SmartAutocompleteInput";
+import { JOB_SEARCH_SUGGESTIONS } from "@/lib/data/cvSuggestions";
 import { formatSalary } from "@/lib/utils";
 import { Job, InterviewMode, InterviewLanguage } from "@/types";
 import {
@@ -306,24 +308,27 @@ function InterviewSetupContent() {
 
               {/* Search & Category Filter */}
               <div className="space-y-2.5 mb-4">
-                <div className="relative">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Tìm theo chức danh, tên công ty hoặc kỹ năng (VD: React, Node, Java, Backend...)"
-                    className="w-full pl-10 pr-9 py-2.5 text-xs bg-slate-50/80 border border-slate-200/80 rounded-2xl focus:outline-hidden focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600 transition text-slate-800 placeholder:text-slate-400 shadow-2xs"
-                  />
-                  {searchQuery && (
-                    <button
-                      onClick={() => setSearchQuery("")}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
+                <SmartAutocompleteInput
+                  value={searchQuery}
+                  onChange={setSearchQuery}
+                  suggestions={JOB_SEARCH_SUGGESTIONS}
+                  openOnFocus={false}
+                  wrapperClassName="relative w-full"
+                  leftIcon={<Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none z-10" />}
+                  rightElement={
+                    searchQuery ? (
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery("")}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    ) : undefined
+                  }
+                  placeholder="Tìm theo chức danh, tên công ty hoặc kỹ năng (VD: React, Node, Java, Backend...)"
+                  className="w-full pl-10 pr-9 py-2.5 text-xs bg-slate-50/80 border border-slate-200/80 rounded-2xl focus:outline-hidden focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600 transition text-slate-800 placeholder:text-slate-400 shadow-2xs"
+                />
 
                 {/* Filter Pills */}
                 <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-[11px] no-scrollbar">
