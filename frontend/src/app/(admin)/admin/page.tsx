@@ -29,6 +29,7 @@ import AdminUsersTab from "@/components/admin/AdminUsersTab";
 import AdminJobsTab from "@/components/admin/AdminJobsTab";
 import AdminCompaniesTab from "@/components/admin/AdminCompaniesTab";
 import AdminSystemHealthTab from "@/components/admin/AdminSystemHealthTab";
+import { AdminUserAvatar } from "@/components/admin/AdminAvatar";
 import { useAppStore } from "@/store/useAppStore";
 import { AdminStats } from "@/types";
 import {
@@ -37,7 +38,7 @@ import {
   getAdminSystemHealthApi,
 } from "@/lib/api/admin";
 
-type AdminTab =
+export type AdminTab =
   | "overview"
   | "revenue"
   | "ai-cost"
@@ -70,6 +71,7 @@ export default function AdminDashboardPage() {
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [systemHealth, setSystemHealth] = useState<AdminSystemHealthResponse | null>(null);
   const [checkingHealth, setCheckingHealth] = useState(false);
+  const [overviewRefreshKey, setOverviewRefreshKey] = useState(0);
 
   // Cross-tab filters for Jobs tab
   const [jobsStatusShortcut, setJobsStatusShortcut] = useState<string | undefined>(undefined);
@@ -109,6 +111,7 @@ export default function AdminDashboardPage() {
       ]);
       setStats(statsData);
       if (healthData) setSystemHealth(healthData);
+      setOverviewRefreshKey((k) => k + 1);
     } catch (err: unknown) {
       const msg =
         err instanceof Error
@@ -144,7 +147,7 @@ export default function AdminDashboardPage() {
   }, [isAuthenticated, currentRole, loadShellData]);
 
   const handleNavigateFromOverview = useCallback(
-    (tab: "users" | "jobs" | "companies" | "system", options?: { jobStatus?: string }) => {
+    (tab: AdminTab, options?: { jobStatus?: string }) => {
       if (tab === "jobs") {
         setJobsStatusShortcut(options?.jobStatus || "ALL");
         setJobsCompanyShortcut(null);
@@ -172,8 +175,8 @@ export default function AdminDashboardPage() {
         group: "overview",
         labelVi: "Tổng quan Hệ thống",
         labelEn: "System Overview",
-        descVi: "Chỉ số vận hành & nhật ký hoạt động",
-        descEn: "Operational KPIs & live activity",
+        descVi: "Chỉ số vận hành, tài chính, phễu ứng tuyển & nhật ký",
+        descEn: "Operational KPIs, financial pulse, funnel & activity",
         icon: Activity,
         badge: null,
         badgeColor: "",
@@ -183,8 +186,8 @@ export default function AdminDashboardPage() {
         group: "finance",
         labelVi: "Quản lý Doanh thu",
         labelEn: "Revenue Analytics",
-        descVi: "Doanh thu PayOS, biên lợi nhuận & gói",
-        descEn: "PayOS revenue, margin & plans",
+        descVi: "Doanh thu PayOS, biên lợi nhuận & cơ cấu gói",
+        descEn: "PayOS revenue, net margin & plans",
         icon: Wallet,
         badge: null,
         badgeColor: "",
@@ -194,7 +197,7 @@ export default function AdminDashboardPage() {
         group: "finance",
         labelVi: "Chi phí AI & Token",
         labelEn: "AI Cost & Tokens",
-        descVi: "Token Gemini, Live S2S & cảnh báo lỗ",
+        descVi: "Token Gemini, Live S2S & cảnh báo lỗ biên",
         descEn: "Gemini tokens, S2S & burn alerts",
         icon: Coins,
         badge: null,
@@ -216,33 +219,36 @@ export default function AdminDashboardPage() {
         group: "operations",
         labelVi: "Quản lý Người dùng",
         labelEn: "Users Management",
-        descVi: "Phân quyền, khóa tài khoản & gói/CV",
+        descVi: "Phân quyền, khóa tài khoản & hồ sơ/gói",
         descEn: "Roles, account lock & profile/plan",
         icon: Users,
         badge: stats ? stats.totalUsers : null,
-        badgeColor: "bg-blue-100 text-blue-800",
+        badgeColor: "bg-slate-100 text-slate-700",
       },
       {
         id: "jobs",
         group: "operations",
         labelVi: "Kiểm duyệt Việc làm",
         labelEn: "Jobs Moderation",
-        descVi: "Xem JD, duyệt & đóng tin tuyển dụng",
+        descVi: "Xem JD, duyệt xuất bản & đóng tin tuyển dụng",
         descEn: "Inspect JD & moderate job postings",
         icon: Briefcase,
         badge: stats ? stats.totalJobs : null,
-        badgeColor: "bg-amber-100 text-amber-800",
+        badgeColor:
+          (stats?.draftJobs ?? 0) > 0
+            ? "bg-amber-100 text-amber-800"
+            : "bg-slate-100 text-slate-700",
       },
       {
         id: "companies",
         group: "operations",
         labelVi: "Doanh nghiệp & Đối tác",
         labelEn: "Companies & Partners",
-        descVi: "Quản lý tổ chức tuyển dụng",
-        descEn: "Partner organizations",
+        descVi: "Quản lý tổ chức tuyển dụng & tin liên kết",
+        descEn: "Partner organizations & listings",
         icon: Building2,
         badge: stats ? stats.totalCompanies : null,
-        badgeColor: "bg-zinc-200 text-zinc-800",
+        badgeColor: "bg-slate-100 text-slate-700",
       },
       {
         id: "system",
@@ -258,7 +264,7 @@ export default function AdminDashboardPage() {
         badgeColor:
           systemHealth && systemHealth.services.every((s) => s.status === "UP")
             ? "bg-emerald-100 text-emerald-800"
-            : "bg-amber-100 text-amber-800",
+            : "bg-rose-100 text-rose-800",
       },
     ],
     [stats, systemHealth]
@@ -283,15 +289,15 @@ export default function AdminDashboardPage() {
   // Guard: User is not authenticated or not an admin
   if (!isAuthenticated || currentRole !== "admin") {
     return (
-      <div className="min-h-screen bg-zinc-50 flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-white rounded-3xl p-8 border border-zinc-200/90 shadow-xl text-center">
-          <div className="w-16 h-16 rounded-3xl bg-amber-100 text-amber-700 flex items-center justify-center mx-auto mb-5 shadow-inner">
+      <div className="flex-1 bg-slate-50 flex items-center justify-center p-4">
+        <div className="max-w-md w-full bg-white rounded-3xl p-8 border border-slate-200/90 shadow-xl text-center">
+          <div className="w-16 h-16 rounded-3xl bg-emerald-50 text-[#00875a] border border-emerald-200 flex items-center justify-center mx-auto mb-5">
             <Lock className="w-8 h-8" />
           </div>
-          <h2 className="text-xl font-black text-zinc-900 tracking-tight mb-2">
+          <h2 className="text-xl font-black text-slate-900 tracking-tight mb-2">
             {isVi ? "Yêu cầu quyền Quản trị viên" : "Admin Authentication Required"}
           </h2>
-          <p className="text-xs text-zinc-600 mb-6 leading-relaxed">
+          <p className="text-xs text-slate-600 mb-6 leading-relaxed">
             {isVi
               ? "Khu vực này chỉ dành cho tài khoản có quyền Quản trị viên (ADMIN). Vui lòng đăng nhập bằng tài khoản quản trị được cấp phép."
               : "This console is restricted to authorized System Administrator (ADMIN) accounts. Please sign in with an administrator account."}
@@ -301,7 +307,7 @@ export default function AdminDashboardPage() {
             <button
               type="button"
               onClick={() => openAuthModal("login")}
-              className="w-full py-3 px-4 rounded-2xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs shadow-md transition flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-3 px-4 rounded-2xl bg-[#00875a] hover:bg-[#00704a] text-white font-bold text-xs shadow-md transition flex items-center justify-center gap-2 cursor-pointer"
             >
               <ShieldCheck className="w-4 h-4" />
               <span>{isVi ? "Đăng nhập tài khoản Quản trị viên" : "Sign in as Administrator"}</span>
@@ -309,7 +315,7 @@ export default function AdminDashboardPage() {
 
             <Link
               href="/jobs"
-              className="block py-2 text-xs text-zinc-500 hover:text-zinc-800 transition"
+              className="block py-2 text-xs text-slate-500 hover:text-slate-800 transition"
             >
               {isVi ? "← Quay về trang Việc làm" : "← Back to Jobs"}
             </Link>
@@ -321,10 +327,10 @@ export default function AdminDashboardPage() {
 
   if (loading && !stats) {
     return (
-      <div className="min-h-screen bg-zinc-50 flex items-center justify-center p-4">
+      <div className="flex-1 bg-slate-50 flex items-center justify-center p-4">
         <div className="flex flex-col items-center gap-3">
-          <div className="w-10 h-10 border-3 border-amber-500 border-t-transparent rounded-full animate-spin" />
-          <p className="text-xs font-semibold text-zinc-600">
+          <div className="w-10 h-10 border-3 border-[#00875a] border-t-transparent rounded-full animate-spin" />
+          <p className="text-xs font-semibold text-slate-600">
             {isVi ? "Đang tải dữ liệu thực từ hệ thống..." : "Loading real system data..."}
           </p>
         </div>
@@ -333,15 +339,15 @@ export default function AdminDashboardPage() {
   }
 
   const renderNavList = (onSelectExtra?: () => void) => (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {navGroups.map((grp) => {
         const items = navItems.filter((item) => item.group === grp.key);
         return (
           <div key={grp.key}>
-            <div className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider px-2 mb-1">
+            <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider px-2.5 mb-1.5">
               {isVi ? grp.labelVi : grp.labelEn}
             </div>
-            <nav className="space-y-0.5">
+            <nav className="space-y-1">
               {items.map((item) => {
                 const Icon = item.icon;
                 const isActive = activeTab === item.id;
@@ -354,30 +360,36 @@ export default function AdminDashboardPage() {
                       onSelectExtra?.();
                     }}
                     title={isVi ? item.descVi : item.descEn}
-                    className={`w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-left transition cursor-pointer group ${
+                    className={`relative w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-left transition cursor-pointer group ${
                       isActive
-                        ? "bg-amber-500/10 text-amber-950 font-bold border border-amber-500/30 shadow-2xs"
-                        : "text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100/80 font-medium"
+                        ? "bg-emerald-50/90 text-emerald-950 font-semibold border border-emerald-200/90 shadow-2xs"
+                        : "text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 font-medium border border-transparent"
                     }`}
                   >
-                    <div className="flex items-center gap-2 min-w-0">
+                    {isActive && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-[#00875a]"
+                      />
+                    )}
+                    <div className="flex items-center gap-2.5 min-w-0">
                       <div
-                        className={`p-1 rounded-md transition shrink-0 ${
+                        className={`p-1.5 rounded-lg transition shrink-0 ${
                           isActive
-                            ? "bg-amber-500 text-slate-950 shadow-2xs"
-                            : "bg-zinc-100 text-zinc-600 group-hover:bg-zinc-200 group-hover:text-zinc-900"
+                            ? "bg-[#00875a] text-white shadow-2xs"
+                            : "bg-slate-100 text-slate-500 group-hover:bg-slate-200/80 group-hover:text-slate-800"
                         }`}
                       >
-                        <Icon className="w-3.5 h-3.5" />
+                        <Icon className="w-4 h-4" />
                       </div>
-                      <span className="text-xs truncate font-medium group-hover:text-zinc-950">
+                      <span className="text-[13px] truncate">
                         {isVi ? item.labelVi : item.labelEn}
                       </span>
                     </div>
                     {item.badge !== null && (
                       <span
-                        className={`text-[9px] font-bold font-mono px-1.5 py-0.2 rounded-full shrink-0 ml-1.5 ${
-                          isActive ? "bg-amber-500/20 text-amber-900" : item.badgeColor
+                        className={`text-[10px] font-bold font-mono tabular-nums px-1.5 py-0.5 rounded-full shrink-0 ml-1.5 ${
+                          isActive ? "bg-emerald-100 text-emerald-800" : item.badgeColor
                         }`}
                       >
                         {item.badge}
@@ -394,45 +406,45 @@ export default function AdminDashboardPage() {
   );
 
   return (
-    <div className="min-h-screen bg-zinc-50/70 text-zinc-900 flex flex-col">
+    <div className="flex-1 flex flex-col bg-slate-50/80 text-slate-900">
       {/* Toast Notification */}
       {actionMessage && (
         <div
           className={`fixed bottom-6 right-6 z-50 px-4 py-3 rounded-2xl shadow-xl border flex items-center gap-3 animate-in fade-in slide-in-from-bottom-3 duration-200 ${
             actionMessage.type === "success"
               ? "bg-emerald-950 text-emerald-100 border-emerald-800"
-              : "bg-red-950 text-red-100 border-red-800"
+              : "bg-rose-950 text-rose-100 border-rose-800"
           }`}
         >
           {actionMessage.type === "success" ? (
             <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
           ) : (
-            <AlertCircle className="w-5 h-5 text-red-400 shrink-0" />
+            <AlertCircle className="w-5 h-5 text-rose-400 shrink-0" />
           )}
           <span className="text-sm font-medium">{actionMessage.text}</span>
         </div>
       )}
 
       {/* Mobile Sub-Header (< lg) */}
-      <div className="flex lg:!hidden bg-white border-b border-zinc-200/80 px-4 py-2.5 items-center justify-between">
+      <div className="flex lg:!hidden bg-white border-b border-slate-200/90 px-4 py-2.5 items-center justify-between sticky top-16 z-30">
         <div className="flex items-center gap-2.5">
           <button
             type="button"
             onClick={() => setMobileSidebarOpen(true)}
-            className="p-2 -ml-1 rounded-xl text-zinc-700 hover:bg-zinc-100 transition cursor-pointer"
+            className="p-2 -ml-1 rounded-xl text-slate-700 hover:bg-slate-100 transition cursor-pointer"
             aria-label="Open Admin Menu"
           >
             <Menu className="w-5 h-5" />
           </button>
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-500 to-amber-600 text-white flex items-center justify-center font-bold text-xs shadow-2xs">
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#00875a] to-teal-700 text-white flex items-center justify-center font-bold text-xs shadow-2xs">
               <ShieldCheck className="w-4 h-4" />
             </div>
             <div>
-              <div className="text-[10px] font-bold text-amber-600 uppercase tracking-wider">
+              <div className="text-[10px] font-bold text-[#00875a] uppercase tracking-wider">
                 Admin Console
               </div>
-              <div className="text-xs font-bold text-zinc-900 truncate max-w-[150px] sm:max-w-xs">
+              <div className="text-xs font-bold text-slate-900 truncate max-w-[160px] sm:max-w-xs">
                 {isVi ? currentNav.labelVi : currentNav.labelEn}
               </div>
             </div>
@@ -450,16 +462,16 @@ export default function AdminDashboardPage() {
             <span
               className={`w-1.5 h-1.5 rounded-full ${pgIsUp ? "bg-emerald-500 animate-pulse" : "bg-rose-500"}`}
             />
-            PostgreSQL
+            {pgPortLabel}
           </span>
           <button
             type="button"
             onClick={() => void loadShellData()}
             disabled={refreshing}
             title={isVi ? "Đồng bộ Database" : "Sync Database"}
-            className="p-2 rounded-xl border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 transition cursor-pointer disabled:opacity-60"
+            className="p-2 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition cursor-pointer disabled:opacity-60"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin text-amber-600" : ""}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin text-[#00875a]" : ""}`} />
           </button>
         </div>
       </div>
@@ -468,43 +480,43 @@ export default function AdminDashboardPage() {
       {mobileSidebarOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div
-            className="fixed inset-0 bg-zinc-950/60 backdrop-blur-xs transition-opacity"
+            className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs transition-opacity"
             onClick={() => setMobileSidebarOpen(false)}
           />
-          <aside className="fixed inset-y-0 left-0 w-72 max-w-[85vw] bg-white shadow-2xl flex flex-col justify-between p-3.5 z-50 overflow-y-auto animate-in slide-in-from-left duration-200">
-            <div>
-              <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-zinc-100">
-                <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-amber-500 to-amber-600 text-white flex items-center justify-center shadow-xs">
-                    <ShieldCheck className="w-4 h-4" />
+          <aside className="fixed inset-y-0 left-0 w-72 max-w-[85vw] bg-white shadow-2xl flex flex-col justify-between z-50 animate-in slide-in-from-left duration-200">
+            <div className="p-4 border-b border-slate-100 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#00875a] to-teal-700 text-white flex items-center justify-center shadow-xs">
+                  <ShieldCheck className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="text-[10px] font-bold text-[#00875a] uppercase tracking-wider leading-none">
+                    JobMatch Admin
                   </div>
-                  <div>
-                    <div className="text-[10px] font-bold text-amber-600 uppercase tracking-wider leading-none">
-                      JobMatch Admin
-                    </div>
-                    <div className="text-xs font-black text-zinc-900 tracking-tight leading-none mt-0.5">
-                      Console
-                    </div>
+                  <div className="text-xs font-black text-slate-900 tracking-tight leading-none mt-1">
+                    Control Console
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setMobileSidebarOpen(false)}
-                  className="p-1 rounded-lg text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 transition cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
               </div>
+              <button
+                type="button"
+                onClick={() => setMobileSidebarOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
 
-              <div className="mb-3 px-1">
-                <div className="flex items-center justify-between px-2.5 py-1 rounded-lg bg-zinc-50 border border-zinc-200/80 text-[10px]">
-                  <span className="font-semibold text-zinc-600 flex items-center gap-1.5">
-                    <Database className={`w-3 h-3 ${pgIsUp ? "text-emerald-600" : "text-rose-600"}`} />
+            <div className="flex-1 overflow-y-auto p-3.5">
+              <div className="mb-3">
+                <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200/80 text-[11px]">
+                  <span className="font-semibold text-slate-600 flex items-center gap-1.5">
+                    <Database className={`w-3.5 h-3.5 ${pgIsUp ? "text-emerald-600" : "text-rose-600"}`} />
                     PostgreSQL
                   </span>
                   <span
                     className={`font-bold font-mono text-[10px] ${
-                      pgIsUp ? "text-emerald-600" : "text-rose-600"
+                      pgIsUp ? "text-emerald-700" : "text-rose-600"
                     }`}
                   >
                     {pgPortLabel}
@@ -515,47 +527,36 @@ export default function AdminDashboardPage() {
               {renderNavList(() => setMobileSidebarOpen(false))}
             </div>
 
-            <div className="pt-3 mt-3 border-t border-zinc-100 space-y-2">
-              <button
-                type="button"
-                onClick={() => {
-                  void loadShellData();
-                  setMobileSidebarOpen(false);
-                }}
-                disabled={refreshing}
-                className="w-full flex items-center justify-center gap-2 py-1.5 px-3 rounded-xl border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-xs font-semibold text-zinc-700 transition cursor-pointer"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin text-amber-600" : ""}`} />
-                <span>{isVi ? "Đồng bộ Database" : "Sync Database"}</span>
-              </button>
-
+            <div className="p-3.5 border-t border-slate-200/80 bg-slate-50/70 space-y-2.5">
               <Link
                 href="/jobs"
                 onClick={() => setMobileSidebarOpen(false)}
-                className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold transition"
+                className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition"
               >
                 <span>{isVi ? "Xem trang việc làm" : "Public Portal"}</span>
-                <ExternalLink className="w-3.5 h-3.5 opacity-70" />
+                <ExternalLink className="w-3.5 h-3.5 opacity-75" />
               </Link>
 
-              <div className="px-2.5 py-2 rounded-xl bg-zinc-50 border border-zinc-200/80 flex items-center justify-between shadow-2xs">
-                <div className="flex items-center gap-2 min-w-0">
-                  <div className="relative shrink-0">
-                    <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-amber-500 to-amber-600 text-slate-950 font-black text-xs flex items-center justify-center shadow-2xs">
-                      AD
-                    </div>
-                    <span className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-500 border border-white" />
-                  </div>
+              <div className="px-2.5 py-2 rounded-xl bg-white border border-slate-200/80 flex items-center justify-between gap-2 shadow-2xs">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <AdminUserAvatar
+                    src={admin?.avatar}
+                    name={admin?.name || "System Administrator"}
+                    role="admin"
+                    isActive
+                    showStatusDot
+                    size="sm"
+                  />
                   <div className="min-w-0">
-                    <div className="text-xs font-bold text-zinc-900 truncate leading-none">
+                    <div className="text-xs font-bold text-slate-900 truncate leading-tight">
                       {admin?.name || "System Administrator"}
                     </div>
-                    <div className="text-[10px] text-zinc-500 font-mono truncate mt-1 leading-none">
+                    <div className="text-[10px] text-slate-500 font-mono truncate leading-tight mt-0.5">
                       {admin?.email || "admin@jobmatch.ai"}
                     </div>
                   </div>
                 </div>
-                <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-mono shrink-0 ml-1">
+                <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-mono shrink-0">
                   ADMIN
                 </span>
               </div>
@@ -564,193 +565,206 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
-      {/* Main Responsive Layout */}
-      <div className="flex-1 flex flex-col lg:flex-row min-h-[calc(100vh-64px)]">
+      {/* Main Responsive App-Shell Layout (Locked full-height sidebar on desktop) */}
+      <div className="flex-1 flex flex-col lg:flex-row lg:h-[calc(100vh-64px)] lg:overflow-hidden">
         {/* Desktop Vertical Sidebar */}
-        <aside className="hidden lg:flex w-60 xl:w-64 shrink-0 border-r border-zinc-200/80 bg-white sticky top-16 h-[calc(100vh-64px)] flex-col justify-between px-3.5 pt-6 pb-5 z-20 select-none overflow-y-auto">
-          <div>
-            <div className="flex items-center justify-between px-2 mb-3">
-              <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
+        <aside className="hidden lg:flex w-64 xl:w-[272px] shrink-0 h-full border-r border-slate-200/90 bg-white flex-col justify-between z-20 select-none">
+          {/* Top Console Bar */}
+          <div className="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between shrink-0">
+            <div className="flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-[#00875a]" />
+              <span className="text-[11px] font-extrabold text-slate-700 uppercase tracking-wider">
                 Admin Console
               </span>
-              <div className="flex items-center gap-1.5">
-                <span
-                  className={`inline-flex items-center gap-1 text-[9px] font-mono px-1.5 py-0.5 rounded-full border ${
-                    pgIsUp
-                      ? "text-emerald-600 bg-emerald-50 border-emerald-200"
-                      : "text-rose-600 bg-rose-50 border-rose-200"
-                  }`}
-                >
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full ${
-                      pgIsUp ? "bg-emerald-500 animate-pulse" : "bg-rose-500"
-                    }`}
-                  />
-                  {pgPortLabel}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void loadShellData()}
-                  disabled={refreshing}
-                  title={isVi ? "Đồng bộ chỉ số từ Database" : "Sync metrics from database"}
-                  className="p-1 rounded-md text-zinc-400 hover:text-amber-700 hover:bg-amber-50 transition cursor-pointer disabled:opacity-60"
-                >
-                  <RefreshCw className={`w-3 h-3 ${refreshing ? "animate-spin text-amber-600" : ""}`} />
-                </button>
-              </div>
             </div>
+            <div className="flex items-center gap-1.5">
+              <span
+                className={`inline-flex items-center gap-1 text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full border ${
+                  pgIsUp
+                    ? "text-emerald-700 bg-emerald-50 border-emerald-200"
+                    : "text-rose-700 bg-rose-50 border-rose-200"
+                }`}
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    pgIsUp ? "bg-emerald-500 animate-pulse" : "bg-rose-500"
+                  }`}
+                />
+                {pgPortLabel}
+              </span>
+              <button
+                type="button"
+                onClick={() => void loadShellData()}
+                disabled={refreshing}
+                title={isVi ? "Đồng bộ chỉ số từ Database" : "Sync metrics from database"}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-[#00875a] hover:bg-emerald-50 transition cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin text-[#00875a]" : ""}`} />
+              </button>
+            </div>
+          </div>
 
+          {/* Scrollable Nav Items */}
+          <div className="flex-1 overflow-y-auto px-3.5 py-4">
             {renderNavList()}
           </div>
 
-          <div className="pt-3 mt-4 border-t border-zinc-200/80 space-y-1.5">
+          {/* Anchored Bottom Profile & Portal Link */}
+          <div className="shrink-0 p-3.5 border-t border-slate-200/80 bg-slate-50/70 space-y-2">
             <Link
               href="/jobs"
-              className="w-full flex items-center justify-between px-2 py-1 rounded-md text-xs font-semibold text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100 transition"
+              className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-white border border-slate-200/80 text-xs font-semibold text-slate-700 hover:text-slate-950 hover:border-slate-300 transition shadow-2xs"
             >
               <span className="flex items-center gap-2">
-                <ExternalLink className="w-3.5 h-3.5 text-zinc-400" />
+                <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
                 {isVi ? "Xem trang việc làm" : "Public Portal"}
               </span>
-              <span className="text-[10px] text-zinc-400 font-mono">/jobs</span>
+              <span className="text-[10px] text-slate-400 font-mono">/jobs</span>
             </Link>
 
-            <div className="px-2.5 py-1.5 rounded-lg bg-zinc-50 border border-zinc-200/80 flex items-center justify-between shadow-2xs">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="relative shrink-0">
-                  <div className="w-6 h-6 rounded-md bg-gradient-to-br from-amber-500 to-amber-600 text-slate-950 font-black text-[10px] flex items-center justify-center shadow-2xs">
-                    AD
-                  </div>
-                  <span className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-500 border border-white" />
-                </div>
+            <div className="px-2.5 py-2 rounded-xl bg-white border border-slate-200/80 flex items-center justify-between gap-2 shadow-2xs">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <AdminUserAvatar
+                  src={admin?.avatar}
+                  name={admin?.name || "System Administrator"}
+                  role="admin"
+                  isActive
+                  showStatusDot
+                  size="sm"
+                />
                 <div className="min-w-0">
-                  <div className="text-xs font-bold text-zinc-900 truncate leading-none">
+                  <div className="text-xs font-bold text-slate-900 truncate leading-tight">
                     {admin?.name || "System Administrator"}
                   </div>
-                  <div className="text-[10px] text-zinc-500 font-mono truncate mt-0.5 leading-none">
+                  <div className="text-[10px] text-slate-500 font-mono truncate leading-tight mt-0.5">
                     {admin?.email || "admin@jobmatch.ai"}
                   </div>
                 </div>
               </div>
-              <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-mono shrink-0 ml-1">
+              <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-mono shrink-0">
                 ADMIN
               </span>
             </div>
           </div>
         </aside>
 
-        {/* Main Content Area */}
-        <section aria-label="Admin workspace" className="flex-1 min-w-0 p-4 sm:p-5 lg:p-6 overflow-y-auto">
-          <div className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-zinc-200/80">
-            <div>
-              <div className="flex items-center gap-2 text-xs font-semibold text-zinc-500 mb-1">
-                <span>Admin</span>
-                <span>/</span>
-                <span className="text-amber-700 font-bold">
+        {/* Main Content Area (Independent vertical scroll on desktop) */}
+        <section
+          aria-label="Admin workspace"
+          className="flex-1 min-w-0 lg:h-full lg:overflow-y-auto px-4 py-5 sm:px-6 lg:px-8 lg:py-6 pb-14"
+        >
+          <div className="max-w-[1440px] mx-auto">
+            <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200/90">
+              <div>
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 mb-1">
+                  <span>Admin</span>
+                  <span>/</span>
+                  <span className="text-[#00875a] font-bold">
+                    {isVi ? currentNav.labelVi : currentNav.labelEn}
+                  </span>
+                </div>
+                <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
                   {isVi ? currentNav.labelVi : currentNav.labelEn}
-                </span>
+                </h1>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {isVi ? currentNav.descVi : currentNav.descEn} • Live PostgreSQL Data
+                </p>
               </div>
-              <h1 className="text-xl sm:text-2xl font-black text-zinc-900 tracking-tight">
-                {isVi ? currentNav.labelVi : currentNav.labelEn}
-              </h1>
-              <p className="text-xs text-zinc-500 mt-0.5">
-                {isVi ? currentNav.descVi : currentNav.descEn} • Live PostgreSQL Data
-              </p>
+
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => void loadShellData()}
+                  disabled={refreshing}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition shadow-2xs cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin text-[#00875a]" : ""}`} />
+                  <span>{isVi ? "Làm mới chỉ số" : "Refresh KPIs"}</span>
+                </button>
+              </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => void loadShellData()}
-                disabled={refreshing}
-                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-zinc-200 bg-white text-xs font-semibold text-zinc-700 hover:bg-zinc-50 transition shadow-2xs cursor-pointer disabled:opacity-60"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin text-amber-600" : ""}`} />
-                <span>{isVi ? "Làm mới chỉ số" : "Refresh KPIs"}</span>
-              </button>
-            </div>
+            {loadError && (
+              <div className="mb-6 p-4 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-between text-xs text-rose-800">
+                <div className="flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>{loadError}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void loadShellData()}
+                  className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold cursor-pointer transition whitespace-nowrap"
+                >
+                  {isVi ? "Thử lại" : "Retry"}
+                </button>
+              </div>
+            )}
+
+            {activeTab === "overview" && (
+              <AdminOverviewTab
+                isVi={isVi}
+                stats={stats}
+                systemHealth={systemHealth}
+                checkingHealth={checkingHealth}
+                refreshKey={overviewRefreshKey}
+                onRefreshHealth={() => void refreshSystemHealth()}
+                onNavigateTab={handleNavigateFromOverview}
+              />
+            )}
+
+            {activeTab === "revenue" && (
+              <AdminRevenueTab isVi={isVi} onNotify={setActionMessage} />
+            )}
+
+            {activeTab === "ai-cost" && (
+              <AdminAiCostTab isVi={isVi} onNotify={setActionMessage} />
+            )}
+
+            {activeTab === "transactions" && (
+              <AdminTransactionsTab isVi={isVi} onNotify={setActionMessage} />
+            )}
+
+            {activeTab === "users" && (
+              <AdminUsersTab
+                isVi={isVi}
+                currentAdminId={admin?.id}
+                onNotify={setActionMessage}
+                onDataMutated={refreshStatsOnly}
+              />
+            )}
+
+            {activeTab === "jobs" && (
+              <AdminJobsTab
+                key={`${jobsStatusShortcut ?? "ALL"}-${jobsCompanyShortcut?.id ?? "none"}`}
+                isVi={isVi}
+                initialStatusFilter={jobsStatusShortcut}
+                initialCompanyFilter={jobsCompanyShortcut}
+                onClearExternalFilters={clearJobsExternalFilters}
+                onNotify={setActionMessage}
+                onDataMutated={refreshStatsOnly}
+              />
+            )}
+
+            {activeTab === "companies" && (
+              <AdminCompaniesTab
+                isVi={isVi}
+                onNotify={setActionMessage}
+                onDataMutated={refreshStatsOnly}
+                onViewCompanyJobs={handleViewCompanyJobs}
+              />
+            )}
+
+            {activeTab === "system" && (
+              <AdminSystemHealthTab
+                isVi={isVi}
+                systemHealth={systemHealth}
+                stats={stats}
+                adminEmail={admin?.email}
+                checkingHealth={checkingHealth}
+                onRefreshHealth={() => void refreshSystemHealth()}
+              />
+            )}
           </div>
-
-          {loadError && (
-            <div className="mb-6 p-4 rounded-2xl bg-red-50 border border-red-200 flex items-center justify-between text-xs text-red-800">
-              <div className="flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
-                <span>{loadError}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => void loadShellData()}
-                className="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded-xl font-bold cursor-pointer transition"
-              >
-                {isVi ? "Thử lại" : "Retry"}
-              </button>
-            </div>
-          )}
-
-          {activeTab === "overview" && (
-            <AdminOverviewTab
-              isVi={isVi}
-              stats={stats}
-              systemHealth={systemHealth}
-              checkingHealth={checkingHealth}
-              adminName={admin?.name}
-              onRefreshHealth={() => void refreshSystemHealth()}
-              onNavigateTab={handleNavigateFromOverview}
-            />
-          )}
-
-          {activeTab === "revenue" && (
-            <AdminRevenueTab isVi={isVi} onNotify={setActionMessage} />
-          )}
-
-          {activeTab === "ai-cost" && (
-            <AdminAiCostTab isVi={isVi} onNotify={setActionMessage} />
-          )}
-
-          {activeTab === "transactions" && (
-            <AdminTransactionsTab isVi={isVi} onNotify={setActionMessage} />
-          )}
-
-          {activeTab === "users" && (
-            <AdminUsersTab
-              isVi={isVi}
-              currentAdminId={admin?.id}
-              onNotify={setActionMessage}
-              onDataMutated={refreshStatsOnly}
-            />
-          )}
-
-          {activeTab === "jobs" && (
-            <AdminJobsTab
-              key={`${jobsStatusShortcut ?? "ALL"}-${jobsCompanyShortcut?.id ?? "none"}`}
-              isVi={isVi}
-              initialStatusFilter={jobsStatusShortcut}
-              initialCompanyFilter={jobsCompanyShortcut}
-              onClearExternalFilters={clearJobsExternalFilters}
-              onNotify={setActionMessage}
-              onDataMutated={refreshStatsOnly}
-            />
-          )}
-
-          {activeTab === "companies" && (
-            <AdminCompaniesTab
-              isVi={isVi}
-              onNotify={setActionMessage}
-              onDataMutated={refreshStatsOnly}
-              onViewCompanyJobs={handleViewCompanyJobs}
-            />
-          )}
-
-          {activeTab === "system" && (
-            <AdminSystemHealthTab
-              isVi={isVi}
-              systemHealth={systemHealth}
-              stats={stats}
-              adminEmail={admin?.email}
-              checkingHealth={checkingHealth}
-              onRefreshHealth={() => void refreshSystemHealth()}
-            />
-          )}
         </section>
       </div>
     </div>

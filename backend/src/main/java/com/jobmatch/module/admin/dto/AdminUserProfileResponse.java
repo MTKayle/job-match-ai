@@ -19,6 +19,7 @@ public class AdminUserProfileResponse {
     private UUID userId;
     private String email;
     private String fullName;
+    private String avatarUrl;
     private UserRole role;
     private boolean isActive;
     private Instant createdAt;

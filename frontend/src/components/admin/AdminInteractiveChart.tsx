@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useId, useMemo, useRef, useState } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { BarChart3, TrendingUp } from "lucide-react";
 
 export type ChartMode = "bar" | "line";
@@ -70,22 +70,43 @@ export default function AdminInteractiveChart<T>({
   rightSlot,
   ariaLabel,
   isVi,
-  height = 240,
+  height = 230,
 }: AdminInteractiveChartProps<T>) {
   const [chartMode, setChartMode] = useState<ChartMode>(defaultMode);
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
-  const [pointerPct, setPointerPct] = useState<{ x: number; y: number } | null>(null);
+  const [measuredWidth, setMeasuredWidth] = useState<number>(760);
+
+  const scrollWrapperRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const uid = useId().replace(/:/g, "");
+
+  useEffect(() => {
+    const el = scrollWrapperRef.current;
+    if (!el) return;
+
+    const updateWidth = () => {
+      const next = Math.floor(el.clientWidth);
+      if (next > 0) {
+        setMeasuredWidth(next);
+      }
+    };
+
+    updateWidth();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   const animSeed = `${chartMode}-${series.map((s) => s.key).join("_")}-${data.length}`;
 
   const layout = useMemo(() => {
-    const padLeft = 54;
-    const padRight = 22;
-    const padTop = 20;
+    const padLeft = 58;
+    const padRight = 24;
+    const padTop = 22;
     const padBottom = 34;
-    const width = Math.max(660, data.length * 28);
+    const minChartWidth = Math.max(480, data.length * 18);
+    const width = Math.max(minChartWidth, measuredWidth);
     const plotW = width - padLeft - padRight;
     const plotH = height;
     const baselineY = padTop + plotH;
@@ -98,7 +119,7 @@ export default function AdminInteractiveChart<T>({
         if (v > rawMax) rawMax = v;
       }
     }
-    const maxVal = rawMax > 0 ? rawMax * 1.12 : 10;
+    const maxVal = rawMax > 0 ? rawMax * 1.15 : 10;
 
     const slotW = data.length > 0 ? plotW / data.length : plotW;
     const getCenterX = (idx: number) =>
@@ -124,7 +145,7 @@ export default function AdminInteractiveChart<T>({
       getCenterX,
       toY,
     };
-  }, [data, series, height]);
+  }, [data, series, height, measuredWidth]);
 
   const seriesPaths = useMemo(() => {
     return series.map((s) => {
@@ -152,14 +173,13 @@ export default function AdminInteractiveChart<T>({
 
   const activeItem = activeIdx !== null && data[activeIdx] ? data[activeIdx] : null;
 
-  const updatePointerSlot = (clientX: number, clientY: number) => {
+  const updatePointerSlot = (clientX: number) => {
     const el = containerRef.current;
     if (!el || data.length === 0) return;
     const rect = el.getBoundingClientRect();
     const relX = Math.max(0, Math.min(rect.width, clientX - rect.left));
-    const relY = Math.max(0, Math.min(rect.height, clientY - rect.top));
-
     const svgX = (relX / Math.max(1, rect.width)) * layout.width;
+
     let nearest = 0;
     let bestDist = Infinity;
     for (let i = 0; i < data.length; i++) {
@@ -170,27 +190,18 @@ export default function AdminInteractiveChart<T>({
       }
     }
     setActiveIdx(nearest);
-    setPointerPct({
-      x: (layout.getCenterX(nearest) / layout.width) * 100,
-      y: Math.max(10, Math.min(72, (relY / Math.max(1, rect.height)) * 100)),
-    });
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (data.length === 0) return;
     if (e.key === "ArrowRight") {
       e.preventDefault();
-      const next = activeIdx === null ? 0 : Math.min(data.length - 1, activeIdx + 1);
-      setActiveIdx(next);
-      setPointerPct({ x: (layout.getCenterX(next) / layout.width) * 100, y: 26 });
+      setActiveIdx((prev) => (prev === null ? 0 : Math.min(data.length - 1, prev + 1)));
     } else if (e.key === "ArrowLeft") {
       e.preventDefault();
-      const prev = activeIdx === null ? data.length - 1 : Math.max(0, activeIdx - 1);
-      setActiveIdx(prev);
-      setPointerPct({ x: (layout.getCenterX(prev) / layout.width) * 100, y: 26 });
+      setActiveIdx((prev) => (prev === null ? data.length - 1 : Math.max(0, prev - 1)));
     } else if (e.key === "Escape") {
       setActiveIdx(null);
-      setPointerPct(null);
     }
   };
 
@@ -200,15 +211,35 @@ export default function AdminInteractiveChart<T>({
     return String(Math.round(v));
   };
 
-  const tooltipRightAligned = (pointerPct?.x ?? 0) > 60;
+  const tooltipCoords = useMemo(() => {
+    if (activeIdx === null || !data[activeIdx]) return null;
+    const cx = layout.getCenterX(activeIdx);
+    const pointYs = seriesPaths.map((s) => s.points[activeIdx]?.y ?? layout.baselineY);
+    const anchorY = pointYs.length > 0 ? Math.min(...pointYs) : layout.baselineY;
+
+    const tooltipW = 248;
+    const hasFooter = Boolean(getTooltipFooter && getTooltipFooter(data[activeIdx]));
+    const tooltipH = 74 + series.length * 36 + (hasFooter ? 34 : 0);
+    const gap = 14;
+
+    const placeLeft = cx + gap + tooltipW > layout.width - 8;
+    const left = placeLeft
+      ? Math.max(8, cx - tooltipW - gap)
+      : Math.min(layout.width - tooltipW - 8, cx + gap);
+
+    const idealTop = anchorY - tooltipH * 0.42;
+    const top = Math.max(8, Math.min(layout.totalH - tooltipH - 8, idealTop));
+
+    return { left, top, width: tooltipW };
+  }, [activeIdx, data, layout, seriesPaths, series.length, getTooltipFooter]);
 
   return (
-    <div className="bg-white rounded-3xl p-5 sm:p-6 border border-zinc-200/90 shadow-2xs">
+    <div className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/90 shadow-2xs">
       {/* Header Row */}
       <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
         <div>
-          <h3 className="text-sm font-extrabold text-zinc-900">{title}</h3>
-          <p className="text-xs text-zinc-500 mt-0.5">
+          <h3 className="text-sm font-bold text-slate-900">{title}</h3>
+          <p className="text-xs text-slate-500 mt-0.5">
             {subtitle ||
               (isVi
                 ? "Di chuột hoặc dùng phím mũi tên để xem chi tiết chỉ số từng ngày"
@@ -216,23 +247,23 @@ export default function AdminInteractiveChart<T>({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           {rightSlot}
 
           {/* Bar / Line Switcher */}
           <div
             role="group"
             aria-label={isVi ? "Chọn kiểu biểu đồ" : "Select chart type"}
-            className="inline-flex rounded-xl bg-zinc-100 p-1 border border-zinc-200/70"
+            className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200/70"
           >
             <button
               type="button"
               onClick={() => setChartMode("bar")}
               aria-pressed={chartMode === "bar"}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer active:scale-95 ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer whitespace-nowrap active:scale-95 ${
                 chartMode === "bar"
-                  ? "bg-white text-zinc-900 shadow-2xs"
-                  : "text-zinc-500 hover:text-zinc-800"
+                  ? "bg-white text-slate-900 shadow-2xs"
+                  : "text-slate-500 hover:text-slate-800"
               }`}
             >
               <BarChart3 className="w-3.5 h-3.5" />
@@ -242,10 +273,10 @@ export default function AdminInteractiveChart<T>({
               type="button"
               onClick={() => setChartMode("line")}
               aria-pressed={chartMode === "line"}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer active:scale-95 ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all duration-150 cursor-pointer whitespace-nowrap active:scale-95 ${
                 chartMode === "line"
-                  ? "bg-white text-zinc-900 shadow-2xs"
-                  : "text-zinc-500 hover:text-zinc-800"
+                  ? "bg-white text-slate-900 shadow-2xs"
+                  : "text-slate-500 hover:text-slate-800"
               }`}
             >
               <TrendingUp className="w-3.5 h-3.5" />
@@ -256,10 +287,10 @@ export default function AdminInteractiveChart<T>({
       </div>
 
       {/* Interactive Series Legend */}
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3 min-h-[24px]">
         <div className="flex flex-wrap items-center gap-4 text-xs font-semibold">
           {series.map((s) => (
-            <span key={s.key} className="inline-flex items-center gap-1.5 text-zinc-700">
+            <span key={s.key} className="inline-flex items-center gap-1.5 text-slate-700">
               <span
                 className="w-2.5 h-2.5 rounded-full inline-block shrink-0"
                 style={{ backgroundColor: s.color }}
@@ -270,7 +301,7 @@ export default function AdminInteractiveChart<T>({
         </div>
 
         {activeItem && (
-          <div className="text-[11px] font-mono text-zinc-500 bg-zinc-50 border border-zinc-200/80 px-2.5 py-0.5 rounded-full">
+          <div className="text-[11px] font-mono tabular-nums text-slate-600 bg-slate-50 border border-slate-200/80 px-2.5 py-0.5 rounded-full">
             {getDateLabel(activeItem)}:{" "}
             {series
               .map((s) => `${s.label}: ${s.formatValue(s.getValue(activeItem), activeItem)}`)
@@ -280,32 +311,29 @@ export default function AdminInteractiveChart<T>({
       </div>
 
       {data.length === 0 ? (
-        <div className="h-60 flex items-center justify-center text-xs text-zinc-400">
+        <div className="h-56 flex items-center justify-center text-xs text-slate-400">
           {emptyText}
         </div>
       ) : (
-        <div className="overflow-x-auto pb-1">
+        <div ref={scrollWrapperRef} className="overflow-x-auto pb-1">
           <div
             ref={containerRef}
             tabIndex={0}
             role="region"
             aria-label={ariaLabel}
             onKeyDown={handleKeyDown}
-            onPointerMove={(e) => updatePointerSlot(e.clientX, e.clientY)}
-            onPointerLeave={() => {
-              setActiveIdx(null);
-              setPointerPct(null);
-            }}
-            onBlur={() => {
-              setActiveIdx(null);
-              setPointerPct(null);
-            }}
-            className="relative min-w-[460px] sm:min-w-0 w-full rounded-2xl focus-visible:outline-2 focus-visible:outline-amber-500 focus-visible:outline-offset-2 select-none"
+            onPointerMove={(e) => updatePointerSlot(e.clientX)}
+            onPointerLeave={() => setActiveIdx(null)}
+            onBlur={() => setActiveIdx(null)}
+            style={{ width: `${layout.width}px`, height: `${layout.totalH}px` }}
+            className="relative rounded-xl focus-visible:outline-2 focus-visible:outline-emerald-600 focus-visible:outline-offset-2 select-none"
           >
             <svg
               key={animSeed}
+              width={layout.width}
+              height={layout.totalH}
               viewBox={`0 0 ${layout.width} ${layout.totalH}`}
-              className="w-full h-64 overflow-visible"
+              className="block overflow-visible"
               role="img"
               aria-label={ariaLabel}
             >
@@ -317,7 +345,7 @@ export default function AdminInteractiveChart<T>({
                       <stop offset="100%" stopColor={s.gradientTo || s.color} stopOpacity="0.82" />
                     </linearGradient>
                     <linearGradient id={`area-grad-${uid}-${s.key}`} x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor={s.color} stopOpacity="0.26" />
+                      <stop offset="0%" stopColor={s.color} stopOpacity="0.22" />
                       <stop offset="100%" stopColor={s.color} stopOpacity="0.01" />
                     </linearGradient>
                   </React.Fragment>
@@ -335,16 +363,16 @@ export default function AdminInteractiveChart<T>({
                       y1={y}
                       x2={layout.width - layout.padRight}
                       y2={y}
-                      stroke={ratio === 0 ? "#e4e4e7" : "#f4f4f5"}
+                      stroke={ratio === 0 ? "#cbd5e1" : "#f1f5f9"}
                       strokeDasharray={ratio === 0 ? undefined : "4 4"}
                       strokeWidth="1"
                     />
                     <text
-                      x={layout.padLeft - 8}
+                      x={layout.padLeft - 10}
                       y={y + 3.5}
                       textAnchor="end"
-                      fontSize="10"
-                      fill="#a1a1aa"
+                      fontSize="11"
+                      fill="#94a3b8"
                       fontWeight="600"
                     >
                       {(formatYAxis || defaultYAxisFormat)(labelVal)}
@@ -362,17 +390,16 @@ export default function AdminInteractiveChart<T>({
                     width={layout.slotW}
                     height={layout.plotH}
                     rx={6}
-                    fill="rgba(244, 244, 245, 0.72)"
+                    fill="rgba(241, 245, 249, 0.85)"
                   />
                   <line
                     x1={layout.getCenterX(activeIdx)}
                     y1={layout.padTop}
                     x2={layout.getCenterX(activeIdx)}
                     y2={layout.baselineY}
-                    stroke="#71717a"
+                    stroke="#64748b"
                     strokeWidth="1.25"
                     strokeDasharray="4 4"
-                    className="transition-all duration-150 ease-out"
                   />
                 </g>
               )}
@@ -383,7 +410,7 @@ export default function AdminInteractiveChart<T>({
                   const cx = layout.getCenterX(idx);
                   const count = Math.max(1, series.length);
                   const groupGap = count > 1 ? 3 : 0;
-                  const maxSingleW = count > 1 ? 15 : 24;
+                  const maxSingleW = count > 1 ? 16 : 26;
                   const barW = Math.max(
                     5,
                     Math.min(maxSingleW, (layout.slotW * 0.68 - groupGap * (count - 1)) / count)
@@ -420,7 +447,7 @@ export default function AdminInteractiveChart<T>({
                             fill={`url(#bar-grad-${uid}-${s.key})`}
                             className="admin-chart-bar"
                             style={{
-                              animationDelay: `${Math.min(idx * 18, 220)}ms`,
+                              animationDelay: `${Math.min(idx * 16, 200)}ms`,
                               filter: isHovered ? "brightness(1.06)" : undefined,
                             }}
                           />
@@ -455,7 +482,7 @@ export default function AdminInteractiveChart<T>({
                       )}
                       {points.map((pt, idx) => {
                         const isHovered = activeIdx === idx;
-                        const showStaticDot = points.length <= 16 || pt.val > 0;
+                        const showStaticDot = points.length <= 14 || pt.val > 0;
                         if (!isHovered && !showStaticDot) return null;
                         return (
                           <g key={`${config.key}-${idx}`}>
@@ -465,7 +492,7 @@ export default function AdminInteractiveChart<T>({
                                 cy={pt.y}
                                 r={10}
                                 fill={config.color}
-                                fillOpacity={0.22}
+                                fillOpacity={0.2}
                               />
                             )}
                             <circle
@@ -475,7 +502,6 @@ export default function AdminInteractiveChart<T>({
                               fill={isHovered ? config.color : "#ffffff"}
                               stroke={config.color}
                               strokeWidth={isHovered ? 2.5 : 2}
-                              style={{ transition: "r 140ms ease-out, fill 140ms ease-out" }}
                             />
                           </g>
                         );
@@ -487,7 +513,7 @@ export default function AdminInteractiveChart<T>({
 
               {/* X-Axis Date Labels */}
               {data.map((pt, idx) => {
-                const stride = Math.max(1, Math.ceil(data.length / 8));
+                const stride = Math.max(1, Math.ceil(data.length / 9));
                 const isLast = idx === data.length - 1;
                 const tooCloseToLast =
                   data.length > 12 && !isLast && data.length - 1 - idx < Math.max(2, Math.floor(stride / 2));
@@ -507,11 +533,11 @@ export default function AdminInteractiveChart<T>({
                   <text
                     key={`x-${getDateLabel(pt)}`}
                     x={layout.getCenterX(idx)}
-                    y={layout.baselineY + 19}
+                    y={layout.baselineY + 20}
                     textAnchor="middle"
-                    fontSize="10"
+                    fontSize="11"
                     fontWeight={isHovered ? "700" : "500"}
-                    fill={isHovered ? "#18181b" : "#71717a"}
+                    fill={isHovered ? "#0f172a" : "#64748b"}
                   >
                     {getDateLabel(pt).slice(5)}
                   </text>
@@ -519,20 +545,20 @@ export default function AdminInteractiveChart<T>({
               })}
             </svg>
 
-            {/* Floating Interactive Glass Tooltip */}
-            {activeItem && pointerPct && (
+            {/* Pixel-anchored Interactive Glass Tooltip */}
+            {activeItem && tooltipCoords && (
               <div
                 role="tooltip"
-                className="pointer-events-none absolute z-20 min-w-[215px] max-w-[290px] rounded-2xl bg-zinc-950/95 text-white px-3.5 py-2.5 shadow-2xl border border-zinc-800/90 backdrop-blur-md transition-[left,top,transform,opacity] duration-150 ease-out"
+                className="pointer-events-none absolute z-20 rounded-xl bg-slate-950/95 text-white px-3.5 py-2.5 shadow-2xl border border-slate-800 backdrop-blur-md transition-[left,top] duration-100 ease-out"
                 style={{
-                  left: `${pointerPct.x}%`,
-                  top: `${Math.min(54, Math.max(6, pointerPct.y - 12))}%`,
-                  transform: tooltipRightAligned ? "translate(-105%, -10%)" : "translate(14px, -10%)",
+                  left: `${tooltipCoords.left}px`,
+                  top: `${tooltipCoords.top}px`,
+                  width: `${tooltipCoords.width}px`,
                 }}
               >
-                <div className="text-[11px] font-bold text-zinc-300 border-b border-zinc-800 pb-1.5 mb-2 flex items-center justify-between gap-2">
+                <div className="text-[11px] font-bold text-slate-300 border-b border-slate-800 pb-1.5 mb-2 flex items-center justify-between gap-2">
                   <span>{formatTooltipTitle ? formatTooltipTitle(activeItem) : getDateLabel(activeItem)}</span>
-                  <span className="text-[10px] font-mono text-zinc-500">
+                  <span className="text-[10px] font-mono text-slate-400">
                     {chartMode === "line" ? "LINE" : "BAR"}
                   </span>
                 </div>
@@ -543,7 +569,7 @@ export default function AdminInteractiveChart<T>({
                     const sub = s.getSubtext?.(activeItem);
                     return (
                       <div key={s.key} className="flex items-start justify-between gap-3 text-xs">
-                        <div className="flex items-center gap-1.5 text-zinc-300 min-w-0">
+                        <div className="flex items-center gap-1.5 text-slate-300 min-w-0">
                           <span
                             className="w-2 h-2 rounded-full shrink-0"
                             style={{ backgroundColor: s.color }}
@@ -551,10 +577,10 @@ export default function AdminInteractiveChart<T>({
                           <span className="truncate">{s.label}</span>
                         </div>
                         <div className="text-right shrink-0">
-                          <div className="font-mono font-bold text-white">
+                          <div className="font-mono font-bold tabular-nums text-white">
                             {s.formatValue(val, activeItem)}
                           </div>
-                          {sub && <div className="text-[10px] text-zinc-400">{sub}</div>}
+                          {sub && <div className="text-[10px] text-slate-400">{sub}</div>}
                         </div>
                       </div>
                     );
@@ -562,7 +588,7 @@ export default function AdminInteractiveChart<T>({
                 </div>
 
                 {getTooltipFooter && getTooltipFooter(activeItem) && (
-                  <div className="mt-2 pt-1.5 border-t border-zinc-800 text-[10px] font-semibold text-zinc-300">
+                  <div className="mt-2 pt-1.5 border-t border-slate-800 text-[10px] font-semibold text-slate-300">
                     {getTooltipFooter(activeItem)}
                   </div>
                 )}

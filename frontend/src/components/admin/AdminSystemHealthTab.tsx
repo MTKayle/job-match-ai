@@ -53,11 +53,11 @@ export default function AdminSystemHealthTab({
           return (
             <div
               key={svc.key}
-              className={`bg-white p-5 rounded-3xl border shadow-2xs ${
-                isUp ? "border-zinc-200/90" : "border-rose-300 bg-rose-50/30"
+              className={`bg-white p-5 rounded-2xl border shadow-2xs ${
+                isUp ? "border-slate-200/90" : "border-rose-300 bg-rose-50/30"
               }`}
             >
-              <div className="flex items-center justify-between gap-2 text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-2">
+              <div className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
                 <span className="truncate">{svc.name}</span>
                 <span
                   className={`px-2 py-0.5 rounded-full text-[10px] font-black border shrink-0 ${
@@ -69,10 +69,10 @@ export default function AdminSystemHealthTab({
                   {svc.status}
                 </span>
               </div>
-              <div className={`text-xl font-black ${isUp ? "text-emerald-600" : "text-rose-600"}`}>
+              <div className={`text-xl font-black tabular-nums ${isUp ? "text-[#00875a]" : "text-rose-600"}`}>
                 Port {svc.port}
               </div>
-              <p className="text-[11px] text-zinc-500 mt-1 line-clamp-2">
+              <p className="text-[11px] text-slate-500 mt-1 line-clamp-2 tabular-nums">
                 {svc.detail} • {svc.latencyMs}ms
               </p>
             </div>
@@ -81,7 +81,7 @@ export default function AdminSystemHealthTab({
       </div>
 
       {/* Live Infrastructure Probe Log */}
-      <div className="bg-zinc-950 rounded-3xl p-5 border border-zinc-800 text-zinc-300 font-mono text-xs shadow-xl">
+      <div className="bg-slate-950 rounded-2xl p-5 border border-slate-800 text-slate-300 font-mono text-xs shadow-xl">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-zinc-800 text-zinc-400">
           <div className="flex items-center gap-2">
             <span className="w-3 h-3 rounded-full bg-red-500 inline-block" />

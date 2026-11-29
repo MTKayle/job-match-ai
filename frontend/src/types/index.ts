@@ -347,7 +347,10 @@ export interface AdminStats {
   archivedJobs?: number;
   totalApplications: number;
   totalCompanies: number;
+  totalCvs?: number;
+  aiCompletedCvs?: number;
   averageMatchScore: number;
+  applicationStatusBreakdown?: Record<string, number>;
   recentActivities?: {
     id: string;
     type: string;
@@ -361,6 +364,7 @@ export interface AdminUser {
   id: string;
   email: string;
   fullName: string;
+  avatarUrl?: string;
   role: UserRole;
   isActive: boolean;
   createdAt: string;
@@ -413,6 +417,8 @@ export interface AdminCompany {
   description?: string;
   totalJobs: number;
   activeJobs: number;
+  draftJobs?: number;
+  totalApplications?: number;
   recruiterCount: number;
   createdAt: string;
   updatedAt: string;
@@ -450,6 +456,7 @@ export interface AdminUserProfile {
   userId: string;
   email: string;
   fullName: string;
+  avatarUrl?: string;
   role: UserRole;
   isActive: boolean;
   createdAt: string;

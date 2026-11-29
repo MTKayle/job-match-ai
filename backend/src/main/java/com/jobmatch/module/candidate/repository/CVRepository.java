@@ -20,6 +20,8 @@ public interface CVRepository extends JpaRepository<CV, UUID> {
 
     int countByCandidateId(UUID candidateId);
 
+    long countByAiProcessingStatus(String aiProcessingStatus);
+
     @Modifying
     @Query("UPDATE CV c SET c.status = :status WHERE c.candidate.id = :candidateId AND c.id <> :excludeId")
     int updateOtherStatuses(

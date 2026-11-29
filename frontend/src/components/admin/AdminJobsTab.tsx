@@ -2,7 +2,6 @@
 
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
-  Briefcase,
   Building2,
   ChevronLeft,
   ChevronRight,
@@ -21,6 +20,7 @@ import {
   updateAdminJobStatusApi,
 } from "@/lib/api/admin";
 import { useDialogLightDismiss } from "@/lib/hooks/useDialogLightDismiss";
+import { AdminCompanyLogo } from "./AdminAvatar";
 
 interface AdminJobsTabProps {
   isVi: boolean;
@@ -224,12 +224,12 @@ export default function AdminJobsTab({
   const endIndex = Math.min(totalElements, (page + 1) * PAGE_SIZE);
 
   return (
-    <div className="bg-white rounded-3xl border border-zinc-200/90 shadow-2xs overflow-hidden">
+    <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
       {/* Filters Bar */}
-      <div className="p-5 border-b border-zinc-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5 flex-1">
           <div className="relative flex-1 min-w-[220px] max-w-md">
-            <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               placeholder={
@@ -237,12 +237,12 @@ export default function AdminJobsTab({
               }
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 bg-zinc-50 border border-zinc-200 rounded-xl text-xs text-zinc-900 placeholder-zinc-400 focus:bg-white focus:border-amber-500 focus:ring-1 focus:ring-amber-500 outline-hidden transition"
+              className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:bg-white focus:border-[#00875a] focus:ring-1 focus:ring-[#00875a] outline-hidden transition"
             />
           </div>
 
           {companyFilter && (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-blue-50 text-blue-800 border border-blue-200 text-xs font-semibold">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold">
               <Building2 className="w-3.5 h-3.5" />
               <span>{companyFilter.name}</span>
               <button
@@ -252,7 +252,7 @@ export default function AdminJobsTab({
                   setPage(0);
                   onClearExternalFilters?.();
                 }}
-                className="p-0.5 rounded hover:bg-blue-100 cursor-pointer"
+                className="p-0.5 rounded hover:bg-emerald-100 cursor-pointer"
                 title={isVi ? "Xóa lọc công ty" : "Clear company filter"}
               >
                 <X className="w-3 h-3" />
@@ -262,20 +262,20 @@ export default function AdminJobsTab({
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold text-zinc-500">{isVi ? "Trạng thái:" : "Status:"}</span>
+          <span className="text-xs font-semibold text-slate-500">{isVi ? "Trạng thái:" : "Status:"}</span>
           <select
             value={statusFilter}
             onChange={(e) => {
               setPage(0);
               setStatusFilter(e.target.value);
             }}
-            className="px-3 py-1.5 bg-zinc-50 border border-zinc-200 rounded-xl text-xs font-bold text-zinc-700 focus:outline-hidden"
+            className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-hidden focus:border-[#00875a]"
           >
             <option value="ALL">{isVi ? "Tất cả trạng thái" : "All statuses"}</option>
-            <option value="PUBLISHED">PUBLISHED ({isVi ? "Đã duyệt" : "Live"})</option>
-            <option value="DRAFT">DRAFT ({isVi ? "Bản nháp" : "Draft"})</option>
-            <option value="CLOSED">CLOSED ({isVi ? "Đã đóng" : "Closed"})</option>
-            <option value="ARCHIVED">ARCHIVED ({isVi ? "Lưu trữ" : "Archived"})</option>
+            <option value="PUBLISHED">{isVi ? "Đang tuyển (PUBLISHED)" : "Published"}</option>
+            <option value="DRAFT">{isVi ? "Bản nháp (DRAFT)" : "Draft"}</option>
+            <option value="CLOSED">{isVi ? "Đã đóng (CLOSED)" : "Closed"}</option>
+            <option value="ARCHIVED">{isVi ? "Lưu trữ (ARCHIVED)" : "Archived"}</option>
           </select>
         </div>
       </div>
@@ -283,119 +283,154 @@ export default function AdminJobsTab({
       {/* Jobs Table */}
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs">
-          <thead className="bg-zinc-50/70 border-b border-zinc-200/80 text-zinc-500 uppercase tracking-wider font-semibold">
+          <thead className="bg-slate-50/90 border-b border-slate-200/80 text-slate-500 text-[11px] uppercase tracking-wider font-bold">
             <tr>
-              <th className="py-3 px-4">{isVi ? "Việc làm" : "Job"}</th>
-              <th className="py-3 px-4">{isVi ? "Doanh nghiệp" : "Company"}</th>
-              <th className="py-3 px-4">{isVi ? "Địa điểm & Cấp bậc" : "Location & Level"}</th>
-              <th className="py-3 px-4">{isVi ? "Lượt nộp" : "Applicants"}</th>
-              <th className="py-3 px-4">{isVi ? "Trạng thái" : "Status"}</th>
-              <th className="py-3 px-4 text-right">{isVi ? "Kiểm duyệt" : "Moderation"}</th>
+              <th className="py-3.5 px-4">{isVi ? "Việc làm" : "Job"}</th>
+              <th className="py-3.5 px-4">{isVi ? "Doanh nghiệp" : "Company"}</th>
+              <th className="py-3.5 px-4">{isVi ? "Địa điểm & Cấp bậc" : "Location & Level"}</th>
+              <th className="py-3.5 px-4 whitespace-nowrap">{isVi ? "Lượt nộp" : "Applicants"}</th>
+              <th className="py-3.5 px-4 whitespace-nowrap">{isVi ? "Trạng thái" : "Status"}</th>
+              <th className="py-3.5 px-4 text-right whitespace-nowrap">{isVi ? "Kiểm duyệt" : "Moderation"}</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-zinc-100">
+          <tbody className="divide-y divide-slate-100">
             {loading ? (
               <tr>
-                <td colSpan={6} className="py-10 text-center text-zinc-400">
+                <td colSpan={6} className="py-12 text-center text-slate-400">
                   {isVi ? "Đang tải danh sách việc làm..." : "Loading job postings..."}
                 </td>
               </tr>
             ) : jobs.length === 0 ? (
               <tr>
-                <td colSpan={6} className="py-10 text-center text-zinc-500">
+                <td colSpan={6} className="py-12 text-center text-slate-500">
                   {isVi ? "Không tìm thấy tin tuyển dụng nào phù hợp." : "No matching job postings found."}
                 </td>
               </tr>
             ) : (
-              jobs.map((j) => (
-                <tr key={j.id} className="hover:bg-zinc-50/60 transition">
-                  <td className="py-3.5 px-4 max-w-xs">
-                    <div className="font-bold text-zinc-900 line-clamp-1">{j.title}</div>
-                    <div className="text-[11px] text-zinc-500 font-mono mt-0.5">
-                      {j.salaryMin && j.salaryMax
-                        ? `${j.salaryMin.toLocaleString()} - ${j.salaryMax.toLocaleString()} ${j.salaryCurrency}`
-                        : isVi
-                        ? "Thương lượng"
-                        : "Negotiable"}
-                    </div>
-                  </td>
-                  <td className="py-3.5 px-4 font-medium text-zinc-800">{j.companyName}</td>
-                  <td className="py-3.5 px-4 text-zinc-600">
-                    <div>{j.location || "Remote"}</div>
-                    <div className="text-[10px] text-zinc-400 font-bold uppercase">
-                      {j.jobType} • {j.jobLevel}
-                    </div>
-                  </td>
-                  <td className="py-3.5 px-4 font-bold text-purple-700">
-                    {j.applicantCount} {isVi ? "hồ sơ" : "apps"}
-                  </td>
-                  <td className="py-3.5 px-4">
-                    <span
-                      className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                        j.status === "PUBLISHED"
-                          ? "bg-emerald-50 text-emerald-800 border-emerald-300"
-                          : j.status === "DRAFT"
-                          ? "bg-amber-50 text-amber-800 border-amber-300"
-                          : "bg-zinc-100 text-zinc-700 border-zinc-200"
-                      }`}
-                    >
-                      {j.status}
-                    </span>
-                  </td>
-                  <td className="py-3.5 px-4 text-right">
-                    <div className="flex items-center justify-end gap-1.5">
+              jobs.map((j) => {
+                const statusBadge =
+                  j.status === "PUBLISHED"
+                    ? {
+                        label: isVi ? "Đang tuyển" : "Published",
+                        cls: "bg-emerald-50 text-emerald-800 border-emerald-200",
+                        dot: "bg-emerald-500",
+                      }
+                    : j.status === "DRAFT"
+                    ? {
+                        label: isVi ? "Chờ duyệt" : "Draft",
+                        cls: "bg-amber-50 text-amber-800 border-amber-200",
+                        dot: "bg-amber-500",
+                      }
+                    : j.status === "CLOSED"
+                    ? {
+                        label: isVi ? "Đã đóng" : "Closed",
+                        cls: "bg-slate-100 text-slate-700 border-slate-200",
+                        dot: "bg-slate-400",
+                      }
+                    : {
+                        label: isVi ? "Lưu trữ" : "Archived",
+                        cls: "bg-slate-100 text-slate-500 border-slate-200",
+                        dot: "bg-slate-400",
+                      };
+
+                return (
+                  <tr key={j.id} className="hover:bg-slate-50/80 transition">
+                    <td className="py-3.5 px-4 max-w-xs">
                       <button
                         type="button"
                         onClick={() => handleOpenDetail(j)}
-                        title={isVi ? "Xem chi tiết JD" : "Inspect job description"}
-                        className="p-1.5 rounded-lg border border-zinc-200 hover:bg-zinc-100 text-zinc-600 transition cursor-pointer"
+                        className="font-bold text-slate-900 text-[13px] hover:text-[#00875a] transition line-clamp-1 text-left cursor-pointer"
                       >
-                        <Eye className="w-3.5 h-3.5 text-blue-600" />
+                        {j.title}
                       </button>
-
-                      {j.status !== "PUBLISHED" && (
-                        <button
-                          type="button"
-                          disabled={submitting}
-                          onClick={() => handleUpdateJobStatus(j.id, "PUBLISHED")}
-                          className="px-2.5 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] transition shadow-2xs cursor-pointer disabled:opacity-60"
-                        >
-                          {isVi ? "Duyệt đăng" : "Publish"}
-                        </button>
-                      )}
-                      {j.status === "PUBLISHED" && (
-                        <button
-                          type="button"
-                          disabled={submitting}
-                          onClick={() => handleUpdateJobStatus(j.id, "CLOSED")}
-                          className="px-2.5 py-1 rounded-xl border border-zinc-200 hover:bg-zinc-100 text-zinc-700 font-semibold text-[11px] transition cursor-pointer disabled:opacity-60"
-                        >
-                          {isVi ? "Đóng tin" : "Close"}
-                        </button>
-                      )}
-                      {j.status !== "ARCHIVED" && (
-                        <button
-                          type="button"
-                          disabled={submitting}
-                          onClick={() => handleUpdateJobStatus(j.id, "ARCHIVED")}
-                          className="px-2 py-1 rounded-xl border border-zinc-200 hover:bg-zinc-100 text-zinc-500 font-semibold text-[11px] transition cursor-pointer disabled:opacity-60"
-                        >
-                          {isVi ? "Lưu trữ" : "Archive"}
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => setDeletingJob(j)}
-                        title={isVi ? "Xóa tin vĩnh viễn" : "Delete permanently"}
-                        className="p-1.5 rounded-lg border border-red-200 hover:bg-red-50 text-red-600 transition cursor-pointer"
+                      <div className="text-[11px] text-slate-600 font-mono tabular-nums mt-0.5">
+                        {j.salaryMin && j.salaryMax
+                          ? `${j.salaryMin.toLocaleString("vi-VN")} – ${j.salaryMax.toLocaleString("vi-VN")} ${j.salaryCurrency}`
+                          : isVi
+                          ? "Thương lượng"
+                          : "Negotiable"}
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <AdminCompanyLogo name={j.companyName} size="sm" />
+                        <span className="font-semibold text-slate-800 truncate max-w-[200px]">{j.companyName}</span>
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-4 text-slate-700">
+                      <div className="font-medium truncate max-w-[180px]">{j.location || "Remote"}</div>
+                      <div className="text-[10px] text-slate-400 font-semibold uppercase tracking-wide mt-0.5">
+                        {j.jobType} • {j.jobLevel}
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-4 whitespace-nowrap tabular-nums">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold text-[11px]">
+                        {j.applicantCount} {isVi ? "hồ sơ" : "apps"}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border whitespace-nowrap ${statusBadge.cls}`}
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))
+                        <span className={`w-1.5 h-1.5 rounded-full ${statusBadge.dot}`} />
+                        {statusBadge.label}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenDetail(j)}
+                          title={isVi ? "Xem chi tiết JD" : "Inspect job description"}
+                          className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600 transition cursor-pointer shrink-0"
+                        >
+                          <Eye className="w-3.5 h-3.5 text-[#00875a]" />
+                        </button>
+
+                        {j.status !== "PUBLISHED" && (
+                          <button
+                            type="button"
+                            disabled={submitting}
+                            onClick={() => handleUpdateJobStatus(j.id, "PUBLISHED")}
+                            className="px-2.5 py-1.5 rounded-lg bg-[#00875a] hover:bg-[#00704a] text-white font-bold text-[11px] transition shadow-2xs cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
+                          >
+                            {isVi ? "Duyệt đăng" : "Publish"}
+                          </button>
+                        )}
+                        {j.status === "PUBLISHED" && (
+                          <button
+                            type="button"
+                            disabled={submitting}
+                            onClick={() => handleUpdateJobStatus(j.id, "CLOSED")}
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 font-semibold text-[11px] transition cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
+                          >
+                            {isVi ? "Đóng tin" : "Close"}
+                          </button>
+                        )}
+                        {j.status !== "ARCHIVED" && (
+                          <button
+                            type="button"
+                            disabled={submitting}
+                            onClick={() => handleUpdateJobStatus(j.id, "ARCHIVED")}
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600 font-semibold text-[11px] transition cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0"
+                          >
+                            {isVi ? "Lưu trữ" : "Archive"}
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => setDeletingJob(j)}
+                          title={isVi ? "Xóa tin vĩnh viễn" : "Delete permanently"}
+                          className="p-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-600 transition cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>
@@ -441,13 +476,11 @@ export default function AdminJobsTab({
         onClose={closeDetailModal}
         className="m-auto w-[min(94vw,720px)] max-h-[86vh] rounded-3xl border border-zinc-200 bg-white p-0 shadow-2xl"
       >
-        <div className="sticky top-0 z-10 flex items-center justify-between px-6 py-4 bg-white border-b border-zinc-100 rounded-t-3xl">
+        <div className="sticky top-0 z-10 flex items-center justify-between px-6 py-4 bg-white border-b border-slate-100 rounded-t-3xl">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="p-2.5 rounded-2xl bg-emerald-100 text-emerald-700 shrink-0">
-              <Briefcase className="w-5 h-5" />
-            </div>
+            <AdminCompanyLogo name={jobDetail?.companyName || inspectJob?.companyName || "Company"} size="lg" />
             <div className="min-w-0">
-              <h2 id={detailTitleId} className="font-bold text-zinc-900 text-base truncate">
+              <h2 id={detailTitleId} className="font-bold text-slate-900 text-base truncate">
                 {jobDetail?.title || inspectJob?.title}
               </h2>
               <p className="text-xs text-zinc-500 truncate">

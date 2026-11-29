@@ -27,6 +27,7 @@ import {
   updateUserRoleApi,
 } from "@/lib/api/admin";
 import { useDialogLightDismiss } from "@/lib/hooks/useDialogLightDismiss";
+import { AdminUserAvatar } from "./AdminAvatar";
 
 interface AdminUsersTabProps {
   isVi: boolean;
@@ -239,30 +240,30 @@ export default function AdminUsersTab({
   const endIndex = Math.min(totalElements, (page + 1) * PAGE_SIZE);
 
   return (
-    <div className="bg-white rounded-3xl border border-zinc-200/90 shadow-2xs overflow-hidden">
+    <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
       {/* Filters Bar */}
-      <div className="p-5 border-b border-zinc-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             placeholder={isVi ? "Tìm theo tên hoặc email người dùng..." : "Search user by name or email..."}
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 bg-zinc-50 border border-zinc-200 rounded-xl text-xs text-zinc-900 placeholder-zinc-400 focus:bg-white focus:border-amber-500 focus:ring-1 focus:ring-amber-500 outline-hidden transition"
+            className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 placeholder-slate-400 focus:bg-white focus:border-[#00875a] focus:ring-1 focus:ring-[#00875a] outline-hidden transition"
           />
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-zinc-500">{isVi ? "Vai trò:" : "Role:"}</span>
+            <span className="text-xs font-semibold text-slate-500">{isVi ? "Vai trò:" : "Role:"}</span>
             <select
               value={roleFilter}
               onChange={(e) => {
                 setPage(0);
                 setRoleFilter(e.target.value);
               }}
-              className="px-3 py-1.5 bg-zinc-50 border border-zinc-200 rounded-xl text-xs font-bold text-zinc-700 focus:outline-hidden"
+              className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-hidden focus:border-[#00875a]"
             >
               <option value="ALL">{isVi ? "Tất cả vai trò" : "All roles"}</option>
               <option value="candidate">{isVi ? "Ứng viên" : "Candidate"}</option>
@@ -272,14 +273,14 @@ export default function AdminUsersTab({
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-zinc-500">{isVi ? "Trạng thái:" : "Status:"}</span>
+            <span className="text-xs font-semibold text-slate-500">{isVi ? "Trạng thái:" : "Status:"}</span>
             <select
               value={statusFilter}
               onChange={(e) => {
                 setPage(0);
                 setStatusFilter(e.target.value as "ALL" | "ACTIVE" | "LOCKED");
               }}
-              className="px-3 py-1.5 bg-zinc-50 border border-zinc-200 rounded-xl text-xs font-bold text-zinc-700 focus:outline-hidden"
+              className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-hidden focus:border-[#00875a]"
             >
               <option value="ALL">{isVi ? "Tất cả" : "All"}</option>
               <option value="ACTIVE">{isVi ? "Hoạt động" : "Active"}</option>
@@ -292,27 +293,27 @@ export default function AdminUsersTab({
       {/* Users Table */}
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs">
-          <thead className="bg-zinc-50/70 border-b border-zinc-200/80 text-zinc-500 uppercase tracking-wider font-semibold">
+          <thead className="bg-slate-50/90 border-b border-slate-200/80 text-slate-500 text-[11px] uppercase tracking-wider font-bold">
             <tr>
-              <th className="py-3 px-4">{isVi ? "Người dùng" : "User"}</th>
-              <th className="py-3 px-4">{isVi ? "Vai trò" : "Role"}</th>
-              <th className="py-3 px-4">{isVi ? "Gói dịch vụ" : "Plan"}</th>
-              <th className="py-3 px-4">{isVi ? "Trạng thái" : "Status"}</th>
-              <th className="py-3 px-4">{isVi ? "Thông tin chi tiết" : "Detail"}</th>
-              <th className="py-3 px-4">{isVi ? "Ngày tạo" : "Created"}</th>
-              <th className="py-3 px-4 text-right">{isVi ? "Thao tác" : "Actions"}</th>
+              <th className="py-3.5 px-4">{isVi ? "Người dùng" : "User"}</th>
+              <th className="py-3.5 px-4">{isVi ? "Vai trò" : "Role"}</th>
+              <th className="py-3.5 px-4">{isVi ? "Gói dịch vụ" : "Plan"}</th>
+              <th className="py-3.5 px-4">{isVi ? "Trạng thái" : "Status"}</th>
+              <th className="py-3.5 px-4">{isVi ? "Thông tin chi tiết" : "Detail"}</th>
+              <th className="py-3.5 px-4">{isVi ? "Ngày tạo" : "Created"}</th>
+              <th className="py-3.5 px-4 text-right">{isVi ? "Thao tác" : "Actions"}</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-zinc-100">
+          <tbody className="divide-y divide-slate-100">
             {loading ? (
               <tr>
-                <td colSpan={7} className="py-10 text-center text-zinc-400">
+                <td colSpan={7} className="py-12 text-center text-slate-400">
                   {isVi ? "Đang tải danh sách người dùng..." : "Loading users..."}
                 </td>
               </tr>
             ) : users.length === 0 ? (
               <tr>
-                <td colSpan={7} className="py-10 text-center text-zinc-500">
+                <td colSpan={7} className="py-12 text-center text-slate-500">
                   {isVi ? "Không tìm thấy người dùng nào phù hợp." : "No matching users found."}
                 </td>
               </tr>
@@ -320,79 +321,96 @@ export default function AdminUsersTab({
               users.map((u) => {
                 const isSelf = Boolean(currentAdminId && u.id === currentAdminId);
                 const hasPaidPlan = Boolean(u.planName && u.planTier && u.planTier !== "FREE");
+                const roleLabel =
+                  u.role === "admin"
+                    ? isVi
+                      ? "Quản trị"
+                      : "Admin"
+                    : u.role === "recruiter"
+                    ? isVi
+                      ? "Tuyển dụng"
+                      : "Recruiter"
+                    : isVi
+                    ? "Ứng viên"
+                    : "Candidate";
                 return (
-                  <tr key={u.id} className="hover:bg-zinc-50/60 transition">
+                  <tr key={u.id} className="hover:bg-slate-50/80 transition">
                     <td className="py-3.5 px-4">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-xl bg-zinc-100 text-zinc-700 font-bold text-xs flex items-center justify-center shrink-0">
-                          {u.fullName?.charAt(0)?.toUpperCase() || "U"}
-                        </div>
+                      <div className="flex items-center gap-3">
+                        <AdminUserAvatar
+                          src={u.avatarUrl}
+                          name={u.fullName}
+                          role={u.role}
+                          isActive={u.isActive}
+                          showStatusDot
+                          size="md"
+                        />
                         <div className="min-w-0">
-                          <div className="font-bold text-zinc-900 flex items-center gap-1.5">
-                            <span className="truncate">{u.fullName}</span>
+                          <div className="font-bold text-slate-900 text-[13px] flex items-center gap-1.5">
+                            <span className="truncate max-w-[200px]">{u.fullName}</span>
                             {isSelf && (
-                              <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[9px] font-black uppercase">
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[9px] font-black uppercase shrink-0">
                                 {isVi ? "Bạn" : "You"}
                               </span>
                             )}
                           </div>
-                          <div className="text-zinc-500 font-mono text-[11px] truncate">{u.email}</div>
+                          <div className="text-slate-500 font-mono text-[11px] truncate max-w-[220px]">{u.email}</div>
                         </div>
                       </div>
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td className="py-3.5 px-4 whitespace-nowrap">
                       <span
-                        className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                        className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
                           u.role === "admin"
                             ? "bg-amber-50 text-amber-800 border-amber-300"
                             : u.role === "recruiter"
-                            ? "bg-blue-50 text-blue-800 border-blue-200"
+                            ? "bg-sky-50 text-sky-800 border-sky-200"
                             : "bg-emerald-50 text-emerald-800 border-emerald-200"
                         }`}
                       >
-                        {u.role}
+                        {roleLabel}
                       </span>
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td className="py-3.5 px-4 whitespace-nowrap">
                       {u.role === "admin" ? (
-                        <span className="text-[11px] text-zinc-400 font-mono">—</span>
+                        <span className="text-[11px] text-slate-400 font-mono">—</span>
                       ) : (
                         <span
-                          className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                          className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
                             hasPaidPlan
-                              ? "bg-purple-50 text-purple-800 border-purple-200"
-                              : "bg-zinc-100 text-zinc-600 border-zinc-200"
+                              ? "bg-violet-50 text-violet-800 border-violet-200"
+                              : "bg-slate-100 text-slate-600 border-slate-200"
                           }`}
                         >
                           {u.planName || "FREE"}
                         </span>
                       )}
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td className="py-3.5 px-4 whitespace-nowrap">
                       <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          u.isActive ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                          u.isActive ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"
                         }`}
                       >
                         <span
-                          className={`w-1.5 h-1.5 rounded-full ${u.isActive ? "bg-emerald-500" : "bg-red-500"}`}
+                          className={`w-1.5 h-1.5 rounded-full ${u.isActive ? "bg-emerald-500" : "bg-rose-500"}`}
                         />
                         {u.isActive ? (isVi ? "Hoạt động" : "Active") : isVi ? "Đã khóa" : "Locked"}
                       </span>
                     </td>
-                    <td className="py-3.5 px-4 text-zinc-600 max-w-xs truncate">{u.detail || "---"}</td>
-                    <td className="py-3.5 px-4 text-zinc-500 font-mono text-[11px]">
-                      {u.createdAt ? u.createdAt.substring(0, 10) : "---"}
+                    <td className="py-3.5 px-4 text-slate-600 max-w-xs truncate">{u.detail || "—"}</td>
+                    <td className="py-3.5 px-4 text-slate-500 font-mono text-[11px] tabular-nums whitespace-nowrap">
+                      {u.createdAt ? u.createdAt.substring(0, 10) : "—"}
                     </td>
-                    <td className="py-3.5 px-4 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center justify-end gap-1.5">
                         <button
                           type="button"
                           onClick={() => handleInspectUser(u)}
                           title={isVi ? "Xem hồ sơ chi tiết" : "Inspect profile"}
-                          className="p-1.5 rounded-lg border border-zinc-200 hover:bg-zinc-100 text-zinc-600 transition cursor-pointer"
+                          className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600 transition cursor-pointer"
                         >
-                          <Eye className="w-3.5 h-3.5 text-blue-600" />
+                          <Eye className="w-3.5 h-3.5 text-[#00875a]" />
                         </button>
 
                         <button
@@ -411,9 +429,9 @@ export default function AdminUsersTab({
                               ? "Đổi vai trò"
                               : "Change role"
                           }
-                          className="p-1.5 rounded-lg border border-zinc-200 hover:bg-zinc-100 text-zinc-600 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
+                          className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600 transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                         >
-                          <UserCheck className="w-3.5 h-3.5 text-amber-600" />
+                          <UserCheck className="w-3.5 h-3.5 text-sky-600" />
                         </button>
 
                         <button
@@ -435,7 +453,7 @@ export default function AdminUsersTab({
                           }
                           className={`p-1.5 rounded-lg border transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
                             u.isActive
-                              ? "border-zinc-200 hover:bg-red-50 text-red-600"
+                              ? "border-slate-200 hover:bg-rose-50 text-rose-600"
                               : "border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700"
                           }`}
                         >
@@ -491,19 +509,24 @@ export default function AdminUsersTab({
         onClose={closeProfileModal}
         className="m-auto w-[min(94vw,680px)] max-h-[86vh] rounded-3xl border border-zinc-200 bg-white p-0 shadow-2xl"
       >
-        <div className="sticky top-0 z-10 flex items-center justify-between px-6 py-4 bg-white border-b border-zinc-100 rounded-t-3xl">
+        <div className="sticky top-0 z-10 flex items-center justify-between px-6 py-4 bg-white border-b border-slate-100 rounded-t-3xl">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-2xl bg-amber-100 text-amber-800 flex items-center justify-center font-bold text-base shrink-0">
-              {(inspectingProfile?.fullName || inspectTarget?.fullName || "U").charAt(0).toUpperCase()}
-            </div>
+            <AdminUserAvatar
+              src={inspectingProfile?.avatarUrl || inspectTarget?.avatarUrl}
+              name={inspectingProfile?.fullName || inspectTarget?.fullName || "User"}
+              role={inspectingProfile?.role || inspectTarget?.role}
+              isActive={inspectingProfile?.isActive ?? inspectTarget?.isActive}
+              showStatusDot
+              size="lg"
+            />
             <div className="min-w-0">
-              <h2 id={profileTitleId} className="font-bold text-zinc-900 text-base truncate">
+              <h2 id={profileTitleId} className="font-bold text-slate-900 text-base truncate">
                 {inspectingProfile?.fullName || inspectTarget?.fullName}
               </h2>
-              <div className="flex items-center gap-2 text-xs text-zinc-500 truncate">
+              <div className="flex items-center gap-2 text-xs text-slate-500 truncate">
                 <span>{inspectingProfile?.email || inspectTarget?.email}</span>
                 <span>•</span>
-                <span className="font-semibold text-amber-700 uppercase">
+                <span className="font-semibold text-[#00875a] uppercase">
                   [{(inspectingProfile?.role || inspectTarget?.role || "").toUpperCase()}]
                 </span>
               </div>

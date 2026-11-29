@@ -12,8 +12,10 @@ import com.jobmatch.module.application.entity.ApplicationStatus;
 import com.jobmatch.module.application.repository.ApplicationMatchRepository;
 import com.jobmatch.module.application.repository.ApplicationRepository;
 import com.jobmatch.module.auth.entity.User;
+import com.jobmatch.module.auth.entity.UserOAuthAccount;
 import com.jobmatch.module.auth.entity.UserRole;
 import com.jobmatch.module.auth.repository.RefreshTokenRepository;
+import com.jobmatch.module.auth.repository.UserOAuthAccountRepository;
 import com.jobmatch.module.auth.repository.UserRepository;
 import com.jobmatch.module.billing.entity.UserQuotaBalance;
 import com.jobmatch.module.billing.entity.UserSubscription;
@@ -76,6 +78,7 @@ public class AdminService {
     private final JobRequirementRepository jobRequirementRepository;
     private final UserSubscriptionRepository userSubscriptionRepository;
     private final UserQuotaBalanceRepository userQuotaBalanceRepository;
+    private final UserOAuthAccountRepository userOAuthAccountRepository;
     private final EventPublisher eventPublisher;
 
     @Autowired(required = false)
@@ -122,6 +125,21 @@ public class AdminService {
 
         long totalApplications = applicationRepository.count();
         long totalCompanies = companyRepository.count();
+        long totalCvs = cvRepository.count();
+        long aiCompletedCvs = 0L;
+        try {
+            aiCompletedCvs = cvRepository.countByAiProcessingStatus("COMPLETED");
+        } catch (Exception ignored) {
+        }
+
+        Map<String, Long> applicationStatusBreakdown = new LinkedHashMap<>();
+        for (ApplicationStatus st : ApplicationStatus.values()) {
+            try {
+                applicationStatusBreakdown.put(st.name(), applicationRepository.countByStatus(st));
+            } catch (Exception ignored) {
+                applicationStatusBreakdown.put(st.name(), 0L);
+            }
+        }
 
         // Calculate real Average Match Score across all ApplicationMatch rows via SQL AVG()
         BigDecimal avgMatch = BigDecimal.valueOf(0.0);
@@ -222,7 +240,10 @@ public class AdminService {
                 .archivedJobs(archivedJobs)
                 .totalApplications(totalApplications)
                 .totalCompanies(totalCompanies)
+                .totalCvs(totalCvs)
+                .aiCompletedCvs(aiCompletedCvs)
                 .averageMatchScore(avgMatch)
+                .applicationStatusBreakdown(applicationStatusBreakdown)
                 .recentActivities(recentActivities)
                 .build();
     }
@@ -243,7 +264,8 @@ public class AdminService {
         }
 
         Map<UUID, UserSubscription> subscriptionMap = loadActiveSubscriptionsMap(usersPage.getContent());
-        return usersPage.map(u -> mapUserToResponse(u, subscriptionMap.get(u.getId())));
+        Map<UUID, String> avatarMap = loadAvatarUrlMap(usersPage.getContent());
+        return usersPage.map(u -> mapUserToResponse(u, subscriptionMap.get(u.getId()), avatarMap.get(u.getId())));
     }
 
     @Transactional(readOnly = true)
@@ -255,6 +277,7 @@ public class AdminService {
                 .userId(user.getId())
                 .email(user.getEmail())
                 .fullName(user.getFullName())
+                .avatarUrl(resolveAvatarUrl(user.getId()))
                 .role(user.getRole())
                 .isActive(user.isActive())
                 .createdAt(user.getCreatedAt());
@@ -386,7 +409,7 @@ public class AdminService {
             sub = userSubscriptionRepository.findActiveByUserId(saved.getId()).orElse(null);
         } catch (Exception ignored) {
         }
-        return mapUserToResponse(saved, sub);
+        return mapUserToResponse(saved, sub, resolveAvatarUrl(saved.getId()));
     }
 
     @Transactional
@@ -412,7 +435,7 @@ public class AdminService {
             sub = userSubscriptionRepository.findActiveByUserId(saved.getId()).orElse(null);
         } catch (Exception ignored) {
         }
-        return mapUserToResponse(saved, sub);
+        return mapUserToResponse(saved, sub, resolveAvatarUrl(saved.getId()));
     }
 
     @Transactional(readOnly = true)
@@ -965,7 +988,49 @@ public class AdminService {
         }
     }
 
-    private AdminUserResponse mapUserToResponse(User user, UserSubscription subscription) {
+    private Map<UUID, String> loadAvatarUrlMap(List<User> users) {
+        if (users == null || users.isEmpty() || userOAuthAccountRepository == null) {
+            return Collections.emptyMap();
+        }
+        try {
+            List<UUID> ids = users.stream().map(User::getId).filter(Objects::nonNull).toList();
+            if (ids.isEmpty()) {
+                return Collections.emptyMap();
+            }
+            List<UserOAuthAccount> accounts = userOAuthAccountRepository.findByUserIdIn(ids);
+            Map<UUID, String> map = new HashMap<>();
+            if (accounts != null) {
+                for (UserOAuthAccount acc : accounts) {
+                    if (acc.getUser() != null && acc.getUser().getId() != null
+                            && acc.getAvatarUrl() != null && !acc.getAvatarUrl().isBlank()) {
+                        map.putIfAbsent(acc.getUser().getId(), acc.getAvatarUrl().trim());
+                    }
+                }
+            }
+            return map;
+        } catch (Exception ex) {
+            log.debug("Failed batch loading OAuth avatars: {}", ex.getMessage());
+            return Collections.emptyMap();
+        }
+    }
+
+    private String resolveAvatarUrl(UUID userId) {
+        if (userId == null || userOAuthAccountRepository == null) {
+            return null;
+        }
+        try {
+            return userOAuthAccountRepository.findByUserId(userId).stream()
+                    .map(UserOAuthAccount::getAvatarUrl)
+                    .filter(url -> url != null && !url.isBlank())
+                    .map(String::trim)
+                    .findFirst()
+                    .orElse(null);
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    private AdminUserResponse mapUserToResponse(User user, UserSubscription subscription, String avatarUrl) {
         String detail = "";
         try {
             if (user.getRole() == UserRole.CANDIDATE) {
@@ -996,6 +1061,7 @@ public class AdminService {
                 .id(user.getId())
                 .email(user.getEmail())
                 .fullName(user.getFullName())
+                .avatarUrl(avatarUrl)
                 .role(user.getRole())
                 .isActive(user.isActive())
                 .createdAt(user.getCreatedAt())
@@ -1042,11 +1108,15 @@ public class AdminService {
     private AdminCompanyResponse mapCompanyToResponse(Company company, boolean zeroCounts) {
         long totalJobs = 0;
         long activeJobs = 0;
+        long draftJobs = 0;
+        long totalApplications = 0;
         long recruiterCount = 0;
         if (!zeroCounts) {
             try {
                 totalJobs = jobRepository.countByCompanyId(company.getId());
                 activeJobs = jobRepository.countByCompanyIdAndJobStatusAndIsActiveTrue(company.getId(), JobStatus.PUBLISHED);
+                draftJobs = jobRepository.countByCompanyIdAndJobStatus(company.getId(), JobStatus.DRAFT);
+                totalApplications = applicationRepository.countByJobCompanyId(company.getId());
                 recruiterCount = recruiterProfileRepository.countByCompanyId(company.getId());
             } catch (Exception ignored) {
             }
@@ -1058,6 +1128,8 @@ public class AdminService {
                 .description(company.getDescription())
                 .totalJobs(totalJobs)
                 .activeJobs(activeJobs)
+                .draftJobs(draftJobs)
+                .totalApplications(totalApplications)
                 .recruiterCount(recruiterCount)
                 .createdAt(company.getCreatedAt())
                 .updatedAt(company.getUpdatedAt())

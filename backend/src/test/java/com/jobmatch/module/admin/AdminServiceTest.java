@@ -6,15 +6,19 @@ import com.jobmatch.core.exception.BadRequestException;
 import com.jobmatch.core.exception.ConflictException;
 import com.jobmatch.module.admin.dto.AdminCompanyResponse;
 import com.jobmatch.module.admin.dto.AdminJobResponse;
+import com.jobmatch.module.admin.dto.AdminStatsResponse;
 import com.jobmatch.module.admin.dto.AdminSystemHealthResponse;
 import com.jobmatch.module.admin.dto.AdminUserResponse;
 import com.jobmatch.module.admin.dto.CompanyRequest;
 import com.jobmatch.module.admin.service.AdminService;
+import com.jobmatch.module.application.entity.ApplicationStatus;
 import com.jobmatch.module.application.repository.ApplicationMatchRepository;
 import com.jobmatch.module.application.repository.ApplicationRepository;
 import com.jobmatch.module.auth.entity.User;
+import com.jobmatch.module.auth.entity.UserOAuthAccount;
 import com.jobmatch.module.auth.entity.UserRole;
 import com.jobmatch.module.auth.repository.RefreshTokenRepository;
+import com.jobmatch.module.auth.repository.UserOAuthAccountRepository;
 import com.jobmatch.module.auth.repository.UserRepository;
 import com.jobmatch.module.billing.repository.UserQuotaBalanceRepository;
 import com.jobmatch.module.billing.repository.UserSubscriptionRepository;
@@ -39,6 +43,11 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -56,6 +65,7 @@ import static org.mockito.Mockito.when;
 class AdminServiceTest {
 
     @Mock private UserRepository userRepository;
+    @Mock private UserOAuthAccountRepository userOAuthAccountRepository;
     @Mock private RefreshTokenRepository refreshTokenRepository;
     @Mock private JobRepository jobRepository;
     @Mock private ApplicationRepository applicationRepository;
@@ -258,5 +268,53 @@ class AdminServiceTest {
         assertThat(health.getServices())
                 .extracting(AdminSystemHealthResponse.ServiceHealthItem::getKey)
                 .containsExactly("backend", "postgres", "redis", "kafka", "ai-service", "interview-service");
+    }
+
+    @Test
+    @DisplayName("listUsers populates OAuth avatarUrl from UserOAuthAccountRepository")
+    void listUsers_includesOAuthAvatarUrl() {
+        UUID userId = UUID.randomUUID();
+        User user = User.builder()
+                .id(userId)
+                .email("oauth@jobmatch.vn")
+                .fullName("OAuth User")
+                .role(UserRole.CANDIDATE)
+                .isActive(true)
+                .build();
+        UserOAuthAccount oauthAccount = UserOAuthAccount.builder()
+                .user(user)
+                .provider("google")
+                .providerUserId("g-123")
+                .avatarUrl("https://lh3.googleusercontent.com/a/test-avatar")
+                .build();
+
+        Pageable pageable = PageRequest.of(0, 15);
+        when(userRepository.findAdminUsersAllRoles(null, pageable))
+                .thenReturn(new PageImpl<>(List.of(user), pageable, 1));
+        when(userOAuthAccountRepository.findByUserIdIn(List.of(userId)))
+                .thenReturn(List.of(oauthAccount));
+
+        Page<AdminUserResponse> result = adminService.listUsers(null, null, null, pageable);
+
+        assertThat(result.getContent()).hasSize(1);
+        assertThat(result.getContent().get(0).getAvatarUrl())
+                .isEqualTo("https://lh3.googleusercontent.com/a/test-avatar");
+    }
+
+    @Test
+    @DisplayName("getDashboardStats populates CV totals and application status breakdown")
+    void getDashboardStats_includesCvAndApplicationBreakdown() {
+        when(cvRepository.count()).thenReturn(24L);
+        when(cvRepository.countByAiProcessingStatus("COMPLETED")).thenReturn(19L);
+        when(applicationRepository.countByStatus(ApplicationStatus.APPLIED)).thenReturn(7L);
+        when(applicationRepository.countByStatus(ApplicationStatus.INTERVIEW)).thenReturn(3L);
+
+        AdminStatsResponse stats = adminService.getDashboardStats();
+
+        assertThat(stats.getTotalCvs()).isEqualTo(24L);
+        assertThat(stats.getAiCompletedCvs()).isEqualTo(19L);
+        assertThat(stats.getApplicationStatusBreakdown())
+                .containsEntry("APPLIED", 7L)
+                .containsEntry("INTERVIEW", 3L);
     }
 }

@@ -23,6 +23,7 @@ import {
 } from "@/lib/api/adminBilling";
 import { useDialogLightDismiss } from "@/lib/hooks/useDialogLightDismiss";
 import AdminInteractiveChart from "./AdminInteractiveChart";
+import { AdminUserAvatar } from "./AdminAvatar";
 
 interface AdminAiCostTabProps {
   isVi: boolean;
@@ -686,18 +687,23 @@ export default function AdminAiCostTab({ isVi, onNotify }: AdminAiCostTabProps) 
               </thead>
               <tbody className="divide-y divide-zinc-100">
                 {(data?.topConsumers ?? []).map((c) => (
-                  <tr key={c.userId} className={c.negativeMargin ? "bg-rose-50/35" : "hover:bg-zinc-50/70"}>
-                    <th scope="row" className="px-4 py-3 font-semibold text-zinc-900">
-                      <div className="flex items-center gap-1.5">
-                        <span className="truncate max-w-[180px]">{c.fullName}</span>
-                        {c.negativeMargin && (
-                          <span className="px-1.5 py-0.5 rounded-md text-[10px] font-black bg-rose-100 text-rose-700">
-                            {isVi ? "LỖ BIÊN" : "LOSS"}
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[11px] font-normal text-zinc-500 truncate max-w-[210px]">
-                        {c.email}
+                  <tr key={c.userId} className={c.negativeMargin ? "bg-rose-50/35" : "hover:bg-slate-50/70"}>
+                    <th scope="row" className="px-4 py-3 font-semibold text-slate-900">
+                      <div className="flex items-center gap-2.5">
+                        <AdminUserAvatar name={c.fullName} size="sm" />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate max-w-[155px]">{c.fullName}</span>
+                            {c.negativeMargin && (
+                              <span className="px-1.5 py-0.5 rounded-md text-[10px] font-black bg-rose-100 text-rose-700 shrink-0">
+                                {isVi ? "LỖ BIÊN" : "LOSS"}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] font-normal text-slate-500 truncate max-w-[185px]">
+                            {c.email}
+                          </div>
+                        </div>
                       </div>
                     </th>
                     <td data-label={isVi ? "Gói" : "Plan"} className="px-4 py-3 font-mono text-[11px]">
