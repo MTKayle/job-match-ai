@@ -69,6 +69,10 @@ export interface CV {
   isPrimary: boolean;
   pdfUrl?: string;
   templateId?: string;
+  accentColor?: string;
+  version?: number;
+  status?: "ACTIVE" | "UPLOADED" | "ARCHIVED";
+  aiProcessingStatus?: "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED";
   source?: "upload" | "builder";
   extractedData: {
     fullName: string;

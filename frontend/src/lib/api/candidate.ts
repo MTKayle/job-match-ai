@@ -23,10 +23,11 @@ export interface BackendCvDto {
   fileName?: string;
   fileUrl?: string;
   fileSize?: number;
-  status: "ACTIVE" | "ARCHIVED";
+  version?: number;
+  status: "ACTIVE" | "UPLOADED" | "ARCHIVED";
   isPrimary?: boolean;
   aiProcessingStatus: "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED";
-  metadata?: string | Record<string, any>;
+  metadata?: string | Record<string, unknown>;
   createdAt: string;
   updatedAt: string;
 }
@@ -89,13 +90,43 @@ export async function updateProfileApi(params: CandidateProfileUpdateParams): Pr
 }
 
 // CV API
-export async function uploadCvApi(file: File): Promise<BackendCvDto> {
+export async function uploadCvApi(
+  file: File,
+  metadata?: Record<string, unknown>
+): Promise<BackendCvDto> {
   const formData = new FormData();
   formData.append("file", file);
+  if (metadata) {
+    formData.append("metadata", JSON.stringify(metadata));
+  }
 
   return apiClient<BackendCvDto>("/api/v1/candidates/me/cvs", {
     method: "POST",
     body: formData,
+  });
+}
+
+export async function updateCvApi(
+  id: string,
+  file: File,
+  metadata?: Record<string, unknown>
+): Promise<BackendCvDto> {
+  const formData = new FormData();
+  formData.append("file", file);
+  if (metadata) {
+    formData.append("metadata", JSON.stringify(metadata));
+  }
+
+  return apiClient<BackendCvDto>(`/api/v1/candidates/me/cvs/${id}`, {
+    method: "PUT",
+    body: formData,
+  });
+}
+
+export async function renameCvApi(id: string, title: string): Promise<BackendCvDto> {
+  return apiClient<BackendCvDto>(`/api/v1/candidates/me/cvs/${id}/rename`, {
+    method: "PATCH",
+    body: JSON.stringify({ title }),
   });
 }
 

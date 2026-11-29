@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { UserRole, CandidateUser, RecruiterUser, CV, InterviewSession, AppNotification } from "@/types";
 import { loginApi, registerApi, logoutApi, getMeApi } from "@/lib/api/auth";
-import { uploadCvApi, listCvsApi, deleteCvApi, activateCvApi } from "@/lib/api/candidate";
+import { uploadCvApi, updateCvApi, renameCvApi, listCvsApi, deleteCvApi, activateCvApi, BackendCvDto } from "@/lib/api/candidate";
 import { getRecruiterProfileApi } from "@/lib/api/recruiter";
 import { getStoredAccessToken, clearStoredTokens, API_BASE_URL } from "@/lib/api-client";
 import { listCompanyApplicationsApi, listCandidateApplicationsApi } from "@/lib/api/application";
@@ -69,7 +69,9 @@ interface AppState {
   setPrimaryCV: (id: string) => void;
 
   // Real Backend CV operations
-  uploadCvFile: (file: File) => Promise<{ success: boolean; cv?: CV; error?: string }>;
+  uploadCvFile: (file: File, metadata?: Record<string, unknown>) => Promise<{ success: boolean; cv?: CV; error?: string }>;
+  updateCvFile: (id: string, file: File, metadata?: Record<string, unknown>) => Promise<{ success: boolean; cv?: CV; error?: string }>;
+  renameCvBackend: (id: string, title: string) => Promise<{ success: boolean; cv?: CV; error?: string }>;
   fetchBackendCvs: () => Promise<void>;
   deleteCvBackend: (id: string) => Promise<boolean>;
   activateCvBackend: (id: string) => Promise<boolean>;
@@ -211,19 +213,55 @@ function formatRelativeTime(dateStr?: string): string {
   return `${diffDay} ngày trước`;
 }
 
+function parseRawMetadata(metadataRaw: any): Record<string, any> {
+  if (typeof metadataRaw === "string") {
+    try {
+      const parsed = JSON.parse(metadataRaw);
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  if (typeof metadataRaw === "object" && metadataRaw !== null) {
+    return metadataRaw;
+  }
+  return {};
+}
+
+function formatCvFileSize(sizeBytes?: number): string {
+  if (typeof sizeBytes !== "number" || !Number.isFinite(sizeBytes) || sizeBytes <= 0) {
+    return "—";
+  }
+  if (sizeBytes < 1024 * 1024) {
+    return `${Math.max(1, Math.round(sizeBytes / 1024))} KB`;
+  }
+  return `${(sizeBytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 function parseCvMetadataToExtractedData(
   metadataRaw: any,
   fallbackUser: { name?: string; email?: string; phone?: string; title?: string; location?: string; bio?: string }
 ): CV["extractedData"] {
-  let meta: any = {};
-  if (typeof metadataRaw === "string") {
-    try {
-      meta = JSON.parse(metadataRaw);
-    } catch {
-      meta = {};
-    }
-  } else if (typeof metadataRaw === "object" && metadataRaw !== null) {
-    meta = metadataRaw;
+  const meta = parseRawMetadata(metadataRaw);
+  const studioForm = meta.studio?.formData && typeof meta.studio.formData === "object" ? meta.studio.formData : null;
+
+  if (studioForm) {
+    return {
+      fullName: studioForm.fullName || meta.full_name || fallbackUser.name || "Ứng viên",
+      email: studioForm.email || meta.email || fallbackUser.email || "",
+      phone: studioForm.phone || meta.phone || fallbackUser.phone || "",
+      title: studioForm.title || meta.title || fallbackUser.title || "Chuyên viên",
+      location: studioForm.location || meta.location || fallbackUser.location || "Việt Nam",
+      summary: studioForm.summary || meta.summary || fallbackUser.bio || "",
+      avatar: studioForm.avatar || undefined,
+      website: studioForm.website || undefined,
+      skills: Array.isArray(studioForm.skills) ? studioForm.skills.map(String).filter(Boolean) : [],
+      experience: Array.isArray(studioForm.experience) ? studioForm.experience : [],
+      education: Array.isArray(studioForm.education) ? studioForm.education : [],
+      certifications: Array.isArray(studioForm.certifications) ? studioForm.certifications.map(String).filter(Boolean) : [],
+      languages: Array.isArray(studioForm.languages) && studioForm.languages.length > 0 ? studioForm.languages : ["Tiếng Việt"],
+      projects: Array.isArray(studioForm.projects) ? studioForm.projects : [],
+    };
   }
 
   // Skills & Programming Languages
@@ -301,6 +339,48 @@ function parseCvMetadataToExtractedData(
     certifications: mappedCerts,
     languages: mappedLangs.length > 0 ? mappedLangs : ["Tiếng Việt"],
     projects: mappedProjects,
+  };
+}
+
+function mapBackendCvToFrontend(
+  item: BackendCvDto,
+  fallbackUser: CandidateUser,
+  token: string | null,
+  localPdfUrl?: string,
+  localFileSize?: number
+): CV {
+  const meta = parseRawMetadata(item.metadata);
+  const studioMeta = meta.studio && typeof meta.studio === "object" ? meta.studio : undefined;
+  const cvFileName = item.originalFilename || item.fileName || "Bản CV.pdf";
+  const fileUrl = item.fileUrl || `/api/v1/candidates/me/cvs/${item.id}/file`;
+  const pdfUrl = localPdfUrl || `${API_BASE_URL}${fileUrl}${token ? `?token=${encodeURIComponent(token)}` : ""}`;
+  const rawBytes =
+    typeof item.fileSize === "number"
+      ? item.fileSize
+      : typeof meta.file_size === "number"
+      ? meta.file_size
+      : localFileSize;
+  const extracted = parseCvMetadataToExtractedData(meta, fallbackUser);
+
+  return {
+    id: item.id,
+    candidateId: item.candidateId,
+    title:
+      (typeof studioMeta?.cvTitle === "string" && studioMeta.cvTitle.trim()) ||
+      (typeof meta.cv_title === "string" && meta.cv_title.trim()) ||
+      cvFileName.replace(/\.pdf$/i, "").replace(/_/g, " "),
+    fileName: cvFileName,
+    fileSize: formatCvFileSize(rawBytes),
+    uploadedAt: item.updatedAt || item.createdAt,
+    isPrimary: item.status === "ACTIVE" || Boolean(item.isPrimary),
+    pdfUrl,
+    templateId: typeof studioMeta?.templateId === "string" ? studioMeta.templateId : undefined,
+    accentColor: typeof studioMeta?.accentColor === "string" ? studioMeta.accentColor : undefined,
+    version: item.version || 1,
+    status: item.status,
+    aiProcessingStatus: item.aiProcessingStatus,
+    source: studioMeta?.templateId ? "builder" : "upload",
+    extractedData: extracted,
   };
 }
 
@@ -1037,7 +1117,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     })),
 
   // Real Backend CV Operations with Local PDF Viewer support
-  uploadCvFile: async (file: File) => {
+  uploadCvFile: async (file: File, metadata?: Record<string, unknown>) => {
     let localPdfUrl: string | undefined;
     try {
       localPdfUrl = URL.createObjectURL(file);
@@ -1046,25 +1126,9 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
 
     try {
-      const backendCv = await uploadCvApi(file);
-      const cvFileName = backendCv.originalFilename || backendCv.fileName || file.name || "CV.pdf";
+      const backendCv = await uploadCvApi(file, metadata);
       const token = getStoredAccessToken();
-      const fileUrl = backendCv.fileUrl || `/api/v1/candidates/me/cvs/${backendCv.id}/file`;
-      const fullPdfUrl = localPdfUrl || `${API_BASE_URL}${fileUrl}${token ? `?token=${encodeURIComponent(token)}` : ""}`;
-      const extracted = parseCvMetadataToExtractedData(backendCv.metadata, get().candidate);
-
-      const newCv: CV = {
-        id: backendCv.id,
-        candidateId: backendCv.candidateId,
-        title: cvFileName.replace(/\.pdf$/i, "").replace(/_/g, " "),
-        fileName: cvFileName,
-        fileSize: backendCv.fileSize ? `${(backendCv.fileSize / (1024 * 1024)).toFixed(1)} MB` : `${(file.size / (1024 * 1024)).toFixed(1)} MB`,
-        uploadedAt: backendCv.createdAt,
-        isPrimary: backendCv.status === "ACTIVE" || Boolean(backendCv.isPrimary),
-        pdfUrl: fullPdfUrl,
-        source: "upload",
-        extractedData: extracted,
-      };
+      const newCv = mapBackendCvToFrontend(backendCv, get().candidate, token, localPdfUrl, file.size);
 
       set((state) => ({
         cvs: [newCv, ...state.cvs],
@@ -1080,6 +1144,53 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
+  updateCvFile: async (id: string, file: File, metadata?: Record<string, unknown>) => {
+    let localPdfUrl: string | undefined;
+    try {
+      localPdfUrl = URL.createObjectURL(file);
+    } catch {
+      // ignore
+    }
+
+    try {
+      const backendCv = await updateCvApi(id, file, metadata);
+      const token = getStoredAccessToken();
+      const updatedCv = mapBackendCvToFrontend(backendCv, get().candidate, token, localPdfUrl, file.size);
+
+      set((state) => ({
+        cvs: state.cvs.map((c) => (c.id === id ? updatedCv : c)),
+        backendConnected: true,
+      }));
+      return { success: true, cv: updatedCv };
+    } catch (err: any) {
+      console.error("CV update failed:", err);
+      return {
+        success: false,
+        error: err?.message || "Không thể cập nhật CV lên hệ thống. Vui lòng thử lại sau.",
+      };
+    }
+  },
+
+  renameCvBackend: async (id: string, title: string) => {
+    try {
+      const backendCv = await renameCvApi(id, title);
+      const token = getStoredAccessToken();
+      const existing = get().cvs.find((c) => c.id === id);
+      const renamedCv = mapBackendCvToFrontend(backendCv, get().candidate, token, existing?.pdfUrl);
+
+      set((state) => ({
+        cvs: state.cvs.map((c) => (c.id === id ? renamedCv : c)),
+      }));
+      return { success: true, cv: renamedCv };
+    } catch (err: any) {
+      console.error("CV rename failed:", err);
+      return {
+        success: false,
+        error: err?.message || "Không thể đổi tên CV lúc này.",
+      };
+    }
+  },
+
   fetchBackendCvs: async () => {
     try {
       const backendList = await listCvsApi();
@@ -1090,26 +1201,10 @@ export const useAppStore = create<AppState>((set, get) => ({
         }
 
         const token = getStoredAccessToken();
-
-        const mappedList: CV[] = backendList.map((item) => {
-          const fileName = item.originalFilename || item.fileName || "Bản CV.pdf";
-          const fileUrl = item.fileUrl || `/api/v1/candidates/me/cvs/${item.id}/file`;
-          const pdfUrl = `${API_BASE_URL}${fileUrl}${token ? `?token=${encodeURIComponent(token)}` : ""}`;
-          const extracted = parseCvMetadataToExtractedData(item.metadata, get().candidate);
-
-          return {
-            id: item.id,
-            candidateId: item.candidateId,
-            title: fileName.replace(/\.pdf$/i, "").replace(/_/g, " "),
-            fileName: fileName,
-            fileSize: item.fileSize ? `${(item.fileSize / (1024 * 1024)).toFixed(1)} MB` : "1.2 MB",
-            uploadedAt: item.createdAt,
-            isPrimary: item.status === "ACTIVE" || item.isPrimary === true,
-            pdfUrl: pdfUrl,
-            source: "upload",
-            extractedData: extracted,
-          };
-        });
+        const fallbackCand = get().candidate;
+        const mappedList: CV[] = backendList.map((item) =>
+          mapBackendCvToFrontend(item, fallbackCand, token)
+        );
 
         const primary = mappedList.find((c) => c.isPrimary) || mappedList[0];
         const currentCand = get().candidate;

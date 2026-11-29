@@ -114,6 +114,7 @@ function ITModernTemplate({
             <img
               src={data.avatar}
               alt={data.fullName}
+              crossOrigin="anonymous"
               className={`${isCardPreview ? "w-12 h-12" : "w-20 h-20"} rounded-full object-cover border-2 border-white/80 shadow-md shrink-0`}
             />
           ) : (
@@ -476,6 +477,7 @@ function CreativeTemplate({
               <img
                 src={data.avatar}
                 alt={data.fullName}
+                crossOrigin="anonymous"
                 className={`${
                   isCardPreview ? "w-12 h-12 rounded-xl" : "w-18 h-18 rounded-2xl"
                 } object-cover border-2 shadow-xs shrink-0`}
@@ -831,6 +833,7 @@ function SimpleDungTemplate({
         <img
           src={avatarUrl}
           alt={data.fullName || "Nguyễn Hoàng Nam"}
+          crossOrigin="anonymous"
           className={`${
             isCardPreview ? "w-16 h-20" : "w-28 h-36"
           } object-cover rounded-xl border-2 shadow-md shrink-0`}
@@ -1109,6 +1112,7 @@ function SimpleTrangTemplate({
           <img
             src={avatarUrl}
             alt={data.fullName || "Nguyễn Minh Trang"}
+            crossOrigin="anonymous"
             className={`${
               isCardPreview ? "w-16 h-16 border-2" : "w-28 h-28 border-4"
             } rounded-full object-cover shadow-md shrink-0`}
@@ -1463,6 +1467,7 @@ function ProfessionalNhuTemplate({
           <img
             src={avatarUrl}
             alt={data.fullName || "Nguyễn Quỳnh Như"}
+            crossOrigin="anonymous"
             className={`${
               isCardPreview ? "w-16 h-20" : "w-28 h-36"
             } object-cover rounded-xl border-2 shadow-md`}
@@ -1659,6 +1664,7 @@ function NovoresumeCompactTemplate({
             <img
               src={data.avatar}
               alt={data.fullName}
+              crossOrigin="anonymous"
               className={`rounded-lg object-cover border-2 shrink-0 ${isCardPreview ? "w-11 h-11" : "w-16 h-16"}`}
               style={{ borderColor: barColor }}
             />
@@ -1796,6 +1802,7 @@ function ZetyCascadeTemplate({
               <img
                 src={data.avatar}
                 alt={data.fullName}
+                crossOrigin="anonymous"
                 className={`rounded-full object-cover border-2 border-white/60 shadow-xs ${isCardPreview ? "w-12 h-12" : "w-20 h-20"}`}
               />
             </div>
@@ -1917,6 +1924,7 @@ function VietnamWorksSeniorTemplate({
             <img
               src={data.avatar}
               alt={data.fullName}
+              crossOrigin="anonymous"
               className={`rounded-lg object-cover border-2 border-white/50 shrink-0 ${isCardPreview ? "w-11 h-11" : "w-16 h-16"}`}
             />
           )}
@@ -1988,6 +1996,7 @@ function CakeResumeProductTemplate({
           <img
             src={data.avatar}
             alt={data.fullName}
+            crossOrigin="anonymous"
             className={`rounded-full object-cover border-2 shrink-0 ${isCardPreview ? "w-11 h-11" : "w-16 h-16"}`}
             style={{ borderColor: barColor }}
           />
@@ -2138,6 +2147,7 @@ function TopCVDynamicTemplate({
           <img
             src={data.avatar}
             alt={data.fullName}
+            crossOrigin="anonymous"
             className={`rounded-full object-cover border-2 shrink-0 ${isCardPreview ? "w-12 h-12" : "w-16 h-16"}`}
             style={{ borderColor: barColor }}
           />
