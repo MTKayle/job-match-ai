@@ -1240,6 +1240,26 @@ function ProfileContent() {
                   </p>
                 </div>
 
+                {currentRole === "recruiter" && (
+                  <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-50 via-teal-50/70 to-white border border-emerald-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-bold text-emerald-950">
+                        Quản lý Thương hiệu & Doanh nghiệp Tuyển dụng
+                      </p>
+                      <p className="text-[11px] text-emerald-800/80 mt-0.5">
+                        Bạn có thể chỉnh sửa đầy đủ tên công ty, website và mô tả doanh nghiệp tại trang Hồ sơ Doanh nghiệp.
+                      </p>
+                    </div>
+                    <Link
+                      href="/recruiter/company"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#009951] hover:bg-[#008043] text-white text-xs font-bold rounded-xl shadow-xs transition shrink-0"
+                    >
+                      <Building2 className="w-3.5 h-3.5" />
+                      <span>Mở Hồ sơ Công ty</span>
+                    </Link>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {/* Full Name */}
                   <div>
@@ -1253,7 +1273,7 @@ function ProfileContent() {
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         placeholder="Nguyễn Văn A"
-                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-zinc-200 text-xs sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-zinc-900/10 focus:border-zinc-900"
+                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-zinc-200 text-xs sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#009951]/20 focus:border-[#009951]"
                         required
                       />
                     </div>
@@ -1262,7 +1282,10 @@ function ProfileContent() {
                   {/* Title */}
                   <div>
                     <label className="block text-xs font-bold text-zinc-700 mb-1.5">
-                      Chức danh chuyên môn / Vị trí mục tiêu <span className="text-red-500">*</span>
+                      {currentRole === "recruiter"
+                        ? "Chức danh tuyển dụng"
+                        : "Chức danh chuyên môn / Vị trí mục tiêu"}{" "}
+                      <span className="text-red-500">*</span>
                     </label>
                     <SmartAutocompleteInput
                       value={title}
@@ -1271,10 +1294,49 @@ function ProfileContent() {
                       required
                       wrapperClassName="relative w-full"
                       leftIcon={<Briefcase className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none z-10" />}
-                      placeholder="VD: Kỹ sư Phần mềm (React / Next.js / AI)"
-                      className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-zinc-200 text-xs sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-zinc-900/10 focus:border-zinc-900"
+                      placeholder={
+                        currentRole === "recruiter"
+                          ? "VD: Talent Acquisition Manager"
+                          : "VD: Kỹ sư Phần mềm (React / Next.js / AI)"
+                      }
+                      className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-zinc-200 text-xs sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#009951]/20 focus:border-[#009951]"
                     />
                   </div>
+
+                  {currentRole === "recruiter" && (
+                    <>
+                      <div>
+                        <label className="block text-xs font-bold text-zinc-700 mb-1.5">
+                          Tên doanh nghiệp
+                        </label>
+                        <div className="relative">
+                          <Building2 className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                          <input
+                            type="text"
+                            value={companyName}
+                            onChange={(e) => setCompanyName(e.target.value)}
+                            placeholder="VD: Công ty Công nghệ JobMatch"
+                            className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-zinc-200 text-xs sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#009951]/20 focus:border-[#009951]"
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-zinc-700 mb-1.5">
+                          Website công ty
+                        </label>
+                        <div className="relative">
+                          <Globe className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                          <input
+                            type="text"
+                            value={companyWebsite}
+                            onChange={(e) => setCompanyWebsite(e.target.value)}
+                            placeholder="https://company.com.vn"
+                            className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-zinc-200 text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#009951]/20 focus:border-[#009951]"
+                          />
+                        </div>
+                      </div>
+                    </>
+                  )}
 
                   {/* Email */}
                   <div>

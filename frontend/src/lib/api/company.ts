@@ -45,3 +45,17 @@ export async function createCompanyApi(data: BackendCompanyRequest): Promise<Bac
     body: JSON.stringify(data),
   });
 }
+
+/**
+ * Recruiter: Update linked company details
+ */
+export async function updateCompanyApi(
+  id: string,
+  data: BackendCompanyRequest
+): Promise<BackendCompanyResponse> {
+  return apiClient<BackendCompanyResponse>(`/api/v1/companies/${id}`, {
+    method: "PUT",
+    requiresAuth: true,
+    body: JSON.stringify(data),
+  });
+}

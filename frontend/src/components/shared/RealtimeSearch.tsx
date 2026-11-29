@@ -455,7 +455,7 @@ export function RealtimeSearchDropdownContent({
           <button
             type="button"
             onClick={() => onViewAll(query)}
-            className="w-full py-2.5 px-4 bg-gradient-to-r from-zinc-900 to-black hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-bold rounded-xl transition shadow-xs flex items-center justify-center gap-2 cursor-pointer group"
+            className="w-full py-2.5 px-4 bg-[#009951] hover:bg-[#008043] text-white text-xs font-bold rounded-xl transition shadow-xs flex items-center justify-center gap-2 cursor-pointer group"
           >
             <span>
               {isVi ? `Xem tất cả kết quả việc làm cho "${query}"` : `View all results for "${query}"`}
@@ -649,11 +649,21 @@ export function RealtimeSearch({ className = "", isMobile = false, onSelect }: R
     const term = (keyword !== undefined ? keyword : query).trim();
     setIsOpen(false);
     if (onSelect) onSelect();
+    if (currentRole === "recruiter") {
+      router.push(term ? `/recruiter/applicants?q=${encodeURIComponent(term)}` : "/recruiter/applicants");
+      return;
+    }
     if (term) {
       router.push(`/jobs?query=${encodeURIComponent(term)}`);
     } else {
       router.push("/jobs");
     }
+  };
+
+  const navigateRecruiterRoute = (href: string) => {
+    setIsOpen(false);
+    if (onSelect) onSelect();
+    router.push(href);
   };
 
   const handleSelectJob = (jobId: string, jobTitle: string) => {
@@ -728,25 +738,97 @@ export function RealtimeSearch({ className = "", isMobile = false, onSelect }: R
         )}
       </div>
 
-      {/* Real-time Autocomplete Dropdown (With Rich Images) */}
+      {/* Real-time Autocomplete Dropdown (Role-aware: Recruiter Command vs Candidate Discovery) */}
       {isOpen && (
         <div
           className={`absolute left-0 top-full mt-2 bg-white rounded-2xl shadow-2xl border border-slate-200/90 py-1 z-50 overflow-hidden animate-in fade-in zoom-in-95 duration-150 ${
             isMobile ? "w-full" : "w-80 sm:w-96 md:w-[460px] lg:w-[490px] max-w-[calc(100vw-32px)]"
           }`}
         >
-          <RealtimeSearchDropdownContent
-            query={query}
-            onSelectJob={handleSelectJob}
-            onSelectKeyword={(kw) => {
-              setQuery(kw);
-              handleSearchSubmit(kw);
-            }}
-            onSelectCompany={handleSelectCompany}
-            onSelectCategory={handleSelectCategory}
-            onViewAll={(term) => handleSearchSubmit(term)}
-            isVi={isVi}
-          />
+          {currentRole === "recruiter" ? (
+            <div className="p-3.5 space-y-3.5 text-xs text-slate-700">
+              {query.trim() ? (
+                <div className="space-y-2">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    {isVi ? "Tìm nhanh trong Recruiter Workspace" : "Search Recruiter Workspace"}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => navigateRecruiterRoute(`/recruiter/applicants?q=${encodeURIComponent(query.trim())}`)}
+                    className="w-full p-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 flex items-center justify-between text-left transition cursor-pointer"
+                  >
+                    <span className="font-bold text-emerald-950">
+                      {isVi ? `Tìm ứng viên / kỹ năng "${query.trim()}"` : `Search applicants "${query.trim()}"`}
+                    </span>
+                    <ArrowRight className="w-4 h-4 text-[#009951]" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigateRecruiterRoute(`/recruiter/jobs?q=${encodeURIComponent(query.trim())}`)}
+                    className="w-full p-2.5 rounded-xl bg-slate-50 hover:bg-emerald-50/60 border border-slate-200 flex items-center justify-between text-left transition cursor-pointer"
+                  >
+                    <span className="font-semibold text-slate-800">
+                      {isVi ? `Tìm trong tin tuyển dụng "${query.trim()}"` : `Search jobs "${query.trim()}"`}
+                    </span>
+                    <ArrowRight className="w-4 h-4 text-slate-500" />
+                  </button>
+                </div>
+              ) : null}
+
+              <div className="space-y-2">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  {isVi ? "Lọc ứng viên nhanh theo kỹ năng" : "Quick Skill Filters"}
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {["React", "Next.js", "TypeScript", "Java", "Spring Boot", "Python", "Docker"].map((sk) => (
+                    <button
+                      key={sk}
+                      type="button"
+                      onClick={() => {
+                        setQuery(sk);
+                        navigateRecruiterRoute(`/recruiter/applicants?q=${encodeURIComponent(sk)}`);
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-[#00875a] font-semibold transition cursor-pointer"
+                    >
+                      #{sk}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="pt-2.5 border-t border-slate-100 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => navigateRecruiterRoute("/recruiter/jobs/new")}
+                  className="p-2.5 rounded-xl bg-[#009951] hover:bg-[#008043] text-white font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>{isVi ? "Đăng tin mới AI" : "AI Job Composer"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigateRecruiterRoute("/recruiter/company")}
+                  className="p-2.5 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-800 hover:text-[#00875a] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                >
+                  <Building2 className="w-3.5 h-3.5" />
+                  <span>{isVi ? "Hồ sơ Công ty" : "Company Profile"}</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <RealtimeSearchDropdownContent
+              query={query}
+              onSelectJob={handleSelectJob}
+              onSelectKeyword={(kw) => {
+                setQuery(kw);
+                handleSearchSubmit(kw);
+              }}
+              onSelectCompany={handleSelectCompany}
+              onSelectCategory={handleSelectCategory}
+              onViewAll={(term) => handleSearchSubmit(term)}
+              isVi={isVi}
+            />
+          )}
         </div>
       )}
     </div>
