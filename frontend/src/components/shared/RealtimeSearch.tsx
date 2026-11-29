@@ -680,7 +680,7 @@ export function RealtimeSearch({ className = "", isMobile = false, onSelect }: R
     <div ref={containerRef} className={`relative ${className}`}>
       {/* Search Input Box */}
       <div className="relative w-full flex items-center">
-        <Search className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
+        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none" />
         <input
           ref={inputRef}
           type="text"
@@ -699,16 +699,16 @@ export function RealtimeSearch({ className = "", isMobile = false, onSelect }: R
           placeholder={
             isVi
               ? currentRole === "recruiter"
-                ? "Tìm ứng viên, kỹ năng cần tuyển..."
-                : "Tìm việc theo chức danh, kỹ năng..."
+                ? "Tìm ứng viên, kỹ năng..."
+                : "Tìm việc, kỹ năng..."
               : currentRole === "recruiter"
-              ? "Search candidates, skills..."
-              : "Search jobs by title, skills..."
+              ? "Search talent, skills..."
+              : "Search jobs, skills..."
           }
-          className={`w-full pl-9 pr-8 py-2 bg-white text-xs sm:text-sm text-slate-900 placeholder-slate-400 rounded-xl border transition-all duration-200 shadow-2xs ${
+          className={`w-full pl-8 pr-7 py-1.5 bg-zinc-50/70 text-xs text-slate-900 placeholder-slate-400 rounded-xl border transition-all duration-200 focus:bg-white ${
             isOpen
               ? "border-emerald-600 ring-2 ring-emerald-600/20 bg-white"
-              : "border-slate-200 hover:border-slate-300"
+              : "border-slate-200/90 hover:border-slate-300"
           }`}
         />
 

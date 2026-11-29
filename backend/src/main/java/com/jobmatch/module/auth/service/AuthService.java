@@ -89,6 +89,13 @@ public class AuthService {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new UnauthorizedException("Invalid email or password", "INVALID_CREDENTIALS"));
 
+        if (user.getPasswordHash() == null || user.getPasswordHash().isBlank()) {
+            throw new UnauthorizedException(
+                    "This account uses Google or GitHub sign-in. Please continue with your social provider.",
+                    "OAUTH_ONLY_ACCOUNT"
+            );
+        }
+
         if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
             throw new UnauthorizedException("Invalid email or password", "INVALID_CREDENTIALS");
         }
@@ -97,8 +104,13 @@ public class AuthService {
             throw new UnauthorizedException("Account is deactivated", "ACCOUNT_INACTIVE");
         }
 
+        return issueAuthResponseForUser(user);
+    }
+
+    @Transactional
+    public AuthResponse issueAuthResponseForUser(User user) {
         TokenResponse tokens = createTokenPair(user);
-        log.info("User logged in successfully: {}", user.getId());
+        log.info("Issued auth tokens for user: {}", user.getId());
 
         return AuthResponse.builder()
                 .tokens(tokens)

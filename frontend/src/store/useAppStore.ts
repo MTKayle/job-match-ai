@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { UserRole, CandidateUser, RecruiterUser, CV, InterviewSession, AppNotification } from "@/types";
-import { loginApi, registerApi, logoutApi, getMeApi } from "@/lib/api/auth";
+import { loginApi, registerApi, logoutApi, getMeApi, exchangeOAuthCodeApi } from "@/lib/api/auth";
 import { uploadCvApi, updateCvApi, renameCvApi, listCvsApi, deleteCvApi, activateCvApi, BackendCvDto } from "@/lib/api/candidate";
 import { getRecruiterProfileApi } from "@/lib/api/recruiter";
 import { getStoredAccessToken, clearStoredTokens, API_BASE_URL } from "@/lib/api-client";
@@ -36,6 +36,7 @@ interface AppState {
   logout: () => Promise<void>;
   initAuth: () => Promise<void>;
   loginWithApi: (email: string, password: string) => Promise<{ success: boolean; role?: UserRole; error?: string }>;
+  completeOAuthLogin: (code: string) => Promise<{ success: boolean; role?: UserRole; isNewUser?: boolean; error?: string }>;
   registerWithApi: (
     fullName: string,
     email: string,
@@ -875,6 +876,48 @@ export const useAppStore = create<AppState>((set, get) => ({
       return { success: true, role };
     } catch (err: any) {
       const msg = err.message || "Đăng nhập thất bại";
+      set({ isLoadingAuth: false, authError: msg });
+      return { success: false, error: msg };
+    }
+  },
+
+  completeOAuthLogin: async (code) => {
+    try {
+      set({ isLoadingAuth: true, authError: null });
+      const res = await exchangeOAuthCodeApi(code);
+      const roleLower = res.user.role.toLowerCase();
+      const role: UserRole = roleLower === "admin" ? "admin" : roleLower === "recruiter" ? "recruiter" : "candidate";
+
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem("jobmatch_user_role", role);
+          if (res.avatarUrl && role === "candidate") {
+            const raw = localStorage.getItem(`jobmatch_cand_${res.user.id}`);
+            const parsed = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+            if (!parsed.avatar) {
+              localStorage.setItem(
+                `jobmatch_cand_${res.user.id}`,
+                JSON.stringify({ ...parsed, avatar: res.avatarUrl })
+              );
+            }
+          }
+        } catch {}
+      }
+
+      await get().initAuth();
+
+      if (res.avatarUrl && role === "recruiter") {
+        set((state) => ({
+          recruiter: {
+            ...state.recruiter,
+            avatar: state.recruiter.avatar || res.avatarUrl || "",
+          },
+        }));
+      }
+
+      return { success: true, role, isNewUser: res.isNewUser };
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Đăng nhập OAuth thất bại";
       set({ isLoadingAuth: false, authError: msg });
       return { success: false, error: msg };
     }

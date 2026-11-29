@@ -42,17 +42,19 @@ import {
 const TEMPLATE_LABEL_MAP: Record<string, string> = {
   "simple-dung": "Tiêu chuẩn (Kinh doanh)",
   "simple-trang": "Tiêu chuẩn (Ít KN)",
-  "simple-nhu": "Đơn giản (Quản lý)",
-  "it-tech-modern": "IT & Tech Hiện đại",
-  "harvard-classic": "Harvard Cổ điển",
-  "creative-minimalist": "Minimalist Sáng tạo",
-  "swiss-grid": "Swiss Typography",
-  "exec-monolith": "Executive Lãnh đạo",
-  "silicon-valley": "Silicon Valley Tech",
+  "professional-nhu": "Chuyên nghiệp (Quản lý)",
+  "it-modern": "Hiện đại IT & Tech",
+  "executive": "Executive Cấp Cao",
+  "creative": "Sáng tạo Minimalist",
+  "harvard-ats": "Harvard Chuẩn ATS",
+  "novoresume-compact": "Novoresume Chuyên nghiệp",
+  "zety-cascade": "Zety Cascade 2 Cột",
+  "vietnamworks-senior": "Senior Quản lý",
+  "cakeresume-product": "Product & Tech",
   "canva-editorial": "Editorial Sáng tạo",
-  "topcv-dynamic": "Năng động (Gen Z)",
-  "stanford-classic": "Stanford Ivy",
-  "enhancv-highlight": "Enhancv Điểm nhấn",
+  "topcv-dynamic": "Năng động (Fresher)",
+  "stanford-classic": "Stanford Ivy League",
+  "enhancv-impact": "Enhancv Điểm nhấn",
 };
 
 type CvFilterType = "all" | "builder" | "upload" | "archived";
@@ -504,7 +506,7 @@ function CVManagementContent() {
                   <p className="text-xs font-bold text-slate-900 group-hover:text-black transition">
                     Tạo CV mới trực tuyến
                   </p>
-                  <p className="text-[10.5px] text-slate-500">14 Mẫu chuẩn Doanh nghiệp &amp; ATS</p>
+                  <p className="text-[10.5px] text-slate-500">15 Mẫu chuẩn Doanh nghiệp &amp; ATS</p>
                 </div>
               </div>
               <span className="text-[10px] font-bold text-zinc-900 bg-white border border-zinc-300 px-2.5 py-1 rounded-lg shrink-0 flex items-center gap-1 group-hover:bg-zinc-900 group-hover:text-white transition">

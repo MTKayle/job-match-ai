@@ -1,4 +1,11 @@
-import { apiClient, saveTokens, saveRoleTokens, clearStoredTokens, getStoredRefreshToken } from "@/lib/api-client";
+import {
+  API_BASE_URL,
+  apiClient,
+  saveTokens,
+  saveRoleTokens,
+  clearStoredTokens,
+  getStoredRefreshToken,
+} from "@/lib/api-client";
 
 export interface BackendUser {
   id: string;
@@ -104,4 +111,56 @@ export async function getMeApi(): Promise<BackendUser> {
     method: "GET",
     requiresAuth: true,
   });
+}
+
+export type OAuthProvider = "google" | "github";
+
+export interface OAuthProvidersStatus {
+  google: boolean;
+  github: boolean;
+}
+
+export interface OAuthExchangeResponse extends AuthResponse {
+  isNewUser: boolean;
+  avatarUrl?: string | null;
+}
+
+/**
+ * Fetch which OAuth providers have client credentials configured on the backend
+ */
+export async function getOAuthProvidersApi(): Promise<OAuthProvidersStatus> {
+  return apiClient<OAuthProvidersStatus>("/api/v1/auth/oauth/providers", {
+    method: "GET",
+    requiresAuth: false,
+  });
+}
+
+/**
+ * Build the backend authorization redirect URL for Google or GitHub OAuth
+ */
+export function getOAuthAuthorizeUrl(
+  provider: OAuthProvider,
+  role: "CANDIDATE" | "RECRUITER" = "CANDIDATE"
+): string {
+  const params = new URLSearchParams({ role });
+  return `${API_BASE_URL}/api/v1/auth/oauth/${provider}/authorize?${params.toString()}`;
+}
+
+/**
+ * Exchange single-use OAuth callback code for JWT tokens & user info
+ */
+export async function exchangeOAuthCodeApi(code: string): Promise<OAuthExchangeResponse> {
+  const data = await apiClient<OAuthExchangeResponse>("/api/v1/auth/oauth/exchange", {
+    method: "POST",
+    requiresAuth: false,
+    body: JSON.stringify({ code }),
+  });
+
+  if (data?.tokens?.accessToken) {
+    const roleLower = data.user?.role?.toLowerCase();
+    const roleKey = roleLower === "admin" ? "admin" : roleLower === "recruiter" ? "recruiter" : "candidate";
+    saveRoleTokens(roleKey, data.tokens.accessToken, data.tokens.refreshToken);
+    saveTokens(data.tokens.accessToken, data.tokens.refreshToken);
+  }
+  return data;
 }

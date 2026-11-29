@@ -1865,41 +1865,38 @@ function CVBuilderContent() {
         <div className="flex flex-col w-full h-[calc(100vh-64px)] overflow-hidden bg-slate-100/70">
           {/* Top Fixed Action Bar */}
           <header className="shrink-0 bg-white border-b border-slate-200/90 shadow-2xs px-4 sm:px-6 py-2.5 z-30 no-print cv-studio-topbar">
-            <div className="max-w-[1720px] mx-auto flex flex-col md:flex-row items-center justify-between gap-3">
+            <div className="max-w-[1720px] mx-auto flex flex-col lg:flex-row items-center justify-between gap-2">
               {/* Left: Back to Gallery + Title */}
-              <div className="flex items-center gap-3 w-full md:w-auto">
+              <div className="flex items-center gap-2.5 w-full lg:w-auto min-w-0">
                 <button
                   type="button"
                   onClick={() => setViewMode("gallery")}
-                  className="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer flex items-center gap-1 text-xs font-semibold shrink-0"
+                  className="p-1.5 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer flex items-center gap-1 text-xs font-semibold shrink-0 whitespace-nowrap"
                   title="Quay lại Kho Mẫu"
                 >
                   <ArrowLeft className="w-4 h-4" />
                   <span className="hidden sm:inline">Kho Mẫu</span>
                 </button>
 
-                <div className="h-4 w-px bg-slate-200 hidden sm:block" />
+                <div className="h-4 w-px bg-slate-200 hidden sm:block shrink-0" />
 
-                <div className="flex items-center gap-2 flex-1">
+                <div className="flex items-center gap-2 flex-1 min-w-0">
                   <input
                     type="text"
                     value={cvTitle}
                     onChange={(e) => setCvTitle(e.target.value)}
                     aria-label="Tên CV"
-                    className="font-bold text-zinc-900 text-sm bg-zinc-50 hover:bg-zinc-100 focus:bg-white px-2.5 py-1 rounded-lg border border-zinc-200 focus:border-zinc-900 focus:outline-none transition w-full sm:w-64 md:w-80"
+                    className="font-bold text-zinc-900 text-xs sm:text-sm bg-zinc-50 hover:bg-zinc-100 focus:bg-white px-2.5 py-1 rounded-lg border border-zinc-200 focus:border-zinc-900 focus:outline-none transition w-full sm:w-52 lg:w-60"
                     placeholder="Đặt tên phân biệt cho CV..."
                   />
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-900 border border-zinc-200 shrink-0 hidden lg:inline">
-                    {TEMPLATE_OPTIONS.find((t) => t.id === selectedTemplate)?.styleTitle || TEMPLATE_OPTIONS.find((t) => t.id === selectedTemplate)?.name}
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 shrink-0 hidden md:inline">
+                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 shrink-0 whitespace-nowrap hidden xl:inline-flex">
                     <Sparkles className="w-3 h-3 text-emerald-600" /> {editingCvId ? "Đang sửa CV" : "Studio Editor"}
                   </span>
                 </div>
               </div>
 
               {/* Right: Template switch, Colors, Demo autofill, Save & Export */}
-              <div className="flex items-center gap-2 w-full md:w-auto justify-end flex-wrap">
+              <div className="flex items-center gap-1.5 w-full lg:w-auto justify-end flex-wrap shrink-0">
                 {/* Template quick switcher */}
                 <div className="relative">
                   <select
@@ -2085,7 +2082,7 @@ function CVBuilderContent() {
                       key={tab.id}
                       type="button"
                       onClick={() => setActiveTab(tab.id as any)}
-                      className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold transition whitespace-nowrap cursor-pointer ${
+                      className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition whitespace-nowrap cursor-pointer ${
                         isActive
                           ? "bg-white text-zinc-950 shadow-xs border border-zinc-200"
                           : "text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100"

@@ -295,13 +295,20 @@ export async function generateVisualCvPdfFile(
 
   try {
     const { domToCanvas } = await import("modern-screenshot");
+    const captureW = Math.max(element.scrollWidth, element.offsetWidth, 820);
+    const captureH = Math.max(element.scrollHeight, element.offsetHeight);
     const canvas = await domToCanvas(element, {
+      width: captureW,
+      height: captureH,
       scale: 2,
       backgroundColor: "#ffffff",
       style: {
         transform: "none",
         margin: "0",
         boxShadow: "none",
+        width: `${captureW}px`,
+        height: `${captureH}px`,
+        overflow: "visible",
       },
     });
 
