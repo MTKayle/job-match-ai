@@ -24,6 +24,11 @@ public interface ApplicationRepository extends JpaRepository<Application, UUID> 
 
     long countByJobId(UUID jobId);
 
+    long countByStatus(com.jobmatch.module.application.entity.ApplicationStatus status);
+
+    @Query("SELECT COUNT(a) FROM Application a WHERE a.job.company.id = :companyId")
+    long countByJobCompanyId(@Param("companyId") UUID companyId);
+
     @Query("SELECT a FROM Application a WHERE a.job.company.id = :companyId ORDER BY a.createdAt DESC")
     Page<Application> findByCompanyId(@Param("companyId") UUID companyId, Pageable pageable);
 

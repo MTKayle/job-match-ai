@@ -248,3 +248,237 @@ export function generateCvPdfFile(cvTitle: string, data: CV["extractedData"]): F
 
   return new File([bytes], `${safeSlug}.pdf`, { type: "application/pdf" });
 }
+
+function buildSearchableTextLines(cvTitle: string, data: CV["extractedData"]): string[] {
+  const rawParts: string[] = [
+    cvTitle || "",
+    data.fullName || "",
+    data.title || "",
+    [data.email, data.phone, data.location, data.website].filter(Boolean).join(" | "),
+    data.summary || "",
+    ...(data.skills || []),
+    ...(data.experience || []).flatMap((e) => [
+      `${e.role} - ${e.company} (${e.duration})`,
+      ...(Array.isArray(e.description) ? e.description : [String(e.description || "")]),
+    ]),
+    ...(data.education || []).map((ed) => `${ed.degree} - ${ed.institution} (${ed.year})`),
+    ...(data.projects || []).map((p) => `${p.name} ${p.technologies || p.tech || ""} ${p.description || ""}`),
+    ...(data.certifications || []),
+    ...(data.languages || []),
+  ];
+  return rawParts.flatMap((part) => wrapLines(part, 96)).slice(0, 120);
+}
+
+function dataUrlToBytes(dataUrl: string): Uint8Array {
+  const base64 = dataUrl.split(",")[1] || "";
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+/**
+ * Captures the rendered CV DOM node as a crisp visual A4 PDF (preserving Tailwind colors,
+ * multi-column layout, avatar, and Vietnamese diacritics) plus an invisible ATS text layer.
+ * Falls back cleanly to generateCvPdfFile if DOM capture fails.
+ */
+export async function generateVisualCvPdfFile(
+  cvTitle: string,
+  data: CV["extractedData"],
+  element: HTMLElement | null
+): Promise<File> {
+  if (!element || typeof window === "undefined") {
+    return generateCvPdfFile(cvTitle, data);
+  }
+
+  try {
+    const { domToCanvas } = await import("modern-screenshot");
+    const captureW = Math.max(element.scrollWidth, element.offsetWidth, 820);
+    const captureH = Math.max(element.scrollHeight, element.offsetHeight);
+    const canvas = await domToCanvas(element, {
+      width: captureW,
+      height: captureH,
+      scale: 2,
+      backgroundColor: "#ffffff",
+      style: {
+        transform: "none",
+        margin: "0",
+        boxShadow: "none",
+        width: `${captureW}px`,
+        height: `${captureH}px`,
+        overflow: "visible",
+      },
+    });
+
+    if (!canvas || canvas.width === 0 || canvas.height === 0) {
+      return generateCvPdfFile(cvTitle, data);
+    }
+
+    const pageWidthPt = 595;
+    const pageHeightPt = 842;
+    const idealSliceHeightPx = Math.floor(canvas.width * (pageHeightPt / pageWidthPt));
+
+    const pageSlices: Array<{ jpegBytes: Uint8Array; widthPx: number; heightPx: number; drawW: number; drawH: number }> = [];
+
+    // Fit within 1 page if overflow is tiny (<= 8%), otherwise slice cleanly across A4 pages
+    if (canvas.height <= Math.floor(idealSliceHeightPx * 1.08)) {
+      const jpegBytes = dataUrlToBytes(canvas.toDataURL("image/jpeg", 0.92));
+      const scaleToFit = Math.min(pageWidthPt / canvas.width, pageHeightPt / canvas.height);
+      pageSlices.push({
+        jpegBytes,
+        widthPx: canvas.width,
+        heightPx: canvas.height,
+        drawW: canvas.width * scaleToFit,
+        drawH: canvas.height * scaleToFit,
+      });
+    } else {
+      let y = 0;
+      while (y < canvas.height) {
+        const remaining = canvas.height - y;
+        if (y > 0 && remaining < 24) break;
+        const sliceH = Math.min(idealSliceHeightPx, remaining);
+        const sliceCanvas = document.createElement("canvas");
+        sliceCanvas.width = canvas.width;
+        sliceCanvas.height = sliceH;
+        const ctx = sliceCanvas.getContext("2d");
+        if (!ctx) break;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, sliceCanvas.width, sliceH);
+        ctx.drawImage(canvas, 0, y, canvas.width, sliceH, 0, 0, canvas.width, sliceH);
+        const jpegBytes = dataUrlToBytes(sliceCanvas.toDataURL("image/jpeg", 0.92));
+        pageSlices.push({
+          jpegBytes,
+          widthPx: canvas.width,
+          heightPx: sliceH,
+          drawW: pageWidthPt,
+          drawH: (sliceH / canvas.width) * pageWidthPt,
+        });
+        y += sliceH;
+      }
+    }
+
+    if (pageSlices.length === 0) {
+      return generateCvPdfFile(cvTitle, data);
+    }
+
+    const encoder = new TextEncoder();
+    const chunks: Uint8Array[] = [];
+    let byteOffset = 0;
+    const pushStr = (s: string) => {
+      const b = encoder.encode(s);
+      chunks.push(b);
+      byteOffset += b.length;
+    };
+    const pushBytes = (b: Uint8Array) => {
+      chunks.push(b);
+      byteOffset += b.length;
+    };
+
+    // Object numbering:
+    // 1: Catalog, 2: Pages, 3: Helvetica (/F1)
+    // Per page i: pageObj, contentObj, imageObj
+    const offsets: number[] = [0];
+    const pageObjIds: number[] = [];
+    const objTexts: Array<Uint8Array[]> = [];
+
+    // Placeholder IDs computed dynamically
+    let nextId = 4;
+    const pageDefs = pageSlices.map((slice, idx) => {
+      const pageId = nextId++;
+      const contentId = nextId++;
+      const imageId = nextId++;
+      pageObjIds.push(pageId);
+      return { idx, slice, pageId, contentId, imageId };
+    });
+
+    const totalObjs = nextId - 1;
+    const objChunks: Map<number, Uint8Array[]> = new Map();
+
+    objChunks.set(1, [encoder.encode("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n")]);
+    objChunks.set(
+      2,
+      [
+        encoder.encode(
+          `2 0 obj\n<< /Type /Pages /Kids [${pageObjIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${pageObjIds.length} >>\nendobj\n`
+        ),
+      ]
+    );
+    objChunks.set(
+      3,
+      [encoder.encode("3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n")]
+    );
+
+    const atsLines = buildSearchableTextLines(cvTitle, data);
+
+    for (const def of pageDefs) {
+      const { slice, pageId, contentId, imageId, idx } = def;
+      const offsetX = ((pageWidthPt - slice.drawW) / 2).toFixed(2);
+      const offsetY = (pageHeightPt - slice.drawH).toFixed(2);
+      let streamCmds = "";
+      if (idx === 0 && atsLines.length > 0) {
+        const textOps = atsLines
+          .map((line, lineIdx) => `BT /F1 1 Tf 3 Tr 1 0 0 1 18 ${Math.max(12, 820 - lineIdx * 6)} Tm (${escapePdfString(line)}) Tj ET`)
+          .join("\n");
+        streamCmds += textOps + "\n";
+      }
+      streamCmds += `q ${slice.drawW.toFixed(2)} 0 0 ${slice.drawH.toFixed(2)} ${offsetX} ${offsetY} cm /Im0 Do Q\n`;
+      const streamBytes = encoder.encode(streamCmds);
+
+      objChunks.set(pageId, [
+        encoder.encode(
+          `${pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidthPt} ${pageHeightPt}] /Resources << /Font << /F1 3 0 R >> /XObject << /Im0 ${imageId} 0 R >> >> /Contents ${contentId} 0 R >>\nendobj\n`
+        ),
+      ]);
+      objChunks.set(contentId, [
+        encoder.encode(`${contentId} 0 obj\n<< /Length ${streamBytes.length} >>\nstream\n`),
+        streamBytes,
+        encoder.encode("\nendstream\nendobj\n"),
+      ]);
+      objChunks.set(imageId, [
+        encoder.encode(
+          `${imageId} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${slice.widthPx} /Height ${slice.heightPx} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${slice.jpegBytes.length} >>\nstream\n`
+        ),
+        slice.jpegBytes,
+        encoder.encode("\nendstream\nendobj\n"),
+      ]);
+    }
+
+    void objTexts;
+    pushStr("%PDF-1.4\n");
+    for (let id = 1; id <= totalObjs; id++) {
+      offsets.push(byteOffset);
+      const parts = objChunks.get(id) || [];
+      for (const p of parts) {
+        pushBytes(p);
+      }
+    }
+
+    const xrefOffset = byteOffset;
+    pushStr(`xref\n0 ${totalObjs + 1}\n`);
+    pushStr("0000000000 65535 f \n");
+    for (let id = 1; id <= totalObjs; id++) {
+      pushStr(`${String(offsets[id]).padStart(10, "0")} 00000 n \n`);
+    }
+    pushStr(`trailer\n<< /Size ${totalObjs + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`);
+
+    const finalBytes = new Uint8Array(byteOffset);
+    let cursor = 0;
+    for (const c of chunks) {
+      finalBytes.set(c, cursor);
+      cursor += c.length;
+    }
+
+    const safeSlug =
+      toPdfSafeAscii(cvTitle || data.fullName || "JobMatch_CV")
+        .replace(/[^a-zA-Z0-9_-]+/g, "_")
+        .replace(/^_+|_+$/g, "")
+        .slice(0, 60) || "JobMatch_CV";
+
+    return new File([finalBytes], `${safeSlug}.pdf`, { type: "application/pdf" });
+  } catch (err) {
+    console.warn("Visual PDF capture failed, falling back to text PDF:", err);
+    return generateCvPdfFile(cvTitle, data);
+  }
+}

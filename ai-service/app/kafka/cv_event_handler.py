@@ -167,7 +167,14 @@ async def handle_cv_uploaded(payload: dict) -> None:  # type: ignore[type-arg]
                         SET ai_processing_status = 'COMPLETED',
                             file_hash = :file_hash,
                             text_hash = :text_hash,
-                            metadata = CAST(:metadata AS jsonb),
+                            metadata = (
+                                COALESCE(metadata, '{}'::jsonb)
+                                || (CAST(:metadata AS jsonb) - 'studio' - 'cv_title')
+                            ) || CASE
+                                WHEN COALESCE(metadata, '{}'::jsonb) ? 'studio'
+                                    THEN jsonb_build_object('studio', metadata->'studio')
+                                ELSE '{}'::jsonb
+                            END,
                             updated_at = :now
                         WHERE id = :cv_id
                         """
@@ -419,7 +426,14 @@ async def handle_cv_uploaded(payload: dict) -> None:  # type: ignore[type-arg]
                     SET ai_processing_status = 'COMPLETED',
                         file_hash = :file_hash,
                         text_hash = :text_hash,
-                        metadata = CAST(:metadata AS jsonb),
+                        metadata = (
+                            COALESCE(metadata, '{}'::jsonb)
+                            || (CAST(:metadata AS jsonb) - 'studio' - 'cv_title')
+                        ) || CASE
+                            WHEN COALESCE(metadata, '{}'::jsonb) ? 'studio'
+                                THEN jsonb_build_object('studio', metadata->'studio')
+                            ELSE '{}'::jsonb
+                        END,
                         updated_at = :now
                     WHERE id = :cv_id
                     """
@@ -562,7 +576,7 @@ async def _mark_cv_status(cv_id: UUID, status: str, error: str = "") -> None:
                     """
                     UPDATE cvs
                     SET ai_processing_status = :status,
-                        metadata = CAST(:metadata AS jsonb),
+                        metadata = COALESCE(metadata, '{}'::jsonb) || CAST(:metadata AS jsonb),
                         updated_at = :now
                     WHERE id = :cv_id
                     """

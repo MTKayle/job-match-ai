@@ -121,7 +121,7 @@ export function useInterviewSocket({
   const isCompletedRef = useRef(false);
   const fatalErrorRef = useRef<string | null>(null);
   const hasReceivedReadyRef = useRef(false);
-  const connectRef = useRef<() => void>(() => {});
+  const connectRef = useRef<() => void>(() => { });
   const activeResponseIdRef = useRef<string | null>(null);
 
   // Callbacks refs updated in useEffect to satisfy React 19 rules-of-hooks
@@ -194,7 +194,7 @@ export function useInterviewSocket({
         oldWs.onerror = null;
         oldWs.onclose = null;
         oldWs.close();
-      } catch {}
+      } catch { }
       socketRef.current = null;
     }
 
@@ -638,8 +638,8 @@ export function useInterviewSocket({
               (event.code === 4401
                 ? "Token không hợp lệ hoặc đã hết hạn."
                 : event.code === 4403
-                ? "Phiên phỏng vấn đã đóng hoặc bị từ chối."
-                : "Máy chủ phỏng vấn gặp sự cố khởi tạo. Vui lòng thử lại sau.")
+                  ? "Phiên phỏng vấn đã đóng hoặc bị từ chối."
+                  : "Máy chủ phỏng vấn gặp sự cố khởi tạo. Vui lòng thử lại sau.")
           );
           return;
         }
@@ -697,7 +697,7 @@ export function useInterviewSocket({
             ws.send(JSON.stringify({ type: "DISCONNECT" }));
           }
           ws.close();
-        } catch {}
+        } catch { }
       }
     };
   }, [enabled, sessionId, token, connect]);
@@ -795,7 +795,7 @@ export function useInterviewSocket({
         ws.onerror = null;
         ws.onclose = null;
         ws.close();
-      } catch {}
+      } catch { }
     }
     connectRef.current();
   }, []);
@@ -818,7 +818,7 @@ export function useInterviewSocket({
           ws.send(JSON.stringify({ type: "DISCONNECT" }));
         }
         ws.close();
-      } catch {}
+      } catch { }
     }
     setStatus("DISCONNECTED");
   }, []);

@@ -102,10 +102,21 @@ export function saveTokens(accessToken: string, refreshToken?: string) {
     localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
   }
 
-  // Also sync role-specific keys so role-aware requests (interviews, profile, etc.) use the refreshed token
-  const activeRole = (localStorage.getItem(ACTIVE_ROLE_KEY) as "candidate" | "recruiter") || "candidate";
-  const accessKey = activeRole === "recruiter" ? RECRUITER_ACCESS_TOKEN_KEY : CANDIDATE_ACCESS_TOKEN_KEY;
-  const refreshKey = activeRole === "recruiter" ? RECRUITER_REFRESH_TOKEN_KEY : CANDIDATE_REFRESH_TOKEN_KEY;
+  // Also sync role-specific keys so role-aware requests (admin, recruiter, candidate) use the refreshed token
+  const activeRole =
+    (localStorage.getItem(ACTIVE_ROLE_KEY) as "candidate" | "recruiter" | "admin") || "candidate";
+  const accessKey =
+    activeRole === "admin"
+      ? ADMIN_ACCESS_TOKEN_KEY
+      : activeRole === "recruiter"
+      ? RECRUITER_ACCESS_TOKEN_KEY
+      : CANDIDATE_ACCESS_TOKEN_KEY;
+  const refreshKey =
+    activeRole === "admin"
+      ? ADMIN_REFRESH_TOKEN_KEY
+      : activeRole === "recruiter"
+      ? RECRUITER_REFRESH_TOKEN_KEY
+      : CANDIDATE_REFRESH_TOKEN_KEY;
   localStorage.setItem(accessKey, accessToken);
   if (refreshToken) {
     localStorage.setItem(refreshKey, refreshToken);
@@ -311,7 +322,14 @@ export async function apiClient<T>(endpoint: string, options: RequestOptions = {
   }
 
   // Handle 401 Unauthorized -> Attempt token refresh
-  if (response.status === 401 && requiresAuth && !endpoint.includes("/api/v1/auth/")) {
+  const isAuthBypassRefresh =
+    endpoint.includes("/api/v1/auth/login") ||
+    endpoint.includes("/api/v1/auth/register") ||
+    endpoint.includes("/api/v1/auth/refresh") ||
+    endpoint.includes("/api/v1/auth/logout") ||
+    endpoint.includes("/api/v1/auth/oauth/");
+
+  if (response.status === 401 && requiresAuth && !isAuthBypassRefresh) {
     if (!isRefreshing) {
       isRefreshing = true;
       const newToken = await refreshAccessToken();
@@ -338,6 +356,9 @@ export async function apiClient<T>(endpoint: string, options: RequestOptions = {
         }
         if (retryRes.status === 204) return null as T;
         return (await retryRes.json()) as T;
+      } else {
+        clearStoredTokens();
+        throw new ApiError(401, "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.", "UNAUTHORIZED");
       }
     } else {
       // Wait for ongoing refresh

@@ -26,10 +26,10 @@ export function MatchScoreCard({ jobId, jobTitle, match, onRefresh, refreshing }
   return (
     <div className="bg-white rounded-2xl border border-zinc-200/80 shadow-xs overflow-hidden">
       {/* Header with AI Sparkle and Overall Score */}
-      <div className="bg-gradient-to-r from-zinc-900 via-zinc-950 to-black px-5 py-4 text-white flex items-center justify-between border-b border-zinc-800">
+      <div className="bg-gradient-to-r from-[#041f18] via-[#06382b] to-[#0f172a] px-5 py-4 text-white flex items-center justify-between border-b border-emerald-800/60">
         <div className="flex items-center gap-3">
           <div className="p-2 bg-white/10 backdrop-blur-md rounded-xl border border-white/10">
-            <Sparkles className="w-5 h-5 text-zinc-200" />
+            <Sparkles className="w-5 h-5 text-emerald-300" />
           </div>
           <div>
             <div className="flex items-center gap-2">
@@ -38,12 +38,12 @@ export function MatchScoreCard({ jobId, jobTitle, match, onRefresh, refreshing }
                 {badge.text}
               </span>
             </div>
-            <p className="text-xs text-zinc-400">Kết quả so khớp tự động theo hồ sơ của bạn</p>
+            <p className="text-xs text-emerald-200/80">Kết quả so khớp tự động theo hồ sơ của bạn</p>
           </div>
         </div>
         <div className="flex items-center gap-3">
           <div className="text-right">
-            <span className="text-[10px] uppercase tracking-wider text-zinc-400 font-semibold block">Overall Score</span>
+            <span className="text-[10px] uppercase tracking-wider text-emerald-200/80 font-semibold block">Overall Score</span>
             <span className="text-2xl sm:text-3xl font-black text-white">{match.overallScore}%</span>
           </div>
 
@@ -52,7 +52,7 @@ export function MatchScoreCard({ jobId, jobTitle, match, onRefresh, refreshing }
               type="button"
               onClick={onRefresh}
               disabled={refreshing}
-              className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-zinc-300 hover:text-white border border-white/10 transition cursor-pointer disabled:opacity-50"
+              className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-emerald-200 hover:text-white border border-white/10 transition cursor-pointer disabled:opacity-50"
               title="Tính toán lại điểm so khớp AI mới nhất"
             >
               <RotateCw className={`w-4 h-4 ${refreshing ? "animate-spin text-amber-400" : ""}`} />
@@ -155,7 +155,7 @@ export function MatchScoreCard({ jobId, jobTitle, match, onRefresh, refreshing }
         <div className="pt-1">
           <Link
             href={`/interview/new?jobId=${jobId}`}
-            className="w-full flex items-center justify-center gap-2 py-3 px-4 bg-zinc-900 hover:bg-black text-white font-bold text-xs rounded-xl shadow-md transition group"
+            className="w-full flex items-center justify-center gap-2 py-3 px-4 bg-[#009951] hover:bg-[#008043] text-white font-bold text-xs rounded-xl shadow-md transition group"
           >
             <BookOpen className="w-4 h-4" />
             <span>Luyện phỏng vấn thông minh cho vị trí này</span>

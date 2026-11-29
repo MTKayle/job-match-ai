@@ -33,6 +33,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -109,10 +110,35 @@ public class CandidateController {
     @PostMapping(value = "/cvs", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<CvResponse> uploadCv(
             @AuthenticationPrincipal UserPrincipal principal,
-            @RequestParam("file") MultipartFile file
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "metadata", required = false) String metadata
     ) throws IOException {
-        CvResponse response = candidateService.uploadCv(principal.getId(), file);
+        CvResponse response = candidateService.uploadCv(principal.getId(), file, metadata);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @Operation(summary = "Update an existing CV file and studio metadata")
+    @PutMapping(value = "/cvs/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<CvResponse> updateCv(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable("id") UUID cvId,
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "metadata", required = false) String metadata
+    ) throws IOException {
+        CvResponse response = candidateService.updateCv(principal.getId(), cvId, file, metadata);
+        return ResponseEntity.ok(response);
+    }
+
+    @Operation(summary = "Rename a CV")
+    @PatchMapping("/cvs/{id}/rename")
+    public ResponseEntity<CvResponse> renameCv(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable("id") UUID cvId,
+            @RequestBody Map<String, String> body
+    ) {
+        String title = body != null ? body.get("title") : null;
+        CvResponse response = candidateService.renameCv(principal.getId(), cvId, title);
+        return ResponseEntity.ok(response);
     }
 
     @Operation(summary = "List all uploaded CVs")

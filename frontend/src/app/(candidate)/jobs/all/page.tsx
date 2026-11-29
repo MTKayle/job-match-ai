@@ -5,12 +5,13 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAppStore } from "@/store/useAppStore";
 import { listPublicJobsApi } from "@/lib/api/job";
-import { getJobMatchApi } from "@/lib/api/match";
 import { adaptBackendJob } from "@/lib/adapters/jobAdapter";
 import { formatSalary, formatDate } from "@/lib/utils";
 import {
   CompanyBrandLogo,
 } from "@/components/home/FeaturedJobsSection";
+import { SmartAutocompleteInput } from "@/components/shared/SmartAutocompleteInput";
+import { JOB_SEARCH_SUGGESTIONS } from "@/lib/data/cvSuggestions";
 import {
   Search,
   MapPin,
@@ -63,17 +64,21 @@ function AllJobsContent() {
   const [onlySaved, setOnlySaved] = useState(filterParam === "saved");
   const [scoreSortOrder, setScoreSortOrder] = useState<"desc" | "asc">("desc");
 
-  const { savedJobIds, toggleSaveJob, appliedJobIds, syncAppliedJobs } = useAppStore();
+  const { language, isAuthenticated, currentRole, savedJobIds, toggleSaveJob, appliedJobIds, syncAppliedJobs } =
+    useAppStore();
+  const isEn = language === "en";
 
   useEffect(() => {
-    syncAppliedJobs();
-  }, [syncAppliedJobs]);
+    if (isAuthenticated && currentRole === "candidate") {
+      syncAppliedJobs();
+    }
+  }, [isAuthenticated, currentRole, syncAppliedJobs]);
 
   useEffect(() => {
     setOnlySaved(filterParam === "saved");
   }, [filterParam]);
 
-  // Load live published jobs from backend
+  // Load live published jobs from backend (no N+1 match storm)
   useEffect(() => {
     const fetchAllJobs = async () => {
       setLoading(true);
@@ -87,37 +92,30 @@ function AllJobsContent() {
         });
 
         if (pageRes && pageRes.content) {
-          const backendItems: GridJobItem[] = await Promise.all(
-            pageRes.content.map(async (bJob) => {
-              const adapted = adaptBackendJob(bJob);
-              let score = 0;
-              try {
-                const matchRes = await getJobMatchApi(bJob.id);
-                if (matchRes && matchRes.overallScore !== undefined && matchRes.overallScore !== null) {
-                  const s = Number(matchRes.overallScore);
-                  score = s <= 1 ? Math.round(s * 100) : Math.round(s);
-                }
-              } catch {
-                // unauthenticated or unscored
-              }
-
-              return {
-                id: adapted.id,
-                title: adapted.title,
-                company: adapted.company,
-                companyLogo: adapted.companyLogo,
-                salary: `${formatSalary(adapted.minSalary, adapted.maxSalary)} / tháng`,
-                location: adapted.location,
-                experience: adapted.experienceLevel || "Toàn thời gian",
-                skills: adapted.skillsRequired || [],
-                postedTime: formatDate(adapted.postedDate),
-                matchScore: score,
-                badges: score >= 90 ? ["HOT", "PRO"] : score >= 80 ? ["PRO"] : [],
-                workplaceType: adapted.workplaceType || "On-site",
-                isBackend: true,
-              };
-            })
-          );
+          const backendItems: GridJobItem[] = pageRes.content.map((bJob) => {
+            const adapted = adaptBackendJob(bJob);
+            return {
+              id: adapted.id,
+              title: adapted.title,
+              company: adapted.company,
+              companyLogo: adapted.companyLogo,
+              salary: `${formatSalary(adapted.minSalary, adapted.maxSalary, adapted.currency, language)} / ${
+                isEn ? "mo" : "tháng"
+              }`,
+              location: adapted.location,
+              experience: adapted.experienceLevel || (isEn ? "Full-time" : "Toàn thời gian"),
+              skills: adapted.skillsRequired || [],
+              postedTime: formatDate(
+                adapted.postedDate,
+                isEn ? "en-US" : "vi-VN",
+                isEn ? "Recently" : "Mới đăng"
+              ),
+              matchScore: 0,
+              badges: [],
+              workplaceType: adapted.workplaceType || "On-site",
+              isBackend: true,
+            };
+          });
           combined.push(...backendItems);
         }
       } catch {
@@ -129,7 +127,7 @@ function AllJobsContent() {
     };
 
     fetchAllJobs();
-  }, [searchQuery, queryParam, locationFilter]);
+  }, [searchQuery, queryParam, locationFilter, language, isEn]);
 
   // Filter and sort jobs
   const filteredAndSortedJobs = useMemo(() => {
@@ -188,11 +186,11 @@ function AllJobsContent() {
             </Link>
             <span className="hidden sm:inline text-zinc-300">|</span>
             <div className="flex items-center gap-2">
-              <Columns2 className="w-4 h-4 text-zinc-900" />
+              <Columns2 className="w-4 h-4 text-[#00875a]" />
               <h1 className="text-sm sm:text-base font-extrabold text-zinc-900">
                 Tất cả việc làm phù hợp AI
               </h1>
-              <span className="px-2 py-0.5 rounded-full bg-zinc-900 text-white text-xs font-bold">
+              <span className="px-2.5 py-0.5 rounded-full bg-[#009951] text-white text-xs font-bold shadow-2xs">
                 {filteredAndSortedJobs.length}
               </span>
             </div>
@@ -224,16 +222,16 @@ function AllJobsContent() {
         <div className="bg-white rounded-2xl p-3 border border-zinc-200/90 shadow-xs mb-6">
           <div className="flex flex-col md:flex-row gap-2.5">
             {/* Input Search */}
-            <div className="flex-1 relative flex items-center">
-              <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 pointer-events-none" />
-              <input
-                type="text"
-                placeholder="Chức danh, từ khóa hoặc kỹ năng (React, Next.js, AI, SQL...)"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 text-xs sm:text-sm bg-transparent border-0 focus:ring-0 outline-none text-zinc-900 placeholder:text-zinc-400 font-medium"
-              />
-            </div>
+            <SmartAutocompleteInput
+              value={searchQuery}
+              onChange={setSearchQuery}
+              suggestions={JOB_SEARCH_SUGGESTIONS}
+              openOnFocus={false}
+              wrapperClassName="flex-1 relative flex items-center min-w-0"
+              leftIcon={<Search className="w-4 h-4 text-zinc-400 absolute left-3.5 pointer-events-none z-10" />}
+              placeholder="Chức danh, từ khóa hoặc kỹ năng (React, Next.js, AI, SQL...)"
+              className="w-full pl-10 pr-4 py-2.5 text-xs sm:text-sm bg-transparent border-0 focus:ring-0 outline-none text-zinc-900 placeholder:text-zinc-400 font-medium"
+            />
 
             <div className="hidden md:block w-px h-8 bg-zinc-200 self-center" />
 
@@ -288,8 +286,8 @@ function AllJobsContent() {
               }}
               className={`px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
                 !onlySaved && minScoreFilter === 0 && locationFilter === "Tất cả địa điểm" && workplaceFilter === "Tất cả"
-                  ? "bg-zinc-900 text-white border-zinc-900"
-                  : "bg-zinc-50 text-zinc-600 border-zinc-200 hover:bg-zinc-100"
+                  ? "bg-[#009951] text-white border-[#009951] shadow-xs font-semibold"
+                  : "bg-zinc-50 text-zinc-600 border-zinc-200 hover:bg-emerald-50/70 hover:text-[#00875a]"
               }`}
             >
               Tất cả ({allJobs.length})
@@ -300,8 +298,8 @@ function AllJobsContent() {
               onClick={() => setOnlySaved(!onlySaved)}
               className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
                 onlySaved
-                  ? "bg-zinc-900 text-white border-zinc-900 shadow-2xs font-bold"
-                  : "bg-zinc-50 text-zinc-600 border-zinc-200 hover:bg-zinc-100"
+                  ? "bg-rose-600 text-white border-rose-600 shadow-2xs font-bold"
+                  : "bg-zinc-50 text-zinc-600 border-zinc-200 hover:bg-rose-50/70 hover:text-rose-700"
               }`}
             >
               <Bookmark className={`w-3.5 h-3.5 ${onlySaved ? "fill-white text-white" : "text-zinc-500"}`} />
@@ -313,11 +311,11 @@ function AllJobsContent() {
               onClick={() => setMinScoreFilter(minScoreFilter === 85 ? 0 : 85)}
               className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
                 minScoreFilter === 85
-                  ? "bg-zinc-900 text-white border-zinc-900 shadow-xs"
-                  : "bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100"
+                  ? "bg-amber-500 text-white border-amber-500 shadow-xs font-bold"
+                  : "bg-amber-50/60 text-amber-800 border-amber-200/80 hover:bg-amber-100/70"
               }`}
             >
-              <Sparkles className="w-3 h-3 text-amber-500" />
+              <Sparkles className={`w-3 h-3 ${minScoreFilter === 85 ? "text-white" : "text-amber-500"}`} />
               <span>Độ phù hợp AI ≥ 85%</span>
             </button>
 
@@ -326,8 +324,8 @@ function AllJobsContent() {
               onClick={() => setWorkplaceFilter(workplaceFilter === "Hybrid" ? "Tất cả" : "Hybrid")}
               className={`px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
                 workplaceFilter === "Hybrid"
-                  ? "bg-zinc-900 text-white border-zinc-900 shadow-2xs"
-                  : "bg-zinc-50 text-zinc-600 border-zinc-200 hover:bg-zinc-100"
+                  ? "bg-[#009951] text-white border-[#009951] shadow-2xs font-semibold"
+                  : "bg-zinc-50 text-zinc-600 border-zinc-200 hover:bg-emerald-50/70 hover:text-[#00875a]"
               }`}
             >
               Làm việc Hybrid
@@ -338,15 +336,15 @@ function AllJobsContent() {
               onClick={() => setWorkplaceFilter(workplaceFilter === "Remote" ? "Tất cả" : "Remote")}
               className={`px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
                 workplaceFilter === "Remote"
-                  ? "bg-zinc-900 text-white border-zinc-900 shadow-2xs"
-                  : "bg-zinc-50 text-zinc-600 border-zinc-200 hover:bg-zinc-100"
+                  ? "bg-[#009951] text-white border-[#009951] shadow-2xs font-semibold"
+                  : "bg-zinc-50 text-zinc-600 border-zinc-200 hover:bg-emerald-50/70 hover:text-[#00875a]"
               }`}
             >
               Làm việc từ xa (Remote)
             </button>
 
-            <span className="ml-auto text-xs font-medium text-zinc-600 bg-zinc-50 px-2.5 py-0.5 rounded-full border border-zinc-200/80 hidden sm:inline-flex items-center gap-1 shrink-0">
-              <ShieldCheck className="w-3.5 h-3.5 text-zinc-700" />
+            <span className="ml-auto text-xs font-medium text-emerald-800 bg-emerald-50/70 px-2.5 py-0.5 rounded-full border border-emerald-200/80 hidden sm:inline-flex items-center gap-1 shrink-0">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
               100% Tin tuyển dụng đã kiểm duyệt
             </span>
           </div>
@@ -382,7 +380,7 @@ function AllJobsContent() {
                 setMinScoreFilter(0);
                 setOnlySaved(false);
               }}
-              className="mt-4 px-4 py-2 bg-zinc-900 text-white text-xs font-bold rounded-xl hover:bg-black transition cursor-pointer"
+              className="mt-4 px-4 py-2 bg-[#009951] hover:bg-[#008043] text-white text-xs font-bold rounded-xl transition cursor-pointer"
             >
               Đặt lại bộ lọc
             </button>
@@ -398,7 +396,7 @@ function AllJobsContent() {
                 <div
                   key={job.id}
                   onClick={() => router.push(`/jobs?jobId=${job.id}`)}
-                  className="group relative bg-white rounded-2xl p-4 sm:p-5 border border-zinc-200/90 hover:border-zinc-400 hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between cursor-pointer"
+                  className="group relative bg-white rounded-2xl p-4 sm:p-5 border border-zinc-200/90 hover:border-emerald-300 hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between cursor-pointer"
                 >
                   {/* Top Header: Logo + Badges (HOT, PRO, Match) */}
                   <div>
@@ -459,7 +457,7 @@ function AllJobsContent() {
                     </div>
 
                     {/* Job Title */}
-                    <h3 className="font-bold text-sm sm:text-[15px] text-zinc-900 line-clamp-2 mt-3 group-hover:text-black transition leading-snug">
+                    <h3 className="font-bold text-sm sm:text-[15px] text-zinc-900 line-clamp-2 mt-3 group-hover:text-[#00875a] transition leading-snug">
                       {job.title}
                     </h3>
 
@@ -499,7 +497,7 @@ function AllJobsContent() {
                   {/* Bottom Footer: Salary + Location + Heart Button */}
                   <div className="flex items-center justify-between mt-4 pt-3 border-t border-zinc-100">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-extrabold text-sm text-zinc-950">
+                      <span className="font-extrabold text-xs px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/80">
                         {job.salary}
                       </span>
                       <span className="text-xs text-zinc-400 flex items-center gap-1">

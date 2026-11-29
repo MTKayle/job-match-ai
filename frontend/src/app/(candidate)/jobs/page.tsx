@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { Job, MatchBreakdown } from "@/types";
 import { listPublicJobsApi, listJobRequirementsApi } from "@/lib/api/job";
-import { getJobMatchApi, getRecommendedJobsPagedApi } from "@/lib/api/match";
+import { getJobMatchApi, getRecommendedJobsPagedApi, isAiMatchCircuitOpen } from "@/lib/api/match";
 import { adaptBackendJob, parseJobDescriptionSections } from "@/lib/adapters/jobAdapter";
 import { useAppStore } from "@/store/useAppStore";
 import { formatSalary, formatDate } from "@/lib/utils";
@@ -11,6 +11,8 @@ import { MatchScoreCard } from "@/components/candidate/MatchScoreCard";
 import { SkillGapView } from "@/components/candidate/SkillGapView";
 import { CareerCoachingCard } from "@/components/candidate/CareerCoachingCard";
 import { ApplyModal } from "@/components/candidate/ApplyModal";
+import { SmartAutocompleteInput } from "@/components/shared/SmartAutocompleteInput";
+import { JOB_SEARCH_SUGGESTIONS } from "@/lib/data/cvSuggestions";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -75,12 +77,34 @@ function JobsPageContent() {
   const [copiedLink, setCopiedLink] = useState(false);
   const [previewCvId, setPreviewCvId] = useState<string | null>(null);
 
-  const { language, savedJobIds, toggleSaveJob, appliedJobIds, syncAppliedJobs, cvs } = useAppStore();
+  const {
+    language,
+    isAuthenticated,
+    currentRole,
+    openAuthModal,
+    savedJobIds,
+    toggleSaveJob,
+    appliedJobIds,
+    syncAppliedJobs,
+    cvs,
+  } = useAppStore();
   const isEn = language === "en";
+  const canUseCandidateAi = isAuthenticated && currentRole === "candidate";
+  const [aiUnavailable, setAiUnavailable] = useState(false);
+
+  const handleApplyClick = () => {
+    if (!isAuthenticated) {
+      openAuthModal("login");
+      return;
+    }
+    setIsApplyModalOpen(true);
+  };
 
   useEffect(() => {
-    syncAppliedJobs();
-  }, [syncAppliedJobs]);
+    if (canUseCandidateAi) {
+      syncAppliedJobs();
+    }
+  }, [canUseCandidateAi, syncAppliedJobs]);
 
   useEffect(() => {
     setPreviewCvId(null);
@@ -103,15 +127,21 @@ function JobsPageContent() {
     try {
       let rawJobs = [] as (Awaited<ReturnType<typeof listPublicJobsApi>>["content"][number] & { score?: number | null })[];
       if (onlyMatched) {
-        try {
-          const recPageRes = await getRecommendedJobsPagedApi(recPage, 12);
-          rawJobs = Array.isArray(recPageRes?.content) ? recPageRes.content : [];
-          setRecTotalPages(recPageRes?.totalPages ?? 0);
-          setRecTotalElements(recPageRes?.totalElements ?? rawJobs.length);
-        } catch {
+        if (!canUseCandidateAi) {
           rawJobs = [];
           setRecTotalPages(0);
           setRecTotalElements(0);
+        } else {
+          try {
+            const recPageRes = await getRecommendedJobsPagedApi(recPage, 12);
+            rawJobs = Array.isArray(recPageRes?.content) ? recPageRes.content : [];
+            setRecTotalPages(recPageRes?.totalPages ?? 0);
+            setRecTotalElements(recPageRes?.totalElements ?? rawJobs.length);
+          } catch {
+            rawJobs = [];
+            setRecTotalPages(0);
+            setRecTotalElements(0);
+          }
         }
       } else {
         setRecTotalPages(0);
@@ -125,9 +155,9 @@ function JobsPageContent() {
       }
 
       if (rawJobs.length > 0) {
-        // Use precomputed FastMatch score for recommended jobs; fall back to match API for public search
-        const adaptedJobs: (Job & { matchScore: number; matchExplanation?: string })[] = await Promise.all(
-          rawJobs.map(async (bJob) => {
+        // Use precomputed FastMatch score for recommended jobs; avoid N+1 AI calls on public search list
+        const adaptedJobs: (Job & { matchScore: number; matchExplanation?: string })[] = rawJobs.map(
+          (bJob) => {
             const adapted = adaptBackendJob(bJob);
             if (onlyMatched && bJob.score !== undefined && bJob.score !== null) {
               const s = Number(bJob.score);
@@ -137,30 +167,11 @@ function JobsPageContent() {
                 matchScore: normalized,
               };
             }
-            try {
-              const matchRes = await getJobMatchApi(bJob.id, undefined, false, language);
-              if (matchRes && matchRes.overallScore !== undefined && matchRes.overallScore !== null) {
-                const s = Number(matchRes.overallScore);
-                const normalized = s <= 1 ? Math.round(s * 100) : Math.round(s);
-                return {
-                  ...adapted,
-                  matchScore: normalized,
-                  matchExplanation: matchRes.explanation,
-                };
-              }
-            } catch {
-              // Graceful fallback for unauthenticated or unscored jobs
-            }
             return {
               ...adapted,
               matchScore: 0,
             };
-          })
-        );
-
-        // Sort jobs by matchScore: highest first by default ("desc") or lowest first ("asc")
-        adaptedJobs.sort((a, b) =>
-          scoreSortOrder === "desc" ? b.matchScore - a.matchScore : a.matchScore - b.matchScore
+          }
         );
 
         let filtered = adaptedJobs;
@@ -194,7 +205,6 @@ function JobsPageContent() {
             const target = filtered.find((j) => j.id === jobIdParam);
             setSelectedJob(target || filtered[0]);
           } else {
-            // When entering, always highlight the highest match score job (filtered[0])
             setSelectedJob(filtered[0]);
           }
         } else {
@@ -214,7 +224,7 @@ function JobsPageContent() {
 
   useEffect(() => {
     loadJobs();
-  }, [searchQuery, queryParam, locationFilter, workplaceFilter, minScoreFilter, jobIdParam, onlySaved, onlyMatched, recPage, savedJobIds, language]);
+  }, [searchQuery, queryParam, locationFilter, workplaceFilter, minScoreFilter, jobIdParam, onlySaved, onlyMatched, recPage, savedJobIds, language, canUseCandidateAi]);
 
   // Re-sort existing jobs immediately when user changes score sort order
   useEffect(() => {
@@ -238,10 +248,14 @@ function JobsPageContent() {
           const isAlreadyApplied = appliedJobIds.includes(selectedJob.id);
           const effectiveCvId = isAlreadyApplied ? undefined : (previewCvId || undefined);
 
+          const shouldFetchMatch = canUseCandidateAi && !isAiMatchCircuitOpen();
           const [reqs, matchResult] = await Promise.all([
             listJobRequirementsApi(selectedJob.id).catch(() => []),
-            getJobMatchApi(selectedJob.id, effectiveCvId, false, language).catch(() => null),
+            shouldFetchMatch
+              ? getJobMatchApi(selectedJob.id, effectiveCvId, false, language).catch(() => null)
+              : Promise.resolve(null),
           ]);
+          setAiUnavailable(canUseCandidateAi && isAiMatchCircuitOpen());
 
           if (reqs && reqs.length > 0) {
             setSelectedJob((prev) => {
@@ -324,7 +338,7 @@ function JobsPageContent() {
 
       fetchDetail();
     }
-  }, [selectedJob?.id, previewCvId, appliedJobIds, language]);
+  }, [selectedJob?.id, previewCvId, appliedJobIds, language, canUseCandidateAi]);
 
   const handleShare = () => {
     if (typeof window !== "undefined") {
@@ -421,22 +435,21 @@ function JobsPageContent() {
       <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-2 sm:p-2.5 mb-6">
         <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2">
           {/* Keyword Search */}
-          <div className="flex-1 relative flex items-center min-w-0">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
-            <input
-              type="text"
-              placeholder="Chức danh, từ khóa hoặc kỹ năng (React, Next.js, AI...)"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  loadJobs();
-                }
-              }}
-              className="w-full pl-10 pr-3 py-2.5 text-xs sm:text-sm bg-transparent border-0 focus:ring-0 outline-none text-slate-900 placeholder:text-slate-400 font-medium"
-            />
-          </div>
+          <SmartAutocompleteInput
+            value={searchQuery}
+            onChange={setSearchQuery}
+            suggestions={JOB_SEARCH_SUGGESTIONS}
+            openOnFocus={false}
+            onEnterPress={() => loadJobs()}
+            wrapperClassName="flex-1 relative flex items-center min-w-0"
+            leftIcon={<Search className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none z-10" />}
+            placeholder={
+              isEn
+                ? "Job title, keywords, or skills (React, Next.js, AI...)"
+                : "Chức danh, từ khóa hoặc kỹ năng (React, Next.js, AI...)"
+            }
+            className="w-full pl-10 pr-3 py-2.5 text-xs sm:text-sm bg-transparent border-0 focus:ring-0 outline-none text-slate-900 placeholder:text-slate-400 font-medium"
+          />
 
           <div className="hidden md:block w-px h-8 bg-slate-200" />
 
@@ -448,10 +461,10 @@ function JobsPageContent() {
               onChange={(e) => setLocationFilter(e.target.value)}
               className="w-full pl-10 pr-4 py-2.5 text-xs sm:text-sm bg-transparent border-0 focus:ring-0 outline-none text-slate-700 font-medium cursor-pointer"
             >
-              <option value="Tất cả địa điểm">Tất cả địa điểm</option>
-              <option value="Hồ Chí Minh">TP. Hồ Chí Minh</option>
-              <option value="Hà Nội">Hà Nội</option>
-              <option value="Remote">Làm việc từ xa (Remote)</option>
+              <option value="Tất cả địa điểm">{isEn ? "All locations" : "Tất cả địa điểm"}</option>
+              <option value="Hồ Chí Minh">{isEn ? "Ho Chi Minh City" : "TP. Hồ Chí Minh"}</option>
+              <option value="Hà Nội">{isEn ? "Hanoi" : "Hà Nội"}</option>
+              <option value="Remote">Remote</option>
             </select>
           </div>
 
@@ -465,10 +478,10 @@ function JobsPageContent() {
               onChange={(e) => setWorkplaceFilter(e.target.value)}
               className="w-full pl-10 pr-4 py-2.5 text-xs sm:text-sm bg-transparent border-0 focus:ring-0 outline-none text-slate-700 font-medium cursor-pointer"
             >
-              <option value="Tất cả">Tất cả hình thức</option>
-              <option value="On-site">Tại văn phòng</option>
-              <option value="Hybrid">Linh hoạt (Hybrid)</option>
-              <option value="Remote">Từ xa (Remote)</option>
+              <option value="Tất cả">{isEn ? "All work modes" : "Tất cả hình thức"}</option>
+              <option value="On-site">{isEn ? "On-site" : "Tại văn phòng"}</option>
+              <option value="Hybrid">{isEn ? "Hybrid" : "Linh hoạt (Hybrid)"}</option>
+              <option value="Remote">{isEn ? "Remote" : "Từ xa (Remote)"}</option>
             </select>
           </div>
 
@@ -476,10 +489,10 @@ function JobsPageContent() {
           <button
             type="button"
             onClick={loadJobs}
-            className="flex items-center justify-center gap-2 py-2.5 px-6 rounded-xl bg-zinc-900 hover:bg-black text-white text-xs sm:text-sm font-semibold shadow-xs hover:shadow transition cursor-pointer shrink-0"
+            className="flex items-center justify-center gap-2 py-2.5 px-6 rounded-xl bg-[#009951] hover:bg-[#008043] text-white text-xs sm:text-sm font-semibold shadow-xs hover:shadow transition cursor-pointer shrink-0"
           >
             <Search className="w-4 h-4" />
-            <span>Tìm việc</span>
+            <span>{isEn ? "Search Jobs" : "Tìm việc"}</span>
           </button>
         </div>
 
@@ -502,8 +515,8 @@ function JobsPageContent() {
             }}
             className={`px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
               !onlySaved && !onlyMatched && minScoreFilter === 0 && locationFilter === "Tất cả địa điểm" && workplaceFilter === "Tất cả"
-                ? "bg-zinc-900 text-white border-zinc-900"
-                : "bg-zinc-50 text-zinc-600 border-zinc-200 hover:bg-zinc-100"
+                ? "bg-[#009951] text-white border-[#009951] shadow-xs font-semibold"
+                : "bg-zinc-50 text-zinc-600 border-zinc-200 hover:bg-emerald-50/70 hover:text-[#00875a]"
             }`}
           >
             Tất cả ({jobs.length})
@@ -517,11 +530,11 @@ function JobsPageContent() {
             }}
             className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
               onlyMatched
-                ? "bg-zinc-900 text-white border-zinc-900 shadow-xs font-bold"
-                : "bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100"
+                ? "bg-gradient-to-r from-[#009951] to-teal-600 text-white border-emerald-600 shadow-xs font-bold"
+                : "bg-emerald-50/60 text-emerald-800 border-emerald-200/80 hover:bg-emerald-100/70"
             }`}
           >
-            <Sparkles className="w-3 h-3 text-emerald-500" />
+            <Sparkles className={`w-3 h-3 ${onlyMatched ? "text-emerald-100" : "text-emerald-600"}`} />
             <span>Gợi ý AI cho bạn</span>
           </button>
 
@@ -530,8 +543,8 @@ function JobsPageContent() {
             onClick={() => setOnlySaved(!onlySaved)}
             className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
               onlySaved
-                ? "bg-zinc-900 text-white border-zinc-900 shadow-2xs font-bold"
-                : "bg-zinc-50 text-zinc-600 border-zinc-200 hover:bg-zinc-100"
+                ? "bg-rose-600 text-white border-rose-600 shadow-2xs font-bold"
+                : "bg-zinc-50 text-zinc-600 border-zinc-200 hover:bg-rose-50/70 hover:text-rose-700"
             }`}
           >
             <Bookmark className={`w-3.5 h-3.5 ${onlySaved ? "fill-white text-white" : "text-zinc-500"}`} />
@@ -543,11 +556,11 @@ function JobsPageContent() {
             onClick={() => setMinScoreFilter(minScoreFilter === 85 ? 0 : 85)}
             className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
               minScoreFilter === 85
-                ? "bg-zinc-900 text-white border-zinc-900 shadow-xs"
-                : "bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100"
+                ? "bg-amber-500 text-white border-amber-500 shadow-xs font-bold"
+                : "bg-amber-50/60 text-amber-800 border-amber-200/80 hover:bg-amber-100/70"
             }`}
           >
-            <Sparkles className="w-3 h-3 text-amber-500" />
+            <Sparkles className={`w-3 h-3 ${minScoreFilter === 85 ? "text-white" : "text-amber-500"}`} />
             <span>Độ phù hợp AI &ge; 85%</span>
           </button>
 
@@ -556,8 +569,8 @@ function JobsPageContent() {
             onClick={() => setWorkplaceFilter(workplaceFilter === "Hybrid" ? "Tất cả" : "Hybrid")}
             className={`px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
               workplaceFilter === "Hybrid"
-                ? "bg-zinc-900 text-white border-zinc-900 shadow-2xs"
-                : "bg-zinc-50 text-zinc-600 border-zinc-200 hover:bg-zinc-100"
+                ? "bg-[#009951] text-white border-[#009951] shadow-2xs font-semibold"
+                : "bg-zinc-50 text-zinc-600 border-zinc-200 hover:bg-emerald-50/70 hover:text-[#00875a]"
             }`}
           >
             Làm việc Hybrid
@@ -568,15 +581,15 @@ function JobsPageContent() {
             onClick={() => setWorkplaceFilter(workplaceFilter === "Remote" ? "Tất cả" : "Remote")}
             className={`px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
               workplaceFilter === "Remote"
-                ? "bg-zinc-900 text-white border-zinc-900 shadow-2xs"
-                : "bg-zinc-50 text-zinc-600 border-zinc-200 hover:bg-zinc-100"
+                ? "bg-[#009951] text-white border-[#009951] shadow-2xs font-semibold"
+                : "bg-zinc-50 text-zinc-600 border-zinc-200 hover:bg-emerald-50/70 hover:text-[#00875a]"
             }`}
           >
             Làm việc từ xa (Remote)
           </button>
 
-          <span className="ml-auto text-xs font-medium text-zinc-600 bg-zinc-50 px-2.5 py-0.5 rounded-full border border-zinc-200/80 hidden sm:inline-flex items-center gap-1 shrink-0">
-            <ShieldCheck className="w-3.5 h-3.5 text-zinc-700" />
+          <span className="ml-auto text-xs font-medium text-emerald-800 bg-emerald-50/70 px-2.5 py-0.5 rounded-full border border-emerald-200/80 hidden sm:inline-flex items-center gap-1 shrink-0">
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
             100% Tin tuyển dụng đã kiểm duyệt
           </span>
         </div>
@@ -660,7 +673,7 @@ function JobsPageContent() {
                 <button
                   type="button"
                   onClick={() => setOnlySaved(false)}
-                  className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-zinc-900 text-white hover:bg-black transition cursor-pointer"
+                  className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-[#009951] text-white hover:bg-[#008043] transition cursor-pointer"
                 >
                   Xem tất cả việc làm
                 </button>
@@ -854,7 +867,12 @@ function JobsPageContent() {
                         <span>•</span>
                         <span className="flex items-center gap-1 text-slate-500">
                           <Clock className="w-3.5 h-3.5 text-slate-400" />
-                          Đăng ngày {formatDate(selectedJob.postedDate)}
+                          {isEn ? "Posted" : "Đăng ngày"}{" "}
+                          {formatDate(
+                            selectedJob.postedDate,
+                            isEn ? "en-US" : "vi-VN",
+                            isEn ? "Recently" : "Mới đăng"
+                          )}
                         </span>
                       </p>
                     </div>
@@ -876,12 +894,20 @@ function JobsPageContent() {
                   <div className="flex items-center gap-2 text-zinc-900">
                     <Sparkles className="w-4 h-4 text-zinc-900 shrink-0" />
                     <span>
-                      <strong>Đánh giá AI:</strong>{" "}
-                      {matchAnalysis?.explanation ||
-                        selectedJob.matchExplanation ||
-                        (selectedJob.matchScore > 0
-                          ? `Hồ sơ của bạn đạt ${selectedJob.matchScore}% độ tương thích với các yêu cầu của vị trí này.`
-                          : "Đăng nhập và tải CV lên để hệ thống AI tính điểm tương thích chính xác cho vị trí này.")}
+                      <strong>{isEn ? "AI Assessment:" : "Đánh giá AI:"}</strong>{" "}
+                      {aiUnavailable
+                        ? isEn
+                          ? "AI Matching service is temporarily offline; job details and applications remain available."
+                          : "Dịch vụ AI Matching tạm thời chưa sẵn sàng; bạn vẫn có thể xem chi tiết và ứng tuyển bình thường."
+                        : matchAnalysis?.explanation ||
+                          selectedJob.matchExplanation ||
+                          (selectedJob.matchScore > 0
+                            ? isEn
+                              ? `Your profile matches ${selectedJob.matchScore}% of this role's requirements.`
+                              : `Hồ sơ của bạn đạt ${selectedJob.matchScore}% độ tương thích với các yêu cầu của vị trí này.`
+                            : isEn
+                            ? "Sign in as a Candidate and upload a CV to compute your AI match score."
+                            : "Đăng nhập và tải CV lên để hệ thống AI tính điểm tương thích chính xác cho vị trí này.")}
                     </span>
                   </div>
                   <button
@@ -901,11 +927,11 @@ function JobsPageContent() {
                     </div>
                   ) : (
                     <button
-                      onClick={() => setIsApplyModalOpen(true)}
+                      onClick={handleApplyClick}
                       className="flex items-center gap-2 px-5 py-2.5 bg-zinc-900 hover:bg-black text-white font-semibold text-xs rounded-xl shadow-xs hover:shadow transition cursor-pointer"
                     >
                       <Send className="w-4 h-4" />
-                      <span>Ứng tuyển ngay</span>
+                      <span>{isEn ? "Apply now" : "Ứng tuyển ngay"}</span>
                     </button>
                   )}
 
@@ -992,9 +1018,15 @@ function JobsPageContent() {
                 </div>
 
                 <div className="p-3 bg-white rounded-xl border border-slate-200/70">
-                  <span className="text-[11px] text-slate-400 font-medium block">Hạn nộp hồ sơ</span>
+                  <span className="text-[11px] text-slate-400 font-medium block">
+                    {isEn ? "Application Deadline" : "Hạn nộp hồ sơ"}
+                  </span>
                   <span className="font-bold text-slate-800 text-xs mt-0.5 block">
-                    {formatDate(selectedJob.deadline)}
+                    {formatDate(
+                      selectedJob.deadline,
+                      isEn ? "en-US" : "vi-VN",
+                      isEn ? "Open until filled" : "Đang mở tuyển"
+                    )}
                   </span>
                 </div>
               </div>
@@ -1144,10 +1176,10 @@ function JobsPageContent() {
                         </div>
                       </div>
                       <button
-                        onClick={() => setIsApplyModalOpen(true)}
-                        className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-zinc-900 hover:text-black hover:underline"
+                        onClick={handleApplyClick}
+                        className="hidden sm:inline-flex items-center gap-1 text-xs font-bold text-zinc-900 hover:text-black hover:underline cursor-pointer"
                       >
-                        Nộp hồ sơ ngay &rarr;
+                        {isEn ? "Apply now" : "Nộp hồ sơ ngay"} &rarr;
                       </button>
                     </div>
                   </div>

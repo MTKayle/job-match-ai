@@ -141,7 +141,7 @@ export function CareerCoachingCard({ jobId, jobTitle, companyName, cvId, matchSc
   return (
     <div className="bg-white rounded-2xl border border-zinc-200/90 shadow-xs overflow-hidden mt-6">
       {/* Header */}
-      <div className="bg-gradient-to-r from-zinc-900 via-zinc-950 to-black px-5 py-4 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-800">
+      <div className="bg-gradient-to-r from-[#041f18] via-[#06382b] to-[#0f172a] px-5 py-4 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-emerald-800/60">
         <div className="flex items-center gap-2.5">
           <div className="p-2 bg-white/10 backdrop-blur-md rounded-xl border border-white/10 text-amber-400">
             <Bot className="w-5 h-5" />
@@ -155,7 +155,7 @@ export function CareerCoachingCard({ jobId, jobTitle, companyName, cvId, matchSc
                 B2C Deep Match
               </span>
             </div>
-            <p className="text-xs text-zinc-400">
+            <p className="text-xs text-emerald-200/80">
               {isEn ? "Interview guidance & JD skill-gap coaching" : "Cố vấn định hướng phỏng vấn và khắc phục điểm yếu theo JD"}
             </p>
           </div>
@@ -196,7 +196,7 @@ export function CareerCoachingCard({ jobId, jobTitle, companyName, cvId, matchSc
             </p>
             <button
               onClick={() => fetchCoaching(false)}
-              className="inline-flex items-center gap-2 px-5 py-2.5 bg-zinc-900 hover:bg-black text-white text-xs font-bold rounded-xl shadow-md transition cursor-pointer hover:scale-[1.02]"
+              className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#009951] hover:bg-[#008043] text-white text-xs font-bold rounded-xl shadow-md transition cursor-pointer hover:scale-[1.02]"
             >
               <Zap className="w-4 h-4 text-amber-400 fill-amber-400" />
               <span>{isEn ? "Activate AI Career Coaching" : "Kích hoạt AI Career Coaching"}</span>
@@ -325,7 +325,7 @@ export function CareerCoachingCard({ jobId, jobTitle, companyName, cvId, matchSc
                 <div className="space-y-2">
                   {interviewTips.map((tip, idx) => (
                     <div key={idx} className="flex items-start gap-2.5 p-2 bg-white rounded-xl border border-zinc-200/80">
-                      <span className="w-5 h-5 rounded-lg bg-zinc-900 text-white font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
+                      <span className="w-5 h-5 rounded-lg bg-[#009951] text-white font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
                         {idx + 1}
                       </span>
                       <span className="text-slate-700 leading-relaxed">{tip}</span>
@@ -339,7 +339,7 @@ export function CareerCoachingCard({ jobId, jobTitle, companyName, cvId, matchSc
             <div className="pt-2">
               <Link
                 href={`/interview/new?jobId=${jobId}`}
-                className="w-full flex items-center justify-center gap-2 py-3 px-4 bg-zinc-900 hover:bg-black text-white font-bold text-xs rounded-xl shadow-md transition group"
+                className="w-full flex items-center justify-center gap-2 py-3 px-4 bg-[#009951] hover:bg-[#008043] text-white font-bold text-xs rounded-xl shadow-md transition group"
               >
                 <MessageSquareCode className="w-4 h-4" />
                 <span>{isEn ? "Start AI Mock Interview for this position" : "Bắt đầu luyện phỏng vấn AI dựa trên bộ câu hỏi vị trí này"}</span>

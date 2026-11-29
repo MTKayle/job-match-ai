@@ -43,40 +43,52 @@ import {
   Briefcase,
   Bot,
   ShieldAlert,
-  CheckCircle,
   RefreshCw,
   HelpCircle,
-  Lightbulb,
   Loader2,
   AlertTriangle,
-  Check,
   Download,
   ExternalLink,
   Printer,
-  User,
   Mail,
   Phone,
   MapPin,
-  GraduationCap,
   Award,
-  FileCheck2,
-  ChevronRight
+  LayoutGrid,
+  List,
+  Users,
 } from "lucide-react";
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function ApplicantsRankingContent() {
+function ApplicantsRankingContent({
+  filterJobId,
+  filterStatusParam,
+  filterMinScoreParam,
+  filterQueryParam,
+}: {
+  filterJobId: string | null;
+  filterStatusParam: ApplicationStatus | null;
+  filterMinScoreParam: number;
+  filterQueryParam: string;
+}) {
   const { language } = useAppStore();
   const isEn = language === "en";
-  const searchParams = useSearchParams();
-  const filterJobId = searchParams.get("jobId");
 
   const [applications, setApplications] = useState<Application[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [selectedJobFilter, setSelectedJobFilter] = useState<string>(filterJobId || "all");
-  const [minScoreFilter, setMinScoreFilter] = useState<number>(0);
+  const [minScoreFilter, setMinScoreFilter] = useState<number>(
+    Number.isFinite(filterMinScoreParam) && filterMinScoreParam > 0 ? filterMinScoreParam : 0
+  );
+  const [statusFilter, setStatusFilter] = useState<"ALL" | ApplicationStatus>(
+    filterStatusParam || "ALL"
+  );
+  const [searchQuery, setSearchQuery] = useState<string>(filterQueryParam);
+  const [viewMode, setViewMode] = useState<"table" | "cards">("table");
+  const [toastMsg, setToastMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   // Inspector Modal
   const [inspectApp, setInspectApp] = useState<Application | null>(null);
@@ -148,6 +160,11 @@ function ApplicantsRankingContent() {
     fetchData();
   }, [fetchData]);
 
+  const showToast = (type: "success" | "error", text: string) => {
+    setToastMsg({ type, text });
+    setTimeout(() => setToastMsg(null), 3500);
+  };
+
   const handleStatusChange = async (appId: string, newStatus: ApplicationStatus) => {
     if (UUID_REGEX.test(appId)) {
       try {
@@ -158,6 +175,7 @@ function ApplicantsRankingContent() {
           prev.map((a) => (a.id === appId ? { ...a, status: newStatus } : a))
         );
         setInspectApp((prev) => (prev && prev.id === appId ? { ...prev, status: newStatus } : prev));
+        showToast("success", `Đã chuyển trạng thái hồ sơ sang "${newStatus}"`);
 
         // Realtime notification dispatched to Candidate
         const targetApp = applications.find((a) => a.id === appId) || inspectApp;
@@ -359,114 +377,268 @@ function ApplicantsRankingContent() {
     }
   };
 
+  // Summary telemetry counts
+  const highMatchTotal = applications.filter((a) => a.matchScore >= 85).length;
+  const interviewingTotal = applications.filter((a) => a.status === "Interview").length;
+  const offeredTotal = applications.filter((a) => a.status === "Offered").length;
+  const statusCounts = {
+    ALL: applications.length,
+    Applied: applications.filter((a) => a.status === "Applied").length,
+    Screening: applications.filter((a) => a.status === "Screening").length,
+    Interview: interviewingTotal,
+    Offered: offeredTotal,
+    Rejected: applications.filter((a) => a.status === "Rejected").length,
+  };
+
   // Filter & sort
-  let filtered = applications;
+  let filtered = [...applications];
   if (selectedJobFilter !== "all") {
     filtered = filtered.filter((a) => a.jobId === selectedJobFilter);
   }
+  if (statusFilter !== "ALL") {
+    filtered = filtered.filter((a) => a.status === statusFilter);
+  }
   if (minScoreFilter > 0) {
     filtered = filtered.filter((a) => a.matchScore >= minScoreFilter);
+  }
+  if (searchQuery.trim()) {
+    const q = searchQuery.trim().toLowerCase();
+    filtered = filtered.filter((a) =>
+      a.candidateName.toLowerCase().includes(q) ||
+      a.candidateEmail.toLowerCase().includes(q) ||
+      a.jobTitle.toLowerCase().includes(q) ||
+      (a.candidateSkills || []).some((s) => s.toLowerCase().includes(q)) ||
+      (a.matchedSkills || []).some((s) => s.toLowerCase().includes(q))
+    );
   }
   // Sort descending by Match Score
   filtered.sort((a, b) => b.matchScore - a.matchScore);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full flex-1 space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-          <Layers className="w-6 h-6 text-emerald-600" />
-          <span>Sàng lọc & Xếp hạng Ứng viên Thông minh</span>
-        </h1>
-        <p className="text-xs text-slate-500 mt-1">
-          Hệ thống tự động so khớp CV với yêu cầu Job Description bằng Semantic Matching và xếp hạng từ cao xuống thấp
-        </p>
-      </div>
+    <div className="bg-slate-50/70 min-h-screen flex-1">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full space-y-6">
+        {/* Deep Emerald Aurora Talent Screening Header */}
+        <div className="relative rounded-3xl bg-gradient-to-br from-[#041f18] via-[#06382b] to-[#0f172a] p-6 sm:p-8 text-white shadow-xl border border-emerald-800/40 overflow-hidden">
+          <div className="absolute -right-12 -top-12 w-72 h-72 rounded-full bg-emerald-400/15 blur-3xl pointer-events-none" />
+          <div className="absolute left-1/3 -bottom-16 w-60 h-60 rounded-full bg-teal-400/10 blur-3xl pointer-events-none" />
 
-      {/* Filter Bar */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <div>
-            <label className="text-[11px] font-bold uppercase text-slate-500 block mb-1">
-              Lọc theo vị trí tuyển dụng:
-            </label>
-            <select
-              value={selectedJobFilter}
-              onChange={(e) => setSelectedJobFilter(e.target.value)}
-              className="text-xs p-2 bg-slate-50 rounded-lg border border-slate-200 focus:border-emerald-500 outline-none font-medium"
-            >
-              <option value="all">Tất cả vị trí ({applications.length} hồ sơ)</option>
-              {jobs.map((j) => (
-                <option key={j.id} value={j.id}>
-                  {j.title}
-                </option>
-              ))}
-            </select>
-          </div>
+          <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div className="space-y-2 max-w-2xl">
+              <div className="inline-flex items-center gap-2 px-3 py-1 bg-emerald-400/15 border border-emerald-400/30 rounded-full text-emerald-200 text-xs font-bold">
+                <Layers className="w-3.5 h-3.5 text-emerald-300" />
+                <span>AI Talent Screening &amp; Bar-Raiser</span>
+              </div>
+              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
+                Sàng lọc &amp; Xếp hạng Ứng viên Thông minh
+              </h1>
+              <p className="text-xs sm:text-sm text-emerald-100/80 leading-relaxed">
+                Hệ thống tự động chấm điểm CV theo từng vị trí, phân tích khoảng trống kỹ năng (Skill Gap) và gợi ý bộ câu hỏi Bar-Raiser chuyên sâu.
+              </p>
+            </div>
 
-          <div>
-            <label className="text-[11px] font-bold uppercase text-slate-500 block mb-1">
-              Ngưỡng điểm tương thích AI:
-            </label>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setMinScoreFilter(0)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
-                  minScoreFilter === 0
-                    ? "bg-slate-900 text-white border-slate-900"
-                    : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
-                }`}
-              >
-                Tất cả
-              </button>
-              <button
-                type="button"
-                onClick={() => setMinScoreFilter(80)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
-                  minScoreFilter === 80
-                    ? "bg-emerald-600 text-white border-emerald-600"
-                    : "bg-white text-slate-600 border-slate-200 hover:bg-emerald-50"
-                }`}
-              >
-                &ge; 80% Phù hợp
-              </button>
-              <button
-                type="button"
-                onClick={() => setMinScoreFilter(90)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
-                  minScoreFilter === 90
-                    ? "bg-emerald-700 text-white border-emerald-700"
-                    : "bg-white text-slate-600 border-slate-200 hover:bg-emerald-50"
-                }`}
-              >
-                &ge; 90% Xuất sắc
-              </button>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 shrink-0">
+              <div className="rounded-2xl bg-white/10 border border-white/15 px-3.5 py-2.5 backdrop-blur-md">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-200/80">Tổng hồ sơ</div>
+                <div className="text-xl font-black font-mono text-white mt-0.5">{applications.length}</div>
+              </div>
+              <div className="rounded-2xl bg-white/10 border border-white/15 px-3.5 py-2.5 backdrop-blur-md">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-amber-200/90">Match ≥ 85%</div>
+                <div className="text-xl font-black font-mono text-amber-300 mt-0.5">{highMatchTotal}</div>
+              </div>
+              <div className="rounded-2xl bg-white/10 border border-white/15 px-3.5 py-2.5 backdrop-blur-md">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-200/90">Phỏng vấn</div>
+                <div className="text-xl font-black font-mono text-indigo-200 mt-0.5">{interviewingTotal}</div>
+              </div>
+              <div className="rounded-2xl bg-white/10 border border-white/15 px-3.5 py-2.5 backdrop-blur-md">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-200/90">Đã Offer</div>
+                <div className="text-xl font-black font-mono text-emerald-300 mt-0.5">{offeredTotal}</div>
+              </div>
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={fetchData}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-slate-700 rounded-xl text-xs font-semibold transition cursor-pointer disabled:opacity-50"
-            title="Làm mới danh sách ứng viên từ hệ thống"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-            <span>Làm mới</span>
-          </button>
-          <div className="text-xs text-slate-500 font-medium">
-            Hiển thị <strong>{filtered.length}</strong> ứng viên đã xếp hạng
+        {/* Enhanced Search, Job Filter, AI Score & Pipeline Status Filter Bar */}
+        <div className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs space-y-4">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap items-end gap-3 flex-1">
+              {/* Search Keyword */}
+              <div className="min-w-[230px] flex-1">
+                <label className="text-[11px] font-bold uppercase text-slate-500 block mb-1">
+                  Tìm kiếm ứng viên / kỹ năng:
+                </label>
+                <div className="relative">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Tên, email, hoặc kỹ năng (React, Java...)"
+                    className="w-full pl-9 pr-8 py-2 text-xs bg-slate-50 focus:bg-white rounded-xl border border-slate-200 focus:border-[#009951] focus:ring-2 focus:ring-emerald-500/15 outline-none font-medium transition"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery("")}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Job Dropdown */}
+              <div>
+                <label className="text-[11px] font-bold uppercase text-slate-500 block mb-1">
+                  Vị trí tuyển dụng:
+                </label>
+                <select
+                  value={selectedJobFilter}
+                  onChange={(e) => setSelectedJobFilter(e.target.value)}
+                  className="w-full sm:w-56 text-xs px-3 py-2 bg-slate-50 rounded-xl border border-slate-200 focus:border-[#009951] outline-none font-semibold text-slate-800 cursor-pointer"
+                >
+                  <option value="all">Tất cả vị trí ({applications.length} hồ sơ)</option>
+                  {jobs.map((j) => (
+                    <option key={j.id} value={j.id}>
+                      {j.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* AI Threshold Filter */}
+              <div>
+                <label className="text-[11px] font-bold uppercase text-slate-500 block mb-1">
+                  Ngưỡng điểm AI:
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setMinScoreFilter(0)}
+                    className={`px-3 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                      minScoreFilter === 0
+                        ? "bg-[#009951] text-white border-[#009951] shadow-2xs"
+                        : "bg-white text-slate-600 border-slate-200 hover:bg-emerald-50/70 hover:text-[#00875a]"
+                    }`}
+                  >
+                    Tất cả
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMinScoreFilter(80)}
+                    className={`px-3 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                      minScoreFilter === 80
+                        ? "bg-[#009951] text-white border-[#009951] shadow-2xs"
+                        : "bg-white text-slate-600 border-slate-200 hover:bg-emerald-50"
+                    }`}
+                  >
+                    &ge; 80%
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMinScoreFilter(90)}
+                    className={`px-3 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                      minScoreFilter === 90
+                        ? "bg-[#009951] text-white border-[#009951] shadow-2xs"
+                        : "bg-white text-slate-600 border-slate-200 hover:bg-emerald-50"
+                    }`}
+                  >
+                    &ge; 90%
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5 self-start lg:self-end shrink-0">
+              <div className="hidden md:inline-flex items-center p-0.5 bg-slate-100 rounded-xl border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setViewMode("table")}
+                  className={`p-1.5 rounded-lg transition cursor-pointer ${
+                    viewMode === "table"
+                      ? "bg-white text-slate-950 shadow-xs"
+                      : "text-slate-500 hover:text-slate-900"
+                  }`}
+                  title="Xem dạng bảng xếp hạng"
+                >
+                  <List className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode("cards")}
+                  className={`p-1.5 rounded-lg transition cursor-pointer ${
+                    viewMode === "cards"
+                      ? "bg-white text-slate-950 shadow-xs"
+                      : "text-slate-500 hover:text-slate-900"
+                  }`}
+                  title="Xem dạng thẻ chi tiết"
+                >
+                  <LayoutGrid className="w-4 h-4" />
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={fetchData}
+                disabled={loading}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-100 hover:bg-emerald-50 hover:text-[#00875a] text-slate-700 rounded-xl text-xs font-bold transition cursor-pointer disabled:opacity-50"
+                title="Làm mới danh sách ứng viên từ hệ thống"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+                <span>Làm mới</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Pipeline Status Filter Chips */}
+          <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
+              {(
+                [
+                  { id: "ALL", label: "Tất cả trạng thái" },
+                  { id: "Applied", label: "Đã nộp" },
+                  { id: "Screening", label: "Đang sàng lọc" },
+                  { id: "Interview", label: "Mời phỏng vấn" },
+                  { id: "Offered", label: "Đã Offer" },
+                  { id: "Rejected", label: "Chưa phù hợp" },
+                ] as const
+              ).map((tab) => {
+                const active = statusFilter === tab.id;
+                const count = statusCounts[tab.id];
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setStatusFilter(tab.id)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                      active
+                        ? "bg-[#009951] text-white shadow-2xs"
+                        : "bg-slate-100 text-slate-600 hover:bg-emerald-50 hover:text-[#00875a]"
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    <span
+                      className={`px-1.5 py-0.2 rounded-md text-[10px] ${
+                        active ? "bg-white/20 text-white" : "bg-white text-slate-700"
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="text-xs text-slate-500 font-medium">
+              Hiển thị <strong className="text-slate-900">{filtered.length}</strong> ứng viên đã xếp hạng
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* Ranked Applicants Container: Table on Desktop/Tablet, Cards on Mobile */}
-      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm overflow-hidden">
-        {/* Desktop & Tablet Table View */}
-        <div className="hidden md:block overflow-x-auto">
+        {/* Ranked Applicants Container: Table or Cards on Desktop */}
+        <div className="bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden">
+          {viewMode === "table" && (
+          <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
               <tr>
@@ -520,21 +692,47 @@ function ApplicantsRankingContent() {
                     </div>
                   </td>
 
-                  {/* Target Job */}
-                  <td className="py-4 px-4 font-medium text-slate-800">{app.jobTitle}</td>
-
-                  {/* AI Match Score Badge */}
+                  {/* Target Job & Top Skills */}
                   <td className="py-4 px-4">
-                    <span
-                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-black text-xs ${
-                        app.matchScore >= 85
-                          ? "bg-emerald-100 text-emerald-900 border border-emerald-200"
-                          : "bg-emerald-50 text-emerald-800 border border-emerald-100"
-                      }`}
-                    >
-                      <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                      {app.matchScore}%
-                    </span>
+                    <div className="font-semibold text-slate-800">{app.jobTitle}</div>
+                    {((app.matchedSkills && app.matchedSkills.length > 0) || (app.candidateSkills && app.candidateSkills.length > 0)) && (
+                      <div className="flex flex-wrap gap-1 mt-1.5">
+                        {(app.matchedSkills?.length ? app.matchedSkills : app.candidateSkills || [])
+                          .slice(0, 3)
+                          .map((sk) => (
+                            <span
+                              key={sk}
+                              className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200/70 text-[10px] font-semibold"
+                            >
+                              {sk}
+                            </span>
+                          ))}
+                      </div>
+                    )}
+                  </td>
+
+                  {/* AI Match Score Badge & Bar */}
+                  <td className="py-4 px-4">
+                    <div className="space-y-1.5 w-24">
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-black text-xs ${
+                          app.matchScore >= 85
+                            ? "bg-emerald-100 text-emerald-900 border border-emerald-200"
+                            : "bg-emerald-50 text-emerald-800 border border-emerald-100"
+                        }`}
+                      >
+                        <Sparkles className="w-3 h-3 text-amber-500" />
+                        {app.matchScore}%
+                      </span>
+                      <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${
+                            app.matchScore >= 85 ? "bg-[#009951]" : app.matchScore >= 65 ? "bg-blue-500" : "bg-amber-400"
+                          }`}
+                          style={{ width: `${Math.min(100, Math.max(0, app.matchScore))}%` }}
+                        />
+                      </div>
+                    </div>
                   </td>
 
                   {/* Applied date & CV */}
@@ -643,6 +841,122 @@ function ApplicantsRankingContent() {
           </tbody>
           </table>
         </div>
+        )}
+
+        {/* Desktop Cards View (when viewMode === "cards") */}
+        {viewMode === "cards" && (
+          <div className="hidden md:grid grid-cols-1 lg:grid-cols-2 gap-4 p-5">
+            {filtered.length === 0 ? (
+              <div className="col-span-full py-14 text-center text-slate-400 space-y-2">
+                <Users className="w-9 h-9 text-slate-300 mx-auto" />
+                <p className="font-semibold text-slate-700 text-xs">Chưa có ứng viên nào phù hợp bộ lọc</p>
+              </div>
+            ) : (
+              filtered.map((app, index) => (
+                <div
+                  key={app.id}
+                  className="rounded-2xl border border-slate-200/90 hover:border-emerald-300 bg-slate-50/40 hover:bg-white p-5 space-y-4 transition shadow-2xs hover:shadow-md"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span
+                        className={`w-7 h-7 rounded-full flex items-center justify-center font-black text-xs shrink-0 ${
+                          index === 0
+                            ? "bg-amber-400 text-amber-950 shadow-xs"
+                            : index === 1
+                            ? "bg-slate-300 text-slate-800"
+                            : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        #{index + 1}
+                      </span>
+                      <img
+                        src={app.candidateAvatar}
+                        alt={app.candidateName}
+                        className="w-11 h-11 rounded-full object-cover border border-slate-200 shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <p className="font-bold text-slate-900 text-sm truncate">{app.candidateName}</p>
+                        <p className="text-[11px] text-slate-500 truncate">{app.candidateEmail}</p>
+                      </div>
+                    </div>
+
+                    <span
+                      className={`inline-flex items-center gap-1 px-3 py-1 rounded-full font-black text-xs shrink-0 ${
+                        app.matchScore >= 85
+                          ? "bg-emerald-100 text-emerald-900 border border-emerald-200"
+                          : "bg-emerald-50 text-emerald-800 border border-emerald-100"
+                      }`}
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                      {app.matchScore}%
+                    </span>
+                  </div>
+
+                  <div className="space-y-1.5 text-xs">
+                    <div className="font-semibold text-slate-800">{app.jobTitle}</div>
+                    <div className="flex items-center gap-3 text-[11px] text-slate-500">
+                      <span className="inline-flex items-center gap-1">
+                        <FileText className="w-3 h-3 text-[#00875a]" />
+                        {app.cvTitle}
+                      </span>
+                      <span>•</span>
+                      <span>{formatDate(app.appliedAt)}</span>
+                    </div>
+                  </div>
+
+                  {((app.matchedSkills && app.matchedSkills.length > 0) || (app.candidateSkills && app.candidateSkills.length > 0)) && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {(app.matchedSkills?.length ? app.matchedSkills : app.candidateSkills || [])
+                        .slice(0, 5)
+                        .map((sk) => (
+                          <span
+                            key={sk}
+                            className="px-2 py-0.5 rounded-md bg-white text-emerald-800 border border-emerald-200 text-[10px] font-semibold"
+                          >
+                            {sk}
+                          </span>
+                        ))}
+                    </div>
+                  )}
+
+                  <div className="pt-3 border-t border-slate-200/70 flex items-center justify-between gap-2">
+                    <select
+                      value={app.status}
+                      onChange={(e) => handleStatusChange(app.id, e.target.value as ApplicationStatus)}
+                      className="text-xs font-semibold py-1.5 px-2.5 rounded-xl border border-slate-200 bg-white text-slate-700 cursor-pointer outline-none focus:border-[#009951]"
+                    >
+                      <option value="Applied">Đã nộp</option>
+                      <option value="Screening">Đang sàng lọc</option>
+                      <option value="Interview">Mời phỏng vấn</option>
+                      <option value="Offered">Nhận Offer</option>
+                      <option value="Rejected">Chưa phù hợp</option>
+                    </select>
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleInspect(app, "cv")}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-[#00875a] border border-emerald-200 rounded-xl font-bold text-xs transition cursor-pointer"
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                        <span>Xem CV</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleInspect(app, "ai")}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#009951] hover:bg-[#008043] text-white rounded-xl font-bold text-xs transition cursor-pointer"
+                      >
+                        <Bot className="w-3.5 h-3.5" />
+                        <span>Giải trình AI</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        )}
 
         {/* Mobile Dedicated Applicant Cards View (< md screens) */}
         <div className="block md:hidden divide-y divide-slate-100">
@@ -828,8 +1142,8 @@ function ApplicantsRankingContent() {
                 onClick={() => setInspectTab("ai")}
                 className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
                   inspectTab === "ai"
-                    ? "bg-slate-900 text-white shadow-xs"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    ? "bg-[#009951] text-white shadow-xs"
+                    : "bg-slate-100 text-slate-600 hover:bg-emerald-50 hover:text-[#00875a]"
                 }`}
               >
                 <Bot className="w-4 h-4 text-amber-400" />
@@ -1185,6 +1499,49 @@ function ApplicantsRankingContent() {
                 {/* ============================================================== */}
                 {inspectTab === "ai" && (
                   <div className="space-y-6 text-xs animate-in fade-in">
+                    {/* Sub-scores Breakdown Bar */}
+                    <div className="grid grid-cols-3 gap-3">
+                      {[
+                        {
+                          label: isEn ? "Skill Fit" : "Phù hợp Kỹ năng",
+                          val:
+                            inspectApp.skillScore !== undefined && inspectApp.skillScore !== null
+                              ? Math.round(Number(inspectApp.skillScore) <= 1 ? Number(inspectApp.skillScore) * 100 : Number(inspectApp.skillScore))
+                              : inspectApp.matchScore,
+                          bar: "bg-[#009951]",
+                        },
+                        {
+                          label: isEn ? "Experience" : "Kinh nghiệm",
+                          val:
+                            inspectApp.experienceScore !== undefined && inspectApp.experienceScore !== null
+                              ? Math.round(Number(inspectApp.experienceScore) <= 1 ? Number(inspectApp.experienceScore) * 100 : Number(inspectApp.experienceScore))
+                              : inspectApp.matchScore,
+                          bar: "bg-blue-500",
+                        },
+                        {
+                          label: isEn ? "Education" : "Học vấn",
+                          val:
+                            inspectApp.educationScore !== undefined && inspectApp.educationScore !== null
+                              ? Math.round(Number(inspectApp.educationScore) <= 1 ? Number(inspectApp.educationScore) * 100 : Number(inspectApp.educationScore))
+                              : inspectApp.matchScore,
+                          bar: "bg-indigo-500",
+                        },
+                      ].map((metric) => (
+                        <div key={metric.label} className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-bold text-slate-500">{metric.label}</span>
+                            <span className="font-mono font-black text-slate-900">{metric.val}%</span>
+                          </div>
+                          <div className="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                            <div
+                              className={`h-full rounded-full ${metric.bar}`}
+                              style={{ width: `${Math.min(100, Math.max(0, metric.val))}%` }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
                     {/* Explainable AI: 5-Axis Radar Chart & Matched / Missing Skill Gap */}
                     <div className="bg-slate-50/80 p-5 rounded-3xl border border-slate-200">
                       <ExplainableAiRadar
@@ -1268,11 +1625,11 @@ function ApplicantsRankingContent() {
 
                       return (
                         <>
-                          <div className="p-4 bg-gradient-to-r from-zinc-900 via-zinc-950 to-black rounded-2xl text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md border border-zinc-800">
+                          <div className="p-4 bg-gradient-to-r from-[#041f18] via-[#06382b] to-[#0f172a] rounded-2xl text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md border border-emerald-800/60">
                             <div>
                               <div className="flex items-center gap-2">
-                                <Bot className="w-4 h-4 text-amber-400" />
-                                <span className="text-[10px] uppercase font-bold text-zinc-400 tracking-wider">
+                                <Bot className="w-4 h-4 text-emerald-300" />
+                                <span className="text-[10px] uppercase font-bold text-emerald-200/80 tracking-wider">
                                   {isEn ? "Bar-Raiser Hiring Recommendation" : "Khuyến nghị tuyển dụng Bar-Raiser"}
                                 </span>
                               </div>
@@ -1420,9 +1777,9 @@ function ApplicantsRankingContent() {
                           </div>
 
                           {/* Suggested Interview Questions */}
-                          <div className="p-4 bg-zinc-50 border border-zinc-200 rounded-2xl space-y-3">
-                            <span className="font-bold text-zinc-900 flex items-center gap-1.5">
-                              <HelpCircle className="w-4 h-4 text-zinc-900" />
+                          <div className="p-4 bg-slate-50/80 border border-slate-200 rounded-2xl space-y-3">
+                            <span className="font-bold text-slate-900 flex items-center gap-1.5">
+                              <HelpCircle className="w-4 h-4 text-[#009951]" />
                               {isEn
                                 ? `Suggested Interview Questions (${questions.length}):`
                                 : `Bộ câu hỏi phỏng vấn đề xuất theo hồ sơ ứng viên (${questions.length}):`}
@@ -1441,7 +1798,7 @@ function ApplicantsRankingContent() {
                                       className="p-3 bg-white rounded-xl border border-zinc-200 space-y-1.5 shadow-2xs"
                                     >
                                       <div className="flex items-start gap-2">
-                                        <span className="w-5 h-5 rounded-md bg-zinc-900 text-white font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
+                                        <span className="w-5 h-5 rounded-md bg-[#009951] text-white font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
                                           Q{idx + 1}
                                         </span>
                                         <span className="font-bold text-slate-900 text-xs">{qText}</span>
@@ -1547,14 +1904,47 @@ function ApplicantsRankingContent() {
           </div>
         </div>
       )}
+
+        {/* Toast Notification */}
+        {toastMsg && (
+          <div
+            className={`fixed bottom-6 right-6 z-50 px-4 py-3 rounded-2xl shadow-xl text-xs font-bold flex items-center gap-2 border ${
+              toastMsg.type === "success"
+                ? "bg-emerald-950 text-white border-emerald-700"
+                : "bg-rose-600 text-white border-rose-500"
+            }`}
+          >
+            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+            <span>{toastMsg.text}</span>
+          </div>
+        )}
+      </div>
     </div>
+  );
+}
+
+function ApplicantsSearchParamWrapper() {
+  const searchParams = useSearchParams();
+  const filterJobId = searchParams.get("jobId");
+  const filterStatusParam = searchParams.get("status") as ApplicationStatus | null;
+  const rawMin = Number(searchParams.get("minScore") || "0");
+  const filterMinScoreParam = Number.isFinite(rawMin) && rawMin > 0 ? rawMin : 0;
+  const filterQueryParam = searchParams.get("q") || "";
+  return (
+    <ApplicantsRankingContent
+      key={searchParams.toString()}
+      filterJobId={filterJobId}
+      filterStatusParam={filterStatusParam}
+      filterMinScoreParam={filterMinScoreParam}
+      filterQueryParam={filterQueryParam}
+    />
   );
 }
 
 export default function ApplicantsRankingPage() {
   return (
     <Suspense fallback={<div className="p-12 text-center text-xs text-slate-500">Đang tải bảng xếp hạng...</div>}>
-      <ApplicantsRankingContent />
+      <ApplicantsSearchParamWrapper />
     </Suspense>
   );
 }

@@ -14,6 +14,10 @@ import com.jobmatch.module.auth.entity.UserRole;
 import com.jobmatch.module.auth.repository.RefreshTokenRepository;
 import com.jobmatch.module.auth.repository.UserRepository;
 import com.jobmatch.module.auth.service.AuthService;
+import com.jobmatch.module.recruitment.entity.Company;
+import com.jobmatch.module.recruitment.entity.RecruiterProfile;
+import com.jobmatch.module.recruitment.repository.CompanyRepository;
+import com.jobmatch.module.recruitment.repository.RecruiterProfileRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -45,6 +49,12 @@ class AuthServiceTest {
 
     @Mock
     private RefreshTokenRepository refreshTokenRepository;
+
+    @Mock
+    private CompanyRepository companyRepository;
+
+    @Mock
+    private RecruiterProfileRepository recruiterProfileRepository;
 
     @Mock
     private PasswordEncoder passwordEncoder;
@@ -100,6 +110,47 @@ class AuthServiceTest {
         assertThat(response.getTokens().getAccessToken()).isEqualTo("access_token_123");
         assertThat(response.getTokens().getRefreshToken()).isEqualTo("raw_refresh");
         verify(refreshTokenRepository).save(any(RefreshToken.class));
+    }
+
+    @Test
+    @DisplayName("register: recruiter registration provisions Company and RecruiterProfile")
+    void register_RecruiterProvisionsCompanyAndProfile() {
+        UUID recId = UUID.randomUUID();
+        User recUser = User.builder()
+                .id(recId)
+                .email("rec@example.com")
+                .passwordHash("hashed_password")
+                .fullName("Jane Recruiter")
+                .role(UserRole.RECRUITER)
+                .isActive(true)
+                .build();
+        Company company = Company.builder().id(UUID.randomUUID()).name("Acme Corp").build();
+
+        RegisterRequest request = RegisterRequest.builder()
+                .email("rec@example.com")
+                .password("StrongPassword123!")
+                .fullName("Jane Recruiter")
+                .role(UserRole.RECRUITER)
+                .companyName("  Acme Corp  ")
+                .build();
+
+        when(userRepository.existsByEmail("rec@example.com")).thenReturn(false);
+        when(passwordEncoder.encode("StrongPassword123!")).thenReturn("hashed_password");
+        when(userRepository.save(any(User.class))).thenReturn(recUser);
+        when(companyRepository.findByNameIgnoreCase("Acme Corp")).thenReturn(Optional.empty());
+        when(companyRepository.save(any(Company.class))).thenReturn(company);
+        when(recruiterProfileRepository.save(any(RecruiterProfile.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(jwtService.generateAccessToken(eq(recId), eq("rec@example.com"), eq(UserRole.RECRUITER)))
+                .thenReturn("access_token_rec");
+        when(jwtService.generateRefreshToken(eq(recId)))
+                .thenReturn(new JwtService.RefreshTokenData("raw_refresh", "jti_2", "hash_2", Instant.now().plus(14, ChronoUnit.DAYS)));
+        when(jwtService.getAccessTokenExpirySeconds()).thenReturn(900L);
+
+        AuthResponse response = authService.register(request);
+
+        assertThat(response.getUser().getRole()).isEqualTo(UserRole.RECRUITER);
+        verify(companyRepository).save(any(Company.class));
+        verify(recruiterProfileRepository).save(any(RecruiterProfile.class));
     }
 
     @Test

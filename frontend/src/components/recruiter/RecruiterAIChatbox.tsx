@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
-import { X, Bot, RotateCcw, ArrowRight } from "lucide-react";
+import { X, RotateCcw, ArrowRight } from "lucide-react";
 import { assistantChatApi } from "@/lib/api/assistant";
 import { useAppStore } from "@/store/useAppStore";
 
@@ -210,14 +210,23 @@ export function RecruiterAIChatbox({
   return (
     <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end">
       {isMascotOpen && (
-        <div className="mb-3 w-[340px] sm:w-[400px] h-[520px] bg-white rounded-xl shadow-xl border border-zinc-300 flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-2 duration-150">
-          <div className="px-4 py-3 bg-zinc-950 text-white flex items-center justify-between shrink-0">
-            <div>
-              <div className="text-xs font-bold tracking-tight">
-                {isVi ? "Trợ lý AI Tuyển dụng (Gemini)" : "Recruitment AI Assistant (Gemini)"}
+        <div className="mb-3 w-[340px] sm:w-[400px] h-[520px] bg-white rounded-2xl shadow-2xl border border-emerald-200/80 flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-2 duration-150">
+          <div className="px-4 py-3 bg-gradient-to-r from-[#064e3b] via-[#047857] to-[#0f766e] text-white flex items-center justify-between shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-full p-0.5 bg-white/95 border border-emerald-200 shadow-xs shrink-0 overflow-hidden">
+                <img
+                  src="/images/robot_avatar_portrait.webp"
+                  alt="Recruitment AI Avatar"
+                  className="w-full h-full object-cover rounded-full"
+                />
               </div>
-              <div className="text-[10px] text-zinc-400 font-mono truncate max-w-[240px]">
-                {displayCompany}
+              <div className="min-w-0">
+                <div className="text-xs font-bold tracking-tight truncate">
+                  {isVi ? "Trợ lý AI Tuyển dụng (Gemini)" : "Recruitment AI Assistant (Gemini)"}
+                </div>
+                <div className="text-[10px] text-emerald-100/80 font-mono truncate max-w-[220px]">
+                  {displayCompany}
+                </div>
               </div>
             </div>
 
@@ -225,7 +234,7 @@ export function RecruiterAIChatbox({
               <button
                 type="button"
                 onClick={handleResetChat}
-                className="w-7 h-7 rounded text-zinc-400 hover:text-white hover:bg-zinc-800 flex items-center justify-center transition-colors cursor-pointer"
+                className="w-7 h-7 rounded-lg text-emerald-100 hover:text-white hover:bg-white/15 flex items-center justify-center transition-colors cursor-pointer"
                 title={isVi ? "Làm mới" : "Reset"}
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -233,7 +242,7 @@ export function RecruiterAIChatbox({
               <button
                 type="button"
                 onClick={handleClose}
-                className="w-7 h-7 rounded text-zinc-400 hover:text-white hover:bg-zinc-800 flex items-center justify-center transition-colors cursor-pointer"
+                className="w-7 h-7 rounded-lg text-emerald-100 hover:text-white hover:bg-white/15 flex items-center justify-center transition-colors cursor-pointer"
                 title={isVi ? "Đóng" : "Close"}
               >
                 <X className="w-4 h-4" />
@@ -241,19 +250,19 @@ export function RecruiterAIChatbox({
             </div>
           </div>
 
-          <div className="flex-1 p-4 overflow-y-auto space-y-3 bg-zinc-50 font-sans">
+          <div className="flex-1 p-4 overflow-y-auto space-y-3 bg-slate-50/70 font-sans">
             {chatMessages.map((msg) => (
               <div
                 key={msg.id}
                 className={`flex flex-col ${msg.sender === "user" ? "items-end" : "items-start"}`}
               >
                 <div
-                  className={`max-w-[88%] text-xs leading-relaxed p-3 rounded-lg ${
+                  className={`max-w-[88%] text-xs leading-relaxed p-3 rounded-xl ${
                     msg.sender === "user"
-                      ? "bg-zinc-950 text-white"
+                      ? "bg-[#009951] text-white shadow-xs"
                       : msg.isError
                       ? "bg-rose-50 text-rose-800 border border-rose-200"
-                      : "bg-white text-zinc-900 border border-zinc-200"
+                      : "bg-white text-zinc-900 border border-slate-200"
                   }`}
                 >
                   <p className="whitespace-pre-line">{msg.text}</p>
@@ -262,23 +271,23 @@ export function RecruiterAIChatbox({
                     <Link
                       href={msg.link}
                       onClick={handleClose}
-                      className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-medium text-zinc-900 underline underline-offset-2 hover:text-zinc-600"
+                      className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[#00875a] underline underline-offset-2 hover:text-[#006b47]"
                     >
                       <span>{msg.linkText}</span>
                       <ArrowRight className="w-3 h-3" />
                     </Link>
                   )}
 
-                  <div className="mt-2 flex items-center justify-between text-[10px] text-zinc-400 border-t border-zinc-100 pt-1">
+                  <div className={`mt-2 flex items-center justify-between text-[10px] border-t pt-1 ${msg.sender === "user" ? "text-emerald-100/80 border-emerald-500/30" : "text-zinc-400 border-zinc-100"}`}>
                     <span>{msg.timestamp}</span>
                     {msg.sender === "ai" && !msg.isError && (
                       <button
                         type="button"
                         onClick={() => handleCopy(msg.id, msg.text)}
-                        className="hover:text-zinc-700 ml-2 cursor-pointer"
+                        className="hover:text-[#00875a] ml-2 cursor-pointer"
                       >
                         {copiedId === msg.id ? (
-                          <span className="text-zinc-900 font-medium">{isVi ? "Đã chép" : "Copied"}</span>
+                          <span className="text-[#00875a] font-semibold">{isVi ? "Đã chép" : "Copied"}</span>
                         ) : isVi ? (
                           "Sao chép"
                         ) : (
@@ -292,14 +301,14 @@ export function RecruiterAIChatbox({
             ))}
 
             {isAiTyping && (
-              <div className="text-[11px] text-zinc-500 italic">
+              <div className="text-[11px] text-emerald-700 font-medium italic">
                 {isVi ? "Gemini AI đang soạn thảo câu trả lời..." : "Gemini AI is thinking..."}
               </div>
             )}
             <div ref={chatBottomRef} />
           </div>
 
-          <div className="px-3 py-2 bg-white border-t border-zinc-200">
+          <div className="px-3 py-2 bg-white border-t border-slate-200">
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
               {chatSuggestions.map((sug, idx) => (
                 <button
@@ -307,7 +316,7 @@ export function RecruiterAIChatbox({
                   type="button"
                   disabled={isAiTyping}
                   onClick={() => handleSendChatMessage(sug)}
-                  className="shrink-0 px-2.5 py-1 bg-zinc-100 hover:bg-zinc-200 disabled:opacity-50 text-zinc-700 text-[11px] rounded border border-zinc-200 transition-colors whitespace-nowrap cursor-pointer"
+                  className="shrink-0 px-2.5 py-1 bg-emerald-50/70 hover:bg-emerald-100/80 disabled:opacity-50 text-emerald-800 text-[11px] font-medium rounded-lg border border-emerald-200/70 transition-colors whitespace-nowrap cursor-pointer"
                 >
                   {sug}
                 </button>
@@ -320,7 +329,7 @@ export function RecruiterAIChatbox({
               e.preventDefault();
               void handleSendChatMessage();
             }}
-            className="p-3 bg-white border-t border-zinc-200 flex items-center gap-2"
+            className="p-3 bg-white border-t border-slate-200 flex items-center gap-2"
           >
             <input
               type="text"
@@ -328,12 +337,12 @@ export function RecruiterAIChatbox({
               onChange={(e) => setChatInput(e.target.value)}
               disabled={isAiTyping}
               placeholder={isVi ? "Nhập nội dung cần hỗ trợ..." : "Ask hiring assistant..."}
-              className="flex-1 bg-white border border-zinc-300 rounded-md px-3 py-1.5 text-xs text-zinc-900 placeholder-zinc-400 outline-none focus:border-zinc-900 disabled:opacity-60"
+              className="flex-1 bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-xs text-zinc-900 placeholder-zinc-400 outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 disabled:opacity-60"
             />
             <button
               type="submit"
               disabled={!chatInput.trim() || isAiTyping}
-              className="px-3 py-1.5 rounded-md bg-zinc-950 hover:bg-zinc-800 disabled:bg-zinc-300 text-white text-xs font-medium transition-colors cursor-pointer"
+              className="px-3.5 py-1.5 rounded-lg bg-[#009951] hover:bg-[#008043] disabled:bg-zinc-300 text-white text-xs font-semibold transition-colors cursor-pointer"
             >
               {isVi ? "Gửi" : "Send"}
             </button>
@@ -344,21 +353,29 @@ export function RecruiterAIChatbox({
       <button
         type="button"
         onClick={handleToggle}
-        className="w-12 h-12 rounded-full bg-zinc-950 hover:bg-black text-white shadow-xl hover:shadow-2xl border border-zinc-800 hover:border-zinc-600 transition-all duration-200 hover:scale-105 active:scale-90 cursor-pointer flex items-center justify-center relative group"
+        className={`w-14 h-14 rounded-full transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer flex items-center justify-center relative group ${
+          isMascotOpen
+            ? "bg-gradient-to-br from-[#059669] to-[#0f766e] text-white shadow-xl border border-emerald-400/50"
+            : "bg-white p-0.5 border-2 border-emerald-400 ring-4 ring-emerald-500/20 shadow-xl hover:shadow-emerald-500/35"
+        }`}
         title={isVi ? "Trợ lý AI tuyển dụng" : "Recruitment AI Assistant"}
         aria-label={isVi ? "Trợ lý AI tuyển dụng" : "Recruitment AI Assistant"}
       >
-        <span className="absolute right-full mr-3 px-2.5 py-1 bg-zinc-900/95 backdrop-blur-xs text-white text-[11px] font-medium rounded-lg whitespace-nowrap opacity-0 group-hover:opacity-100 transition-all duration-150 pointer-events-none shadow-lg border border-zinc-800 -translate-x-1 group-hover:translate-x-0">
+        <span className="absolute right-full mr-3 px-2.5 py-1 bg-emerald-950/95 backdrop-blur-xs text-white text-[11px] font-medium rounded-lg whitespace-nowrap opacity-0 group-hover:opacity-100 transition-all duration-150 pointer-events-none shadow-lg border border-emerald-700/60 -translate-x-1 group-hover:translate-x-0">
           {isVi ? "Hỏi AI Assistant" : "Ask AI Assistant"}
         </span>
-        <span className="absolute top-1 right-1 flex h-2.5 w-2.5">
+        <span className="absolute top-0 right-0 flex h-3.5 w-3.5 z-10">
           <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-          <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500 border-2 border-zinc-950"></span>
+          <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-emerald-500 border-2 border-white"></span>
         </span>
         {isMascotOpen ? (
           <X className="w-5 h-5 text-white transition-transform duration-200 rotate-0 hover:rotate-90" />
         ) : (
-          <Bot className="w-5 h-5 text-white group-hover:scale-110 transition-transform duration-200" />
+          <img
+            src="/images/robot_avatar_portrait.webp"
+            alt="Recruitment AI"
+            className="w-full h-full object-cover rounded-full group-hover:scale-105 transition-transform duration-200"
+          />
         )}
       </button>
     </div>

@@ -243,6 +243,12 @@ export default function PricingPage() {
                       ? isVi ? "Phỏng vấn AI" : "AI Interviews"
                       : q.featureKey === "DEEP_MATCH"
                       ? isVi ? "Deep Match" : "Deep Match"
+                      : q.featureKey === "ACTIVE_JOBS"
+                      ? isVi ? "Tin tuyển dụng Active" : "Active Jobs"
+                      : q.featureKey === "AI_RANKING"
+                      ? isVi ? "AI Xếp hạng ứng viên" : "AI Candidate Ranking"
+                      : q.featureKey === "AI_SCREENING"
+                      ? isVi ? "AI Sàng lọc hồ sơ" : "AI CV Screening"
                       : q.featureKey}
                   </div>
                   <div className="mt-0.5 font-extrabold text-zinc-950 flex items-center gap-1.5">
@@ -403,8 +409,8 @@ export default function PricingPage() {
                           isCurrentPlan && !isAddon
                             ? "border border-emerald-200 bg-emerald-50 text-emerald-700 cursor-default"
                             : isPro
-                            ? "bg-emerald-600 text-white hover:bg-emerald-700 shadow-md shadow-emerald-600/20"
-                            : "bg-zinc-950 text-white hover:bg-zinc-800"
+                            ? "bg-[#009951] text-white hover:bg-[#008043] shadow-md shadow-emerald-600/20"
+                            : "bg-slate-800 text-white hover:bg-[#009951]"
                         }`}
                       >
                         {isLoading ? (

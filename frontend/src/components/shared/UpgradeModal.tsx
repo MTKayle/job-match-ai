@@ -204,9 +204,10 @@ export function UpgradeModal() {
       }}
       className="m-auto w-[min(94vw,640px)] rounded-3xl border border-zinc-200 bg-white p-0 text-slate-900 shadow-2xl"
     >
+      {upgradeModal.isOpen && (
       <div className="relative overflow-hidden">
         {/* Top Accent Banner */}
-        <div className="bg-gradient-to-r from-zinc-950 via-emerald-950 to-zinc-900 px-6 py-5 text-white">
+        <div className="bg-gradient-to-r from-[#041f18] via-[#06382b] to-[#0f172a] px-6 py-5 text-white">
           <button
             type="button"
             onClick={closeUpgradeModal}
@@ -221,9 +222,9 @@ export function UpgradeModal() {
             <span>{isVi ? "Hạn mức gói dịch vụ" : "Plan Quota"}</span>
           </div>
 
-          <h1 id={headingId} className="text-lg sm:text-xl font-extrabold tracking-tight pr-8">
+          <h2 id={headingId} className="text-lg sm:text-xl font-extrabold tracking-tight pr-8">
             {copy.title}
-          </h1>
+          </h2>
           <p className="mt-1.5 text-xs sm:text-sm text-zinc-300 leading-relaxed">{copy.desc}</p>
         </div>
 
@@ -316,8 +317,8 @@ export function UpgradeModal() {
                       onClick={() => handleQuickCheckout(plan.id)}
                       className={`mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-bold transition cursor-pointer disabled:opacity-60 ${
                         isPro
-                          ? "bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm"
-                          : "bg-zinc-950 text-white hover:bg-zinc-800"
+                          ? "bg-[#009951] text-white hover:bg-[#008043] shadow-sm"
+                          : "bg-slate-800 text-white hover:bg-[#009951]"
                       }`}
                     >
                       {isLoading ? (
@@ -372,6 +373,7 @@ export function UpgradeModal() {
           </div>
         </div>
       </div>
+      )}
     </dialog>
   );
 }

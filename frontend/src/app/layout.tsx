@@ -41,12 +41,12 @@ export default function RootLayout({
       lang="vi"
       className={`${inter.variable} font-sans h-full antialiased`}
     >
-      <body className="min-h-screen flex flex-col bg-[#F9FBFA] text-slate-900 overflow-x-hidden font-sans">
+      <body className="min-h-screen flex flex-col bg-[#F9FBFA] text-slate-900 overflow-x-clip font-sans">
         <AuthInitializer />
         <Navbar />
         <AuthModal />
         <UpgradeModal />
-        <main className="flex-1 flex flex-col overflow-x-hidden">{children}</main>
+        <main className="flex-1 flex flex-col overflow-x-clip">{children}</main>
         <Footer />
       </body>
     </html>

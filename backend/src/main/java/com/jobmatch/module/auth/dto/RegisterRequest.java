@@ -31,4 +31,7 @@ public class RegisterRequest {
 
     @NotNull(message = "Role is required")
     private UserRole role;
+
+    @Size(max = 255, message = "Company name must not exceed 255 characters")
+    private String companyName;
 }

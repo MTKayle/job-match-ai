@@ -91,6 +91,40 @@ public class RecruitmentService {
         return CompanyResponse.fromEntity(company);
     }
 
+    @Transactional
+    public CompanyResponse updateCompany(UUID userId, UUID companyId, CompanyRequest request) {
+        Company company = companyRepository.findById(companyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Company", "id", companyId));
+
+        RecruiterProfile profile = recruiterProfileRepository.findByUserId(userId)
+                .orElseThrow(() -> new ForbiddenException(
+                        "Recruiter profile is required to update company details",
+                        "FORBIDDEN_COMPANY_UPDATE"
+                ));
+
+        if (profile.getCompany() == null || !profile.getCompany().getId().equals(companyId)) {
+            throw new ForbiddenException(
+                    "You can only update your linked company",
+                    "FORBIDDEN_COMPANY_UPDATE"
+            );
+        }
+
+        String trimmedName = request.getName().trim();
+        if (companyRepository.existsByNameIgnoreCaseAndIdNot(trimmedName, companyId)) {
+            throw new ConflictException(
+                    "Company with name '" + trimmedName + "' already exists",
+                    "COMPANY_NAME_TAKEN"
+            );
+        }
+
+        company.setName(trimmedName);
+        company.setWebsite(request.getWebsite() != null && !request.getWebsite().isBlank() ? request.getWebsite().trim() : null);
+        company.setDescription(request.getDescription() != null && !request.getDescription().isBlank() ? request.getDescription().trim() : null);
+        company = companyRepository.save(company);
+        log.info("Updated company {} by recruiter {}", company.getId(), userId);
+        return CompanyResponse.fromEntity(company);
+    }
+
     // ==========================================
     // RECRUITER PROFILE
     // ==========================================
