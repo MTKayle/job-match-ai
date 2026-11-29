@@ -41,14 +41,15 @@ public class AdminController {
         return ResponseEntity.ok(adminService.getDashboardStats());
     }
 
-    @Operation(summary = "List users with role and search filters")
+    @Operation(summary = "List users with role, active status, and search filters")
     @GetMapping("/users")
     public ResponseEntity<Page<AdminUserResponse>> listUsers(
             @RequestParam(required = false) UserRole role,
+            @RequestParam(required = false) Boolean active,
             @RequestParam(required = false) String search,
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
     ) {
-        return ResponseEntity.ok(adminService.listUsers(role, search, pageable));
+        return ResponseEntity.ok(adminService.listUsers(role, active, search, pageable));
     }
 
     @Operation(summary = "Get detailed profile of user (Candidate CVs, Skills, Educations or Recruiter Company)")
@@ -60,29 +61,40 @@ public class AdminController {
     @Operation(summary = "Lock or Unlock user account")
     @PutMapping("/users/{id}/status")
     public ResponseEntity<AdminUserResponse> toggleUserStatus(
+            @AuthenticationPrincipal UserPrincipal principal,
             @PathVariable UUID id,
             @Valid @RequestBody UpdateUserStatusRequest request
     ) {
-        return ResponseEntity.ok(adminService.toggleUserStatus(id, request.getActive()));
+        UUID actorId = principal != null ? principal.getId() : null;
+        return ResponseEntity.ok(adminService.toggleUserStatus(actorId, id, request.getActive()));
     }
 
     @Operation(summary = "Change user role (e.g. promote to Admin)")
     @PutMapping("/users/{id}/role")
     public ResponseEntity<AdminUserResponse> updateUserRole(
+            @AuthenticationPrincipal UserPrincipal principal,
             @PathVariable UUID id,
             @Valid @RequestBody UpdateUserRoleRequest request
     ) {
-        return ResponseEntity.ok(adminService.updateUserRole(id, request.getRole()));
+        UUID actorId = principal != null ? principal.getId() : null;
+        return ResponseEntity.ok(adminService.updateUserRole(actorId, id, request.getRole()));
     }
 
     @Operation(summary = "List all jobs for moderation")
     @GetMapping("/jobs")
     public ResponseEntity<Page<AdminJobResponse>> listJobs(
             @RequestParam(required = false) JobStatus status,
+            @RequestParam(required = false) UUID companyId,
             @RequestParam(required = false) String search,
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
     ) {
-        return ResponseEntity.ok(adminService.listJobs(status, search, pageable));
+        return ResponseEntity.ok(adminService.listJobs(status, companyId, search, pageable));
+    }
+
+    @Operation(summary = "Get job details and requirements for admin inspection")
+    @GetMapping("/jobs/{id}")
+    public ResponseEntity<AdminJobDetailResponse> getJobDetail(@PathVariable UUID id) {
+        return ResponseEntity.ok(adminService.getJobDetail(id));
     }
 
     @Operation(summary = "Moderate job status (Publish, Close, or Archive)")
@@ -130,9 +142,10 @@ public class AdminController {
     @Operation(summary = "List all registered companies")
     @GetMapping("/companies")
     public ResponseEntity<Page<AdminCompanyResponse>> listCompanies(
+            @RequestParam(required = false) String search,
             @PageableDefault(size = 20, sort = "name") Pageable pageable
     ) {
-        return ResponseEntity.ok(adminService.listCompanies(pageable));
+        return ResponseEntity.ok(adminService.listCompanies(search, pageable));
     }
 
     @Operation(summary = "Create partner company")

@@ -100,10 +100,21 @@ export function saveTokens(accessToken: string, refreshToken?: string) {
     localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
   }
 
-  // Also sync role-specific keys so role-aware requests (interviews, profile, etc.) use the refreshed token
-  const activeRole = (localStorage.getItem(ACTIVE_ROLE_KEY) as "candidate" | "recruiter") || "candidate";
-  const accessKey = activeRole === "recruiter" ? RECRUITER_ACCESS_TOKEN_KEY : CANDIDATE_ACCESS_TOKEN_KEY;
-  const refreshKey = activeRole === "recruiter" ? RECRUITER_REFRESH_TOKEN_KEY : CANDIDATE_REFRESH_TOKEN_KEY;
+  // Also sync role-specific keys so role-aware requests (admin, recruiter, candidate) use the refreshed token
+  const activeRole =
+    (localStorage.getItem(ACTIVE_ROLE_KEY) as "candidate" | "recruiter" | "admin") || "candidate";
+  const accessKey =
+    activeRole === "admin"
+      ? ADMIN_ACCESS_TOKEN_KEY
+      : activeRole === "recruiter"
+      ? RECRUITER_ACCESS_TOKEN_KEY
+      : CANDIDATE_ACCESS_TOKEN_KEY;
+  const refreshKey =
+    activeRole === "admin"
+      ? ADMIN_REFRESH_TOKEN_KEY
+      : activeRole === "recruiter"
+      ? RECRUITER_REFRESH_TOKEN_KEY
+      : CANDIDATE_REFRESH_TOKEN_KEY;
   localStorage.setItem(accessKey, accessToken);
   if (refreshToken) {
     localStorage.setItem(refreshKey, refreshToken);

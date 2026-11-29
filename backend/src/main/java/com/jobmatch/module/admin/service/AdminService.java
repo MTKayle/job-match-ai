@@ -1,5 +1,9 @@
 package com.jobmatch.module.admin.service;
 
+import com.jobmatch.core.event.EventPublisher;
+import com.jobmatch.core.event.JobPublishedEvent;
+import com.jobmatch.core.exception.BadRequestException;
+import com.jobmatch.core.exception.ConflictException;
 import com.jobmatch.core.exception.ResourceNotFoundException;
 import com.jobmatch.module.admin.dto.*;
 import com.jobmatch.module.application.entity.Application;
@@ -9,7 +13,12 @@ import com.jobmatch.module.application.repository.ApplicationMatchRepository;
 import com.jobmatch.module.application.repository.ApplicationRepository;
 import com.jobmatch.module.auth.entity.User;
 import com.jobmatch.module.auth.entity.UserRole;
+import com.jobmatch.module.auth.repository.RefreshTokenRepository;
 import com.jobmatch.module.auth.repository.UserRepository;
+import com.jobmatch.module.billing.entity.UserQuotaBalance;
+import com.jobmatch.module.billing.entity.UserSubscription;
+import com.jobmatch.module.billing.repository.UserQuotaBalanceRepository;
+import com.jobmatch.module.billing.repository.UserSubscriptionRepository;
 import com.jobmatch.module.candidate.entity.CandidateProfile;
 import com.jobmatch.module.candidate.entity.CandidateSkill;
 import com.jobmatch.module.candidate.repository.*;
@@ -53,6 +62,7 @@ import java.util.stream.Collectors;
 public class AdminService {
 
     private final UserRepository userRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
     private final JobRepository jobRepository;
     private final ApplicationRepository applicationRepository;
     private final CompanyRepository companyRepository;
@@ -64,6 +74,9 @@ public class AdminService {
     private final EducationRepository educationRepository;
     private final CVRepository cvRepository;
     private final JobRequirementRepository jobRequirementRepository;
+    private final UserSubscriptionRepository userSubscriptionRepository;
+    private final UserQuotaBalanceRepository userQuotaBalanceRepository;
+    private final EventPublisher eventPublisher;
 
     @Autowired(required = false)
     private DataSource dataSource;
@@ -74,6 +87,12 @@ public class AdminService {
     @Value("${spring.datasource.url:jdbc:postgresql://localhost:5433/jobmatch}")
     private String datasourceUrl = "jdbc:postgresql://localhost:5433/jobmatch";
 
+    @Value("${spring.data.redis.host:${REDIS_HOST:localhost}}")
+    private String redisHost = "localhost";
+
+    @Value("${spring.data.redis.port:${REDIS_PORT:6379}}")
+    private int redisPort = 6379;
+
     @Value("${spring.kafka.bootstrap-servers:localhost:9092}")
     private String kafkaBootstrapServers = "localhost:9092";
 
@@ -83,18 +102,23 @@ public class AdminService {
     @Value("${app.interview-service.base-url:http://localhost:8202}")
     private String interviewServiceBaseUrl = "http://localhost:8202";
 
+    private record TimestampedActivity(Instant sortAt, AdminStatsResponse.AdminRecentActivityDto dto) {}
+
     @Transactional(readOnly = true)
     public AdminStatsResponse getDashboardStats() {
         long totalUsers = userRepository.count();
         long activeUsers = userRepository.countByIsActiveTrue();
+        long lockedUsers = Math.max(0L, totalUsers - activeUsers);
         long totalCandidates = userRepository.countByRole(UserRole.CANDIDATE);
         long totalRecruiters = userRepository.countByRole(UserRole.RECRUITER);
         long totalAdmins = userRepository.countByRole(UserRole.ADMIN);
 
         long totalJobs = jobRepository.count();
         long publishedJobs = jobRepository.countByJobStatus(JobStatus.PUBLISHED);
+        long activeJobs = jobRepository.countByJobStatusAndIsActiveTrue(JobStatus.PUBLISHED);
         long draftJobs = jobRepository.countByJobStatus(JobStatus.DRAFT);
         long closedJobs = jobRepository.countByJobStatus(JobStatus.CLOSED);
+        long archivedJobs = jobRepository.countByJobStatus(JobStatus.ARCHIVED);
 
         long totalApplications = applicationRepository.count();
         long totalCompanies = companyRepository.count();
@@ -111,23 +135,77 @@ public class AdminService {
             log.debug("Using fallback avg match score: {}", e.getMessage());
         }
 
-        // Recent applications activity
-        List<AdminStatsResponse.AdminRecentActivityDto> recentActivities = new ArrayList<>();
+        // Multi-source recent activities (Users, Jobs, Applications)
+        List<TimestampedActivity> timeline = new ArrayList<>();
+        try {
+            Page<User> recentUsers = userRepository.findAll(
+                    PageRequest.of(0, 4, Sort.by(Sort.Direction.DESC, "createdAt")));
+            for (User u : recentUsers.getContent()) {
+                Instant ts = u.getCreatedAt() != null ? u.getCreatedAt() : Instant.EPOCH;
+                timeline.add(new TimestampedActivity(
+                        ts,
+                        AdminStatsResponse.AdminRecentActivityDto.builder()
+                                .id("user-" + u.getId())
+                                .type("USER")
+                                .title("Người dùng mới: " + u.getFullName())
+                                .description(u.getEmail() + " • Vai trò: " + u.getRole())
+                                .timestamp(u.getCreatedAt() != null ? u.getCreatedAt().toString() : "")
+                                .build()
+                ));
+            }
+        } catch (Exception e) {
+            log.debug("Failed fetching recent users: {}", e.getMessage());
+        }
+
+        try {
+            Page<Job> recentJobs = jobRepository.findAll(
+                    PageRequest.of(0, 4, Sort.by(Sort.Direction.DESC, "createdAt")));
+            for (Job j : recentJobs.getContent()) {
+                Instant ts = j.getCreatedAt() != null ? j.getCreatedAt() : Instant.EPOCH;
+                String companyName = j.getCompany() != null ? j.getCompany().getName() : "Doanh nghiệp";
+                timeline.add(new TimestampedActivity(
+                        ts,
+                        AdminStatsResponse.AdminRecentActivityDto.builder()
+                                .id("job-" + j.getId())
+                                .type("JOB")
+                                .title("Tin tuyển dụng: " + j.getTitle())
+                                .description(companyName + " • Trạng thái: " + j.getJobStatus())
+                                .timestamp(j.getCreatedAt() != null ? j.getCreatedAt().toString() : "")
+                                .build()
+                ));
+            }
+        } catch (Exception e) {
+            log.debug("Failed fetching recent jobs: {}", e.getMessage());
+        }
+
         try {
             Page<Application> recentApps = applicationRepository.findAll(
-                    PageRequest.of(0, 6, Sort.by(Sort.Direction.DESC, "createdAt")));
+                    PageRequest.of(0, 4, Sort.by(Sort.Direction.DESC, "createdAt")));
             for (Application app : recentApps.getContent()) {
-                recentActivities.add(AdminStatsResponse.AdminRecentActivityDto.builder()
-                        .id(app.getId().toString())
-                        .type("APPLICATION")
-                        .title("Ứng tuyển mới: " + (app.getJob() != null ? app.getJob().getTitle() : "Vị trí"))
-                        .description("Ứng viên nộp hồ sơ vào trạng thái " + app.getStatus())
-                        .timestamp(app.getCreatedAt() != null ? app.getCreatedAt().toString() : "")
-                        .build());
+                Instant ts = app.getCreatedAt() != null ? app.getCreatedAt().toInstant() : Instant.EPOCH;
+                String candName = (app.getCandidate() != null && app.getCandidate().getUser() != null)
+                        ? app.getCandidate().getUser().getFullName()
+                        : "Ứng viên";
+                timeline.add(new TimestampedActivity(
+                        ts,
+                        AdminStatsResponse.AdminRecentActivityDto.builder()
+                                .id("app-" + app.getId())
+                                .type("APPLICATION")
+                                .title("Ứng tuyển mới: " + (app.getJob() != null ? app.getJob().getTitle() : "Vị trí"))
+                                .description(candName + " • Trạng thái: " + app.getStatus())
+                                .timestamp(app.getCreatedAt() != null ? app.getCreatedAt().toInstant().toString() : "")
+                                .build()
+                ));
             }
         } catch (Exception e) {
             log.debug("Failed fetching recent activities: {}", e.getMessage());
         }
+
+        List<AdminStatsResponse.AdminRecentActivityDto> recentActivities = timeline.stream()
+                .sorted(Comparator.comparing(TimestampedActivity::sortAt).reversed())
+                .limit(8)
+                .map(TimestampedActivity::dto)
+                .toList();
 
         return AdminStatsResponse.builder()
                 .totalUsers(totalUsers)
@@ -135,10 +213,13 @@ public class AdminService {
                 .totalRecruiters(totalRecruiters)
                 .totalAdmins(totalAdmins)
                 .activeUsers(activeUsers)
+                .lockedUsers(lockedUsers)
                 .totalJobs(totalJobs)
+                .activeJobs(activeJobs)
                 .publishedJobs(publishedJobs)
                 .draftJobs(draftJobs)
                 .closedJobs(closedJobs)
+                .archivedJobs(archivedJobs)
                 .totalApplications(totalApplications)
                 .totalCompanies(totalCompanies)
                 .averageMatchScore(avgMatch)
@@ -147,22 +228,22 @@ public class AdminService {
     }
 
     @Transactional(readOnly = true)
-    public Page<AdminUserResponse> listUsers(UserRole role, String search, Pageable pageable) {
+    public Page<AdminUserResponse> listUsers(UserRole role, Boolean active, String search, Pageable pageable) {
+        String normalizedSearch = (search != null && !search.trim().isEmpty()) ? search.trim() : null;
         Page<User> usersPage;
-        boolean hasSearch = search != null && !search.trim().isEmpty();
 
-        if (role != null && hasSearch) {
-            usersPage = userRepository.findByRoleAndSearch(role, search.trim(), pageable);
+        if (role != null && active != null) {
+            usersPage = userRepository.findAdminUsersByRoleAndActive(role, active, normalizedSearch, pageable);
         } else if (role != null) {
-            usersPage = userRepository.findByRole(role, pageable);
-        } else if (hasSearch) {
-            usersPage = userRepository.findByFullNameContainingIgnoreCaseOrEmailContainingIgnoreCase(search.trim(),
-                    search.trim(), pageable);
+            usersPage = userRepository.findAdminUsersByRole(role, normalizedSearch, pageable);
+        } else if (active != null) {
+            usersPage = userRepository.findAdminUsersAllRolesByActive(active, normalizedSearch, pageable);
         } else {
-            usersPage = userRepository.findAll(pageable);
+            usersPage = userRepository.findAdminUsersAllRoles(normalizedSearch, pageable);
         }
 
-        return usersPage.map(this::mapUserToResponse);
+        Map<UUID, UserSubscription> subscriptionMap = loadActiveSubscriptionsMap(usersPage.getContent());
+        return usersPage.map(u -> mapUserToResponse(u, subscriptionMap.get(u.getId())));
     }
 
     @Transactional(readOnly = true)
@@ -195,7 +276,7 @@ public class AdminService {
                             map.put("title", e.getTitle());
                             map.put("companyName", e.getCompanyName());
                             map.put("startedOn", e.getStartedOn() != null ? e.getStartedOn().toString() : "");
-                            map.put("endedOn", e.getEndedOn() != null ? e.getEndedOn().toString() : "Hiện tại");
+                            map.put("endedOn", e.getEndedOn() != null ? e.getEndedOn().toString() : "");
                             map.put("description", e.getDescription());
                             return map;
                         }).toList();
@@ -218,6 +299,8 @@ public class AdminService {
                             Map<String, Object> map = new HashMap<>();
                             map.put("id", cv.getId().toString());
                             map.put("originalFilename", cv.getOriginalFilename());
+                            map.put("status", cv.getStatus() != null ? cv.getStatus().name() : "");
+                            map.put("aiProcessingStatus", cv.getAiProcessingStatus() != null ? cv.getAiProcessingStatus() : "");
                             map.put("createdAt", cv.getCreatedAt() != null ? cv.getCreatedAt().toString() : "");
                             return map;
                         }).toList();
@@ -225,69 +308,212 @@ public class AdminService {
             });
         } else if (user.getRole() == UserRole.RECRUITER) {
             recruiterProfileRepository.findByUserId(user.getId()).ifPresent(rp -> {
-                builder.recruiterProfileId(rp.getId());
+                builder.recruiterProfileId(rp.getId())
+                        .recruiterTitle(rp.getTitle());
                 if (rp.getCompany() != null) {
                     Company c = rp.getCompany();
                     builder.companyId(c.getId())
                             .companyName(c.getName())
                             .companyWebsite(c.getWebsite())
                             .companyDescription(c.getDescription());
-                    long totalJobs = jobRepository.findByCompanyIdOrderByCreatedAtDesc(c.getId()).size();
+                    long totalJobs = jobRepository.countByCompanyId(c.getId());
                     builder.totalJobsPosted(totalJobs);
                 }
             });
+        }
+
+        // Enrich subscription & quota info
+        try {
+            userSubscriptionRepository.findActiveByUserId(userId).ifPresent(sub -> {
+                builder.planId(sub.getPlanId())
+                        .planExpiresAt(sub.getExpiresAt());
+                if (sub.getPlan() != null) {
+                    builder.planName(sub.getPlan().getName())
+                            .planTier(sub.getPlan().getPlanTier());
+                }
+            });
+        } catch (Exception e) {
+            log.debug("Failed loading subscription for user {}: {}", userId, e.getMessage());
+        }
+
+        try {
+            List<UserQuotaBalance> balances = userQuotaBalanceRepository.findByUserId(userId);
+            if (balances != null && !balances.isEmpty()) {
+                List<Map<String, Object>> quotaList = balances.stream().map(q -> {
+                    Map<String, Object> map = new HashMap<>();
+                    map.put("featureKey", q.getFeatureKey());
+                    map.put("periodRemaining", q.getPeriodRemaining());
+                    map.put("addonRemaining", q.getAddonRemaining());
+                    map.put("periodType", q.getPeriodType());
+                    map.put("periodResetAt", q.getPeriodResetAt() != null ? q.getPeriodResetAt().toString() : "");
+                    return map;
+                }).toList();
+                builder.quotas(quotaList);
+            }
+        } catch (Exception e) {
+            log.debug("Failed loading quotas for user {}: {}", userId, e.getMessage());
         }
 
         return builder.build();
     }
 
     @Transactional
-    public AdminUserResponse toggleUserStatus(UUID userId, boolean active) {
+    public AdminUserResponse toggleUserStatus(UUID actorAdminId, UUID userId, boolean active) {
+        if (!active && actorAdminId != null && actorAdminId.equals(userId)) {
+            throw new BadRequestException("Cannot lock your own administrator account", "SELF_LOCK_NOT_ALLOWED");
+        }
+
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
+
+        if (!active && user.getRole() == UserRole.ADMIN && user.isActive()) {
+            long activeAdmins = userRepository.countByRoleAndIsActiveTrue(UserRole.ADMIN);
+            if (activeAdmins <= 1) {
+                throw new ConflictException("Cannot lock the last active administrator account", "LAST_ADMIN_PROTECTED");
+            }
+        }
+
         user.setActive(active);
         User saved = userRepository.save(user);
-        return mapUserToResponse(saved);
+
+        if (!active) {
+            refreshTokenRepository.revokeAllByUserId(userId, Instant.now());
+            log.info("Locked user {} and revoked active refresh tokens (by admin {})", userId, actorAdminId);
+        }
+
+        UserSubscription sub = null;
+        try {
+            sub = userSubscriptionRepository.findActiveByUserId(saved.getId()).orElse(null);
+        } catch (Exception ignored) {
+        }
+        return mapUserToResponse(saved, sub);
     }
 
     @Transactional
-    public AdminUserResponse updateUserRole(UUID userId, UserRole role) {
+    public AdminUserResponse updateUserRole(UUID actorAdminId, UUID userId, UserRole role) {
+        if (actorAdminId != null && actorAdminId.equals(userId) && role != UserRole.ADMIN) {
+            throw new BadRequestException("Cannot demote your own administrator account", "SELF_DEMOTE_NOT_ALLOWED");
+        }
+
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found: " + userId));
+
+        if (user.getRole() == UserRole.ADMIN && role != UserRole.ADMIN && user.isActive()) {
+            long activeAdmins = userRepository.countByRoleAndIsActiveTrue(UserRole.ADMIN);
+            if (activeAdmins <= 1) {
+                throw new ConflictException("Cannot demote the last active administrator account", "LAST_ADMIN_PROTECTED");
+            }
+        }
+
         user.setRole(role);
         User saved = userRepository.save(user);
-        return mapUserToResponse(saved);
+        UserSubscription sub = null;
+        try {
+            sub = userSubscriptionRepository.findActiveByUserId(saved.getId()).orElse(null);
+        } catch (Exception ignored) {
+        }
+        return mapUserToResponse(saved, sub);
     }
 
     @Transactional(readOnly = true)
-    public Page<AdminJobResponse> listJobs(JobStatus status, String search, Pageable pageable) {
-        Page<Job> jobsPage;
-        boolean hasSearch = search != null && !search.trim().isEmpty();
-
-        if (status != null && hasSearch) {
-            jobsPage = jobRepository.findByJobStatusAndTitleContainingIgnoreCase(status, search.trim(), pageable);
-        } else if (status != null) {
-            jobsPage = jobRepository.findByJobStatus(status, pageable);
-        } else if (hasSearch) {
-            jobsPage = jobRepository.findByTitleContainingIgnoreCase(search.trim(), pageable);
-        } else {
-            jobsPage = jobRepository.findAll(pageable);
-        }
+    public Page<AdminJobResponse> listJobs(JobStatus status, UUID companyId, String search, Pageable pageable) {
+        String normalizedSearch = (search != null && !search.trim().isEmpty()) ? search.trim() : null;
+        Page<Job> jobsPage = (status != null)
+                ? jobRepository.findAdminJobsByStatus(status, companyId, normalizedSearch, pageable)
+                : jobRepository.findAdminJobsAllStatuses(companyId, normalizedSearch, pageable);
 
         return jobsPage.map(this::mapJobToResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public AdminJobDetailResponse getJobDetail(UUID jobId) {
+        Job job = jobRepository.findById(jobId)
+                .orElseThrow(() -> new ResourceNotFoundException("Job not found: " + jobId));
+
+        long appCount = 0;
+        try {
+            appCount = applicationRepository.countByJobId(job.getId());
+        } catch (Exception ignored) {
+        }
+
+        List<AdminJobDetailResponse.JobRequirementItem> requirements = jobRequirementRepository
+                .findByJobIdOrderByCategoryAscNameAsc(job.getId())
+                .stream()
+                .map(r -> AdminJobDetailResponse.JobRequirementItem.builder()
+                        .name(r.getName())
+                        .category(r.getCategory())
+                        .isRequired(Boolean.TRUE.equals(r.getIsRequired()))
+                        .minimumYears(r.getMinimumYears())
+                        .build())
+                .toList();
+
+        return AdminJobDetailResponse.builder()
+                .id(job.getId())
+                .title(job.getTitle())
+                .description(job.getDescription())
+                .companyId(job.getCompany() != null ? job.getCompany().getId() : null)
+                .companyName(job.getCompany() != null ? job.getCompany().getName() : "Chưa cập nhật")
+                .companyWebsite(job.getCompany() != null ? job.getCompany().getWebsite() : null)
+                .createdByName(job.getCreatedBy() != null ? job.getCreatedBy().getFullName() : "")
+                .createdByEmail(job.getCreatedBy() != null ? job.getCreatedBy().getEmail() : "")
+                .location(job.getLocation())
+                .jobType(job.getJobType() != null ? job.getJobType().name() : "FULL_TIME")
+                .jobLevel(job.getJobLevel() != null ? job.getJobLevel().name() : "MIDDLE")
+                .experienceMin(job.getExperienceMin())
+                .experienceMax(job.getExperienceMax())
+                .salaryMin(job.getSalaryMin())
+                .salaryMax(job.getSalaryMax())
+                .salaryCurrency(job.getSalaryCurrency())
+                .status(job.getJobStatus())
+                .isActive(Boolean.TRUE.equals(job.getIsActive()))
+                .aiProcessingStatus(job.getAiProcessingStatus())
+                .closesOn(job.getClosesOn())
+                .applicantCount(appCount)
+                .requirements(requirements)
+                .createdAt(job.getCreatedAt())
+                .updatedAt(job.getUpdatedAt())
+                .build();
     }
 
     @Transactional
     public AdminJobResponse updateJobStatus(UUID jobId, JobStatus status) {
         Job job = jobRepository.findById(jobId)
                 .orElseThrow(() -> new ResourceNotFoundException("Job not found: " + jobId));
+
+        JobStatus previousStatus = job.getJobStatus();
         job.setJobStatus(status);
-        if (status == JobStatus.CLOSED) {
-            job.setIsActive(false);
-        } else if (status == JobStatus.PUBLISHED) {
-            job.setIsActive(true);
+        job.setIsActive(status == JobStatus.PUBLISHED);
+
+        boolean transitioningToPublished = status == JobStatus.PUBLISHED && previousStatus != JobStatus.PUBLISHED;
+        if (transitioningToPublished) {
+            job.setAiProcessingStatus("PENDING");
         }
+
         Job saved = jobRepository.save(job);
+
+        if (transitioningToPublished) {
+            try {
+                List<String> requiredSkillNames = jobRequirementRepository
+                        .findByJobIdOrderByCategoryAscNameAsc(saved.getId())
+                        .stream()
+                        .map(JobRequirement::getName)
+                        .toList();
+
+                JobPublishedEvent event = JobPublishedEvent.builder()
+                        .jobId(saved.getId())
+                        .companyId(saved.getCompany() != null ? saved.getCompany().getId() : null)
+                        .title(saved.getTitle())
+                        .description(saved.getDescription())
+                        .requiredSkills(requiredSkillNames)
+                        .minExperienceYears(saved.getExperienceMin())
+                        .location(saved.getLocation())
+                        .build();
+                eventPublisher.publishJobPublished(event);
+            } catch (Exception ex) {
+                log.warn("Failed to publish JobPublishedEvent from admin moderation for job {}: {}", saved.getId(), ex.getMessage());
+            }
+        }
+
         return mapJobToResponse(saved);
     }
 
@@ -405,36 +631,29 @@ public class AdminService {
     }
 
     @Transactional(readOnly = true)
-    public Page<AdminCompanyResponse> listCompanies(Pageable pageable) {
-        Page<Company> companiesPage = companyRepository.findAll(pageable);
-        return companiesPage.map(c -> {
-            long totalJobs = 0;
-            long activeJobs = 0;
-            try {
-                totalJobs = jobRepository.countByCompanyId(c.getId());
-                activeJobs = jobRepository.countByCompanyIdAndJobStatusAndIsActiveTrue(c.getId(), JobStatus.PUBLISHED);
-            } catch (Exception ignored) {
-            }
+    public Page<AdminCompanyResponse> listCompanies(String search, Pageable pageable) {
+        String normalizedSearch = (search != null && !search.trim().isEmpty()) ? search.trim() : null;
+        Page<Company> companiesPage = normalizedSearch != null
+                ? companyRepository.findByNameContainingIgnoreCase(normalizedSearch, pageable)
+                : companyRepository.findAll(pageable);
 
-            return AdminCompanyResponse.builder()
-                    .id(c.getId())
-                    .name(c.getName())
-                    .website(c.getWebsite())
-                    .description(c.getDescription())
-                    .totalJobs(totalJobs)
-                    .activeJobs(activeJobs)
-                    .createdAt(c.getCreatedAt())
-                    .updatedAt(c.getUpdatedAt())
-                    .build();
-        });
+        return companiesPage.map(c -> mapCompanyToResponse(c, false));
     }
 
     @Transactional
     public AdminCompanyResponse createCompany(CompanyRequest request) {
+        String trimmedName = request.getName().trim();
+        if (companyRepository.existsByNameIgnoreCase(trimmedName)) {
+            throw new ConflictException(
+                    "Company with name '" + trimmedName + "' already exists",
+                    "COMPANY_NAME_TAKEN"
+            );
+        }
+
         Company company = Company.builder()
-                .name(request.getName().trim())
-                .website(request.getWebsite())
-                .description(request.getDescription())
+                .name(trimmedName)
+                .website(normalizeOptional(request.getWebsite()))
+                .description(normalizeOptional(request.getDescription()))
                 .build();
         Company saved = companyRepository.save(company);
         return AdminCompanyResponse.builder()
@@ -444,6 +663,7 @@ public class AdminService {
                 .description(saved.getDescription())
                 .totalJobs(0)
                 .activeJobs(0)
+                .recruiterCount(0)
                 .createdAt(saved.getCreatedAt())
                 .updatedAt(saved.getUpdatedAt())
                 .build();
@@ -453,28 +673,35 @@ public class AdminService {
     public AdminCompanyResponse updateCompany(UUID id, CompanyRequest request) {
         Company company = companyRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Company not found: " + id));
-        company.setName(request.getName().trim());
-        company.setWebsite(request.getWebsite());
-        company.setDescription(request.getDescription());
+        String trimmedName = request.getName().trim();
+        if (companyRepository.existsByNameIgnoreCaseAndIdNot(trimmedName, id)) {
+            throw new ConflictException(
+                    "Company with name '" + trimmedName + "' already exists",
+                    "COMPANY_NAME_TAKEN"
+            );
+        }
+
+        company.setName(trimmedName);
+        company.setWebsite(normalizeOptional(request.getWebsite()));
+        company.setDescription(normalizeOptional(request.getDescription()));
         Company saved = companyRepository.save(company);
-        long totalJobs = jobRepository.countByCompanyId(saved.getId());
-        long activeJobs = jobRepository.countByCompanyIdAndJobStatusAndIsActiveTrue(saved.getId(), JobStatus.PUBLISHED);
-        return AdminCompanyResponse.builder()
-                .id(saved.getId())
-                .name(saved.getName())
-                .website(saved.getWebsite())
-                .description(saved.getDescription())
-                .totalJobs(totalJobs)
-                .activeJobs(activeJobs)
-                .createdAt(saved.getCreatedAt())
-                .updatedAt(saved.getUpdatedAt())
-                .build();
+        return mapCompanyToResponse(saved, false);
     }
 
     @Transactional
     public void deleteCompany(UUID id) {
         Company company = companyRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Company not found: " + id));
+
+        long linkedRecruiters = recruiterProfileRepository.countByCompanyId(id);
+        long linkedJobs = jobRepository.countByCompanyId(id);
+        if (linkedRecruiters > 0 || linkedJobs > 0) {
+            throw new ConflictException(
+                    "Cannot delete company with " + linkedRecruiters + " linked recruiter(s) and " + linkedJobs + " job(s)",
+                    "COMPANY_IN_USE"
+            );
+        }
+
         companyRepository.delete(company);
     }
 
@@ -515,7 +742,7 @@ public class AdminService {
     }
 
     /**
-     * Live health probe for all 5 infrastructure components (Backend, PostgreSQL, Kafka, AI Service, Interview Service).
+     * Live health probe for all 6 infrastructure components (Backend, PostgreSQL, Redis, Kafka, AI Service, Interview Service).
      */
     public AdminSystemHealthResponse getSystemHealth() {
         List<AdminSystemHealthResponse.ServiceHealthItem> items = new ArrayList<>();
@@ -533,19 +760,50 @@ public class AdminService {
         // 2. PostgreSQL DB probe
         items.add(probePostgres());
 
-        // 3. Apache Kafka TCP probe
+        // 3. Redis TCP probe
+        items.add(probeRedis());
+
+        // 4. Apache Kafka TCP probe
         items.add(probeKafka());
 
-        // 4. AI Service HTTP /health probe
+        // 5. AI Service HTTP /health probe
         items.add(probeHttpService("ai-service", "FastAPI AI Matching Service", aiServiceBaseUrl, 8201));
 
-        // 5. Interview Service HTTP /health probe
+        // 6. Interview Service HTTP /health probe
         items.add(probeHttpService("interview-service", "FastAPI Live Interview Service", interviewServiceBaseUrl, 8202));
 
         return AdminSystemHealthResponse.builder()
                 .checkedAt(Instant.now().toString())
                 .services(items)
                 .build();
+    }
+
+    private AdminSystemHealthResponse.ServiceHealthItem probeRedis() {
+        long start = System.currentTimeMillis();
+        String host = (redisHost != null && !redisHost.isBlank()) ? redisHost.trim() : "localhost";
+        int port = redisPort > 0 ? redisPort : 6379;
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress(host, port), 1500);
+            long elapsed = System.currentTimeMillis() - start;
+            return AdminSystemHealthResponse.ServiceHealthItem.builder()
+                    .key("redis")
+                    .name("Redis Cache & Telemetry")
+                    .port(port)
+                    .status("UP")
+                    .latencyMs(elapsed)
+                    .detail("Redis reachable at " + host + ":" + port)
+                    .build();
+        } catch (Exception ex) {
+            long elapsed = System.currentTimeMillis() - start;
+            return AdminSystemHealthResponse.ServiceHealthItem.builder()
+                    .key("redis")
+                    .name("Redis Cache & Telemetry")
+                    .port(port)
+                    .status("DOWN")
+                    .latencyMs(elapsed)
+                    .detail("Unreachable at " + host + ":" + port)
+                    .build();
+        }
     }
 
     private AdminSystemHealthResponse.ServiceHealthItem probePostgres() {
@@ -682,7 +940,32 @@ public class AdminService {
         }
     }
 
-    private AdminUserResponse mapUserToResponse(User user) {
+    private Map<UUID, UserSubscription> loadActiveSubscriptionsMap(List<User> users) {
+        if (users == null || users.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        try {
+            List<UUID> ids = users.stream().map(User::getId).filter(Objects::nonNull).toList();
+            if (ids.isEmpty()) {
+                return Collections.emptyMap();
+            }
+            List<UserSubscription> subs = userSubscriptionRepository.findActiveByUserIdIn(ids);
+            Map<UUID, UserSubscription> map = new HashMap<>();
+            if (subs != null) {
+                for (UserSubscription s : subs) {
+                    if (s.getUserId() != null && !s.isExpired()) {
+                        map.putIfAbsent(s.getUserId(), s);
+                    }
+                }
+            }
+            return map;
+        } catch (Exception ex) {
+            log.debug("Failed batch loading active subscriptions: {}", ex.getMessage());
+            return Collections.emptyMap();
+        }
+    }
+
+    private AdminUserResponse mapUserToResponse(User user, UserSubscription subscription) {
         String detail = "";
         try {
             if (user.getRole() == UserRole.CANDIDATE) {
@@ -698,6 +981,17 @@ public class AdminService {
         } catch (Exception ignored) {
         }
 
+        String planId = null;
+        String planName = null;
+        String planTier = null;
+        if (subscription != null && !subscription.isExpired()) {
+            planId = subscription.getPlanId();
+            if (subscription.getPlan() != null) {
+                planName = subscription.getPlan().getName();
+                planTier = subscription.getPlan().getPlanTier();
+            }
+        }
+
         return AdminUserResponse.builder()
                 .id(user.getId())
                 .email(user.getEmail())
@@ -707,6 +1001,9 @@ public class AdminService {
                 .createdAt(user.getCreatedAt())
                 .updatedAt(user.getUpdatedAt())
                 .detail(detail)
+                .planId(planId)
+                .planName(planName)
+                .planTier(planTier)
                 .build();
     }
 
@@ -727,14 +1024,49 @@ public class AdminService {
                 .location(job.getLocation())
                 .jobType(job.getJobType() != null ? job.getJobType().name() : "FULL_TIME")
                 .jobLevel(job.getJobLevel() != null ? job.getJobLevel().name() : "MIDDLE")
+                .experienceMin(job.getExperienceMin())
+                .experienceMax(job.getExperienceMax())
                 .salaryMin(job.getSalaryMin())
                 .salaryMax(job.getSalaryMax())
                 .salaryCurrency(job.getSalaryCurrency())
                 .status(job.getJobStatus())
                 .isActive(Boolean.TRUE.equals(job.getIsActive()))
+                .aiProcessingStatus(job.getAiProcessingStatus())
+                .closesOn(job.getClosesOn())
                 .applicantCount(appCount)
                 .createdAt(job.getCreatedAt())
                 .updatedAt(job.getUpdatedAt())
                 .build();
+    }
+
+    private AdminCompanyResponse mapCompanyToResponse(Company company, boolean zeroCounts) {
+        long totalJobs = 0;
+        long activeJobs = 0;
+        long recruiterCount = 0;
+        if (!zeroCounts) {
+            try {
+                totalJobs = jobRepository.countByCompanyId(company.getId());
+                activeJobs = jobRepository.countByCompanyIdAndJobStatusAndIsActiveTrue(company.getId(), JobStatus.PUBLISHED);
+                recruiterCount = recruiterProfileRepository.countByCompanyId(company.getId());
+            } catch (Exception ignored) {
+            }
+        }
+        return AdminCompanyResponse.builder()
+                .id(company.getId())
+                .name(company.getName())
+                .website(company.getWebsite())
+                .description(company.getDescription())
+                .totalJobs(totalJobs)
+                .activeJobs(activeJobs)
+                .recruiterCount(recruiterCount)
+                .createdAt(company.getCreatedAt())
+                .updatedAt(company.getUpdatedAt())
+                .build();
+    }
+
+    private String normalizeOptional(String val) {
+        if (val == null) return null;
+        String trimmed = val.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 }

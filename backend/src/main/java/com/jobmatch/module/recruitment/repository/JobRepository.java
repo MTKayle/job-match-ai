@@ -57,4 +57,36 @@ public interface JobRepository extends JpaRepository<Job, UUID> {
     Page<Job> findByTitleContainingIgnoreCase(String title, Pageable pageable);
 
     Page<Job> findByJobStatusAndTitleContainingIgnoreCase(JobStatus jobStatus, String title, Pageable pageable);
+
+    @Query("""
+            SELECT j FROM Job j
+            LEFT JOIN j.company c
+            WHERE (cast(:companyId as java.util.UUID) IS NULL OR c.id = :companyId)
+              AND (cast(:search as String) IS NULL
+                   OR LOWER(j.title) LIKE CONCAT('%', LOWER(cast(:search as String)), '%')
+                   OR LOWER(c.name) LIKE CONCAT('%', LOWER(cast(:search as String)), '%')
+                   OR LOWER(j.location) LIKE CONCAT('%', LOWER(cast(:search as String)), '%'))
+            """)
+    Page<Job> findAdminJobsAllStatuses(
+            @Param("companyId") UUID companyId,
+            @Param("search") String search,
+            Pageable pageable
+    );
+
+    @Query("""
+            SELECT j FROM Job j
+            LEFT JOIN j.company c
+            WHERE j.jobStatus = :status
+              AND (cast(:companyId as java.util.UUID) IS NULL OR c.id = :companyId)
+              AND (cast(:search as String) IS NULL
+                   OR LOWER(j.title) LIKE CONCAT('%', LOWER(cast(:search as String)), '%')
+                   OR LOWER(c.name) LIKE CONCAT('%', LOWER(cast(:search as String)), '%')
+                   OR LOWER(j.location) LIKE CONCAT('%', LOWER(cast(:search as String)), '%'))
+            """)
+    Page<Job> findAdminJobsByStatus(
+            @Param("status") JobStatus status,
+            @Param("companyId") UUID companyId,
+            @Param("search") String search,
+            Pageable pageable
+    );
 }

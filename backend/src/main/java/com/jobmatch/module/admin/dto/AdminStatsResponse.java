@@ -18,12 +18,14 @@ public class AdminStatsResponse {
     private long totalRecruiters;
     private long totalAdmins;
     private long activeUsers;
+    private long lockedUsers;
 
     private long totalJobs;
     private long activeJobs;
     private long publishedJobs;
     private long draftJobs;
     private long closedJobs;
+    private long archivedJobs;
 
     private long totalApplications;
     private long totalCompanies;

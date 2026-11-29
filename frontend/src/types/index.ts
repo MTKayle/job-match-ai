@@ -334,10 +334,13 @@ export interface AdminStats {
   recruiterCount?: number;
   adminCount?: number;
   activeUsers: number;
+  lockedUsers?: number;
   totalJobs: number;
+  activeJobs?: number;
   publishedJobs: number;
   draftJobs: number;
   closedJobs: number;
+  archivedJobs?: number;
   totalApplications: number;
   totalCompanies: number;
   averageMatchScore: number;
@@ -359,6 +362,9 @@ export interface AdminUser {
   createdAt: string;
   updatedAt: string;
   detail?: string;
+  planId?: string;
+  planName?: string;
+  planTier?: string;
 }
 
 export interface AdminJob {
@@ -371,14 +377,29 @@ export interface AdminJob {
   location?: string;
   jobType?: string;
   jobLevel?: string;
+  experienceMin?: number;
+  experienceMax?: number;
   salaryMin?: number;
   salaryMax?: number;
   salaryCurrency?: string;
   status: "DRAFT" | "PUBLISHED" | "CLOSED" | "ARCHIVED";
   isActive: boolean;
+  aiProcessingStatus?: string;
+  closesOn?: string;
   applicantCount: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface AdminJobDetail extends AdminJob {
+  description: string;
+  companyWebsite?: string;
+  requirements: {
+    name: string;
+    category: string;
+    isRequired: boolean;
+    minimumYears?: number;
+  }[];
 }
 
 export interface AdminCompany {
@@ -388,7 +409,7 @@ export interface AdminCompany {
   description?: string;
   totalJobs: number;
   activeJobs: number;
-  isVerified?: boolean;
+  recruiterCount: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -411,6 +432,14 @@ export interface AdminApplication {
   cvId?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface AdminUserQuotaItem {
+  featureKey: string;
+  periodRemaining: number;
+  addonRemaining: number;
+  periodType: string;
+  periodResetAt?: string;
 }
 
 export interface AdminUserProfile {
@@ -443,14 +472,22 @@ export interface AdminUserProfile {
   cvs?: {
     id: string;
     originalFilename: string;
+    status?: string;
+    aiProcessingStatus?: string;
     createdAt?: string;
   }[];
   recruiterProfileId?: string;
+  recruiterTitle?: string;
   companyId?: string;
   companyName?: string;
   companyWebsite?: string;
   companyDescription?: string;
   totalJobsPosted?: number;
+  planId?: string;
+  planName?: string;
+  planTier?: string;
+  planExpiresAt?: string;
+  quotas?: AdminUserQuotaItem[];
 }
 
 export interface AdminSkillMarket {

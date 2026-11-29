@@ -7,6 +7,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 @Data
@@ -23,11 +24,15 @@ public class AdminJobResponse {
     private String location;
     private String jobType;
     private String jobLevel;
+    private Integer experienceMin;
+    private Integer experienceMax;
     private Integer salaryMin;
     private Integer salaryMax;
     private String salaryCurrency;
     private JobStatus status;
     private boolean isActive;
+    private String aiProcessingStatus;
+    private LocalDate closesOn;
     private long applicantCount;
     private Instant createdAt;
     private Instant updatedAt;

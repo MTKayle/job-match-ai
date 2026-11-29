@@ -19,6 +19,7 @@ public class AdminCompanyResponse {
     private String description;
     private long totalJobs;
     private long activeJobs;
+    private long recruiterCount;
     private Instant createdAt;
     private Instant updatedAt;
 }

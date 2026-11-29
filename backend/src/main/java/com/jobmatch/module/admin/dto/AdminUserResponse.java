@@ -22,5 +22,8 @@ public class AdminUserResponse {
     private Instant createdAt;
     private Instant updatedAt;
     private String detail; // e.g. headline for Candidate, company name for Recruiter
+    private String planId;
+    private String planName;
+    private String planTier;
 }
 
