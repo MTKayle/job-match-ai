@@ -572,7 +572,7 @@ export default function RecruiterDashboardPage() {
 
           {/* Bottom Glass Telemetry Bar inside Hero */}
           <div className="relative z-10 grid grid-cols-1 sm:grid-cols-3 gap-3 mt-6 pt-5 border-t border-white/10">
-            <div className="rounded-2xl bg-white/8 border border-white/10 px-4 py-3 flex items-center justify-between">
+            <div className="rounded-2xl bg-white/10 border border-white/15 px-4 py-3 flex items-center justify-between">
               <div>
                 <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-200/75">
                   Điểm tương thích AI TB
@@ -586,7 +586,7 @@ export default function RecruiterDashboardPage() {
               </div>
             </div>
 
-            <div className="rounded-2xl bg-white/8 border border-white/10 px-4 py-3 flex items-center justify-between">
+            <div className="rounded-2xl bg-white/10 border border-white/15 px-4 py-3 flex items-center justify-between">
               <div>
                 <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-200/75">
                   Tỷ lệ vào vòng Phỏng vấn
@@ -600,7 +600,7 @@ export default function RecruiterDashboardPage() {
               </div>
             </div>
 
-            <div className="rounded-2xl bg-white/8 border border-white/10 px-4 py-3 flex items-center justify-between gap-2">
+            <div className="rounded-2xl bg-white/10 border border-white/15 px-4 py-3 flex items-center justify-between gap-2">
               <div>
                 <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-200/75">
                   Tin nháp & AI Copilot

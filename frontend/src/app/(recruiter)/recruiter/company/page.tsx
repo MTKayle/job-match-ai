@@ -567,13 +567,19 @@ export default function RecruiterCompanyProfilePage() {
                     Xem trước công khai
                   </div>
                 </div>
-                <div className="px-6 pb-6 -mt-8 space-y-4">
-                  <div className="w-16 h-16 rounded-2xl bg-white border border-slate-200 shadow-md p-2 flex items-center justify-center">
-                    <img
-                      src={resolvedBrandLogo}
-                      alt={companyName || "Company Logo"}
-                      className="w-full h-full object-contain"
-                    />
+                <div className="relative z-10 px-6 pb-6 -mt-8 space-y-4">
+                  <div className="w-16 h-16 rounded-2xl bg-white border-2 border-white shadow-md ring-1 ring-slate-200/80 overflow-hidden flex items-center justify-center">
+                    {isFallbackBrandAvatar ? (
+                      <div className="w-full h-full bg-gradient-to-br from-emerald-50 via-teal-50 to-emerald-100/70 flex items-center justify-center text-[#00875a]">
+                        <Building2 className="w-7 h-7" />
+                      </div>
+                    ) : (
+                      <img
+                        src={resolvedBrandLogo}
+                        alt={companyName || "Company Logo"}
+                        className="w-full h-full object-contain p-2"
+                      />
+                    )}
                   </div>
 
                   <div>

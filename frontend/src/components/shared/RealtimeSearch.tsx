@@ -59,7 +59,7 @@ export function resolveCompanyLogo(companyName: string, brand?: string, fallback
     return fallback;
   }
   const initials = encodeURIComponent((companyName || "JM").trim());
-  return `https://ui-avatars.com/api/?name=${initials}&background=18181b&color=ffffff&bold=true&size=128`;
+  return `https://ui-avatars.com/api/?name=${initials}&background=065f46&color=ecfdf5&bold=true&size=128`;
 }
 
 // Top hiring enterprises directory (counts are computed dynamically from live jobs)
