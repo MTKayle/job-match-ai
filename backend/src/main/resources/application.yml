@@ -106,6 +106,7 @@ billing:
 
 server:
   port: ${PORT:8180}
+  forward-headers-strategy: framework
   servlet:
     context-path: /
 

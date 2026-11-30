@@ -37,7 +37,7 @@ class Settings(BaseSettings):
     # Gemini API Settings
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
-    gemini_fallback_models: list[str] = [
+    gemini_fallback_models: list[str] | str = [
         "gemini-3.6-flash",
         "gemini-3.8-flash",
         "gemini-3.1-flash-lite",
@@ -48,9 +48,9 @@ class Settings(BaseSettings):
     gemini_embedding_model: str = "gemini-embedding-001"
     gemini_timeout_seconds: float = 30.0
 
-    @field_validator("gemini_fallback_models", mode="before")
+    @field_validator("gemini_fallback_models", "cors_origins", mode="before")
     @classmethod
-    def parse_fallback_models(cls, v: Any) -> list[str]:
+    def parse_str_list(cls, v: Any) -> list[str]:
         if isinstance(v, str):
             v = v.strip()
             if not v:
@@ -89,7 +89,7 @@ class Settings(BaseSettings):
     usage_recovery_interval_seconds: int = 300
 
     # CORS
-    cors_origins: list[str] = [
+    cors_origins: list[str] | str = [
         "http://localhost:3000",
         "http://127.0.0.1:3000",
         "http://localhost:3001",

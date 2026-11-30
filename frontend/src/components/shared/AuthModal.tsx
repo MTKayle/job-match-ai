@@ -209,8 +209,8 @@ export function AuthModal() {
       if (result.error && result.error.includes("Không thể kết nối đến máy chủ")) {
         setErrorMsg(
           isVi
-            ? "Không thể kết nối đến máy chủ Backend (cổng 8180). Vui lòng kiểm tra kết nối và thử lại."
-            : "Cannot connect to Backend server (port 8180). Please check the connection and try again."
+            ? "Không thể kết nối đến máy chủ Backend. Vui lòng kiểm tra kết nối và thử lại."
+            : "Cannot connect to Backend server. Please check the connection and try again."
         );
       } else {
         const rawErr = result.error || "";
@@ -272,8 +272,8 @@ export function AuthModal() {
       if (result.error && result.error.includes("Không thể kết nối đến máy chủ")) {
         setErrorMsg(
           isVi
-            ? "Không thể kết nối đến máy chủ Backend (cổng 8180). Vui lòng thử lại sau."
-            : "Cannot connect to Backend server (port 8180). Please try again later."
+            ? "Không thể kết nối đến máy chủ Backend. Vui lòng thử lại sau."
+            : "Cannot connect to Backend server. Please try again later."
         );
       } else {
         setErrorMsg(result.error || (isVi ? "Đăng ký thất bại" : "Registration failed"));
