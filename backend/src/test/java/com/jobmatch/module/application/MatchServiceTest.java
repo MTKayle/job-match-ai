@@ -382,4 +382,72 @@ class MatchServiceTest {
         assertThat(response.getExplanation()).isEqualTo("Refreshed English evaluation based on updated profile.");
         verify(aiServiceClient).getFastMatch(candidateId, jobId, null, "en");
     }
+
+    @Test
+    @DisplayName("getCandidateCoaching: when job is already applied, always uses applied CV (not latest CV) and hits DB cache without charging quota")
+    void getCandidateCoaching_whenJobAlreadyApplied_usesAppliedCvAndHitsCache() {
+        when(candidateProfileRepository.findByUserId(userId)).thenReturn(Optional.of(candidate));
+        when(jobRepository.findById(jobId)).thenReturn(Optional.of(job));
+        when(applicationRepository.findByCandidateIdAndJobId(candidateId, jobId)).thenReturn(Optional.of(application));
+        when(matchResultRepository.existsCachedCandidateInsight(candidateId, appliedCvId, jobId, 1, "vi"))
+                .thenReturn(true);
+
+        com.jobmatch.core.client.dto.CandidateDeepMatchResult cachedInsight =
+                com.jobmatch.core.client.dto.CandidateDeepMatchResult.builder()
+                        .candidateId(candidateId)
+                        .cvId(appliedCvId)
+                        .jobId(jobId)
+                        .matchScore(new BigDecimal("0.8500"))
+                        .strengths(List.of("Kinh nghiệm Java bám sát JD"))
+                        .cached(true)
+                        .build();
+        when(aiServiceClient.computeCandidateDeepMatch(candidateId, appliedCvId, jobId, false, "vi"))
+                .thenReturn(cachedInsight);
+
+        com.jobmatch.core.client.dto.CandidateDeepMatchResult result =
+                matchService.getCandidateCoaching(userId, jobId, null, false, "vi");
+
+        assertThat(result).isNotNull();
+        assertThat(result.getCvId()).isEqualTo(appliedCvId);
+        assertThat(result.getCached()).isTrue();
+        verify(cvRepository, never()).findByCandidateIdOrderByCreatedAtDesc(any());
+        verifyNoInteractions(entitlementService);
+        verify(aiServiceClient).computeCandidateDeepMatch(candidateId, appliedCvId, jobId, false, "vi");
+    }
+
+    @Test
+    @DisplayName("getCandidateCoaching: when job is already applied even with preview cvId passed, still uses applied CV")
+    void getCandidateCoaching_whenJobAlreadyAppliedWithPreviewCvParam_stillUsesAppliedCv() {
+        when(candidateProfileRepository.findByUserId(userId)).thenReturn(Optional.of(candidate));
+        when(jobRepository.findById(jobId)).thenReturn(Optional.of(job));
+        when(applicationRepository.findByCandidateIdAndJobId(candidateId, jobId)).thenReturn(Optional.of(application));
+        when(matchResultRepository.existsCachedCandidateInsight(candidateId, appliedCvId, jobId, 1, "vi"))
+                .thenReturn(false);
+
+        com.jobmatch.module.billing.entity.QuotaReservation reservation =
+                new com.jobmatch.module.billing.entity.QuotaReservation();
+        reservation.setSessionRef("deep-match:test");
+        when(entitlementService.reserveQuota(eq(userId), any(), any(), any(), eq("CANDIDATE_FREE")))
+                .thenReturn(reservation);
+
+        com.jobmatch.core.client.dto.CandidateDeepMatchResult freshInsight =
+                com.jobmatch.core.client.dto.CandidateDeepMatchResult.builder()
+                        .candidateId(candidateId)
+                        .cvId(appliedCvId)
+                        .jobId(jobId)
+                        .matchScore(new BigDecimal("0.8500"))
+                        .strengths(List.of("Java"))
+                        .cached(false)
+                        .build();
+        when(aiServiceClient.computeCandidateDeepMatch(candidateId, appliedCvId, jobId, false, "vi"))
+                .thenReturn(freshInsight);
+
+        com.jobmatch.core.client.dto.CandidateDeepMatchResult result =
+                matchService.getCandidateCoaching(userId, jobId, previewCvId, false, "vi");
+
+        assertThat(result).isNotNull();
+        assertThat(result.getCvId()).isEqualTo(appliedCvId);
+        verify(entitlementService).commitReservation("deep-match:test");
+        verify(aiServiceClient).computeCandidateDeepMatch(candidateId, appliedCvId, jobId, false, "vi");
+    }
 }
