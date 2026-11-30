@@ -1021,11 +1021,10 @@ def test_two_main_questions_per_technical_skill(sample_snapshot: dict) -> None:
     assert java_obj["status"] == CompetencyStatus.SUPPORTED
 
 
-def test_dynamic_followup_quota_0_1_2(sample_snapshot: dict) -> None:
+def test_dynamic_followup_quota_max_1(sample_snapshot: dict) -> None:
     """Verify dynamic follow-up quota behavior:
     - 0 follow-up when candidate's initial answer is strong/satisfactory.
-    - 1 follow-up when answer is weak/brief, then satisfactory answer advances.
-    - Max 2 follow-ups when candidate repeatedly gives weak answers before forced advancement.
+    - Max 1 follow-up per main question across all stages/objectives, even if a higher cap is passed.
     """
     cm = InterviewContextManager(
         session_id=uuid.uuid4(),
@@ -1048,16 +1047,11 @@ def test_dynamic_followup_quota_0_1_2(sample_snapshot: dict) -> None:
     assert dec1.action == AssessmentAction.ASK_FOLLOW_UP
     assert cm.followups_in_state == 1
 
-    # Weak answer 2 -> Follow-up 2 granted (max quota is 2)
-    prev2, next2, dec2, dir2 = cm.evaluate_turn_proposal(prop_weak, "Tôi chỉ biết nó chạy trên máy ảo.")
-    assert dec2.action == AssessmentAction.ASK_FOLLOW_UP
-    assert cm.followups_in_state == 2
-
-    # Weak answer 3 -> Quota exhausted (already 2 follow-ups) -> Forces advancement to Spring Boot!
-    prev3, next3, dec3, dir3 = cm.evaluate_turn_proposal(prop_weak, "Tôi không biết gì thêm.")
-    assert dec3.action == AssessmentAction.ASK_NEW_QUESTION
+    # Weak answer 2 -> Quota exhausted (strict max 1 follow-up) -> Forces advancement to Spring Boot!
+    prev2, next2, dec2, dir2 = cm.evaluate_turn_proposal(prop_weak, "Tôi không biết gì thêm.")
+    assert dec2.action == AssessmentAction.ASK_NEW_QUESTION
     assert cm.current_objective == "Spring Boot"
-    assert dec3.target_objective == "Spring Boot"
+    assert dec2.target_objective == "Spring Boot"
 
 
 def test_cv_plan_with_work_experience_and_personal_project() -> None:
@@ -1289,25 +1283,19 @@ def test_local_fallback_preserves_cv_question_2_and_does_not_prematurely_advance
     assert cm.current_state == InterviewStage.CV_VERIFICATION
     assert cm.cv_question_index == 1
 
-    # Turn 2, 3, 4: Story Reading Platform completes
+    # Turn 2, 3: Story Reading Platform completes (max 1 follow-up per main question)
     cm.evaluate_turn_proposal({"action": "ASK_FOLLOW_UP", "answer_quality": "POOR"}, "Cơ khí 1")
-    cm.evaluate_turn_proposal({"action": "ASK_FOLLOW_UP", "answer_quality": "POOR"}, "Cơ khí 2")
-    cm.evaluate_turn_proposal({"action": "ASK_NEW_QUESTION", "answer_quality": "POOR"}, "Cơ khí 3")
+    cm.evaluate_turn_proposal({"action": "ASK_NEW_QUESTION", "answer_quality": "POOR"}, "Cơ khí 2")
     assert cm.cv_question_index == 2  # Advanced to iBanking Mobile System
 
-    # Turn 5: Question 2 on iBanking
-    cm.evaluate_turn_proposal({"action": "ASK_FOLLOW_UP", "answer_quality": "POOR"}, "Tôi thiết kế core banking.")
-    assert cm.cv_question_index == 2
-    assert cm.cv_followups_for_current_q == 1
-
-    # Turn 6: Candidate answers, watchdog fallback triggers via process_candidate_answer
-    prev, next_st, dec = cm.process_candidate_answer("Tôi làm toàn bộ phần core banking.")
-    # State MUST remain CV_VERIFICATION and probe iBanking further
+    # Turn 4: Candidate gives weak answer on Question 2 -> watchdog fallback triggers 1 follow-up on iBanking
+    prev, next_st, dec = cm.process_candidate_answer("Tôi thiết kế core banking.")
+    # State MUST remain CV_VERIFICATION and probe iBanking further (max 1 follow-up)
     assert prev == InterviewStage.CV_VERIFICATION
     assert next_st == InterviewStage.CV_VERIFICATION
     assert dec.action == AssessmentAction.ASK_FOLLOW_UP
     assert cm.cv_question_index == 2
-    assert cm.cv_followups_for_current_q == 2
+    assert cm.cv_followups_for_current_q == 1
     assert "iBanking Mobile System" in getattr(cm, "last_spoken_directive", "")
 
 
@@ -1756,6 +1744,80 @@ def test_session_turn_tracker_unlimited_by_default() -> None:
     assert tracker.is_finished is False
     assert determine_stage_for_turn(has_cv=True, turn_index=12) == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
     assert determine_stage_for_turn(has_cv=False, turn_index=25) == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+
+
+def test_every_stage_main_question_allows_at_most_one_followup() -> None:
+    """Verify all main questions remain intact while every main question allows at most 1 follow-up."""
+    snapshot = {
+        "job": {"title": "Backend Developer", "level": "JUNIOR", "required_skills": ["Java"]},
+        "candidate": {"name": "Candidate A"},
+        "cv": {
+            "projects": [
+                {"name": "Project One", "description": "Built REST APIs"},
+                {"name": "Project Two", "description": "Built Worker Queue"},
+            ]
+        },
+    }
+    cm = InterviewContextManager(
+        session_id=uuid.uuid4(),
+        snapshot_data=snapshot,
+        has_cv=True,
+        language="vi",
+    )
+    assert cm.max_followups_per_question == 1
+    assert cm.cv_questions_target == 2
+    assert cm.main_questions_per_skill == 2
+    assert cm.problem_solving_questions_target == 2
+
+    weak = {"action": "ASK_FOLLOW_UP", "answer_quality": "POOR", "evidence_quote": ""}
+
+    # 1. INTRODUCTION -> CV_VERIFICATION Q1
+    _, st, _, _ = cm.evaluate_turn_proposal({"action": "ADVANCE_STAGE"}, "Tôi sẵn sàng")
+    assert st == InterviewStage.CV_VERIFICATION
+    assert cm.cv_question_index == 1
+
+    # CV Q1: 1 follow-up, then MUST advance to CV Q2
+    _, _, d_cv1_fu, _ = cm.evaluate_turn_proposal(weak, "Em làm backend")
+    assert d_cv1_fu.action == AssessmentAction.ASK_FOLLOW_UP
+    _, _, d_cv1_next, _ = cm.evaluate_turn_proposal(weak, "Em viết API")
+    assert d_cv1_next.action == AssessmentAction.ASK_NEW_QUESTION
+    assert cm.cv_question_index == 2
+
+    # CV Q2: 1 follow-up, then MUST advance to TECHNICAL_SKILL_ASSESSMENT
+    _, _, d_cv2_fu, _ = cm.evaluate_turn_proposal(weak, "Em làm queue")
+    assert d_cv2_fu.action == AssessmentAction.ASK_FOLLOW_UP
+    _, st_tech, d_cv2_next, _ = cm.evaluate_turn_proposal(weak, "Em dùng Redis")
+    assert d_cv2_next.action == AssessmentAction.ADVANCE_STAGE
+    assert st_tech == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+
+    # Technical Skill Java Q1: 1 follow-up, then MUST advance to Java Q2
+    _, _, d_t1_fu, _ = cm.evaluate_turn_proposal(weak, "Java dùng JVM")
+    assert d_t1_fu.action == AssessmentAction.ASK_FOLLOW_UP
+    _, _, d_t1_next, _ = cm.evaluate_turn_proposal(weak, "JVM chạy bytecode")
+    assert d_t1_next.action == AssessmentAction.ASK_NEW_QUESTION
+    assert cm._get_objective("Java")["main_question_index"] == 2
+
+    # Technical Skill Java Q2: 1 follow-up, then MUST advance to PROBLEM_SOLVING Q1
+    _, _, d_t2_fu, _ = cm.evaluate_turn_proposal(weak, "Java có try catch")
+    assert d_t2_fu.action == AssessmentAction.ASK_FOLLOW_UP
+    _, st_ps, d_t2_next, _ = cm.evaluate_turn_proposal(weak, "Dùng thread pool")
+    assert d_t2_next.action == AssessmentAction.ADVANCE_STAGE
+    assert st_ps == InterviewStage.PROBLEM_SOLVING
+    assert cm.problem_solving_question_index == 1
+
+    # Problem Solving Q1: 1 follow-up, then MUST advance to Problem Solving Q2
+    _, _, d_ps1_fu, _ = cm.evaluate_turn_proposal(weak, "Em check log")
+    assert d_ps1_fu.action == AssessmentAction.ASK_FOLLOW_UP
+    _, _, d_ps1_next, _ = cm.evaluate_turn_proposal(weak, "Em restart service")
+    assert d_ps1_next.action == AssessmentAction.ASK_NEW_QUESTION
+    assert cm.problem_solving_question_index == 2
+
+    # Problem Solving Q2: 1 follow-up, then MUST advance to CLOSING
+    _, _, d_ps2_fu, _ = cm.evaluate_turn_proposal(weak, "Em thêm index")
+    assert d_ps2_fu.action == AssessmentAction.ASK_FOLLOW_UP
+    _, st_close, d_ps2_next, _ = cm.evaluate_turn_proposal(weak, "Em scale DB")
+    assert d_ps2_next.action == AssessmentAction.ADVANCE_STAGE
+    assert st_close == InterviewStage.CLOSING
 
 
 

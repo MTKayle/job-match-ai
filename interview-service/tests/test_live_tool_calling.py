@@ -9,6 +9,7 @@ Covers:
   - Watchdog fallback trigger.
 """
 
+import asyncio
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 import pytest
@@ -585,10 +586,87 @@ async def test_fallback_emits_gemini_context_updated():
 
     await provider._trigger_local_fallback("Tôi không biết.", fallback_turn=7)
 
-    # Must emit GEMINI_CONTEXT_UPDATED event
+    # Must emit GEMINI_CONTEXT_UPDATED event and trigger Gemini speech via send_text
     updated_events = [e for e in events_emitted if e.type == VoiceEventType.GEMINI_CONTEXT_UPDATED]
     assert len(updated_events) >= 1
     assert updated_events[0].data["turn"] == provider.current_question_number
+    assert mock_gemini.send_text.call_count == 1
+
+
+@pytest.mark.asyncio
+async def test_ungated_ai_output_suppressed_and_triggers_immediate_fallback():
+    """Verify rogue AI speech emitted before propose_turn_decision is suppressed and forces immediate fallback."""
+    provider = LiveS2SProvider()
+    events_emitted = []
+
+    async def _on_event(event: VoiceEvent):
+        events_emitted.append(event)
+
+    provider._on_event = _on_event
+    mock_gemini = MagicMock()
+    mock_gemini.send_activity_start = AsyncMock()
+    mock_gemini.update_system_instruction = AsyncMock()
+    mock_gemini.send_text = AsyncMock()
+
+    rogue_part = MagicMock()
+    rogue_part.inline_data = MagicMock(data=b"\x01\x02")
+    rogue_content = MagicMock(
+        model_turn=MagicMock(parts=[rogue_part]),
+        output_transcription=MagicMock(text="Câu hỏi cache tự phát không qua tool?"),
+        interim_input_transcription=None,
+        input_transcription=None,
+        interrupted=False,
+        turn_complete=True,
+    )
+    rogue_response = MagicMock(tool_call=None, server_content=rogue_content, usage_metadata=None)
+
+    async def _recv():
+        await asyncio.sleep(0.02)
+        yield rogue_response
+
+    mock_gemini.receive = _recv
+    provider._gemini = mock_gemini
+    provider._tracker = MagicMock()
+    provider._tracker.current_turn_id = uuid4()
+    provider._tracker.on_candidate_transcript = AsyncMock()
+    provider._tracker.flush_candidate_transcript = AsyncMock()
+    provider._tracker.finalize_current_turn = AsyncMock()
+    provider._tracker.on_ai_transcript = AsyncMock()
+    provider._tracker.flush_ai_transcript = AsyncMock()
+    provider._tracker.init_turn = AsyncMock()
+
+    provider.context_manager = InterviewContextManager(
+        session_id=str(uuid4()),
+        snapshot_data={
+            "job": {"title": "Intern Backend Developer", "level": "INTERN", "required_skills": ["System Design"]}
+        },
+        has_cv=False,
+        initial_state=InterviewStage.TECHNICAL_SKILL_ASSESSMENT,
+        main_questions_per_skill=1,
+    )
+    provider.current_state = InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+
+    recv_task = asyncio.create_task(provider._gemini_to_candidate_loop())
+    try:
+        # 16-word answer completes the final technical skill -> must transition to PROBLEM_SOLVING Câu 1
+        await provider.handle_text_input(
+            "Khi lưu lượng tăng cao chúng ta sử dụng caching kết hợp load balancer để bảo vệ database khỏi nghẽn cổ chai."
+        )
+    finally:
+        recv_task.cancel()
+        try:
+            await recv_task
+        except asyncio.CancelledError:
+            pass
+
+    # Rogue AI audio/transcript must be completely suppressed and never written to tracker
+    assert provider._tracker.on_ai_transcript.call_count == 0
+    assert not [e for e in events_emitted if e.type in (VoiceEventType.AI_AUDIO_CHUNK, VoiceEventType.AI_TRANSCRIPT_SEGMENT)]
+    # Fallback must advance to PROBLEM_SOLVING Q1, sync tracker stage, and send_text to speak Q1
+    assert provider.current_state == InterviewStage.PROBLEM_SOLVING
+    assert provider.context_manager.problem_solving_question_index == 1
+    provider._tracker.init_turn.assert_awaited_with(stage=InterviewStage.PROBLEM_SOLVING)
+    assert mock_gemini.send_text.call_count == 2  # 1st for candidate answer, 2nd for fallback directive
 
 
 @pytest.mark.asyncio

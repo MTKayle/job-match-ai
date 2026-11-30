@@ -80,6 +80,8 @@ class LiveS2SProvider(VoiceProvider):
         self._handled_tool_call_ids: set[str] = set()
         self._turn_decision_cache: dict[int, dict[str, Any]] = {}
         self._pending_tool_call_event: asyncio.Event = asyncio.Event()
+        self._ungated_response_event: asyncio.Event = asyncio.Event()
+        self._suppress_rogue_turn: bool = False
         self._last_candidate_answer: str = ""
         self._awaiting_decision_turn: int = -1
         self._fallback_executed_for_turn: int = -1
@@ -374,7 +376,10 @@ class LiveS2SProvider(VoiceProvider):
         # 5. Prompt Gemini Live via send_text to trigger blocking function call propose_turn_decision
         evaluating_turn = self.current_question_number
         self._awaiting_decision_turn = evaluating_turn
+        self._fallback_executed_for_turn = -1
+        self._suppress_rogue_turn = False
         self._pending_tool_call_event.clear()
+        self._ungated_response_event.clear()
 
         if self._gemini is not None and hasattr(self._gemini, "send_text"):
             try:
@@ -391,16 +396,8 @@ class LiveS2SProvider(VoiceProvider):
             except Exception as send_err:
                 logger.error("Failed to prompt Gemini Live with candidate answer: %s", send_err)
 
-        # 6. Watchdog: wait up to 6.0s for Gemini Live's propose_turn_decision tool call
-        try:
-            await asyncio.wait_for(self._pending_tool_call_event.wait(), timeout=6.0)
-        except asyncio.TimeoutError:
-            if not self._pending_tool_call_event.is_set():
-                logger.warning(
-                    "[FALLBACK_WATCHDOG] Gemini Live did not emit propose_turn_decision within 6.0s. Triggering Local Fallback for turn %d.",
-                    evaluating_turn,
-                )
-                await self._trigger_local_fallback(candidate_answer, fallback_turn=evaluating_turn)
+        # 6. Watchdog: wait up to 6.0s for propose_turn_decision, or trigger fallback immediately on ungated speech
+        await self._await_tool_decision_or_fallback(candidate_answer, evaluating_turn=evaluating_turn)
 
     async def handle_text_input(self, text: str) -> None:
         """Forward candidate text input to Gemini Live and execute blocking tool flow."""
@@ -413,7 +410,10 @@ class LiveS2SProvider(VoiceProvider):
         self._last_candidate_answer = candidate_answer
         evaluating_turn = self.current_question_number
         self._awaiting_decision_turn = evaluating_turn
+        self._fallback_executed_for_turn = -1
+        self._suppress_rogue_turn = False
         self._pending_tool_call_event.clear()
+        self._ungated_response_event.clear()
 
         if self._on_event is not None:
             await self._on_event(VoiceEvent(type=VoiceEventType.AI_THINKING, data={}))
@@ -437,16 +437,43 @@ class LiveS2SProvider(VoiceProvider):
         except Exception as exc:
             logger.error("Failed to send text input to Gemini Live: %s", exc)
 
-        # Watchdog: wait up to 6.0s for Gemini Live's propose_turn_decision tool call
+        # Watchdog: wait up to 6.0s for propose_turn_decision, or trigger fallback immediately on ungated speech
+        await self._await_tool_decision_or_fallback(candidate_answer, evaluating_turn=evaluating_turn)
+
+    async def _await_tool_decision_or_fallback(
+        self,
+        candidate_answer: str,
+        evaluating_turn: int,
+        timeout: float = 6.0,
+    ) -> None:
+        """Wait for propose_turn_decision; trigger local fallback on timeout or ungated AI speech."""
+        tool_task = asyncio.create_task(self._pending_tool_call_event.wait())
+        ungated_task = asyncio.create_task(self._ungated_response_event.wait())
         try:
-            await asyncio.wait_for(self._pending_tool_call_event.wait(), timeout=6.0)
-        except asyncio.TimeoutError:
-            if not self._pending_tool_call_event.is_set():
-                logger.warning(
-                    "[FALLBACK_WATCHDOG] Gemini Live text input did not emit tool call within 6.0s. Triggering fallback for turn %d.",
-                    evaluating_turn,
-                )
-                await self._trigger_local_fallback(candidate_answer, fallback_turn=evaluating_turn)
+            _, pending = await asyncio.wait(
+                {tool_task, ungated_task},
+                timeout=timeout,
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            for task in pending:
+                task.cancel()
+        except BaseException:
+            tool_task.cancel()
+            ungated_task.cancel()
+            raise
+
+        if not self._pending_tool_call_event.is_set():
+            reason = (
+                "started speaking without calling propose_turn_decision"
+                if self._ungated_response_event.is_set()
+                else f"did not emit propose_turn_decision within {timeout:.1f}s"
+            )
+            logger.warning(
+                "[FALLBACK_WATCHDOG] Gemini Live %s. Triggering Local Fallback for turn %d.",
+                reason,
+                evaluating_turn,
+            )
+            await self._trigger_local_fallback(candidate_answer, fallback_turn=evaluating_turn)
 
     async def interrupt(self, reason: str = "CANDIDATE_SPEECH_STARTED") -> None:
         """Handle barge-in interrupt signal."""
@@ -881,6 +908,33 @@ class LiveS2SProvider(VoiceProvider):
             except Exception as exc:
                 logger.warning("Fallback update_system_instruction error: %s", exc)
 
+        # Trigger Gemini Live to speak the backend-approved directive (send_context_update alone does not generate speech)
+        if self._suppress_rogue_turn:
+            await asyncio.sleep(0.05)
+        self._suppress_rogue_turn = False
+        self._ungated_response_event.clear()
+
+        if self._gemini is not None and hasattr(self._gemini, "send_text"):
+            try:
+                lang = self.context_manager.language if self.context_manager else "vi"
+                if lang == "en":
+                    fallback_prompt = (
+                        f'The candidate answered: "{candidate_answer}".\n'
+                        f"MANDATORY BACKEND DIRECTIVE ({decision.action}):\n{spoken_directive}\n"
+                        "Speak your next response/question directly following this directive right now. Do NOT call any tool."
+                    )
+                else:
+                    fallback_prompt = (
+                        f'Ứng viên vừa trả lời: "{candidate_answer}".\n'
+                        f"CHỈ THỊ BẮT BUỘC TỪ BACKEND ({decision.action}):\n{spoken_directive}\n"
+                        "Hãy phát ngôn trực tiếp câu phản hồi/câu hỏi tiếp theo theo đúng chỉ thị trên ngay bây giờ. Không gọi tool."
+                    )
+                res = self._gemini.send_text(fallback_prompt, end_of_turn=True)
+                if asyncio.iscoroutine(res):
+                    await res
+            except Exception as exc:
+                logger.warning("Fallback send_text trigger error: %s", exc)
+
     async def _consume_stt_loop(self) -> None:
         """Consume real-time transcript chunks from parallel STT model."""
         if self._stt is None:
@@ -949,6 +1003,36 @@ class LiveS2SProvider(VoiceProvider):
 
                 content = getattr(response, "server_content", None)
                 if not content:
+                    continue
+
+                # Suppress any AI speech/transcript emitted BEFORE propose_turn_decision is resolved
+                has_model_audio = bool(
+                    content.model_turn
+                    and any(getattr(getattr(p, "inline_data", None), "data", None) for p in content.model_turn.parts)
+                )
+                has_output_text = bool(
+                    content.output_transcription
+                    and getattr(content.output_transcription, "text", None)
+                    and str(content.output_transcription.text).strip()
+                )
+                if (
+                    not self._suppress_rogue_turn
+                    and self._awaiting_decision_turn != -1
+                    and not self._pending_tool_call_event.is_set()
+                    and (has_model_audio or has_output_text)
+                ):
+                    logger.warning(
+                        "[UNGATED_AI_OUTPUT_SUPPRESSED] Gemini Live emitted speech before propose_turn_decision on turn %d. Suppressing rogue turn and triggering fallback.",
+                        self._awaiting_decision_turn,
+                    )
+                    self._suppress_rogue_turn = True
+                    self._ungated_response_event.set()
+
+                if self._suppress_rogue_turn:
+                    current_ai_utterance.clear()
+                    self._turn_ai_audio_bytes = 0
+                    if content.interrupted or content.turn_complete:
+                        self._suppress_rogue_turn = False
                     continue
 
                 # Remove redundant turn-advance in receive loop — this is now handled solely in handle_speech_ended

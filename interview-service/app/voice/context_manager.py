@@ -313,7 +313,7 @@ class InterviewContextManager:
         main_questions_per_skill: int = 2,
         cv_questions_target: int = 2,
         problem_solving_questions_target: int = 2,
-        max_followups_per_question: int = 2,
+        max_followups_per_question: int = 1,
         max_session_turns: int = 40,
         max_session_seconds: int = 2400,
         max_questions: int | None = None,
@@ -331,7 +331,8 @@ class InterviewContextManager:
         self.main_questions_per_skill = max(1, main_questions_per_skill)
         self.cv_questions_target = max(1, cv_questions_target) if has_cv else 0
         self.problem_solving_questions_target = max(1, problem_solving_questions_target)
-        self.max_followups_per_question = max(1, max_followups_per_question)
+        # Strictly enforce at most 1 follow-up per main question across every stage/objective.
+        self.max_followups_per_question = 1
         self.max_session_turns = max_session_turns
         self.fast_track_turn = 34
         self.max_session_seconds = max_session_seconds

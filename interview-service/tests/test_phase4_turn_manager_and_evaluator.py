@@ -373,3 +373,37 @@ async def test_interview_evaluator_full_flow(db_session):
     ai_eval = (await db_session.execute(select(InterviewAiEvaluation).where(InterviewAiEvaluation.session_id == session_id))).scalar_one()
     assert ai_eval.evaluator_model == "gemini-3.5-flash-lite"
     assert "technical_competence" in ai_eval.rubric_scores
+
+
+@pytest.mark.asyncio
+async def test_start_or_get_turn_syncs_stage_for_existing_turn(db_session):
+    """Verify start_or_get_turn updates stage on an existing turn if adaptive state transitioned."""
+    session_id = uuid4()
+    session = InterviewSession(
+        id=session_id,
+        candidate_id=uuid4(),
+        job_id=uuid4(),
+        interview_type="PRACTICE",
+        status="ACTIVE",
+        mode="TEXT",
+        current_state=InterviewStage.TECHNICAL_SKILL_ASSESSMENT,
+    )
+    db_session.add(session)
+    await db_session.commit()
+
+    first = await TurnManager.start_or_get_turn(
+        session_id=session_id,
+        turn_index=28,
+        stage=InterviewStage.TECHNICAL_SKILL_ASSESSMENT,
+        db=db_session,
+    )
+    assert first.stage == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+
+    synced = await TurnManager.start_or_get_turn(
+        session_id=session_id,
+        turn_index=28,
+        stage=InterviewStage.PROBLEM_SOLVING,
+        db=db_session,
+    )
+    assert synced.id == first.id
+    assert synced.stage == InterviewStage.PROBLEM_SOLVING
