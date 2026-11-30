@@ -1,0 +1,18 @@
+
+digraph PayOS {
+    rankdir=TB;
+    splines=polyline;
+    nodesep=0.45;
+    ranksep=0.55;
+    node [shape=box, style="rounded,filled", fontname="Segoe UI", fontsize=10, margin="0.2,0.12"];
+    edge [fontname="Segoe UI", fontsize=9, color="#334155"];
+
+    s1 [label="1. Người dùng chọn gói trên /pricing\nPOST /api/v1/payments/checkout (Idempotency-Key)", fillcolor="#E0F2FE", color="#0284C7"];
+    s2 [label="2. BillingService tạo payment_orders (PENDING)\nSinh order_code (seq_payos_order_code) & gọi PayOS API", fillcolor="#DCFCE7", color="#059669"];
+    s3 [label="3. Trang /billing/result hoặc PayOS Webhook\nXác thực chữ ký HMAC-SHA256 & payment_webhook_logs (Idempotent)", fillcolor="#FEF3C7", color="#D97706"];
+    s4 [label="4. Giao dịch ACID kích hoạt gói cước\nCập nhật user_subscriptions (ACTIVE) + user_quota_balances (period/addon)", fillcolor="#DCFCE7", color="#047857"];
+    s5 [label="5. Tiêu thụ tính năng AI (Saga Reservation)\nRESERVE quota_reservations -> COMMIT (thành công) / REFUND (lỗi AI)", fillcolor="#EDE9FE", color="#7C3AED"];
+    s6 [label="6. Đối soát & Quản trị Admin (/admin)\nai_usage_logs + ai_usage_daily_summary (V14) -> Biên lợi nhuận thực tế", fillcolor="#CCFBF1", color="#0F766E"];
+
+    s1 -> s2 -> s3 -> s4 -> s5 -> s6;
+}

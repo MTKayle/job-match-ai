@@ -1,0 +1,34 @@
+
+digraph VoiceFlow {
+    rankdir=TB;
+    splines=polyline;
+    nodesep=0.45;
+    ranksep=0.55;
+    node [shape=box, style="rounded,filled", fontname="Segoe UI", fontsize=11, margin="0.22,0.14"];
+    edge [fontname="Segoe UI", fontsize=9.5, color="#334155"];
+
+    client [label="Candidate Browser (Next.js 16 Interview Room)\nThu âm PCM 16kHz / Nhập văn bản • Hiển thị sóng âm & đánh giá STAR", fillcolor="#E0F2FE", color="#0284C7"];
+    core [label="Spring Boot Core (Port 8180)\n1. Kiểm tra & đặt chỗ Quota (RESERVE)  •  2. Gọi /internal/interview  •  3. Cấp Session Token", fillcolor="#DCFCE7", color="#059669"];
+    ws [label="WebSocket Gateway (interview-service:8202)\nConnectionManager • Điều phối luồng Audio/Text song công", fillcolor="#E0E7FF", color="#4338CA"];
+
+    subgraph cluster_modes {
+        label="Hai kiến trúc xử lý Giọng nói song song";
+        fontname="Segoe UI Bold"; fontsize=10.5; style="rounded,dashed"; color="#7C3AED"; bgcolor="#FAF5FF";
+        casc [label="Chế độ VOICE (Cascaded Pipeline)\nSTT: gemini-3.5-transcribe-live\nLLM: gemini-3.5-flash-lite\nTTS: VieNeu / Edge TTS", fillcolor="#FEF3C7", color="#D97706"];
+        live [label="Chế độ LIVE S2S (Native Audio)\nGemini Live API (gemini-3.8-live)\nBarge-in ngắt lời tự nhiên & độ trễ thấp", fillcolor="#FCE7F3", color="#BE185D"];
+    }
+
+    ctx [label="State Machine & Context Manager\nCumulativeAssessment • Sliding Window Compression", fillcolor="#F1F5F9", color="#475569"];
+    tel [label="UsageTracker + Redis Lua Buffer\nGhi nhận token/audio -> Kafka -> Rollup & Recovery", fillcolor="#CCFBF1", color="#0F766E"];
+
+    client -> core [label=" POST /api/v1/interviews/session"];
+    core -> ws [label=" Internal Init + Snapshot"];
+    client -> ws [label=" WSS Audio/Text Frames"];
+    ws -> casc [label=" Mode=VOICE"];
+    ws -> live [label=" Mode=LIVE"];
+    casc -> ctx [label=" Turn Eval"];
+    live -> ctx [label=" Transcript"];
+    ctx -> ws [label=" Câu hỏi thích ứng + Audio + STAR"];
+    casc -> tel [label=" STT/LLM Tokens"];
+    live -> tel [label=" Audio In/Out Tokens"];
+}
