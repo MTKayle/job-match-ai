@@ -102,12 +102,19 @@ def test_session_context_accepts_candidate_and_job_ids():
 async def _connect_local_redis_or_skip():
     import redis.asyncio as aioredis
 
-    redis_url = os.getenv("REDIS_URL") or "redis://localhost:6379/0"
-    client = aioredis.from_url(redis_url, decode_responses=True, socket_connect_timeout=1.0)
+    env_url = (os.getenv("REDIS_URL") or "").strip()
+    redis_url = (
+        env_url
+        if env_url.startswith(("redis://", "rediss://", "unix://"))
+        else "redis://localhost:6379/0"
+    )
+    client = None
     try:
+        client = aioredis.from_url(redis_url, decode_responses=True, socket_connect_timeout=1.0)
         await client.ping()
     except Exception:
-        await client.aclose()
+        if client is not None:
+            await client.aclose()
         pytest.skip(f"Redis at {redis_url} not running")
     return client, redis_url
 
