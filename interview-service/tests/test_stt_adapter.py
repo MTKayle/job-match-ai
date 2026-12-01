@@ -381,9 +381,16 @@ class TestGeminiTranscribeLiveAdapter:
         await adapter.close()
 
     @pytest.mark.asyncio
-    async def test_stable_connection_resets_retry_counter_on_idle_drop(self) -> None:
+    async def test_stable_connection_resets_retry_counter_on_idle_drop(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Verify idle drops (e.g. 60s 1008 abort) after a stable connection do not exhaust retries."""
         drop_count = 0
+        now = [1000.0]
+        monkeypatch.setattr(
+            "app.voice.adapters.stt.gemini_transcribe.time.monotonic",
+            lambda: now[0],
+        )
 
         def _make_session():
             mock_session = MagicMock()
@@ -395,7 +402,7 @@ class TestGeminiTranscribeLiveAdapter:
                 drop_count += 1
                 if drop_count <= 4:
                     # Simulate connection having been alive past the stability threshold
-                    adapter._connected_at = time.monotonic() - 60.0
+                    now[0] += 60.0
                     raise RuntimeError("1008 None. The operation was aborted.")
                 resp = MagicMock()
                 resp.server_content.interim_input_transcription = None
