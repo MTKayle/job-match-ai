@@ -1,0 +1,10 @@
+"""Server runner for interview-service."""
+
+import uvicorn
+from app.main import app
+
+def main():
+    uvicorn.run(app, host="0.0.0.0", port=8202, log_level="info")
+
+if __name__ == "__main__":
+    main()

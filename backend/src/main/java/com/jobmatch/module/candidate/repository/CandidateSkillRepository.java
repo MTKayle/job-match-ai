@@ -16,4 +16,6 @@ public interface CandidateSkillRepository extends JpaRepository<CandidateSkill, 
     Optional<CandidateSkill> findByIdAndCandidateId(UUID id, UUID candidateId);
 
     boolean existsByCandidateIdAndNameIgnoreCase(UUID candidateId, String name);
+
+    Optional<CandidateSkill> findByCandidateIdAndNameIgnoreCase(UUID candidateId, String name);
 }

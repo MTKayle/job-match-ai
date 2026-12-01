@@ -1,3 +1,4 @@
+aiokafka<1,>=0.11
 alembic<2,>=1.13
 asyncpg<1,>=0.29
 email-validator<3,>=2.1
@@ -6,6 +7,9 @@ greenlet<4,>=3.0
 pwdlib[argon2]<1,>=0.2
 pydantic-settings<3,>=2.5
 PyJWT<3,>=2.9
+google-genai>=1.0
+pypdf<7,>=4.0
+pgvector<1,>=0.3.0
 SQLAlchemy<3,>=2.0
 uvicorn[standard]<1,>=0.30
 

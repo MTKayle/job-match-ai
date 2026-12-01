@@ -1,6 +1,7 @@
 package com.jobmatch.module.application;
 
 import com.jobmatch.core.client.AiServiceClient;
+import com.jobmatch.core.client.dto.RecruiterDeepMatchResult;
 import com.jobmatch.core.exception.ConflictException;
 import com.jobmatch.core.exception.ForbiddenException;
 import com.jobmatch.core.exception.ResourceNotFoundException;
@@ -9,6 +10,7 @@ import com.jobmatch.module.application.dto.ApplicationResponse;
 import com.jobmatch.module.application.dto.ApplicationStatusUpdateRequest;
 import com.jobmatch.module.application.entity.Application;
 import com.jobmatch.module.application.entity.ApplicationStatus;
+import com.jobmatch.module.application.repository.ApplicationMatchRepository;
 import com.jobmatch.module.application.repository.ApplicationRepository;
 import com.jobmatch.module.application.repository.ApplicationStatusHistoryRepository;
 import com.jobmatch.module.application.service.ApplicationService;
@@ -18,7 +20,7 @@ import com.jobmatch.module.candidate.entity.CV;
 import com.jobmatch.module.candidate.entity.CandidateProfile;
 import com.jobmatch.module.candidate.repository.CVRepository;
 import com.jobmatch.module.candidate.repository.CandidateProfileRepository;
-import com.jobmatch.module.notification.service.NotificationService;
+import com.jobmatch.module.candidate.service.StorageService;
 import com.jobmatch.module.recruitment.entity.Company;
 import com.jobmatch.module.recruitment.entity.Job;
 import com.jobmatch.module.recruitment.entity.JobStatus;
@@ -45,6 +47,7 @@ import static org.mockito.Mockito.*;
 class ApplicationServiceTest {
 
     @Mock private ApplicationRepository applicationRepository;
+    @Mock private ApplicationMatchRepository applicationMatchRepository;
     @Mock private ApplicationStatusHistoryRepository historyRepository;
     @Mock private CandidateProfileRepository candidateProfileRepository;
     @Mock private JobRepository jobRepository;
@@ -52,7 +55,10 @@ class ApplicationServiceTest {
     @Mock private UserRepository userRepository;
     @Mock private RecruiterProfileRepository recruiterProfileRepository;
     @Mock private AiServiceClient aiServiceClient;
-    @Mock private NotificationService notificationService;
+    @Mock private StorageService storageService;
+    @Mock private com.jobmatch.core.event.EventPublisher eventPublisher;
+    @Mock private com.jobmatch.module.billing.service.EntitlementService entitlementService;
+    @Mock private com.jobmatch.module.notification.service.OutboxService outboxService;
 
     @InjectMocks
     private ApplicationService applicationService;
@@ -153,8 +159,25 @@ class ApplicationServiceTest {
     }
 
     @Test
-    @DisplayName("updateStatus: invalid transition (APPLIED -> ACCEPTED)")
+    @DisplayName("updateStatus: same-status transition (APPLIED -> APPLIED) throws ConflictException")
     void updateStatus_InvalidTransition_ThrowsConflict() {
+        UUID appId = UUID.randomUUID();
+        Application application = Application.builder()
+                .id(appId).candidate(candidate).job(job).cv(cv).status(ApplicationStatus.APPLIED).build();
+
+        ApplicationStatusUpdateRequest request = ApplicationStatusUpdateRequest.builder()
+                .status(ApplicationStatus.APPLIED).build();
+
+        when(applicationRepository.findById(appId)).thenReturn(Optional.of(application));
+        when(recruiterProfileRepository.findByUserId(recruiterUserId)).thenReturn(Optional.of(recruiter));
+
+        assertThatThrownBy(() -> applicationService.updateStatus(recruiterUserId, appId, request))
+                .isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    @DisplayName("updateStatus: fluid transition (APPLIED -> ACCEPTED) succeeds and locks application")
+    void updateStatus_FluidTransition_Success() {
         UUID appId = UUID.randomUUID();
         Application application = Application.builder()
                 .id(appId).candidate(candidate).job(job).cv(cv).status(ApplicationStatus.APPLIED).build();
@@ -164,9 +187,13 @@ class ApplicationServiceTest {
 
         when(applicationRepository.findById(appId)).thenReturn(Optional.of(application));
         when(recruiterProfileRepository.findByUserId(recruiterUserId)).thenReturn(Optional.of(recruiter));
+        when(userRepository.findById(recruiterUserId)).thenReturn(Optional.of(recruiterUser));
+        when(applicationRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        assertThatThrownBy(() -> applicationService.updateStatus(recruiterUserId, appId, request))
-                .isInstanceOf(ConflictException.class);
+        ApplicationResponse response = applicationService.updateStatus(recruiterUserId, appId, request);
+
+        assertThat(response.getStatus()).isEqualTo(ApplicationStatus.ACCEPTED);
+        assertThat(response.getIsLocked()).isTrue();
     }
 
     @Test
@@ -184,6 +211,71 @@ class ApplicationServiceTest {
         when(recruiterProfileRepository.findByUserId(recruiterUserId)).thenReturn(Optional.of(recruiter));
 
         assertThatThrownBy(() -> applicationService.updateStatus(recruiterUserId, appId, request))
+                .isInstanceOf(ForbiddenException.class);
+    }
+
+    @Test
+    @DisplayName("getApplicationScreening: success")
+    void getApplicationScreening_Success() {
+        UUID appId = UUID.randomUUID();
+        Application application = Application.builder()
+                .id(appId).candidate(candidate).job(job).cv(cv).status(ApplicationStatus.APPLIED).build();
+
+        RecruiterDeepMatchResult mockResult = RecruiterDeepMatchResult.builder()
+                .applicationId(appId)
+                .jobId(jobId)
+                .cvId(cvId)
+                .hiringRecommendation("YES")
+                .build();
+
+        when(recruiterProfileRepository.findByUserId(recruiterUserId)).thenReturn(Optional.of(recruiter));
+        when(applicationRepository.findById(appId)).thenReturn(Optional.of(application));
+        when(aiServiceClient.computeRecruiterDeepMatch(recruiterUserId, appId, jobId, cvId, false, "vi"))
+                .thenReturn(mockResult);
+
+        RecruiterDeepMatchResult result = applicationService.getApplicationScreening(recruiterUserId, appId, false);
+
+        assertThat(result).isNotNull();
+        assertThat(result.getHiringRecommendation()).isEqualTo("YES");
+    }
+
+    @Test
+    @DisplayName("getApplicationScreening: with English locale propagates to AI client")
+    void getApplicationScreening_withLocale_Success() {
+        UUID appId = UUID.randomUUID();
+        Application application = Application.builder()
+                .id(appId).candidate(candidate).job(job).cv(cv).status(ApplicationStatus.APPLIED).build();
+
+        RecruiterDeepMatchResult mockResult = RecruiterDeepMatchResult.builder()
+                .applicationId(appId)
+                .jobId(jobId)
+                .cvId(cvId)
+                .hiringRecommendation("YES")
+                .build();
+
+        when(recruiterProfileRepository.findByUserId(recruiterUserId)).thenReturn(Optional.of(recruiter));
+        when(applicationRepository.findById(appId)).thenReturn(Optional.of(application));
+        when(aiServiceClient.computeRecruiterDeepMatch(recruiterUserId, appId, jobId, cvId, false, "en"))
+                .thenReturn(mockResult);
+
+        RecruiterDeepMatchResult result = applicationService.getApplicationScreening(recruiterUserId, appId, false, "en");
+
+        assertThat(result).isNotNull();
+        assertThat(result.getHiringRecommendation()).isEqualTo("YES");
+    }
+
+    @Test
+    @DisplayName("getApplicationScreening: wrong company throws ForbiddenException")
+    void getApplicationScreening_WrongCompany_ThrowsForbidden() {
+        UUID appId = UUID.randomUUID();
+        Job otherJob = Job.builder().id(jobId).company(Company.builder().id(UUID.randomUUID()).build()).build();
+        Application application = Application.builder()
+                .id(appId).candidate(candidate).job(otherJob).cv(cv).status(ApplicationStatus.APPLIED).build();
+
+        when(recruiterProfileRepository.findByUserId(recruiterUserId)).thenReturn(Optional.of(recruiter));
+        when(applicationRepository.findById(appId)).thenReturn(Optional.of(application));
+
+        assertThatThrownBy(() -> applicationService.getApplicationScreening(recruiterUserId, appId, false))
                 .isInstanceOf(ForbiddenException.class);
     }
 }

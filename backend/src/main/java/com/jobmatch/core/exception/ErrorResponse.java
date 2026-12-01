@@ -24,6 +24,10 @@ public class ErrorResponse {
     private String errorCode;
     private String message;
     private String path;
+    private String featureKey;
+    private Boolean upgradeRequired;
+    private Long retryAfterSeconds;
+    private Integer remainingAttempts;
     private List<ValidationError> validationErrors;
 
     @Data

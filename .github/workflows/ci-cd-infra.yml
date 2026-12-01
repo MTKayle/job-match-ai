@@ -1,0 +1,118 @@
+name: CI/CD - Gateway & Infra Config
+
+on:
+  push:
+    branches: [main, dev]
+    paths:
+      - "docker/**"
+      - "docker-compose.prod.yml"
+      - ".env.prod.example"
+      - ".github/workflows/ci-cd-infra.yml"
+  pull_request:
+    branches: [main, dev]
+    paths:
+      - "docker/**"
+      - "docker-compose.prod.yml"
+      - ".env.prod.example"
+      - ".github/workflows/ci-cd-infra.yml"
+
+concurrency:
+  group: ci-cd-infra-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  validate-infra:
+    name: Validate Production Compose & Shell Scripts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Validate docker-compose.prod.yml syntax
+        run: |
+          cp .env.prod.example .env.prod.ci
+          docker compose --env-file .env.prod.ci -f docker-compose.prod.yml config -q
+          rm -f .env.prod.ci
+
+      - name: Validate bash syntax & run autoscaler tests
+        run: |
+          bash -n docker/scripts/bootstrap-vm.sh
+          bash -n docker/scripts/deploy-service.sh
+          bash -n docker/scripts/autoscaler.sh
+          bash -n docker/scripts/test_autoscaler.sh
+          bash docker/scripts/test_autoscaler.sh
+
+  sync-gateway-if-running:
+    name: Reload Caddy & Nginx Gateway (If VM Running)
+    needs: validate-infra
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    concurrency:
+      group: azure-vm-ssh-deploy
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout infra files
+        uses: actions/checkout@v4
+
+      - name: Check Azure & SSH configuration
+        id: check_config
+        env:
+          AZURE_CREDS: ${{ secrets.AZURE_CREDENTIALS }}
+          SSH_HOST: ${{ secrets.VM_HOST }}
+          SSH_USER: ${{ secrets.VM_USER }}
+          SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+          RG_NAME: ${{ vars.AZURE_RESOURCE_GROUP }}
+          VM_NAME: ${{ vars.AZURE_VM_NAME }}
+        run: |
+          if [[ -z "$AZURE_CREDS" || -z "$SSH_HOST" || -z "$SSH_USER" || -z "$SSH_KEY" || -z "$RG_NAME" || -z "$VM_NAME" ]]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Chưa cấu hình Secrets/Vars của Azure VM. Bỏ qua sync infra."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Log in to Azure
+        if: ${{ steps.check_config.outputs.configured == 'true' }}
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Check Azure VM power state
+        if: ${{ steps.check_config.outputs.configured == 'true' }}
+        id: vm_state
+        run: |
+          POWER_STATE=$(az vm get-instance-view \
+            --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
+            --name "${{ vars.AZURE_VM_NAME }}" \
+            --query "instanceView.statuses[?starts_with(code,'PowerState/')].code | [0]" \
+            -o tsv || echo "unknown")
+          echo "power_state=${POWER_STATE}" >> "$GITHUB_OUTPUT"
+
+      - name: Configure SSH key
+        if: ${{ steps.check_config.outputs.configured == 'true' && steps.vm_state.outputs.power_state == 'PowerState/running' }}
+        env:
+          VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+          VM_HOST: ${{ secrets.VM_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$VM_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -H "$VM_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+
+      - name: Sync configs & reload gateway only
+        if: ${{ steps.check_config.outputs.configured == 'true' && steps.vm_state.outputs.power_state == 'PowerState/running' }}
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_USER: ${{ secrets.VM_USER }}
+        run: |
+          SSH_OPTS="-i ~/.ssh/id_deploy -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
+          scp $SSH_OPTS docker-compose.prod.yml "${VM_USER}@${VM_HOST}:/opt/jobmatch/docker-compose.prod.yml"
+          rsync -az --delete -e "ssh $SSH_OPTS" docker/caddy docker/nginx docker/postgres docker/scripts "${VM_USER}@${VM_HOST}:/opt/jobmatch/docker/"
+          ssh $SSH_OPTS "${VM_USER}@${VM_HOST}" "bash -s" <<'EOF'
+            set -euo pipefail
+            sed -i 's/\r$//' /opt/jobmatch/docker/scripts/*.sh /opt/jobmatch/docker/postgres/*.sh
+            chmod +x /opt/jobmatch/docker/scripts/*.sh /opt/jobmatch/docker/postgres/*.sh
+            /opt/jobmatch/docker/scripts/deploy-service.sh infra
+            sudo -n systemctl restart jobmatch-autoscaler 2>/dev/null || true
+          EOF

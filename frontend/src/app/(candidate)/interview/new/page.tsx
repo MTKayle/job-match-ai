@@ -6,10 +6,12 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useAppStore } from "@/store/useAppStore";
 import { listPublicJobsApi } from "@/lib/api/job";
 import { adaptBackendJob } from "@/lib/adapters/jobAdapter";
-import { getJobs, startInterviewSession } from "@/lib/api-mock";
+import { createInterviewSessionApi } from "@/lib/api/interview";
 import { resolveCompanyLogo } from "@/components/shared/RealtimeSearch";
+import { SmartAutocompleteInput } from "@/components/shared/SmartAutocompleteInput";
+import { JOB_SEARCH_SUGGESTIONS } from "@/lib/data/cvSuggestions";
 import { formatSalary } from "@/lib/utils";
-import { Job } from "@/types";
+import { Job, InterviewMode, InterviewLanguage } from "@/types";
 import {
   Sparkles,
   Briefcase,
@@ -18,36 +20,88 @@ import {
   CheckCircle2,
   ArrowRight,
   Loader2,
-  BrainCircuit,
-  Target,
   Search,
   Check,
-  Zap,
-  Flame,
-  Clock,
   Mic,
-  Building2,
-  MapPin,
   ArrowLeft,
   X,
   ShieldCheck,
-  Award
+  UserX,
+  FileCheck2,
+  Globe2,
 } from "lucide-react";
+
+const TRACK_MATCH_CONFIG: Record<string, { category: string; keywords: string[] }> = {
+  "track-1": { category: "frontend", keywords: ["frontend", "react", "next.js", "web"] },
+  "track-2": { category: "ai", keywords: ["ai", "genai", "llm", "machine learning", "python"] },
+  "track-3": { category: "all", keywords: ["sales", "kinh doanh", "b2b", "account"] },
+  "track-4": { category: "all", keywords: ["marketing", "growth", "performance"] },
+  "track-5": { category: "all", keywords: ["behavioral", "star"] },
+  "track-6": { category: "design", keywords: ["product", "pm", "manager", "design"] },
+  "track-7": { category: "all", keywords: ["finance", "tài chính", "ngân hàng", "banking", "kế toán", "audit"] },
+};
+
+function localizeApiErrorMessage(err: unknown): string {
+  const raw = err instanceof Error ? err.message : "";
+  const lower = raw.toLowerCase();
+  if (lower.includes("quota exceeded")) {
+    return "Bạn đã sử dụng hết lượt phỏng vấn AI trong chu kỳ này. Vui lòng nâng cấp gói hoặc mua thêm lượt.";
+  }
+  if (!raw || lower.includes("unexpected error") || lower.includes("internal server error")) {
+    return "Hệ thống đang gặp sự cố khi khởi tạo phòng phỏng vấn. Vui lòng thử lại sau ít phút.";
+  }
+  if (lower.includes("failed to fetch") || lower.includes("network")) {
+    return "Không thể kết nối đến máy chủ. Vui lòng kiểm tra kết nối mạng và thử lại.";
+  }
+  if (lower.includes("unauthorized") || lower.includes("401")) {
+    return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để tiếp tục.";
+  }
+  return raw;
+}
 
 function InterviewSetupContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const preSelectedJobId = searchParams.get("jobId");
+  const preSelectedTrack = searchParams.get("track");
+  const preSelectedLanguage = searchParams.get("language");
 
-  const { cvs, candidate, setActiveInterviewSession } = useAppStore();
+  const { cvs, candidate, subscription, syncSubscription } = useAppStore();
   const [jobs, setJobs] = useState<Job[]>([]);
   const [selectedJobId, setSelectedJobId] = useState<string>("");
+  const [practiceMode, setPracticeMode] = useState<"with_cv" | "without_cv">(
+    cvs.length > 0 ? "with_cv" : "without_cv"
+  );
+  const [hasUserToggledPracticeMode, setHasUserToggledPracticeMode] = useState(false);
   const [selectedCvId, setSelectedCvId] = useState<string>(candidate.primaryCvId || cvs[0]?.id || "");
-  const [difficulty, setDifficulty] = useState<"standard" | "hard">("standard");
-  const [language, setLanguage] = useState<"vi" | "en">("vi");
+  const [interviewMode, setInterviewMode] = useState<InterviewMode>("VOICE");
+  const [voiceProvider, setVoiceProvider] = useState<"LIVE_S2S" | "CASCADED">("LIVE_S2S");
+  const [language, setLanguage] = useState<InterviewLanguage>(
+    preSelectedLanguage === "en" ? "en" : "vi"
+  );
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const [selectedCategory, setSelectedCategory] = useState<string>(() => {
+    if (preSelectedTrack && TRACK_MATCH_CONFIG[preSelectedTrack]) {
+      return TRACK_MATCH_CONFIG[preSelectedTrack].category;
+    }
+    return "all";
+  });
   const [loading, setLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Sync default practiceMode and selectedCvId when store hydrates CVs
+  useEffect(() => {
+    if (cvs.length > 0) {
+      if (!selectedCvId) {
+        setSelectedCvId(candidate.primaryCvId || cvs[0].id);
+      }
+      if (!hasUserToggledPracticeMode) {
+        setPracticeMode("with_cv");
+      }
+    } else if (!hasUserToggledPracticeMode) {
+      setPracticeMode("without_cv");
+    }
+  }, [cvs, candidate.primaryCvId, selectedCvId, hasUserToggledPracticeMode]);
 
   useEffect(() => {
     const fetchJobs = async () => {
@@ -58,29 +112,26 @@ function InterviewSetupContent() {
           setJobs(adapted);
           if (preSelectedJobId && adapted.some((j) => j.id === preSelectedJobId)) {
             setSelectedJobId(preSelectedJobId);
+          } else if (preSelectedTrack && TRACK_MATCH_CONFIG[preSelectedTrack]) {
+            const { keywords } = TRACK_MATCH_CONFIG[preSelectedTrack];
+            const matchedJob = adapted.find((j) => {
+              const haystack = `${j.title} ${j.skillsRequired.join(" ")}`.toLowerCase();
+              return keywords.some((kw) => haystack.includes(kw));
+            });
+            setSelectedJobId(matchedJob ? matchedJob.id : adapted[0].id);
           } else if (adapted.length > 0) {
             setSelectedJobId(adapted[0].id);
           }
-          return;
         }
-      } catch {
-        // Fallback to mock
+      } catch (err) {
+        console.warn("Could not load public jobs for interview setup:", err);
       }
-
-      getJobs().then((data) => {
-        setJobs(data);
-        if (preSelectedJobId && data.some((j) => j.id === preSelectedJobId)) {
-          setSelectedJobId(preSelectedJobId);
-        } else if (data.length > 0) {
-          setSelectedJobId(data[0].id);
-        }
-      });
     };
 
     fetchJobs();
-  }, [preSelectedJobId]);
+  }, [preSelectedJobId, preSelectedTrack]);
 
-  // Filter jobs based on search & category pill
+  // Filter jobs based on search & category
   const filteredJobs = useMemo(() => {
     return jobs.filter((job) => {
       const q = searchQuery.toLowerCase().trim();
@@ -128,41 +179,53 @@ function InterviewSetupContent() {
   }, [jobs, searchQuery, selectedCategory]);
 
   const selectedJob = jobs.find((j) => j.id === selectedJobId) || jobs[0];
-  const selectedCv = cvs.find((c) => c.id === selectedCvId) || cvs[0];
-
-  // Calculate an intuitive mock match rate based on job and CV skills
-  const estimatedMatchScore = useMemo(() => {
-    if (!selectedJob || !selectedCv) return 85;
-    const jobSkills = selectedJob.skillsRequired || [];
-    const cvSkills = selectedCv.extractedData?.skills || [];
-    if (jobSkills.length === 0 || cvSkills.length === 0) return 82;
-
-    const matchedCount = jobSkills.filter((js) =>
-      cvSkills.some((cs) => cs.toLowerCase().includes(js.toLowerCase()) || js.toLowerCase().includes(cs.toLowerCase()))
-    ).length;
-
-    const ratio = matchedCount / Math.max(jobSkills.length, 1);
-    const score = Math.round(65 + ratio * 30);
-    return Math.min(Math.max(score, 72), 96);
-  }, [selectedJob, selectedCv]);
 
   const handleStart = async () => {
-    if (!selectedJobId || !selectedCvId) return;
+    if (!selectedJobId) {
+      setErrorMessage("Vui lòng chọn vị trí công việc cần phỏng vấn.");
+      return;
+    }
+    if (practiceMode === "with_cv" && !selectedCvId) {
+      setErrorMessage("Vui lòng chọn 1 bản CV đính kèm hoặc chọn chế độ 'Phỏng vấn thuần JD'.");
+      return;
+    }
+
     setLoading(true);
+    setErrorMessage(null);
 
     try {
-      const session = await startInterviewSession(selectedJobId, selectedCvId);
-      setActiveInterviewSession(session);
-      router.push(`/interview/${session.id}`);
-    } catch (err) {
-      console.error(err);
+      const response = await createInterviewSessionApi({
+        jobId: selectedJobId,
+        cvId: practiceMode === "with_cv" ? selectedCvId : null,
+        withoutCv: practiceMode === "without_cv",
+        mode: interviewMode,
+        language: language,
+        voiceProvider: interviewMode === "VOICE" ? voiceProvider : undefined,
+      });
+
+      // Persist session token in sessionStorage for instant WebSocket handshake
+      if (typeof window !== "undefined" && response.sessionToken) {
+        sessionStorage.setItem(`session_token_${response.id}`, response.sessionToken);
+      }
+
+      syncSubscription().catch(() => {});
+      router.push(`/interview/${response.id}`);
+    } catch (err: unknown) {
+      setErrorMessage(localizeApiErrorMessage(err));
+      console.warn("Failed to create interview session:", err);
       setLoading(false);
     }
   };
 
   return (
-    <div className="w-full min-h-[calc(100vh-4rem)] bg-slate-50/70 py-6 sm:py-8">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div className="relative w-full min-h-[calc(100vh-4rem)] py-6 sm:py-8">
+      {/* Liquid Glass Background Ambient Glows */}
+      <div className="fixed inset-0 pointer-events-none overflow-hidden z-0">
+        <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[750px] h-[450px] bg-gradient-to-tr from-emerald-500/10 via-teal-500/8 to-emerald-400/5 blur-[120px] rounded-full" />
+        <div className="absolute bottom-1/4 right-10 w-[450px] h-[350px] bg-gradient-to-bl from-teal-400/8 via-emerald-400/5 to-transparent blur-[100px] rounded-full" />
+      </div>
+
+      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Navigation Breadcrumb */}
         <div className="flex items-center gap-2 text-xs font-medium text-slate-500 mb-4">
           <Link
@@ -173,82 +236,99 @@ function InterviewSetupContent() {
             <span>Hub Phỏng vấn</span>
           </Link>
           <span>/</span>
-          <span className="text-slate-800 font-semibold">Thiết lập phòng phỏng vấn</span>
+          <span className="text-slate-800 font-semibold">Khởi tạo không gian phỏng vấn trực tiếp</span>
         </div>
 
         {/* Page Header */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6 pb-5 border-b border-slate-200/80">
           <div>
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 bg-emerald-50 text-emerald-800 rounded-full text-xs font-semibold border border-emerald-200/80 mb-2">
-              <Sparkles className="w-3.5 h-3.5 text-[#009951]" />
+            <div className="inline-flex items-center gap-2 px-3 py-1 bg-emerald-50/90 text-emerald-800 rounded-full text-xs font-bold border border-emerald-200/80 mb-2 shadow-2xs backdrop-blur-md">
+              <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
               <span>AI Adaptive Mock Interview Engine</span>
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
               Cấu hình Buổi Phỏng vấn Giả lập
             </h1>
-            <p className="text-xs sm:text-sm text-slate-500 mt-1 max-w-2xl">
-              Hệ thống AI đối soát Mô tả công việc (JD) và Hồ sơ (CV) để tự động thiết kế kịch bản phỏng vấn thích ứng theo năng lực cá nhân.
+            <p className="text-xs sm:text-sm text-slate-500 mt-1 max-w-2xl leading-relaxed">
+              Chọn vị trí công việc, chọn hình thức đối chiếu hồ sơ và bắt đầu đàm thoại trực tiếp 1-1 bằng giọng nói với Chuyên viên AI.
             </p>
           </div>
-
-          {/* Quick Metrics Pills */}
-          <div className="hidden lg:flex items-center gap-2 text-[11px] text-slate-600">
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-white rounded-lg border border-slate-200 font-medium shadow-2xs">
-              <Target className="w-3.5 h-3.5 text-emerald-600" /> Chuẩn JD thực tế
-            </span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-white rounded-lg border border-slate-200 font-medium shadow-2xs">
-              <Award className="w-3.5 h-3.5 text-blue-600" /> Khung đánh giá STAR
-            </span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-white rounded-lg border border-slate-200 font-medium shadow-2xs">
-              <Mic className="w-3.5 h-3.5 text-purple-600" /> Tương tác Giọng nói & Text
-            </span>
-          </div>
+          {(() => {
+            const iq = subscription?.quotas?.find((q) => q.featureKey === "INTERVIEW_S2S");
+            if (!iq) return null;
+            const remaining = iq.periodRemaining === -1 ? "Không giới hạn" : `${iq.periodRemaining + iq.addonRemaining} lượt`;
+            return (
+              <Link
+                href="/pricing"
+                className="inline-flex items-center gap-2 self-start md:self-auto rounded-2xl border border-emerald-200 bg-white/90 px-4 py-2 text-xs font-bold text-emerald-800 shadow-2xs hover:bg-emerald-50 transition"
+              >
+                <span>Lượt phỏng vấn còn lại:</span>
+                <span className="rounded-lg bg-emerald-600 px-2 py-0.5 text-white font-mono">
+                  {remaining}
+                </span>
+              </Link>
+            );
+          })()}
         </div>
 
-        {/* Master-Detail 2-Column Grid */}
+        {errorMessage && (
+          <div className="mb-6 p-4 rounded-2xl bg-rose-50/90 border border-rose-200/90 text-rose-700 text-xs font-semibold flex items-center justify-between shadow-xs backdrop-blur-md">
+            <span>{errorMessage}</span>
+            <button
+              onClick={() => setErrorMessage(null)}
+              className="text-rose-500 hover:text-rose-800 font-bold ml-4 cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
-          {/* LEFT COLUMN: Setup Configuration Steps */}
+          {/* LEFT COLUMN: Setup Configuration Steps (Liquid Glass Cards) */}
           <div className="lg:col-span-7 xl:col-span-8 space-y-5">
             {/* STEP 1: Job Selection */}
-            <section className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs transition hover:border-slate-300">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3.5">
+            <section className="bg-white/75 backdrop-blur-2xl rounded-3xl border border-white/80 p-5 sm:p-6 shadow-[0_8px_32px_rgba(0,135,90,0.05)] ring-1 ring-black/[0.02] transition-all hover:border-emerald-200/60">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
                 <div className="flex items-center gap-2.5">
-                  <span className="w-6 h-6 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center justify-center shrink-0">
+                  <span className="w-7 h-7 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center justify-center shrink-0 shadow-xs">
                     1
                   </span>
                   <div className="flex items-center gap-2">
-                    <Briefcase className="w-4 h-4 text-[#009951]" />
+                    <Briefcase className="w-4 h-4 text-emerald-600" />
                     <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wide">
                       Chọn vị trí công việc mục tiêu
                     </h2>
                   </div>
                 </div>
-                <span className="text-[11px] text-slate-500 font-medium px-2 py-0.5 bg-slate-100 rounded-md self-start sm:self-auto">
+                <span className="text-[11px] text-slate-500 font-medium px-2.5 py-0.5 bg-slate-100/80 rounded-full self-start sm:self-auto border border-slate-200/60">
                   {filteredJobs.length} vị trí khả dụng
                 </span>
               </div>
 
               {/* Search & Category Filter */}
-              <div className="space-y-2.5 mb-3.5">
-                <div className="relative">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Tìm theo chức danh, tên công ty hoặc kỹ năng (VD: React, Node, Frontend...)"
-                    className="w-full pl-9 pr-8 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 transition text-slate-800 placeholder:text-slate-400"
-                  />
-                  {searchQuery && (
-                    <button
-                      onClick={() => setSearchQuery("")}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
+              <div className="space-y-2.5 mb-4">
+                <SmartAutocompleteInput
+                  value={searchQuery}
+                  onChange={setSearchQuery}
+                  suggestions={JOB_SEARCH_SUGGESTIONS}
+                  openOnFocus={false}
+                  wrapperClassName="relative w-full"
+                  leftIcon={<Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none z-10" />}
+                  rightElement={
+                    searchQuery ? (
+                      <button
+                        type="button"
+                        onClick={() => setSearchQuery("")}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    ) : undefined
+                  }
+                  placeholder="Tìm theo chức danh, tên công ty hoặc kỹ năng (VD: React, Node, Java, Backend...)"
+                  className="w-full pl-10 pr-9 py-2.5 text-xs bg-slate-50/80 border border-slate-200/80 rounded-2xl focus:outline-hidden focus:ring-2 focus:ring-emerald-600/20 focus:border-emerald-600 transition text-slate-800 placeholder:text-slate-400 shadow-2xs"
+                />
 
                 {/* Filter Pills */}
                 <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-[11px] no-scrollbar">
@@ -262,11 +342,10 @@ function InterviewSetupContent() {
                     <button
                       key={cat.id}
                       onClick={() => setSelectedCategory(cat.id)}
-                      className={`px-2.5 py-1 rounded-lg font-medium whitespace-nowrap transition cursor-pointer ${
-                        selectedCategory === cat.id
-                          ? "bg-emerald-600 text-white shadow-2xs"
-                          : "bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900"
-                      }`}
+                      className={`px-3 py-1 rounded-xl font-semibold whitespace-nowrap transition cursor-pointer ${selectedCategory === cat.id
+                          ? "bg-emerald-600 text-white shadow-sm shadow-emerald-600/25"
+                          : "bg-white/80 text-slate-600 hover:bg-slate-100 hover:text-slate-900 border border-slate-200/60"
+                        }`}
                     >
                       {cat.label}
                     </button>
@@ -275,21 +354,12 @@ function InterviewSetupContent() {
               </div>
 
               {/* Compact Scrollable Job Cards List */}
-              <div className="max-h-[340px] overflow-y-auto space-y-2 pr-1.5 custom-scrollbar">
+              <div className="max-h-[300px] overflow-y-auto space-y-2 pr-1.5 custom-scrollbar">
                 {filteredJobs.length === 0 ? (
-                  <div className="p-8 text-center bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                  <div className="p-8 text-center bg-slate-50/60 rounded-2xl border border-dashed border-slate-200">
                     <p className="text-xs text-slate-500 font-medium">
                       Không tìm thấy vị trí nào phù hợp với từ khóa &ldquo;{searchQuery}&rdquo;.
                     </p>
-                    <button
-                      onClick={() => {
-                        setSearchQuery("");
-                        setSelectedCategory("all");
-                      }}
-                      className="mt-2 text-xs text-emerald-700 font-semibold hover:underline"
-                    >
-                      Xóa bộ lọc để xem tất cả
-                    </button>
                   </div>
                 ) : (
                   filteredJobs.map((j) => {
@@ -301,11 +371,10 @@ function InterviewSetupContent() {
                       <div
                         key={j.id}
                         onClick={() => setSelectedJobId(j.id)}
-                        className={`p-3 rounded-xl border cursor-pointer transition-all flex items-start justify-between gap-3 ${
-                          isSelected
-                            ? "border-[#009951] bg-emerald-50/60 ring-2 ring-emerald-500/20 shadow-xs"
-                            : "border-slate-200/90 bg-white hover:border-slate-300 hover:bg-slate-50/60"
-                        }`}
+                        className={`p-3.5 rounded-2xl border cursor-pointer transition-all flex items-start justify-between gap-3 ${isSelected
+                            ? "border-emerald-600 bg-emerald-50/60 ring-2 ring-emerald-500/20 shadow-xs"
+                            : "border-slate-200/70 bg-white/70 hover:border-slate-300 hover:bg-slate-50/80"
+                          }`}
                       >
                         <div className="flex items-start gap-3 min-w-0">
                           <img
@@ -313,7 +382,6 @@ function InterviewSetupContent() {
                             alt={j.company}
                             className="w-10 h-10 rounded-xl object-contain bg-white p-1 border border-slate-100 shrink-0 shadow-2xs"
                             onError={(e) => {
-                              // Fallback on broken image
                               (e.target as HTMLElement).style.display = "none";
                             }}
                           />
@@ -323,7 +391,7 @@ function InterviewSetupContent() {
                                 {j.title}
                               </h3>
                               {isSelected && (
-                                <span className="text-[10px] bg-emerald-600 text-white font-bold px-1.5 py-0.5 rounded">
+                                <span className="text-[10px] bg-emerald-600 text-white font-bold px-2 py-0.2 rounded-full shadow-2xs">
                                   Đang chọn
                                 </span>
                               )}
@@ -332,44 +400,26 @@ function InterviewSetupContent() {
                               <span className="font-medium text-slate-700 truncate">{j.company}</span>
                               <span>•</span>
                               <span className="truncate">{j.location}</span>
-                              {j.workplaceType && (
-                                <>
-                                  <span>•</span>
-                                  <span>{j.workplaceType}</span>
-                                </>
-                              )}
                             </div>
-
-                            {/* Tags */}
                             <div className="flex items-center gap-1.5 flex-wrap mt-2">
-                              <span className="px-2 py-0.5 bg-slate-100 text-[10px] font-semibold text-slate-700 rounded border border-slate-200">
+                              <span className="px-2 py-0.5 bg-slate-100 text-[10px] font-semibold text-slate-700 rounded-md border border-slate-200/60">
                                 {j.experienceLevel}
                               </span>
                               {salaryText && salaryText !== "Thoả thuận" && (
-                                <span className="px-2 py-0.5 bg-amber-50 text-[10px] font-semibold text-amber-800 rounded border border-amber-200">
+                                <span className="px-2 py-0.5 bg-amber-50 text-[10px] font-semibold text-amber-800 rounded-md border border-amber-200/80">
                                   {salaryText}
                                 </span>
                               )}
-                              {j.skillsRequired?.slice(0, 2).map((sk) => (
-                                <span
-                                  key={sk}
-                                  className="px-2 py-0.5 bg-slate-50 text-[10px] text-slate-600 rounded border border-slate-200"
-                                >
-                                  {sk}
-                                </span>
-                              ))}
                             </div>
                           </div>
                         </div>
 
-                        {/* Radio Check Circle */}
                         <div className="shrink-0 pt-1">
                           <div
-                            className={`w-5 h-5 rounded-full flex items-center justify-center transition ${
-                              isSelected
-                                ? "bg-[#009951] text-white shadow-xs"
+                            className={`w-5 h-5 rounded-full flex items-center justify-center transition ${isSelected
+                                ? "bg-emerald-600 text-white shadow-xs"
                                 : "border-2 border-slate-300 bg-white"
-                            }`}
+                              }`}
                           >
                             {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
                           </div>
@@ -381,253 +431,328 @@ function InterviewSetupContent() {
               </div>
             </section>
 
-            {/* STEP 2: CV Selection */}
-            <section className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs transition hover:border-slate-300">
-              <div className="flex items-center justify-between mb-3.5">
+            {/* STEP 2: CV Selection & Practice Mode Choice */}
+            <section className="bg-white/75 backdrop-blur-2xl rounded-3xl border border-white/80 p-5 sm:p-6 shadow-[0_8px_32px_rgba(0,135,90,0.05)] ring-1 ring-black/[0.02] transition-all hover:border-emerald-200/60">
+              <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2.5">
-                  <span className="w-6 h-6 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center justify-center shrink-0">
+                  <span className="w-7 h-7 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center justify-center shrink-0 shadow-xs">
                     2
                   </span>
                   <div className="flex items-center gap-2">
-                    <FileText className="w-4 h-4 text-[#009951]" />
+                    <FileText className="w-4 h-4 text-emerald-600" />
                     <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wide">
-                      Chọn phiên bản CV đối chiếu
+                      Hình thức đối chiếu CV & Hồ sơ
                     </h2>
                   </div>
                 </div>
-                <span className="text-[11px] text-slate-500 font-medium px-2 py-0.5 bg-slate-100 rounded-md">
-                  {cvs.length} bản CV đã tải lên
-                </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {cvs.map((cv) => {
-                  const isSelected = selectedCvId === cv.id;
-                  const skillsCount = cv.extractedData?.skills?.length || 0;
+              {/* Mode Toggle Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+                <div
+                  onClick={() => {
+                    setHasUserToggledPracticeMode(true);
+                    setPracticeMode("with_cv");
+                  }}
+                  className={`p-4 rounded-2xl border cursor-pointer transition ${practiceMode === "with_cv"
+                      ? "border-emerald-600 bg-emerald-50/60 ring-2 ring-emerald-500/20 shadow-xs"
+                      : "border-slate-200/80 hover:border-slate-300 bg-white/70"
+                    }`}
+                >
+                  <div className="flex items-center gap-2 mb-1.5">
+                    <FileCheck2 className="w-4 h-4 text-emerald-600" />
+                    <span className="text-xs font-bold text-slate-900">Có đính kèm file CV</span>
+                    {practiceMode === "with_cv" && (
+                      <span className="text-[10px] bg-emerald-600 text-white px-2 py-0.2 rounded-full font-bold ml-auto shadow-2xs">
+                        Đang chọn
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-500 leading-relaxed">
+                    AI phân tích kinh nghiệm và dự án thực tế trong CV của bạn để đặt câu hỏi xác thực sâu.
+                  </p>
+                </div>
 
-                  return (
-                    <div
-                      key={cv.id}
-                      onClick={() => setSelectedCvId(cv.id)}
-                      className={`p-3.5 rounded-xl border cursor-pointer transition-all flex items-start justify-between gap-3 ${
-                        isSelected
-                          ? "border-[#009951] bg-emerald-50/60 ring-2 ring-emerald-500/20 shadow-xs"
-                          : "border-slate-200/90 bg-white hover:border-slate-300 hover:bg-slate-50/60"
-                      }`}
-                    >
-                      <div className="flex items-start gap-2.5 min-w-0">
-                        <div
-                          className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
-                            isSelected ? "bg-emerald-600 text-white" : "bg-emerald-50 text-[#009951]"
-                          }`}
-                        >
-                          <FileText className="w-4 h-4" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <p className="font-bold text-xs text-slate-900 truncate">{cv.title}</p>
-                          </div>
-                          <p className="text-[11px] text-slate-500 mt-0.5 truncate">
-                            {cv.fileName || "Hồ sơ cá nhân"} {cv.fileSize ? `• ${cv.fileSize}` : ""}
-                          </p>
-                          <div className="flex items-center gap-1.5 mt-2 flex-wrap">
-                            <span className="text-[10px] bg-emerald-50 text-emerald-800 border border-emerald-200/80 px-2 py-0.5 rounded font-semibold">
-                              {skillsCount} kỹ năng đã phân tích
-                            </span>
-                            {cv.isPrimary && (
-                              <span className="text-[10px] bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded font-bold">
-                                Bản chính
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
+                <div
+                  onClick={() => {
+                    setHasUserToggledPracticeMode(true);
+                    setPracticeMode("without_cv");
+                  }}
+                  className={`p-4 rounded-2xl border cursor-pointer transition ${practiceMode === "without_cv"
+                      ? "border-emerald-600 bg-emerald-50/60 ring-2 ring-emerald-500/20 shadow-xs"
+                      : "border-slate-200/80 hover:border-slate-300 bg-white/70"
+                    }`}
+                >
+                  <div className="flex items-center gap-2 mb-1.5">
+                    <UserX className="w-4 h-4 text-emerald-600" />
+                    <span className="text-xs font-bold text-slate-900">Phỏng vấn thuần JD (Không CV)</span>
+                    {practiceMode === "without_cv" && (
+                      <span className="text-[10px] bg-emerald-600 text-white px-2 py-0.2 rounded-full font-bold ml-auto shadow-2xs">
+                        Đang chọn
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-500 leading-relaxed">
+                    AI phỏng vấn bám sát hoàn toàn theo mô tả JD. Không hỏi sâu về các dự án cá nhân trong hồ sơ.
+                  </p>
+                </div>
+              </div>
 
-                      {/* Radio Circle */}
-                      <div className="shrink-0 pt-0.5">
-                        <div
-                          className={`w-4 h-4 rounded-full flex items-center justify-center transition ${
-                            isSelected
-                              ? "bg-[#009951] text-white"
-                              : "border-2 border-slate-300 bg-white"
-                          }`}
+              {/* CV List (only shown if practiceMode === "with_cv") */}
+              {practiceMode === "with_cv" && (
+                <div>
+                  <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wide block mb-2">
+                    Chọn bản CV để đối chiếu:
+                  </label>
+                  {cvs.length === 0 ? (
+                    <div className="p-5 rounded-2xl bg-slate-50/80 border border-dashed border-slate-300 text-center space-y-3">
+                      <p className="text-xs font-semibold text-slate-700">
+                        Bạn chưa có bản CV nào trên hệ thống.
+                      </p>
+                      <p className="text-[11px] text-slate-500 max-w-md mx-auto">
+                        Hãy tải CV lên để AI đặt câu hỏi xác thực dự án cá nhân, hoặc chuyển sang chế độ phỏng vấn thuần JD để bắt đầu ngay.
+                      </p>
+                      <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                        <Link
+                          href="/cv?action=upload"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-xs"
                         >
-                          {isSelected && <Check className="w-2.5 h-2.5 stroke-[3]" />}
-                        </div>
+                          <FileText className="w-3.5 h-3.5" />
+                          <span>Tải CV lên ngay</span>
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setHasUserToggledPracticeMode(true);
+                            setPracticeMode("without_cv");
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold transition cursor-pointer"
+                        >
+                          <UserX className="w-3.5 h-3.5" />
+                          <span>Chuyển sang phỏng vấn thuần JD</span>
+                        </button>
                       </div>
                     </div>
-                  );
-                })}
-              </div>
+                  ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {cvs.map((cv) => {
+                      const isSelected = selectedCvId === cv.id;
+                      const skillsCount = cv.extractedData?.skills?.length || 0;
+
+                      return (
+                        <div
+                          key={cv.id}
+                          onClick={() => setSelectedCvId(cv.id)}
+                          className={`p-3.5 rounded-2xl border cursor-pointer transition-all flex items-start justify-between gap-3 ${isSelected
+                              ? "border-emerald-600 bg-emerald-50/60 ring-2 ring-emerald-500/20 shadow-xs"
+                              : "border-slate-200/80 bg-white/70 hover:border-slate-300 hover:bg-slate-50/70"
+                            }`}
+                        >
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            <div
+                              className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${isSelected ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-700"
+                                }`}
+                            >
+                              <FileText className="w-4 h-4" />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-bold text-xs text-slate-900 truncate">{cv.title}</p>
+                              <p className="text-[10px] text-slate-500 mt-0.5 truncate">{cv.fileName || "Hồ sơ"}</p>
+                              <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                                <span className="text-[10px] bg-slate-100 text-slate-700 border border-slate-200/70 px-1.5 py-0.5 rounded-md font-medium">
+                                  {skillsCount} kỹ năng
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                          <div className="shrink-0 pt-0.5">
+                            <div
+                              className={`w-4 h-4 rounded-full flex items-center justify-center transition ${isSelected ? "bg-emerald-600 text-white" : "border-2 border-slate-300 bg-white"
+                                }`}
+                            >
+                              {isSelected && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  )}
+                </div>
+              )}
             </section>
 
-            {/* STEP 3: Mode & Interview Style */}
-            <section className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs transition hover:border-slate-300">
-              <div className="flex items-center justify-between mb-3.5">
+            {/* STEP 3: Voice Experience & Language (Simplified: Voice-only & Language, no text, no maxQuestions) */}
+            <section className="bg-white/75 backdrop-blur-2xl rounded-3xl border border-white/80 p-5 sm:p-6 shadow-[0_8px_32px_rgba(0,135,90,0.05)] ring-1 ring-black/[0.02] transition-all hover:border-emerald-200/60">
+              <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2.5">
-                  <span className="w-6 h-6 rounded-lg bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center justify-center shrink-0">
+                  <span className="w-7 h-7 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center justify-center shrink-0 shadow-xs">
                     3
                   </span>
                   <div className="flex items-center gap-2">
-                    <Sliders className="w-4 h-4 text-[#009951]" />
+                    <Sliders className="w-4 h-4 text-emerald-600" />
                     <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wide">
-                      Chế độ phỏng vấn & Thử thách AI
+                      Hình thức tương tác & Ngôn ngữ
                     </h2>
                   </div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                {/* Standard Mode */}
-                <div
-                  onClick={() => setDifficulty("standard")}
-                  className={`p-4 rounded-xl border cursor-pointer transition-all flex flex-col justify-between ${
-                    difficulty === "standard"
-                      ? "border-[#009951] bg-emerald-50/60 ring-2 ring-emerald-500/20 shadow-xs"
-                      : "border-slate-200/90 bg-white hover:border-slate-300"
+              {/* Interview Interaction Mode Selector */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+                <button
+                  type="button"
+                  onClick={() => setInterviewMode("VOICE")}
+                  className={`p-4 rounded-2xl border text-left transition cursor-pointer ${
+                    interviewMode === "VOICE"
+                      ? "border-emerald-600 bg-gradient-to-br from-emerald-50/70 via-teal-50/40 to-white/80 ring-2 ring-emerald-500/20 shadow-xs"
+                      : "border-slate-200/80 bg-white/70 hover:border-slate-300"
                   }`}
                 >
-                  <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold text-xs">
-                          <Target className="w-4 h-4 text-[#009951]" />
-                        </div>
-                        <span className="font-bold text-xs text-slate-900">
-                          Mô phỏng Tiêu chuẩn
-                        </span>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <div className="flex items-center gap-2">
+                      <div className={`w-7 h-7 rounded-xl flex items-center justify-center ${interviewMode === "VOICE" ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-600"}`}>
+                        <Mic className="w-3.5 h-3.5" />
                       </div>
+                      <span className="font-extrabold text-xs text-slate-900">Đàm thoại Giọng nói (Voice)</span>
+                    </div>
+                    {interviewMode === "VOICE" && (
                       <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">
                         Khuyên dùng
                       </span>
-                    </div>
-                    <p className="text-[11px] text-slate-500 leading-relaxed">
-                      Cân bằng giữa Kỹ thuật chuyên môn (60%) và Tình huống hành vi STAR (40%). Phản hồi gợi mở, xây dựng và hướng dẫn mẫu trả lời.
-                    </p>
+                    )}
                   </div>
+                  <p className="text-[11px] text-slate-600 leading-relaxed">
+                    Giao tiếp 1-1 qua micro thời gian thực, hỗ trợ chuyển văn bản trực tiếp và ngắt lời tự nhiên.
+                  </p>
+                </button>
 
-                  <div className="mt-3 pt-2.5 border-t border-slate-200/60 flex items-center justify-between text-[11px]">
-                    <span className="text-slate-600 font-medium">Độ khó: Vừa phải</span>
-                    <CheckCircle2
-                      className={`w-4 h-4 ${
-                        difficulty === "standard" ? "text-[#009951]" : "text-slate-300"
-                      }`}
-                    />
-                  </div>
-                </div>
-
-                {/* Hard Mode */}
-                <div
-                  onClick={() => setDifficulty("hard")}
-                  className={`p-4 rounded-xl border cursor-pointer transition-all flex flex-col justify-between ${
-                    difficulty === "hard"
-                      ? "border-amber-600 bg-amber-50/50 ring-2 ring-amber-500/20 shadow-xs"
-                      : "border-slate-200/90 bg-white hover:border-slate-300"
+                <button
+                  type="button"
+                  onClick={() => setInterviewMode("TEXT")}
+                  className={`p-4 rounded-2xl border text-left transition cursor-pointer ${
+                    interviewMode === "TEXT"
+                      ? "border-emerald-600 bg-emerald-50/60 ring-2 ring-emerald-500/20 shadow-xs"
+                      : "border-slate-200/80 bg-white/70 hover:border-slate-300"
                   }`}
                 >
-                  <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center font-bold text-xs">
-                          <Flame className="w-4 h-4 text-amber-700" />
-                        </div>
-                        <span className="font-bold text-xs text-amber-950">
-                          Thử thách Chuyên sâu
-                        </span>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <div className="flex items-center gap-2">
+                      <div className={`w-7 h-7 rounded-xl flex items-center justify-center ${interviewMode === "TEXT" ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-600"}`}>
+                        <FileText className="w-3.5 h-3.5" />
                       </div>
-                      <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
-                        Hard Mode
-                      </span>
+                      <span className="font-extrabold text-xs text-slate-900">Phỏng vấn Văn bản (Text)</span>
                     </div>
-                    <p className="text-[11px] text-slate-500 leading-relaxed">
-                      AI đóng vai Tech Lead khó tính: Đặt câu hỏi bẫy edge-cases, thử thách áp lực, kiến trúc chịu tải và xoáy sâu vào lỗ hổng trong CV.
-                    </p>
                   </div>
-
-                  <div className="mt-3 pt-2.5 border-t border-slate-200/60 flex items-center justify-between text-[11px]">
-                    <span className="text-amber-800 font-medium">Độ khó: Khắt khe</span>
-                    <CheckCircle2
-                      className={`w-4 h-4 ${
-                        difficulty === "hard" ? "text-amber-600" : "text-slate-300"
-                      }`}
-                    />
-                  </div>
-                </div>
+                  <p className="text-[11px] text-slate-600 leading-relaxed">
+                    Trả lời bằng bàn phím trong môi trường yên tĩnh hoặc không có micro, vẫn giữ trọn vẹn AI Adaptive Rubric.
+                  </p>
+                </button>
               </div>
 
-              {/* Extra Parameters: Language & Environment */}
-              <div className="mt-4 pt-3.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-                    Ngôn ngữ:
-                  </span>
-                  <div className="inline-flex p-0.5 bg-slate-100 rounded-lg">
-                    <button
-                      onClick={() => setLanguage("vi")}
-                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition ${
-                        language === "vi"
-                          ? "bg-white text-emerald-800 shadow-2xs font-bold"
-                          : "text-slate-600 hover:text-slate-900"
-                      }`}
-                    >
-                      Tiếng Việt
-                    </button>
-                    <button
-                      onClick={() => setLanguage("en")}
-                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition ${
-                        language === "en"
-                          ? "bg-white text-emerald-800 shadow-2xs font-bold"
-                          : "text-slate-600 hover:text-slate-900"
-                      }`}
-                    >
-                      English
-                    </button>
+              {/* Voice Engine Selector (when VOICE mode is selected) */}
+              {interviewMode === "VOICE" && (
+                <div className="mb-4 pt-3 border-t border-slate-100/80">
+                  <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block mb-2">
+                    Động cơ âm thanh AI:
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {[
+                      {
+                        id: "LIVE_S2S" as const,
+                        label: "Gemini Live S2S (Độ trễ cực thấp)",
+                        sub: "Âm thanh song công tự nhiên trực tiếp từ Gemini Live",
+                      },
+                      {
+                        id: "CASCADED" as const,
+                        label: "Cascaded STT → LLM → TTS",
+                        sub: "Ổn định cao, tách bước nhận diện giọng nói và đánh giá",
+                      },
+                    ].map((eng) => {
+                      const active = voiceProvider === eng.id;
+                      return (
+                        <button
+                          key={eng.id}
+                          type="button"
+                          onClick={() => setVoiceProvider(eng.id)}
+                          className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                            active
+                              ? "border-emerald-600 bg-emerald-50/70 text-slate-900 ring-1 ring-emerald-500/30"
+                              : "border-slate-200 bg-white/80 text-slate-600 hover:bg-slate-50"
+                          }`}
+                        >
+                          <span className="font-bold text-xs block">{eng.label}</span>
+                          <span className="text-[10px] text-slate-500 block mt-0.5">{eng.sub}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
+              )}
 
-                <div className="flex items-center gap-3 text-[11px] text-slate-500 font-medium">
-                  <span className="inline-flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5 text-slate-400" /> ~15 phút (4 câu)
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <Mic className="w-3.5 h-3.5 text-slate-400" /> Giọng nói & Bàn phím
-                  </span>
+              {/* Language Selection */}
+              <div className="pt-3 border-t border-slate-100/80">
+                <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider block mb-2 flex items-center gap-1.5">
+                  <Globe2 className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Ngôn ngữ phỏng vấn:</span>
+                </label>
+                <div className="grid grid-cols-2 gap-3 max-w-md">
+                  {[
+                    { id: "vi", label: "Tiếng Việt", sub: "Khuyên dùng cho ứng viên Việt Nam" },
+                    { id: "en", label: "English", sub: "Global & Foreign companies" },
+                  ].map((item) => {
+                    const isSelected = language === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setLanguage(item.id as InterviewLanguage)}
+                        className={`p-3 rounded-2xl border text-left transition cursor-pointer ${isSelected
+                            ? "bg-emerald-600 text-white border-emerald-600 shadow-md shadow-emerald-600/25 ring-2 ring-emerald-500/20"
+                            : "bg-white/80 text-slate-700 border-slate-200/80 hover:bg-slate-100"
+                          }`}
+                      >
+                        <span className="font-bold text-xs block">{item.label}</span>
+                        <span className={`text-[10px] block mt-0.5 ${isSelected ? "text-emerald-100" : "text-slate-400"}`}>
+                          {item.sub}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </section>
           </div>
 
-          {/* RIGHT COLUMN: Sticky Simulation & Readiness Blueprint Cockpit */}
+          {/* RIGHT COLUMN: Summary & Action (Liquid Glass Floating Panel) */}
           <div className="lg:col-span-5 xl:col-span-4 lg:sticky lg:top-6 space-y-4">
-            <div className="bg-slate-900 text-white rounded-3xl p-5 sm:p-6 shadow-xl border border-slate-800/80 relative overflow-hidden">
-              {/* Background ambient glow */}
-              <div className="absolute top-0 right-0 -mr-16 -mt-16 w-48 h-48 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
-              <div className="absolute bottom-0 left-0 -ml-16 -mb-16 w-48 h-48 bg-teal-500/10 rounded-full blur-3xl pointer-events-none" />
+            <div className="bg-gradient-to-b from-[#041f18] via-[#06382b] to-[#0f172a] text-white rounded-3xl p-6 shadow-[0_16px_48px_rgba(4,47,36,0.35)] border border-emerald-700/40 ring-1 ring-emerald-400/20 relative overflow-hidden">
+              {/* Liquid Ambient Glow inside summary */}
+              <div className="absolute top-0 right-0 w-48 h-48 bg-emerald-500/15 blur-3xl pointer-events-none rounded-full" />
 
-              {/* Status Header */}
               <div className="flex items-center justify-between pb-4 border-b border-white/10 relative z-10">
                 <div className="flex items-center gap-2">
-                  <div className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
-                    AI Studio Sẵn sàng
+                  <div className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-300">
+                    Phòng Luyện tập AI
                   </span>
                 </div>
-                <span className="px-2 py-0.5 bg-white/10 text-slate-300 rounded text-[10px] font-medium border border-white/10">
-                  Phiên bản 2.5
+                <span className="px-2.5 py-0.5 bg-white/10 text-slate-300 rounded-full text-[10px] font-bold border border-white/10">
+                  {interviewMode === "VOICE" ? (voiceProvider === "LIVE_S2S" ? "Voice Live S2S" : "Voice Cascaded") : "Text Mode"}
                 </span>
               </div>
 
-              {/* Target Alignment Card */}
+              {/* Target Position Info */}
               <div className="mt-4 space-y-3 relative z-10">
-                <div className="bg-white/5 rounded-2xl p-3.5 border border-white/10 space-y-2.5">
+                <div className="bg-white/5 backdrop-blur-md rounded-2xl p-4 border border-white/10 space-y-2">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                    Vị trí phỏng vấn mục tiêu
+                    Vị trí phỏng vấn
                   </span>
                   <div className="flex items-center gap-3">
                     <img
                       src={resolveCompanyLogo(selectedJob?.company || "", undefined, selectedJob?.companyLogo)}
                       alt={selectedJob?.company || ""}
-                      className="w-10 h-10 rounded-xl object-contain bg-white p-1 shrink-0"
+                      className="w-10 h-10 rounded-xl object-contain bg-white p-1 shrink-0 shadow-xs"
                     />
                     <div className="min-w-0 flex-1">
                       <p className="font-bold text-xs text-white truncate">
@@ -640,97 +765,62 @@ function InterviewSetupContent() {
                   </div>
                 </div>
 
-                {/* Candidate & CV Match Gauge */}
-                <div className="bg-white/5 rounded-2xl p-3.5 border border-white/10">
-                  <div className="flex items-center justify-between text-xs mb-1.5">
-                    <span className="text-slate-300 font-medium">Hồ sơ:</span>
-                    <span className="font-bold text-emerald-400 truncate max-w-[180px]">
-                      {selectedCv?.extractedData?.fullName || candidate.name}
+                {/* Candidate Info Breakdown */}
+                <div className="bg-white/5 backdrop-blur-md rounded-2xl p-4 border border-white/10 space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-400">Ứng viên:</span>
+                    <span className="font-bold text-white truncate">{candidate.name || "Ứng viên"}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-400">Hình thức:</span>
+                    <span className="font-semibold text-emerald-300">
+                      {practiceMode === "with_cv" ? "Có đối chiếu CV" : "Thuần túy theo JD"}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-[11px] text-slate-400 mb-2">
-                    <span className="truncate">{selectedCv?.title}</span>
-                    <span className="text-emerald-300 font-bold">{estimatedMatchScore}% Khớp</span>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-400">Tương tác:</span>
+                    <span className="font-semibold text-white">
+                      {interviewMode === "VOICE"
+                        ? `Giọng nói (${voiceProvider === "LIVE_S2S" ? "Gemini Live" : "Cascaded"})`
+                        : "Văn bản (Text Chat)"}
+                    </span>
                   </div>
-                  {/* Progress bar */}
-                  <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full transition-all duration-500"
-                      style={{ width: `${estimatedMatchScore}%` }}
-                    />
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-400">Lộ trình hỏi:</span>
+                    <span className="font-semibold text-emerald-300">Thích ứng theo năng lực</span>
+                  </div>
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-400">Ngôn ngữ:</span>
+                    <span className="font-semibold text-white">
+                      {language === "vi" ? "Tiếng Việt" : "English"}
+                    </span>
                   </div>
                 </div>
               </div>
 
-              {/* Dynamic Question Blueprint */}
-              <div className="mt-4 pt-4 border-t border-white/10 space-y-2.5 relative z-10">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-200">
-                  <BrainCircuit className="w-4 h-4 text-emerald-400" />
-                  <span>Kịch bản câu hỏi do AI điều phối:</span>
+              {/* Features Guarantee */}
+              <div className="mt-4 pt-3 border-t border-white/10 space-y-2 text-[11px] text-slate-300 relative z-10">
+                <div className="flex items-start gap-2">
+                  <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                  <span>Đánh giá 5 tiêu chí Rubric chuyên sâu và xuất lộ trình phát triển.</span>
                 </div>
-
-                <div className="space-y-2 text-[11px]">
-                  <div className="bg-white/5 rounded-xl p-2.5 border border-white/5 flex items-start gap-2">
-                    <span className="w-5 h-5 rounded-md bg-emerald-500/20 text-emerald-400 font-bold flex items-center justify-center shrink-0 text-[10px]">
-                      2Q
-                    </span>
-                    <div>
-                      <span className="font-bold text-emerald-300 block">Kỹ thuật & Kiến trúc Chuyên sâu</span>
-                      <span className="text-slate-400 text-[10px] leading-tight block">
-                        Đánh giá kỹ năng chính ({selectedJob?.skillsRequired?.[0] || "Frontend"}, State, Performance).
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="bg-white/5 rounded-xl p-2.5 border border-white/5 flex items-start gap-2">
-                    <span className="w-5 h-5 rounded-md bg-amber-500/20 text-amber-300 font-bold flex items-center justify-center shrink-0 text-[10px]">
-                      1Q
-                    </span>
-                    <div>
-                      <span className="font-bold text-amber-300 block">Thử thách Lỗ hổng Kỹ năng (Skill Gap)</span>
-                      <span className="text-slate-400 text-[10px] leading-tight block">
-                        Khảo sát khả năng thích ứng với các kỹ năng còn thiếu so với JD.
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="bg-white/5 rounded-xl p-2.5 border border-white/5 flex items-start gap-2">
-                    <span className="w-5 h-5 rounded-md bg-teal-500/20 text-teal-300 font-bold flex items-center justify-center shrink-0 text-[10px]">
-                      1Q
-                    </span>
-                    <div>
-                      <span className="font-bold text-teal-300 block">Tình huống Thực chiến (STAR)</span>
-                      <span className="text-slate-400 text-[10px] leading-tight block">
-                        Đánh giá kỹ năng mềm, giải quyết bất đồng và áp lực tiến độ dự án.
-                      </span>
-                    </div>
-                  </div>
+                <div className="flex items-start gap-2">
+                  <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                  <span>Hoàn toàn riêng tư: Không ảnh hưởng đến hồ sơ ứng tuyển chính thức.</span>
                 </div>
               </div>
 
-              {/* Ready Features guarantee */}
-              <div className="mt-4 pt-3 border-t border-white/10 space-y-1.5 text-[10px] text-slate-400 relative z-10">
-                <div className="flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                  <span>Phản hồi chi tiết và gợi ý đáp án tối ưu sau mỗi câu trả lời.</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                  <span>Báo cáo Radar đánh giá năng lực hoàn chỉnh khi kết thúc buổi.</span>
-                </div>
-              </div>
-
-              {/* Hero Action CTA Button */}
+              {/* Submit CTA in Liquid Emerald */}
               <div className="mt-5 pt-2 relative z-10">
                 <button
                   onClick={handleStart}
-                  disabled={loading || !selectedJobId || !selectedCvId}
-                  className="w-full flex items-center justify-center gap-2 py-3.5 px-4 bg-gradient-to-r from-[#009951] to-emerald-600 hover:from-[#008244] hover:to-emerald-700 active:scale-[0.99] text-white font-bold text-sm rounded-xl shadow-lg shadow-emerald-500/30 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  disabled={loading || !selectedJobId}
+                  className="w-full flex items-center justify-center gap-2 py-4 px-5 bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-600 hover:from-emerald-500 hover:to-teal-500 text-white font-extrabold text-sm rounded-2xl shadow-[0_8px_24px_rgba(0,135,90,0.35)] hover:shadow-[0_12px_28px_rgba(0,135,90,0.5)] hover:scale-[1.01] active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {loading ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>AI đang khởi tạo phòng phỏng vấn...</span>
+                      <span>Đang chuẩn bị phòng phỏng vấn...</span>
                     </>
                   ) : (
                     <>
@@ -739,9 +829,6 @@ function InterviewSetupContent() {
                     </>
                   )}
                 </button>
-                <p className="text-[10px] text-center text-slate-500 mt-2">
-                  Micro & Camera sẽ được kiểm tra trước khi bắt đầu
-                </p>
               </div>
             </div>
           </div>
@@ -755,8 +842,8 @@ export default function NewInterviewPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen flex items-center justify-center bg-slate-50">
-          <div className="p-8 text-center bg-white rounded-2xl shadow-sm border border-slate-200">
+        <div className="min-h-screen flex items-center justify-center bg-slate-50/70">
+          <div className="p-8 text-center bg-white/80 backdrop-blur-xl rounded-3xl shadow-sm border border-slate-200">
             <Loader2 className="w-6 h-6 animate-spin text-emerald-600 mx-auto mb-2" />
             <p className="text-xs text-slate-500 font-medium">Đang chuẩn bị dữ liệu phỏng vấn...</p>
           </div>

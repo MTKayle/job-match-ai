@@ -60,12 +60,38 @@ export function adaptBackendApplication(
     candidateName: backendApp.candidateName || "Ứng viên",
     candidateAvatar:
       extra?.candidateAvatar ||
-      "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
-    candidateEmail: extra?.candidateEmail || "candidate@jobmatch.ai",
+      `https://ui-avatars.com/api/?name=${encodeURIComponent(backendApp.candidateName || "User")}&background=0D8ABC&color=fff`,
+    candidateEmail:
+      backendApp.candidateEmail ||
+      extra?.candidateEmail ||
+      "",
+    candidateHeadline: backendApp.candidateHeadline || "",
+    candidateLocation: backendApp.candidateLocation || "",
+    candidateSummary: backendApp.candidateSummary || "",
+    candidateSkills: backendApp.candidateSkills && backendApp.candidateSkills.length > 0
+      ? backendApp.candidateSkills
+      : [],
     cvId: backendApp.cvId,
-    cvTitle: extra?.cvTitle || "CV Ứng tuyển",
+    cvTitle: backendApp.cvOriginalFilename || extra?.cvTitle || "CV.pdf",
     appliedAt: backendApp.createdAt,
     status: mapBackendApplicationStatus(backendApp.status),
-    matchScore: extra?.matchScore ?? 85,
+    matchScore: (() => {
+      const raw = backendApp.matchScore !== undefined && backendApp.matchScore !== null
+        ? backendApp.matchScore
+        : extra?.matchScore;
+      if (raw === undefined || raw === null) return 0;
+      const num = Number(raw);
+      if (isNaN(num)) return 0;
+      return num <= 1 ? Math.round(num * 100) : Math.round(num);
+    })(),
+    skillScore: backendApp.skillScore !== undefined && backendApp.skillScore !== null ? Number(backendApp.skillScore) : undefined,
+    experienceScore: backendApp.experienceScore !== undefined && backendApp.experienceScore !== null ? Number(backendApp.experienceScore) : undefined,
+    educationScore: backendApp.educationScore !== undefined && backendApp.educationScore !== null ? Number(backendApp.educationScore) : undefined,
+    matchExplanation: backendApp.matchExplanation,
+    matchedSkills: Array.isArray(backendApp.matchedSkills) ? backendApp.matchedSkills : [],
+    missingSkills: Array.isArray(backendApp.missingSkills) ? backendApp.missingSkills : [],
+    cvMetadata: backendApp.cvMetadata || null,
+    notes: (backendApp as any).coverNote || undefined,
+    isLocked: backendApp.isLocked ?? false,
   };
 }

@@ -1,54 +1,63 @@
-from pydantic import BaseModel, Field
-from typing import List, Optional
 from uuid import UUID
 
+from pydantic import BaseModel, Field
+
+
 class CandidateProfileSchema(BaseModel):
-    headline: Optional[str] = None
-    location: Optional[str] = None
-    summary: Optional[str] = None
+    headline: str | None = None
+    location: str | None = None
+    summary: str | None = None
+
 
 class SkillSchema(BaseModel):
     name: str
-    proficiency: Optional[str] = None
-    yearsExperience: Optional[int] = None
+    proficiency: str | None = None
+    yearsExperience: int | None = None
+
 
 class ExperienceSchema(BaseModel):
     position: str
     company: str
-    description: Optional[str] = None
+    description: str | None = None
+
 
 class EducationSchema(BaseModel):
     degree: str
-    field: Optional[str] = None
+    field: str | None = None
     institution: str
+
 
 class LanguageSchema(BaseModel):
     name: str
     proficiency: str
 
+
 class CertificateSchema(BaseModel):
     name: str
-    issuer: Optional[str] = None
+    issuer: str | None = None
+
 
 class CandidateAiContext(BaseModel):
     candidateId: UUID
-    profile: Optional[CandidateProfileSchema] = None
-    skills: List[SkillSchema] = Field(default_factory=list)
-    experiences: List[ExperienceSchema] = Field(default_factory=list)
-    education: List[EducationSchema] = Field(default_factory=list)
-    languages: List[LanguageSchema] = Field(default_factory=list)
-    certificates: List[CertificateSchema] = Field(default_factory=list)
+    profile: CandidateProfileSchema | None = None
+    skills: list[SkillSchema] = Field(default_factory=list)
+    experiences: list[ExperienceSchema] = Field(default_factory=list)
+    education: list[EducationSchema] = Field(default_factory=list)
+    languages: list[LanguageSchema] = Field(default_factory=list)
+    certificates: list[CertificateSchema] = Field(default_factory=list)
+
 
 class JobRequirementSchema(BaseModel):
     category: str
     name: str
-    minimumYears: Optional[int] = None
-    minimumProficiency: Optional[str] = None
+    minimumYears: int | None = None
+    minimumProficiency: str | None = None
     isRequired: bool
+
 
 class JobAiContext(BaseModel):
     jobId: UUID
     title: str
     description: str
-    location: Optional[str] = None
-    requirements: List[JobRequirementSchema] = Field(default_factory=list)
+    location: str | None = None
+    requirements: list[JobRequirementSchema] = Field(default_factory=list)

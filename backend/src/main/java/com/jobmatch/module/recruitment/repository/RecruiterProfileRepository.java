@@ -13,4 +13,6 @@ public interface RecruiterProfileRepository extends JpaRepository<RecruiterProfi
     Optional<RecruiterProfile> findByUserId(UUID userId);
 
     boolean existsByUserId(UUID userId);
+
+    long countByCompanyId(UUID companyId);
 }

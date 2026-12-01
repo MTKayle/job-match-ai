@@ -16,20 +16,20 @@ export function SkillGapView({ match }: SkillGapViewProps) {
       case "Medium":
         return "bg-amber-100 text-amber-800 border-amber-200";
       case "Low":
-        return "bg-emerald-100 text-emerald-800 border-emerald-200";
+        return "bg-zinc-100 text-zinc-800 border-zinc-200";
     }
   };
 
   return (
     <div className="space-y-6">
       {/* Skill Gap Analysis Section */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs">
+      <div className="bg-white rounded-2xl border border-zinc-200/80 p-6 shadow-xs">
         <div className="flex items-center gap-2.5 mb-4">
           <div className="p-2 bg-amber-50 text-amber-600 rounded-xl">
             <AlertTriangle className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="font-bold text-slate-900 text-base">
+            <h3 className="font-bold text-zinc-900 text-base">
               Phân tích Khoảng trống Kỹ năng
             </h3>
             <p className="text-xs text-slate-500">
@@ -39,7 +39,7 @@ export function SkillGapView({ match }: SkillGapViewProps) {
         </div>
 
         {match.skillGapAnalysis.length === 0 ? (
-          <p className="text-xs text-emerald-700 bg-emerald-50 p-4 rounded-xl border border-emerald-200">
+          <p className="text-xs text-zinc-900 bg-zinc-50 p-4 rounded-xl border border-zinc-200">
             Tuyệt vời! Hồ sơ của bạn đã bao phủ đầy đủ các kỹ năng trọng tâm của vị trí này.
           </p>
         ) : (
@@ -47,11 +47,11 @@ export function SkillGapView({ match }: SkillGapViewProps) {
             {match.skillGapAnalysis.map((item, idx) => (
               <div
                 key={idx}
-                className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/50 hover:bg-emerald-50/30 transition"
+                className="p-4 rounded-xl border border-zinc-200/80 bg-zinc-50/50 hover:bg-zinc-100/60 transition"
               >
                 <div className="flex items-center justify-between mb-1.5">
                   <div className="flex items-center gap-2">
-                    <span className="font-bold text-sm text-slate-900">{item.missingSkill}</span>
+                    <span className="font-bold text-sm text-zinc-900">{item.missingSkill}</span>
                     <span
                       className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${getBadgeColor(
                         item.importance
@@ -70,13 +70,13 @@ export function SkillGapView({ match }: SkillGapViewProps) {
       </div>
 
       {/* Actionable Tips to Prepare for Interview */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs">
+      <div className="bg-white rounded-2xl border border-zinc-200/80 p-6 shadow-xs">
         <div className="flex items-center gap-2.5 mb-4">
-          <div className="p-2 bg-emerald-50 text-emerald-600 rounded-xl">
+          <div className="p-2 bg-zinc-100 text-zinc-900 rounded-xl">
             <Lightbulb className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="font-bold text-slate-900 text-base">Gợi ý Ôn tập Phỏng vấn Từ Trí tuệ Nhân tạo</h3>
+            <h3 className="font-bold text-zinc-900 text-base">Gợi ý Ôn tập Phỏng vấn Từ Trí tuệ Nhân tạo</h3>
             <p className="text-xs text-slate-500">
               Nhà tuyển dụng có xu hướng hỏi sâu vào các điểm sau trong buổi phỏng vấn
             </p>
@@ -87,9 +87,9 @@ export function SkillGapView({ match }: SkillGapViewProps) {
           {match.interviewPreparationTips.map((tip, idx) => (
             <li
               key={idx}
-              className="flex items-start gap-2.5 text-xs text-slate-700 bg-emerald-50/40 p-3 rounded-xl border border-emerald-100"
+              className="flex items-start gap-2.5 text-xs text-zinc-800 bg-zinc-50 p-3 rounded-xl border border-zinc-200"
             >
-              <ArrowUpRight className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              <ArrowUpRight className="w-4 h-4 text-zinc-900 shrink-0 mt-0.5" />
               <span className="leading-relaxed font-medium">{tip}</span>
             </li>
           ))}

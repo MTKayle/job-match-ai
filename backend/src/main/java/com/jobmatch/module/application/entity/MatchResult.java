@@ -7,8 +7,13 @@ import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
 import java.math.BigDecimal;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 @Entity
@@ -41,11 +46,24 @@ public class MatchResult {
     @Column(name = "experience_score", nullable = false, precision = 5, scale = 4)
     private BigDecimal experienceScore;
 
-    @Column(name = "education_score", nullable = false, precision = 5, scale = 4)
+    @Column(name = "education_score", precision = 5, scale = 4)
     private BigDecimal educationScore;
+
+    @Column(name = "education_status", length = 30)
+    private String educationStatus;
 
     @Column(name = "explanation", columnDefinition = "TEXT")
     private String explanation;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "matched_skills", columnDefinition = "jsonb")
+    @Builder.Default
+    private List<String> matchedSkills = new ArrayList<>();
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "missing_skills", columnDefinition = "jsonb")
+    @Builder.Default
+    private List<String> missingSkills = new ArrayList<>();
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

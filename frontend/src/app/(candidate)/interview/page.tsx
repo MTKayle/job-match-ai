@@ -1,8 +1,11 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { useAppStore } from "@/store/useAppStore";
+import { getMyInterviewSessionsApi } from "@/lib/api/interview";
+import { getPublicJobApi, BackendJobResponse } from "@/lib/api/job";
+import { InterviewSessionResponse } from "@/types";
 import {
   MessageSquareCode,
   Sparkles,
@@ -10,12 +13,10 @@ import {
   BrainCircuit,
   Target,
   BarChart3,
-  CheckCircle2,
   Clock,
   Play,
   Layers,
   Flame,
-  Zap,
   Code,
   TrendingUp,
   Megaphone,
@@ -23,9 +24,9 @@ import {
   UserCheck,
   Crown,
   ChevronDown,
-  Globe2,
   Building2,
-  Briefcase
+  Briefcase,
+  History,
 } from "lucide-react";
 
 interface InterviewTrack {
@@ -44,12 +45,61 @@ interface InterviewTrack {
 }
 
 export default function InterviewHubPage() {
-  const { candidate } = useAppStore();
+  const { candidate, isAuthenticated } = useAppStore();
   const [selectedCategory, setSelectedCategory] = useState<
     "all" | "tech" | "sales" | "marketing" | "finance" | "star" | "leadership"
   >("all");
   const [language, setLanguage] = useState<"vi" | "en">("vi");
   const [isLangDropdownOpen, setIsLangDropdownOpen] = useState(false);
+  const [recentSessions, setRecentSessions] = useState<InterviewSessionResponse[]>([]);
+  const [totalSessionsCount, setTotalSessionsCount] = useState(0);
+  const [loadingSessions, setLoadingSessions] = useState(false);
+  const [jobCache, setJobCache] = useState<Record<string, BackendJobResponse>>({});
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setRecentSessions([]);
+      setTotalSessionsCount(0);
+      return;
+    }
+    let mounted = true;
+    setLoadingSessions(true);
+    getMyInterviewSessionsApi(0, 5)
+      .then(async (page) => {
+        if (!mounted) return;
+        const rows = page?.content || [];
+        setRecentSessions(rows);
+        setTotalSessionsCount(page?.totalElements ?? rows.length);
+
+        const jobIds = Array.from(new Set(rows.map((s) => s.jobId).filter(Boolean)));
+        if (jobIds.length > 0) {
+          const settled = await Promise.allSettled(
+            jobIds.map(async (jid) => ({ jid, job: await getPublicJobApi(jid) }))
+          );
+          if (!mounted) return;
+          const map: Record<string, BackendJobResponse> = {};
+          settled.forEach((r) => {
+            if (r.status === "fulfilled" && r.value?.job) {
+              map[r.value.jid] = r.value.job;
+            }
+          });
+          setJobCache(map);
+        }
+      })
+      .catch(() => {
+        if (mounted) {
+          setRecentSessions([]);
+          setTotalSessionsCount(0);
+        }
+      })
+      .finally(() => {
+        if (mounted) setLoadingSessions(false);
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, [isAuthenticated]);
 
   // Tabs styled identically to the CV Builder page
   const TRACK_TABS = [
@@ -113,7 +163,7 @@ export default function InterviewHubPage() {
   const activeMeta = categoryMeta[selectedCategory] || categoryMeta.all;
 
   // Curated Interview tracks for quick practice
-  const MOCK_TRACKS: InterviewTrack[] = [
+  const PRACTICE_TRACKS: InterviewTrack[] = [
     {
       id: "track-1",
       category: "tech",
@@ -195,11 +245,24 @@ export default function InterviewHubPage() {
       skills: ["Product Roadmap", "Stakeholder Alignment", "Agile/Scrum"],
       description: "Xác định mức độ ưu tiên tính năng khi xung đột giữa mục tiêu kinh doanh và hạn chế công nghệ.",
     },
+    {
+      id: "track-7",
+      category: "finance",
+      title: "Financial & Credit Risk Analyst",
+      role: "Chuyên viên Phân tích Tài chính & Rủi ro Tín dụng",
+      companyTarget: "Vietcombank / Techcombank / MBBank",
+      difficulty: "Nâng cao",
+      difficultyColor: "bg-amber-100 text-amber-800 border-amber-200",
+      questionsCount: 5,
+      estTime: "15 - 20 phút",
+      skills: ["Financial Modeling", "Credit Appraisal", "Risk Analysis", "IFRS"],
+      description: "Phân tích báo cáo tài chính doanh nghiệp, đánh giá dòng tiền và thẩm định rủi ro hạn mức tín dụng.",
+    },
   ];
 
   const filteredTracks = useMemo(() => {
-    if (selectedCategory === "all") return MOCK_TRACKS;
-    return MOCK_TRACKS.filter((t) => t.category === selectedCategory);
+    if (selectedCategory === "all") return PRACTICE_TRACKS;
+    return PRACTICE_TRACKS.filter((t) => t.category === selectedCategory);
   }, [selectedCategory]);
 
   const features = [
@@ -225,18 +288,6 @@ export default function InterviewHubPage() {
     },
   ];
 
-  const recentSessions = [
-    {
-      id: "session-demo-1",
-      jobTitle: "Senior / Middle Frontend Engineer",
-      company: "TechNova Solutions",
-      date: "08/09/2026",
-      score: 88,
-      questionsCount: 4,
-      status: "Hoàn thành",
-    },
-  ];
-
   return (
     <div className="min-h-screen bg-slate-50/50 pb-20">
       {/* Top Main Container styled consistently with CV page */}
@@ -249,7 +300,7 @@ export default function InterviewHubPage() {
           <span>›</span>
           <span
             onClick={() => setSelectedCategory("all")}
-            className="hover:text-[#00b14f] transition cursor-pointer"
+            className="hover:text-zinc-900 transition cursor-pointer"
           >
             Luyện phỏng vấn AI
           </span>
@@ -263,23 +314,26 @@ export default function InterviewHubPage() {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-8 pt-1">
           <div className="max-w-3xl">
             {/* Header Badge */}
-            <div className="inline-flex items-center gap-2 px-3 py-1 bg-emerald-50 text-[#00b14f] rounded-full text-xs font-bold mb-3 border border-emerald-200/80 shadow-2xs">
-              <Sparkles className="w-3.5 h-3.5 text-[#00b14f]" />
+            <div className="inline-flex items-center gap-2 px-3 py-1 bg-emerald-50/80 text-emerald-800 rounded-full text-xs font-bold mb-3 border border-emerald-200/80 shadow-2xs">
+              <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
               <span>Giả lập phỏng vấn thích ứng thông minh</span>
-              <span className="px-2 py-0.5 bg-[#00b14f] text-white text-[10px] font-black rounded-full uppercase tracking-wider shadow-2xs">
-                AI MOCK
+              <span className="px-2 py-0.5 bg-[#009951] text-white text-[10px] font-bold rounded-full uppercase tracking-wider shadow-2xs">
+                AI SIMULATOR
               </span>
             </div>
 
             <h1 className="text-2xl sm:text-3xl lg:text-[34px] font-black text-slate-900 tracking-tight leading-tight">
-              Luyện phỏng vấn cùng AI{" "}
-              <span className="text-[#00b14f]">{activeMeta.highlight}</span> chuẩn 2026
+              {`Luyện phỏng vấn cùng AI `}
+              <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#00875a] to-teal-600">
+                {activeMeta.highlight}
+              </span>
+              {` chuẩn 2026`}
             </h1>
 
             <p className="mt-3 text-xs sm:text-sm text-slate-600 leading-relaxed max-w-2xl font-normal">
               {activeMeta.description} Ứng viên{" "}
               <span className="font-semibold text-slate-800">
-                {candidate?.name || "Lê Quang Thành"}
+                {candidate?.name || "Ứng viên"}
               </span>{" "}
               được hệ thống tối ưu hóa câu hỏi thích ứng theo thời gian thực.
             </p>
@@ -287,17 +341,24 @@ export default function InterviewHubPage() {
             {/* Quick Action Button */}
             <div className="mt-5 flex flex-wrap items-center gap-3">
               <Link
-                href="/interview/new"
-                className="inline-flex items-center gap-2 px-6 py-2.5 bg-[#00b14f] hover:bg-[#009944] text-white text-xs sm:text-sm font-bold rounded-full shadow-md shadow-[#00b14f]/25 transition hover:scale-[1.02] cursor-pointer"
+                href={`/interview/new?language=${language}`}
+                className="inline-flex items-center gap-2 px-6 py-2.5 bg-[#009951] hover:bg-[#008043] text-white text-xs sm:text-sm font-bold rounded-full shadow-md shadow-emerald-600/20 transition hover:scale-[1.02] cursor-pointer"
               >
                 <Play className="w-4 h-4 fill-white" />
                 <span>Bắt đầu buổi phỏng vấn mới</span>
               </Link>
+              <Link
+                href="/interview/history"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white hover:bg-emerald-50/70 text-slate-700 hover:text-[#00875a] text-xs sm:text-sm font-semibold rounded-full border border-slate-200/90 hover:border-emerald-200 shadow-2xs transition cursor-pointer"
+              >
+                <History className="w-4 h-4 text-[#00875a]" />
+                <span>Lịch sử phỏng vấn</span>
+              </Link>
               <a
                 href="#how-it-works"
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold rounded-full border border-slate-200/90 shadow-2xs transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-white hover:bg-emerald-50/70 text-slate-700 hover:text-[#00875a] text-xs sm:text-sm font-semibold rounded-full border border-slate-200/90 hover:border-emerald-200 shadow-2xs transition cursor-pointer"
               >
-                <Sparkles className="w-3.5 h-3.5 text-[#00b14f]" />
+                <Sparkles className="w-3.5 h-3.5 text-[#00875a]" />
                 <span>Cách thức hoạt động</span>
               </a>
             </div>
@@ -307,13 +368,13 @@ export default function InterviewHubPage() {
           <div className="shrink-0 flex items-center justify-center md:justify-end">
             <div className="relative group cursor-pointer">
               {/* Luminous aura on hover */}
-              <div className="absolute -inset-3 bg-gradient-to-r from-emerald-400/30 to-teal-400/30 rounded-full blur-xl opacity-0 group-hover:opacity-100 transition-all duration-500 scale-90 group-hover:scale-110 pointer-events-none" />
+              <div className="absolute -inset-3 bg-emerald-300/35 rounded-full blur-xl opacity-60 group-hover:opacity-100 transition-all duration-500 scale-95 group-hover:scale-110 pointer-events-none" />
 
               {/* Interactive Speech Bubble on Hover - auto-sized, no text overflow */}
-              <div className="absolute -top-10 left-1/2 -translate-x-1/2 md:translate-x-0 md:left-auto md:right-0 w-max max-w-[calc(100vw-2.5rem)] px-4 py-2 bg-white/95 backdrop-blur-md rounded-2xl border border-emerald-300 shadow-xl flex items-center gap-2 text-xs font-bold text-slate-800 opacity-0 group-hover:opacity-100 translate-y-1.5 group-hover:translate-y-0 transition-all duration-300 pointer-events-none z-20 whitespace-nowrap">
-                <span className="text-emerald-600 text-sm shrink-0">🎙️</span>
+              <div className="absolute -top-10 left-1/2 -translate-x-1/2 md:translate-x-0 md:left-auto md:right-0 w-max max-w-[calc(100vw-2.5rem)] px-4 py-2 bg-white/95 backdrop-blur-md rounded-2xl border border-zinc-200 shadow-xl flex items-center gap-2 text-xs font-bold text-slate-800 opacity-0 group-hover:opacity-100 translate-y-1.5 group-hover:translate-y-0 transition-all duration-300 pointer-events-none z-20 whitespace-nowrap">
+                <span className="text-zinc-900 text-sm shrink-0">🎙️</span>
                 <span>Sẵn sàng phỏng vấn 1-1 cùng mình chưa nào?</span>
-                <span className="w-2.5 h-2.5 bg-white border-r border-b border-emerald-300 absolute -bottom-1.5 left-1/2 -translate-x-1/2 md:left-auto md:right-14 md:translate-x-0 rotate-45" />
+                <span className="w-2.5 h-2.5 bg-white border-r border-b border-zinc-200 absolute -bottom-1.5 left-1/2 -translate-x-1/2 md:left-auto md:right-14 md:translate-x-0 rotate-45" />
               </div>
 
               <img
@@ -323,8 +384,8 @@ export default function InterviewHubPage() {
               />
 
               {/* Online pulse status badge */}
-              <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap px-2.5 py-0.5 rounded-full bg-white/95 border border-emerald-200 shadow-xs flex items-center gap-1.5 text-[10px] font-bold text-slate-700 group-hover:border-emerald-400 transition">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap px-2.5 py-0.5 rounded-full bg-white/95 border border-emerald-200 shadow-xs flex items-center gap-1.5 text-[10px] font-bold text-emerald-900 group-hover:border-[#009951]/40 transition">
+                <span className="w-2 h-2 rounded-full bg-[#009951] animate-pulse" />
                 <span>AI Interviewer sẵn sàng</span>
               </div>
             </div>
@@ -342,14 +403,14 @@ export default function InterviewHubPage() {
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setSelectedCategory(tab.id as any)}
+                  onClick={() => setSelectedCategory(tab.id as InterviewTrack["category"])}
                   className={`flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                     isActive
-                      ? "bg-[#00b14f] text-white shadow-md shadow-[#00b14f]/25"
-                      : "bg-white text-slate-600 border border-slate-200 hover:border-slate-300 hover:bg-slate-50"
+                      ? "bg-zinc-900 text-white shadow-md"
+                      : "bg-white text-slate-600 border border-slate-200 hover:border-slate-300 hover:bg-zinc-50"
                   }`}
                 >
-                  <Icon className={`w-3.5 h-3.5 ${isActive ? "text-white" : "text-[#00b14f]"}`} />
+                  <Icon className={`w-3.5 h-3.5 ${isActive ? "text-white" : "text-zinc-900"}`} />
                   <span>{tab.label}</span>
                 </button>
               );
@@ -376,7 +437,7 @@ export default function InterviewHubPage() {
                     setIsLangDropdownOpen(false);
                   }}
                   className={`w-full text-left px-3.5 py-2 text-xs flex items-center gap-2 hover:bg-slate-50 transition ${
-                    language === "vi" ? "font-bold text-[#00b14f]" : "text-slate-700"
+                    language === "vi" ? "font-bold text-zinc-950" : "text-slate-700"
                   }`}
                 >
                   <span>🇻🇳</span>
@@ -389,7 +450,7 @@ export default function InterviewHubPage() {
                     setIsLangDropdownOpen(false);
                   }}
                   className={`w-full text-left px-3.5 py-2 text-xs flex items-center gap-2 hover:bg-slate-50 transition ${
-                    language === "en" ? "font-bold text-[#00b14f]" : "text-slate-700"
+                    language === "en" ? "font-bold text-zinc-950" : "text-slate-700"
                   }`}
                 >
                   <span>🇬🇧</span>
@@ -411,7 +472,7 @@ export default function InterviewHubPage() {
             </h2>
             <Link
               href="/interview/new"
-              className="text-xs font-bold text-[#00b14f] hover:underline flex items-center gap-1"
+              className="text-xs font-bold text-zinc-900 hover:underline flex items-center gap-1"
             >
               <span>Tùy chỉnh kịch bản theo JD riêng</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -422,7 +483,7 @@ export default function InterviewHubPage() {
             {filteredTracks.map((track) => (
               <div
                 key={track.id}
-                className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-2xs hover:shadow-md hover:border-emerald-300 transition-all duration-200 flex flex-col justify-between group relative overflow-hidden"
+                className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-2xs hover:shadow-md hover:border-zinc-300 transition-all duration-200 flex flex-col justify-between group relative overflow-hidden"
               >
                 {/* Hot Badge */}
                 {track.hotBadge && (
@@ -445,7 +506,7 @@ export default function InterviewHubPage() {
                     </span>
                   </div>
 
-                  <h3 className="font-bold text-sm sm:text-base text-slate-900 group-hover:text-[#00b14f] transition-colors line-clamp-1">
+                  <h3 className="font-bold text-sm sm:text-base text-slate-900 group-hover:text-black transition-colors line-clamp-1">
                     {track.title}
                   </h3>
 
@@ -454,8 +515,8 @@ export default function InterviewHubPage() {
                     <span>{track.role}</span>
                   </p>
 
-                  <p className="text-[11px] text-emerald-700 font-medium mt-1 flex items-center gap-1">
-                    <Building2 className="w-3 h-3 text-emerald-600" />
+                  <p className="text-[11px] text-zinc-600 font-medium mt-1 flex items-center gap-1">
+                    <Building2 className="w-3 h-3 text-zinc-500" />
                     <span className="truncate">Doanh nghiệp: {track.companyTarget}</span>
                   </p>
 
@@ -481,8 +542,8 @@ export default function InterviewHubPage() {
                     {track.questionsCount} câu hỏi thích ứng
                   </span>
                   <Link
-                    href={`/interview/new?track=${track.id}`}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-50 hover:bg-[#00b14f] text-[#00b14f] hover:text-white text-xs font-bold transition shadow-2xs group-hover:shadow"
+                    href={`/interview/new?track=${track.id}&language=${language}`}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-900 text-zinc-900 hover:text-white text-xs font-bold transition shadow-2xs group-hover:shadow"
                   >
                     <span>Luyện tập ngay</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -510,9 +571,9 @@ export default function InterviewHubPage() {
               return (
                 <div
                   key={i}
-                  className="bg-white rounded-3xl border border-slate-200/80 p-5 shadow-2xs hover:border-emerald-300 hover:shadow-xs transition group"
+                  className="bg-white rounded-3xl border border-slate-200/80 p-5 shadow-2xs hover:border-zinc-300 hover:shadow-xs transition group"
                 >
-                  <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-[#00b14f] flex items-center justify-center mb-3 group-hover:scale-105 transition-transform border border-emerald-100">
+                  <div className="w-11 h-11 rounded-2xl bg-zinc-100 text-zinc-900 flex items-center justify-center mb-3 group-hover:scale-105 transition-transform border border-zinc-200">
                     <Icon className="w-5 h-5" />
                   </div>
                   <h3 className="font-bold text-sm text-slate-900 mb-1.5">{f.title}</h3>
@@ -523,52 +584,130 @@ export default function InterviewHubPage() {
           </div>
         </div>
 
-        {/* Recent Sessions */}
+        {/* Recent Sessions (Live from Backend API) */}
         <div>
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-base sm:text-lg font-bold text-slate-900">Lịch sử phỏng vấn gần đây</h2>
-            <span className="text-xs text-slate-400 font-medium">Đã hoàn thành 1 buổi</span>
+            <div className="flex items-center gap-3">
+              <span className="text-xs text-slate-500 font-medium">
+                {totalSessionsCount > 0 ? `${totalSessionsCount} buổi đã lưu` : "Chưa có buổi nào"}
+              </span>
+              {totalSessionsCount > 0 && (
+                <Link
+                  href="/interview/history"
+                  className="text-xs font-bold text-zinc-900 hover:underline flex items-center gap-1"
+                >
+                  <span>Xem tất cả</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              )}
+            </div>
           </div>
 
-          <div className="space-y-3">
-            {recentSessions.map((s) => (
-              <div
-                key={s.id}
-                className="bg-white rounded-3xl border border-slate-200/80 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs hover:shadow-xs hover:border-emerald-200 transition"
-              >
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-[#00b14f] flex items-center justify-center shrink-0 border border-emerald-100 shadow-2xs">
-                    <MessageSquareCode className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-sm text-slate-900">{s.jobTitle}</h3>
-                    <p className="text-xs text-slate-500">{s.company}</p>
-                    <p className="text-[11px] text-slate-400 mt-1 flex items-center gap-2">
-                      <Clock className="w-3 h-3" />
-                      <span>Ngày thực hiện: {s.date}</span>
-                      <span>•</span>
-                      <span>{s.questionsCount} câu hỏi thích ứng</span>
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-4 self-end sm:self-auto">
-                  <div className="text-right">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Điểm tổng kết</span>
-                    <span className="text-xl font-black text-[#00b14f]">{s.score}/100</span>
-                  </div>
-
-                  <Link
-                    href={`/interview/${s.id}/report`}
-                    className="flex items-center gap-1.5 px-4 py-2 bg-slate-100 hover:bg-emerald-50 hover:text-[#00b14f] text-slate-800 text-xs font-bold rounded-2xl transition"
-                  >
-                    <span>Xem báo cáo chi tiết</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
-                </div>
+          {loadingSessions ? (
+            <div className="bg-white rounded-3xl border border-slate-200/80 p-8 text-center text-xs text-slate-500">
+              Đang tải lịch sử phỏng vấn của bạn...
+            </div>
+          ) : recentSessions.length === 0 ? (
+            <div className="bg-white rounded-3xl border border-dashed border-slate-300 p-8 text-center space-y-3">
+              <div className="w-12 h-12 rounded-2xl bg-zinc-100 text-zinc-600 flex items-center justify-center mx-auto">
+                <MessageSquareCode className="w-6 h-6" />
               </div>
-            ))}
-          </div>
+              <p className="text-sm font-bold text-slate-800">
+                {isAuthenticated
+                  ? "Bạn chưa thực hiện buổi phỏng vấn AI nào"
+                  : "Đăng nhập để lưu và theo dõi lịch sử phỏng vấn của bạn"}
+              </p>
+              <p className="text-xs text-slate-500 max-w-md mx-auto">
+                Bắt đầu buổi phỏng vấn đầu tiên để AI đánh giá theo 5 tiêu chí Rubric và đề xuất cải thiện cụ thể.
+              </p>
+              <Link
+                href={`/interview/new?language=${language}`}
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 bg-[#009951] hover:bg-[#008043] text-white text-xs font-bold rounded-full transition"
+              >
+                <Play className="w-3.5 h-3.5 fill-white" />
+                <span>Bắt đầu phỏng vấn đầu tiên</span>
+              </Link>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {recentSessions.map((s) => {
+                const job = jobCache[s.jobId];
+                const isActive = s.status === "ACTIVE" || s.status === "PENDING";
+                const scorePct =
+                  s.overallScore !== null && s.overallScore !== undefined
+                    ? Math.round(s.overallScore <= 1 ? s.overallScore * 100 : s.overallScore)
+                    : null;
+                const formattedDate = s.createdAt
+                  ? new Intl.DateTimeFormat("vi-VN", {
+                      day: "2-digit",
+                      month: "2-digit",
+                      year: "numeric",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    }).format(new Date(s.createdAt))
+                  : "N/A";
+
+                return (
+                  <div
+                    key={s.id}
+                    className="bg-white rounded-3xl border border-slate-200/80 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs hover:shadow-xs hover:border-[#009951]/40 transition"
+                  >
+                    <div className="flex items-center gap-4">
+                      <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-[#00875a] flex items-center justify-center shrink-0 border border-emerald-200/80 shadow-2xs">
+                        <MessageSquareCode className="w-6 h-6" />
+                      </div>
+                      <div>
+                        <h3 className="font-bold text-sm text-slate-900">
+                          {job?.title || `Phiên phỏng vấn #${s.id.slice(0, 8)}`}
+                        </h3>
+                        <p className="text-xs text-slate-500">
+                          {job?.companyName || "Phỏng vấn luyện tập AI"}
+                        </p>
+                        <p className="text-[11px] text-slate-400 mt-1 flex items-center gap-2 flex-wrap">
+                          <Clock className="w-3 h-3" />
+                          <span>{formattedDate}</span>
+                          <span>•</span>
+                          <span>{s.maxQuestions ? `${s.maxQuestions} câu hỏi` : "Đánh giá thích ứng AI"}</span>
+                          <span>•</span>
+                          <span className={isActive ? "text-amber-600 font-semibold" : "text-emerald-600 font-semibold"}>
+                            {isActive
+                              ? "Đang diễn ra"
+                              : s.status === "COMPLETED"
+                              ? "Hoàn thành"
+                              : s.status}
+                          </span>
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-4 self-end sm:self-auto">
+                      <div className="text-right">
+                        <span className="text-[10px] uppercase font-bold text-slate-400 block">
+                          Điểm tổng kết
+                        </span>
+                        <span className="text-xl font-black text-zinc-950">
+                          {scorePct !== null ? `${scorePct}/100` : "--"}
+                        </span>
+                      </div>
+
+                      <Link
+                        href={isActive ? `/interview/${s.id}` : `/interview/${s.id}/report`}
+                        className={`flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-2xl transition ${
+                          isActive
+                            ? "bg-amber-500 hover:bg-amber-600 text-white"
+                            : "bg-slate-100 hover:bg-[#009951] hover:text-white text-slate-800"
+                        }`}
+                      >
+                        <span>{isActive ? "Tiếp tục phỏng vấn" : "Xem báo cáo chi tiết"}</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </Link>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -1,4 +1,5 @@
 import { apiClient } from "@/lib/api-client";
+import { isUuid } from "@/lib/utils";
 
 export type BackendJobStatus = "DRAFT" | "PUBLISHED" | "CLOSED" | "ARCHIVED";
 export type BackendJobType = "FULL_TIME" | "PART_TIME" | "CONTRACT" | "FREELANCE" | "INTERNSHIP";
@@ -15,12 +16,15 @@ export interface BackendJobResponse {
   jobStatus: BackendJobStatus;
   jobType: BackendJobType;
   jobLevel: BackendJobLevel;
+  experienceMin?: number;
+  experienceMax?: number;
   salaryMin?: number;
   salaryMax?: number;
   salaryCurrency?: string;
   isActive: boolean;
   closesOn?: string;
   aiProcessingStatus?: string;
+  applicantCount?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -42,6 +46,8 @@ export interface BackendJobRequest {
   location?: string;
   jobType?: BackendJobType;
   jobLevel?: BackendJobLevel;
+  experienceMin?: number;
+  experienceMax?: number;
   salaryMin?: number;
   salaryMax?: number;
   salaryCurrency?: string;
@@ -101,6 +107,9 @@ export async function listPublicJobsApi(params: JobFilterParams = {}): Promise<P
  * Public: Get published job by ID
  */
 export async function getPublicJobApi(id: string): Promise<BackendJobResponse> {
+  if (!isUuid(id)) {
+    throw new Error(`Invalid job UUID: ${id}`);
+  }
   return apiClient<BackendJobResponse>(`/api/v1/jobs/${id}`, {
     method: "GET",
     requiresAuth: false,
@@ -111,6 +120,9 @@ export async function getPublicJobApi(id: string): Promise<BackendJobResponse> {
  * Public: Get requirements for a job
  */
 export async function listJobRequirementsApi(jobId: string): Promise<BackendJobRequirementResponse[]> {
+  if (!isUuid(jobId)) {
+    return [];
+  }
   return apiClient<BackendJobRequirementResponse[]>(`/api/v1/jobs/${jobId}/requirements`, {
     method: "GET",
     requiresAuth: false,

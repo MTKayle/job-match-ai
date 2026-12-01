@@ -53,6 +53,9 @@ class RecruitmentServiceTest {
     @Mock private SkillRepository skillRepository;
     @Mock private UserRepository userRepository;
     @Mock private AiServiceClient aiServiceClient;
+    @Mock private com.jobmatch.core.event.EventPublisher eventPublisher;
+    @Mock private com.jobmatch.module.application.repository.ApplicationRepository applicationRepository;
+    @Mock private com.jobmatch.module.billing.service.EntitlementService entitlementService;
 
     @InjectMocks
     private RecruitmentService recruitmentService;
@@ -130,12 +133,14 @@ class RecruitmentServiceTest {
     // ==========================================
 
     @Test
-    @DisplayName("createJob: success when recruiter has company")
+    @DisplayName("createJob: success when recruiter has company and valid experience")
     void createJob_Success() {
         JobRequest request = JobRequest.builder()
                 .title("Senior Java Developer")
                 .description("We need a Java dev")
                 .location("Hanoi")
+                .experienceMin(4)
+                .experienceMax(6)
                 .build();
 
         when(recruiterProfileRepository.findByUserId(userId)).thenReturn(Optional.of(recruiter));
@@ -144,6 +149,8 @@ class RecruitmentServiceTest {
             return Job.builder().id(UUID.randomUUID()).title(j.getTitle())
                     .description(j.getDescription()).company(j.getCompany())
                     .createdBy(j.getCreatedBy()).jobStatus(JobStatus.DRAFT).isActive(true)
+                    .experienceMin(j.getExperienceMin()).experienceMax(j.getExperienceMax())
+                    .jobLevel(j.getJobLevel())
                     .aiProcessingStatus("PENDING").build();
         });
 
@@ -152,6 +159,58 @@ class RecruitmentServiceTest {
         assertThat(response).isNotNull();
         assertThat(response.getJobStatus()).isEqualTo(JobStatus.DRAFT);
         assertThat(response.getTitle()).isEqualTo("Senior Java Developer");
+        assertThat(response.getExperienceMin()).isEqualTo(4);
+        assertThat(response.getExperienceMax()).isEqualTo(6);
+        assertThat(response.getJobLevel()).isEqualTo(com.jobmatch.module.recruitment.entity.JobLevel.SENIOR);
+    }
+
+    @Test
+    @DisplayName("createJob: throws BadRequestException when experienceMin is null")
+    void createJob_MissingExperience_ThrowsBadRequest() {
+        JobRequest request = JobRequest.builder()
+                .title("Java Developer")
+                .description("We need a Java dev")
+                .build();
+
+        when(recruiterProfileRepository.findByUserId(userId)).thenReturn(Optional.of(recruiter));
+
+        assertThatThrownBy(() -> recruitmentService.createJob(userId, request))
+                .isInstanceOf(com.jobmatch.core.exception.BadRequestException.class)
+                .hasMessageContaining("Minimum years of experience is required");
+    }
+
+    @Test
+    @DisplayName("createJob: throws BadRequestException when experience range exceeds 2 years (e.g. 1-4)")
+    void createJob_ExperienceRangeExceedsTwo_ThrowsBadRequest() {
+        JobRequest request = JobRequest.builder()
+                .title("Java Developer")
+                .description("We need a Java dev")
+                .experienceMin(1)
+                .experienceMax(4)
+                .build();
+
+        when(recruiterProfileRepository.findByUserId(userId)).thenReturn(Optional.of(recruiter));
+
+        assertThatThrownBy(() -> recruitmentService.createJob(userId, request))
+                .isInstanceOf(com.jobmatch.core.exception.BadRequestException.class)
+                .hasMessageContaining("Experience range cannot span more than 2 years");
+    }
+
+    @Test
+    @DisplayName("createJob: throws BadRequestException when experienceMax is less than experienceMin")
+    void createJob_ExperienceMaxLessThanMin_ThrowsBadRequest() {
+        JobRequest request = JobRequest.builder()
+                .title("Java Developer")
+                .description("We need a Java dev")
+                .experienceMin(3)
+                .experienceMax(1)
+                .build();
+
+        when(recruiterProfileRepository.findByUserId(userId)).thenReturn(Optional.of(recruiter));
+
+        assertThatThrownBy(() -> recruitmentService.createJob(userId, request))
+                .isInstanceOf(com.jobmatch.core.exception.BadRequestException.class)
+                .hasMessageContaining("cannot be less than minimum experience");
     }
 
     @Test
@@ -160,13 +219,40 @@ class RecruitmentServiceTest {
         when(recruiterProfileRepository.findByUserId(userId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> recruitmentService.createJob(userId, JobRequest.builder()
-                .title("Dev").description("desc").build()))
+                .title("Dev").description("desc").experienceMin(1).build()))
                 .isInstanceOf(ResourceNotFoundException.class);
     }
 
     @Test
-    @DisplayName("publishJob: DRAFT → PUBLISHED and triggers AI processing")
+    @DisplayName("publishJob: DRAFT → PUBLISHED and triggers AI processing with experience")
     void publishJob_Success() {
+        UUID jobId = UUID.randomUUID();
+        Job job = Job.builder()
+                .id(jobId)
+                .company(company)
+                .createdBy(user)
+                .title("Java Dev")
+                .description("desc")
+                .experienceMin(2)
+                .experienceMax(4)
+                .jobStatus(JobStatus.DRAFT)
+                .isActive(true)
+                .aiProcessingStatus("PENDING")
+                .build();
+
+        when(recruiterProfileRepository.findByUserId(userId)).thenReturn(Optional.of(recruiter));
+        when(jobRepository.findByIdAndCompanyId(jobId, company.getId())).thenReturn(Optional.of(job));
+        when(jobRepository.save(any(Job.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        JobResponse response = recruitmentService.publishJob(userId, jobId);
+
+        assertThat(response.getJobStatus()).isEqualTo(JobStatus.PUBLISHED);
+        verify(eventPublisher).publishJobPublished(any(com.jobmatch.core.event.JobPublishedEvent.class));
+    }
+
+    @Test
+    @DisplayName("publishJob: throws BadRequestException when job has no experienceMin")
+    void publishJob_MissingExperience_ThrowsBadRequest() {
         UUID jobId = UUID.randomUUID();
         Job job = Job.builder()
                 .id(jobId)
@@ -181,12 +267,10 @@ class RecruitmentServiceTest {
 
         when(recruiterProfileRepository.findByUserId(userId)).thenReturn(Optional.of(recruiter));
         when(jobRepository.findByIdAndCompanyId(jobId, company.getId())).thenReturn(Optional.of(job));
-        when(jobRepository.save(any(Job.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        JobResponse response = recruitmentService.publishJob(userId, jobId);
-
-        assertThat(response.getJobStatus()).isEqualTo(JobStatus.PUBLISHED);
-        verify(aiServiceClient).triggerJdProcessing(jobId);
+        assertThatThrownBy(() -> recruitmentService.publishJob(userId, jobId))
+                .isInstanceOf(com.jobmatch.core.exception.BadRequestException.class)
+                .hasMessageContaining("Job must specify required experience before publishing");
     }
 
     @Test
@@ -203,7 +287,7 @@ class RecruitmentServiceTest {
                 .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("Only DRAFT");
 
-        verify(aiServiceClient, never()).triggerJdProcessing(any());
+        verify(eventPublisher, never()).publishJobPublished(any());
     }
 
     @Test
@@ -296,5 +380,51 @@ class RecruitmentServiceTest {
         recruitmentService.deleteRequirement(userId, jobId, reqId);
 
         verify(jobRequirementRepository).delete(req);
+    }
+
+    // ==========================================
+    // LEVEL RESOLUTION TESTS
+    // ==========================================
+
+    @Test
+    @DisplayName("resolveJobLevel: maps 0 years with intern title to INTERN")
+    void resolveJobLevel_0Years_InternTitle() {
+        var level = RecruitmentService.resolveJobLevel(0, 0, "Intern Java Developer", null);
+        assertThat(level).isEqualTo(com.jobmatch.module.recruitment.entity.JobLevel.INTERN);
+    }
+
+    @Test
+    @DisplayName("resolveJobLevel: maps 0 years without intern title to FRESHER")
+    void resolveJobLevel_0Years_GeneralTitle() {
+        var level = RecruitmentService.resolveJobLevel(0, 0, "Backend Developer", null);
+        assertThat(level).isEqualTo(com.jobmatch.module.recruitment.entity.JobLevel.FRESHER);
+    }
+
+    @Test
+    @DisplayName("resolveJobLevel: maps range 1-3 with Junior title to JUNIOR")
+    void resolveJobLevel_Range1to3_JuniorTitle() {
+        var level = RecruitmentService.resolveJobLevel(1, 3, "Junior Java Engineer", null);
+        assertThat(level).isEqualTo(com.jobmatch.module.recruitment.entity.JobLevel.JUNIOR);
+    }
+
+    @Test
+    @DisplayName("resolveJobLevel: maps range 1-3 without specific title keyword to MID_LEVEL")
+    void resolveJobLevel_Range1to3_NeutralTitle() {
+        var level = RecruitmentService.resolveJobLevel(1, 3, "Java Engineer", null);
+        assertThat(level).isEqualTo(com.jobmatch.module.recruitment.entity.JobLevel.MID_LEVEL);
+    }
+
+    @Test
+    @DisplayName("resolveJobLevel: maps 5-7 years with Tech Lead title to LEAD")
+    void resolveJobLevel_5to7Years_TechLead() {
+        var level = RecruitmentService.resolveJobLevel(5, 7, "Tech Lead - Backend", null);
+        assertThat(level).isEqualTo(com.jobmatch.module.recruitment.entity.JobLevel.LEAD);
+    }
+
+    @Test
+    @DisplayName("resolveJobLevel: maps 4-6 years to SENIOR")
+    void resolveJobLevel_4to6Years() {
+        var level = RecruitmentService.resolveJobLevel(4, 6, "Senior Software Engineer", null);
+        assertThat(level).isEqualTo(com.jobmatch.module.recruitment.entity.JobLevel.SENIOR);
     }
 }

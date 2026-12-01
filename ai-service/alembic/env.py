@@ -3,14 +3,13 @@ from __future__ import annotations
 import asyncio
 from logging.config import fileConfig
 
+import app.db.models  # noqa: F401
 from alembic import context
+from app.core.config import settings
+from app.db.base import Base
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
-
-from app.core.config import settings
-from app.db.base import Base
-import app.db.models  # noqa: F401
 
 config = context.config
 config.set_main_option("sqlalchemy.url", settings.database_url)
@@ -21,7 +20,32 @@ if config.config_file_name is not None:
 target_metadata = Base.metadata
 
 
+AI_MANAGED_TABLES = {
+    "candidate_profile_embeddings",
+    "cv_embeddings",
+    "job_embeddings",
+    "recommendation_results",
+    "application_matches",
+    "candidate_job_insights",
+    "recruiter_application_screenings",
+    "alembic_version",
+}
+
+
 def include_object(object, name, type_, reflected, compare_to):
+    """Ensure Alembic ONLY inspects and modifies AI-service owned tables,
+    completely ignoring business tables managed by Flyway.
+    """
+    if type_ == "table":
+        return name in AI_MANAGED_TABLES
+
+    if type_ in ("index", "column", "unique_constraint", "foreign_key_constraint"):
+        table = getattr(object, "table", None)
+        if table is not None:
+            table_name = getattr(table, "name", None)
+            if table_name and table_name not in AI_MANAGED_TABLES:
+                return False
+
     return True
 
 

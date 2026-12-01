@@ -1,6 +1,13 @@
 package com.jobmatch.module.candidate.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jobmatch.core.client.AiServiceClient;
+import com.jobmatch.core.event.CandidateProfileUpdatedEvent;
+import com.jobmatch.core.event.CvUploadedEvent;
+import com.jobmatch.core.event.EventPublisher;
+import com.jobmatch.core.exception.BadRequestException;
 import com.jobmatch.core.exception.ConflictException;
 import com.jobmatch.core.exception.ResourceNotFoundException;
 import com.jobmatch.module.auth.entity.User;
@@ -27,6 +34,7 @@ import com.jobmatch.module.candidate.entity.CvStatus;
 import com.jobmatch.module.candidate.entity.Education;
 import com.jobmatch.module.candidate.entity.Experience;
 import com.jobmatch.module.candidate.entity.Language;
+import com.jobmatch.module.application.repository.MatchResultRepository;
 import com.jobmatch.module.candidate.repository.CVRepository;
 import com.jobmatch.module.candidate.repository.CandidateProfileRepository;
 import com.jobmatch.module.candidate.repository.CandidateSkillRepository;
@@ -41,7 +49,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Slf4j
@@ -59,10 +70,17 @@ public class CandidateService {
     private final UserRepository userRepository;
     private final StorageService storageService;
     private final AiServiceClient aiServiceClient;
+    private final EventPublisher eventPublisher;
+    private final MatchResultRepository matchResultRepository;
 
     // ==========================================
     // PROFILE
     // ==========================================
+
+    @Transactional(readOnly = true)
+    public Optional<CandidateProfile> findProfileEntity(UUID userId) {
+        return profileRepository.findByUserId(userId);
+    }
 
     @Transactional
     public CandidateProfile getOrCreateProfileEntity(UUID userId) {
@@ -77,10 +95,9 @@ public class CandidateService {
                 });
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public CandidateProfileResponse getProfile(UUID userId) {
-        CandidateProfile profile = profileRepository.findByUserId(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("CandidateProfile", "userId", userId));
+        CandidateProfile profile = getOrCreateProfileEntity(userId);
         return CandidateProfileResponse.fromEntity(profile);
     }
 
@@ -97,6 +114,10 @@ public class CandidateService {
             profile.setSummary(request.getSummary());
         }
         profile = profileRepository.save(profile);
+
+        // J5-3: Publish CandidateProfileUpdatedEvent so AI service can refresh candidate embedding
+        publishCandidateProfileUpdatedEvent(profile);
+
         return CandidateProfileResponse.fromEntity(profile);
     }
 
@@ -111,20 +132,29 @@ public class CandidateService {
     // CVS
     // ==========================================
 
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+
     @Transactional
     public CvResponse uploadCv(UUID userId, MultipartFile file) throws IOException {
+        return uploadCv(userId, file, null);
+    }
+
+    @Transactional
+    public CvResponse uploadCv(UUID userId, MultipartFile file, String metadataJson) throws IOException {
         CandidateProfile candidate = getOrCreateProfileEntity(userId);
 
         String objectKey = storageService.store(file, candidate.getId());
         int existingCount = cvRepository.countByCandidateId(candidate.getId());
 
         CvStatus initialStatus = existingCount == 0 ? CvStatus.ACTIVE : CvStatus.UPLOADED;
+        String mergedMetadata = mergeCvMetadata(null, metadataJson, file.getSize());
 
         CV cv = CV.builder()
                 .candidate(candidate)
                 .objectKey(objectKey)
                 .originalFilename(file.getOriginalFilename() != null ? file.getOriginalFilename() : "cv.pdf")
                 .contentType(file.getContentType() != null ? file.getContentType() : "application/pdf")
+                .metadata(mergedMetadata)
                 .version(existingCount + 1)
                 .status(initialStatus)
                 .aiProcessingStatus("PENDING")
@@ -132,24 +162,158 @@ public class CandidateService {
 
         cv = cvRepository.save(cv);
         log.info("Uploaded new CV with id: {} for candidate: {}", cv.getId(), candidate.getId());
+
+        // J5-3: Publish CvUploadedEvent — replaces direct aiServiceClient.processCv call
+        CvUploadedEvent event = CvUploadedEvent.builder()
+                .cvId(cv.getId())
+                .candidateId(candidate.getId())
+                .objectKey(objectKey)
+                .originalFilename(cv.getOriginalFilename())
+                .build();
+        eventPublisher.publishCvUploaded(event);
+
         return CvResponse.fromEntity(cv);
+    }
+
+    @Transactional
+    public CvResponse updateCv(UUID userId, UUID cvId, MultipartFile file, String metadataJson) throws IOException {
+        CandidateProfile candidate = getOrCreateProfileEntity(userId);
+        CV cv = cvRepository.findByIdAndCandidateId(cvId, candidate.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("CV", "id", cvId));
+
+        String newObjectKey = storageService.store(file, candidate.getId());
+        String oldObjectKey = cv.getObjectKey();
+
+        cv.setObjectKey(newObjectKey);
+        if (file.getOriginalFilename() != null && !file.getOriginalFilename().isBlank()) {
+            cv.setOriginalFilename(file.getOriginalFilename());
+        }
+        if (file.getContentType() != null && !file.getContentType().isBlank()) {
+            cv.setContentType(file.getContentType());
+        }
+        cv.setVersion((cv.getVersion() != null ? cv.getVersion() : 1) + 1);
+        cv.setMetadata(mergeCvMetadata(cv.getMetadata(), metadataJson, file.getSize()));
+        cv.setAiProcessingStatus("PENDING");
+
+        cv = cvRepository.save(cv);
+        if (oldObjectKey != null && !oldObjectKey.equals(newObjectKey)) {
+            storageService.delete(oldObjectKey);
+        }
+
+        CvUploadedEvent event = CvUploadedEvent.builder()
+                .cvId(cv.getId())
+                .candidateId(candidate.getId())
+                .objectKey(newObjectKey)
+                .originalFilename(cv.getOriginalFilename())
+                .build();
+        eventPublisher.publishCvUploaded(event);
+
+        log.info("Updated CV {} to version {} for candidate {}", cvId, cv.getVersion(), candidate.getId());
+        return CvResponse.fromEntity(cv);
+    }
+
+    @Transactional
+    public CvResponse renameCv(UUID userId, UUID cvId, String newTitle) {
+        if (newTitle == null || newTitle.trim().isEmpty()) {
+            throw new BadRequestException("CV title must not be blank", "INVALID_CV_TITLE");
+        }
+        String cleanTitle = newTitle.trim();
+        if (cleanTitle.length() > 120) {
+            cleanTitle = cleanTitle.substring(0, 120).trim();
+        }
+
+        CandidateProfile candidate = getOrCreateProfileEntity(userId);
+        CV cv = cvRepository.findByIdAndCandidateId(cvId, candidate.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("CV", "id", cvId));
+
+        String safeFilename = cleanTitle.replaceAll("[\\\\/:*?\"<>|]+", "_") + ".pdf";
+        cv.setOriginalFilename(safeFilename);
+
+        try {
+            ObjectNode root = parseObjectNode(cv.getMetadata());
+            root.put("cv_title", cleanTitle);
+            JsonNode studioNode = root.get("studio");
+            if (studioNode instanceof ObjectNode studioObj) {
+                studioObj.put("cvTitle", cleanTitle);
+            }
+            cv.setMetadata(OBJECT_MAPPER.writeValueAsString(root));
+        } catch (Exception e) {
+            log.warn("Failed to update metadata title for CV {}: {}", cvId, e.getMessage());
+        }
+
+        cv = cvRepository.save(cv);
+        log.info("Renamed CV {} to '{}' for candidate {}", cvId, cleanTitle, candidate.getId());
+        return CvResponse.fromEntity(cv);
+    }
+
+    private String mergeCvMetadata(String existingJson, String incomingJson, long fileSize) {
+        try {
+            ObjectNode merged = parseObjectNode(existingJson);
+            if (incomingJson != null && !incomingJson.isBlank()) {
+                JsonNode incomingNode = OBJECT_MAPPER.readTree(incomingJson);
+                if (incomingNode instanceof ObjectNode incomingObj) {
+                    incomingObj.fields().forEachRemaining(entry -> merged.set(entry.getKey(), entry.getValue()));
+                }
+            }
+            merged.put("file_size", fileSize);
+            return OBJECT_MAPPER.writeValueAsString(merged);
+        } catch (Exception e) {
+            log.warn("Failed to parse CV metadata JSON, keeping safe fallback: {}", e.getMessage());
+            ObjectNode fallback = parseObjectNode(existingJson);
+            fallback.put("file_size", fileSize);
+            try {
+                return OBJECT_MAPPER.writeValueAsString(fallback);
+            } catch (Exception ignored) {
+                return "{\"file_size\":" + fileSize + "}";
+            }
+        }
+    }
+
+    private ObjectNode parseObjectNode(String rawJson) {
+        if (rawJson != null && !rawJson.isBlank()) {
+            try {
+                JsonNode node = OBJECT_MAPPER.readTree(rawJson);
+                if (node instanceof ObjectNode obj) {
+                    return obj.deepCopy();
+                }
+            } catch (Exception ignored) {
+                // Fall back to empty object
+            }
+        }
+        return OBJECT_MAPPER.createObjectNode();
     }
 
     @Transactional(readOnly = true)
     public List<CvResponse> listCvs(UUID userId) {
-        CandidateProfile candidate = getOrCreateProfileEntity(userId);
-        return cvRepository.findByCandidateIdOrderByCreatedAtDesc(candidate.getId())
-                .stream()
-                .map(CvResponse::fromEntity)
-                .toList();
+        return findProfileEntity(userId)
+                .map(candidate -> cvRepository.findByCandidateIdOrderByCreatedAtDesc(candidate.getId())
+                        .stream()
+                        .map(CvResponse::fromEntity)
+                        .toList())
+                .orElseGet(List::of);
     }
 
     @Transactional(readOnly = true)
     public CvResponse getCv(UUID userId, UUID cvId) {
-        CandidateProfile candidate = getOrCreateProfileEntity(userId);
+        CandidateProfile candidate = findProfileEntity(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("CV", "id", cvId));
         CV cv = cvRepository.findByIdAndCandidateId(cvId, candidate.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("CV", "id", cvId));
         return CvResponse.fromEntity(cv);
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] getCvFile(UUID userId, UUID cvId) {
+        CandidateProfile candidate = findProfileEntity(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("CV", "id", cvId));
+        CV cv = cvRepository.findByIdAndCandidateId(cvId, candidate.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("CV", "id", cvId));
+        try {
+            return storageService.load(cv.getObjectKey());
+        } catch (Exception e) {
+            log.error("Failed to load CV file for cvId={}: {}", cvId, e.getMessage());
+            throw new ResourceNotFoundException("CV file not found on disk");
+        }
     }
 
     @Transactional
@@ -203,11 +367,12 @@ public class CandidateService {
 
     @Transactional(readOnly = true)
     public List<ExperienceResponse> getExperiences(UUID userId) {
-        CandidateProfile candidate = getOrCreateProfileEntity(userId);
-        return experienceRepository.findByCandidateIdOrderByStartedOnDesc(candidate.getId())
-                .stream()
-                .map(ExperienceResponse::fromEntity)
-                .toList();
+        return findProfileEntity(userId)
+                .map(candidate -> experienceRepository.findByCandidateIdOrderByStartedOnDesc(candidate.getId())
+                        .stream()
+                        .map(ExperienceResponse::fromEntity)
+                        .toList())
+                .orElseGet(List::of);
     }
 
     @Transactional
@@ -223,6 +388,10 @@ public class CandidateService {
                 .build();
 
         exp = experienceRepository.save(exp);
+
+        // J5-3: Publish CandidateProfileUpdatedEvent — experience affects AI embedding
+        publishCandidateProfileUpdatedEvent(candidate);
+
         return ExperienceResponse.fromEntity(exp);
     }
 
@@ -239,6 +408,10 @@ public class CandidateService {
         exp.setDescription(request.getDescription());
 
         exp = experienceRepository.save(exp);
+
+        // J5-3: Publish CandidateProfileUpdatedEvent — experience affects AI embedding
+        publishCandidateProfileUpdatedEvent(candidate);
+
         return ExperienceResponse.fromEntity(exp);
     }
 
@@ -248,6 +421,9 @@ public class CandidateService {
         Experience exp = experienceRepository.findByIdAndCandidateId(expId, candidate.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Experience", "id", expId));
         experienceRepository.delete(exp);
+
+        // J5-3: Publish CandidateProfileUpdatedEvent — experience removal affects AI embedding
+        publishCandidateProfileUpdatedEvent(candidate);
     }
 
     // ==========================================
@@ -256,11 +432,12 @@ public class CandidateService {
 
     @Transactional(readOnly = true)
     public List<EducationResponse> getEducations(UUID userId) {
-        CandidateProfile candidate = getOrCreateProfileEntity(userId);
-        return educationRepository.findByCandidateIdOrderByStartedOnDesc(candidate.getId())
-                .stream()
-                .map(EducationResponse::fromEntity)
-                .toList();
+        return findProfileEntity(userId)
+                .map(candidate -> educationRepository.findByCandidateIdOrderByStartedOnDesc(candidate.getId())
+                        .stream()
+                        .map(EducationResponse::fromEntity)
+                        .toList())
+                .orElseGet(List::of);
     }
 
     @Transactional
@@ -276,6 +453,7 @@ public class CandidateService {
                 .build();
 
         edu = educationRepository.save(edu);
+        publishCandidateProfileUpdatedEvent(candidate);
         return EducationResponse.fromEntity(edu);
     }
 
@@ -292,6 +470,7 @@ public class CandidateService {
         edu.setEndedOn(request.getEndedOn());
 
         edu = educationRepository.save(edu);
+        publishCandidateProfileUpdatedEvent(candidate);
         return EducationResponse.fromEntity(edu);
     }
 
@@ -301,6 +480,7 @@ public class CandidateService {
         Education edu = educationRepository.findByIdAndCandidateId(eduId, candidate.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Education", "id", eduId));
         educationRepository.delete(edu);
+        publishCandidateProfileUpdatedEvent(candidate);
     }
 
     // ==========================================
@@ -309,11 +489,12 @@ public class CandidateService {
 
     @Transactional(readOnly = true)
     public List<SkillResponse> getSkills(UUID userId) {
-        CandidateProfile candidate = getOrCreateProfileEntity(userId);
-        return skillRepository.findByCandidateIdOrderByNameAsc(candidate.getId())
-                .stream()
-                .map(SkillResponse::fromEntity)
-                .toList();
+        return findProfileEntity(userId)
+                .map(candidate -> skillRepository.findByCandidateIdOrderByNameAsc(candidate.getId())
+                        .stream()
+                        .map(SkillResponse::fromEntity)
+                        .toList())
+                .orElseGet(List::of);
     }
 
     @Transactional
@@ -332,6 +513,10 @@ public class CandidateService {
                 .build();
 
         skill = skillRepository.save(skill);
+
+        // J5-3: Publish CandidateProfileUpdatedEvent — skills are core AI matching features
+        publishCandidateProfileUpdatedEvent(candidate);
+
         return SkillResponse.fromEntity(skill);
     }
 
@@ -346,6 +531,10 @@ public class CandidateService {
         skill.setYearsExperience(request.getYearsExperience());
 
         skill = skillRepository.save(skill);
+
+        // J5-3: Publish CandidateProfileUpdatedEvent — skills are core AI matching features
+        publishCandidateProfileUpdatedEvent(candidate);
+
         return SkillResponse.fromEntity(skill);
     }
 
@@ -355,6 +544,9 @@ public class CandidateService {
         CandidateSkill skill = skillRepository.findByIdAndCandidateId(skillId, candidate.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Skill", "id", skillId));
         skillRepository.delete(skill);
+
+        // J5-3: Publish CandidateProfileUpdatedEvent — skill removal affects AI embedding
+        publishCandidateProfileUpdatedEvent(candidate);
     }
 
     // ==========================================
@@ -363,11 +555,12 @@ public class CandidateService {
 
     @Transactional(readOnly = true)
     public List<CertificateResponse> getCertificates(UUID userId) {
-        CandidateProfile candidate = getOrCreateProfileEntity(userId);
-        return certificateRepository.findByCandidateIdOrderByIssuedOnDesc(candidate.getId())
-                .stream()
-                .map(CertificateResponse::fromEntity)
-                .toList();
+        return findProfileEntity(userId)
+                .map(candidate -> certificateRepository.findByCandidateIdOrderByIssuedOnDesc(candidate.getId())
+                        .stream()
+                        .map(CertificateResponse::fromEntity)
+                        .toList())
+                .orElseGet(List::of);
     }
 
     @Transactional
@@ -384,6 +577,7 @@ public class CandidateService {
                 .build();
 
         cert = certificateRepository.save(cert);
+        publishCandidateProfileUpdatedEvent(candidate);
         return CertificateResponse.fromEntity(cert);
     }
 
@@ -401,6 +595,7 @@ public class CandidateService {
         cert.setCredentialUrl(request.getCredentialUrl());
 
         cert = certificateRepository.save(cert);
+        publishCandidateProfileUpdatedEvent(candidate);
         return CertificateResponse.fromEntity(cert);
     }
 
@@ -410,6 +605,7 @@ public class CandidateService {
         Certificate cert = certificateRepository.findByIdAndCandidateId(certId, candidate.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Certificate", "id", certId));
         certificateRepository.delete(cert);
+        publishCandidateProfileUpdatedEvent(candidate);
     }
 
     // ==========================================
@@ -418,11 +614,12 @@ public class CandidateService {
 
     @Transactional(readOnly = true)
     public List<LanguageResponse> getLanguages(UUID userId) {
-        CandidateProfile candidate = getOrCreateProfileEntity(userId);
-        return languageRepository.findByCandidateIdOrderByNameAsc(candidate.getId())
-                .stream()
-                .map(LanguageResponse::fromEntity)
-                .toList();
+        return findProfileEntity(userId)
+                .map(candidate -> languageRepository.findByCandidateIdOrderByNameAsc(candidate.getId())
+                        .stream()
+                        .map(LanguageResponse::fromEntity)
+                        .toList())
+                .orElseGet(List::of);
     }
 
     @Transactional
@@ -440,6 +637,7 @@ public class CandidateService {
                 .build();
 
         lang = languageRepository.save(lang);
+        publishCandidateProfileUpdatedEvent(candidate);
         return LanguageResponse.fromEntity(lang);
     }
 
@@ -453,6 +651,7 @@ public class CandidateService {
         lang.setProficiency(request.getProficiency().trim().toUpperCase());
 
         lang = languageRepository.save(lang);
+        publishCandidateProfileUpdatedEvent(candidate);
         return LanguageResponse.fromEntity(lang);
     }
 
@@ -462,5 +661,50 @@ public class CandidateService {
         Language lang = languageRepository.findByIdAndCandidateId(langId, candidate.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Language", "id", langId));
         languageRepository.delete(lang);
+        publishCandidateProfileUpdatedEvent(candidate);
+    }
+
+    // ==========================================
+    // PRIVATE HELPERS
+    // ==========================================
+
+    /**
+     * J5-3: Build and publish a CandidateProfileUpdatedEvent for the given candidate profile.
+     * Collects current skills and computes total experience months from persisted data.
+     * Called after any mutation that affects the candidate's AI embedding.
+     */
+    private void publishCandidateProfileUpdatedEvent(CandidateProfile candidate) {
+        List<String> skillNames = skillRepository.findByCandidateIdOrderByNameAsc(candidate.getId())
+                .stream()
+                .map(CandidateSkill::getName)
+                .toList();
+
+        List<Experience> experiences = experienceRepository
+                .findByCandidateIdOrderByStartedOnDesc(candidate.getId());
+
+        int totalExperienceMonths = experiences.stream()
+                .mapToInt(exp -> {
+                    LocalDate start = exp.getStartedOn();
+                    LocalDate end = exp.getEndedOn() != null ? exp.getEndedOn() : LocalDate.now();
+                    return start != null ? (int) ChronoUnit.MONTHS.between(start, end) : 0;
+                })
+                .sum();
+
+        CandidateProfileUpdatedEvent event = CandidateProfileUpdatedEvent.builder()
+                .candidateId(candidate.getId())
+                .headline(candidate.getHeadline())
+                .summary(candidate.getSummary())
+                .skills(skillNames)
+                .totalExperienceMonths(totalExperienceMonths)
+                .build();
+
+        eventPublisher.publishCandidateProfileUpdated(event);
+
+        // Invalidate stale match results so candidate gets fresh scores on viewing jobs
+        try {
+            matchResultRepository.deleteByCandidateId(candidate.getId());
+        } catch (Exception e) {
+            log.warn("Failed to invalidate stale match results for candidate {}: {}", candidate.getId(), e.getMessage());
+        }
     }
 }

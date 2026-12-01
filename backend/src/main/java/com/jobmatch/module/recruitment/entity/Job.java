@@ -70,6 +70,12 @@ public class Job {
     @Column(name = "job_level", length = 30)
     private JobLevel jobLevel;
 
+    @Column(name = "experience_min")
+    private Integer experienceMin;
+
+    @Column(name = "experience_max")
+    private Integer experienceMax;
+
     @Column(name = "salary_min")
     private Integer salaryMin;
 
@@ -89,6 +95,10 @@ public class Job {
     @Column(name = "ai_processing_status", nullable = false, length = 30)
     @Builder.Default
     private String aiProcessingStatus = "PENDING";
+
+    @Column(name = "version", nullable = false)
+    @Builder.Default
+    private Integer version = 1;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

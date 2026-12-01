@@ -12,15 +12,20 @@ import com.jobmatch.module.candidate.dto.ExperienceRequest;
 import com.jobmatch.module.candidate.dto.ExperienceResponse;
 import com.jobmatch.module.candidate.dto.LanguageRequest;
 import com.jobmatch.module.candidate.dto.LanguageResponse;
+import com.jobmatch.module.candidate.dto.RecommendedJobResponse;
 import com.jobmatch.module.candidate.dto.SkillRequest;
 import com.jobmatch.module.candidate.dto.SkillResponse;
 import com.jobmatch.module.candidate.service.CandidateService;
-import com.jobmatch.module.recruitment.dto.JobResponse;
+import com.jobmatch.module.candidate.service.RecommendationQueryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -28,6 +33,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -52,6 +58,7 @@ import java.util.UUID;
 public class CandidateController {
 
     private final CandidateService candidateService;
+    private final RecommendationQueryService recommendationQueryService;
 
     // ==========================================
     // PROFILE
@@ -74,13 +81,25 @@ public class CandidateController {
         return ResponseEntity.ok(response);
     }
 
-    @Operation(summary = "Get recommended jobs for the candidate")
+    @Operation(summary = "Get recommended jobs for the candidate (direct PostgreSQL read)")
     @GetMapping("/recommendations")
-    public ResponseEntity<List<JobResponse>> getRecommendations(
+    public ResponseEntity<List<RecommendedJobResponse>> getRecommendations(
             @AuthenticationPrincipal UserPrincipal principal,
             @RequestParam(defaultValue = "10") int limit
     ) {
-        return ResponseEntity.ok(candidateService.getRecommendations(principal.getId(), limit));
+        return ResponseEntity.ok(recommendationQueryService.getRecommendations(principal.getId(), limit));
+    }
+
+    @Operation(summary = "Get paginated recommended jobs for the candidate (direct PostgreSQL read)")
+    @GetMapping("/recommendations/paged")
+    public ResponseEntity<Page<RecommendedJobResponse>> getRecommendationsPaged(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "12") int size
+    ) {
+        return ResponseEntity.ok(
+                recommendationQueryService.getRecommendationsPaged(principal.getId(), PageRequest.of(page, size))
+        );
     }
 
     // ==========================================
@@ -91,10 +110,35 @@ public class CandidateController {
     @PostMapping(value = "/cvs", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<CvResponse> uploadCv(
             @AuthenticationPrincipal UserPrincipal principal,
-            @RequestParam("file") MultipartFile file
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "metadata", required = false) String metadata
     ) throws IOException {
-        CvResponse response = candidateService.uploadCv(principal.getId(), file);
+        CvResponse response = candidateService.uploadCv(principal.getId(), file, metadata);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @Operation(summary = "Update an existing CV file and studio metadata")
+    @PutMapping(value = "/cvs/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<CvResponse> updateCv(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable("id") UUID cvId,
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "metadata", required = false) String metadata
+    ) throws IOException {
+        CvResponse response = candidateService.updateCv(principal.getId(), cvId, file, metadata);
+        return ResponseEntity.ok(response);
+    }
+
+    @Operation(summary = "Rename a CV")
+    @PatchMapping("/cvs/{id}/rename")
+    public ResponseEntity<CvResponse> renameCv(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable("id") UUID cvId,
+            @RequestBody Map<String, String> body
+    ) {
+        String title = body != null ? body.get("title") : null;
+        CvResponse response = candidateService.renameCv(principal.getId(), cvId, title);
+        return ResponseEntity.ok(response);
     }
 
     @Operation(summary = "List all uploaded CVs")
@@ -112,6 +156,22 @@ public class CandidateController {
     ) {
         CvResponse response = candidateService.getCv(principal.getId(), cvId);
         return ResponseEntity.ok(response);
+    }
+
+    @Operation(summary = "Get raw CV PDF file")
+    @GetMapping(value = "/cvs/{id}/file", produces = MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<byte[]> getCvFile(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable("id") UUID cvId
+    ) {
+        CvResponse meta = candidateService.getCv(principal.getId(), cvId);
+        byte[] pdfBytes = candidateService.getCvFile(principal.getId(), cvId);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_PDF);
+        headers.setContentDisposition(ContentDisposition.inline()
+                .filename(meta.getOriginalFilename())
+                .build());
+        return new ResponseEntity<>(pdfBytes, headers, HttpStatus.OK);
     }
 
     @Operation(summary = "Delete CV (Forbidden if CV was used in job applications)")

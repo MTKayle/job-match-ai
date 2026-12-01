@@ -1,0 +1,45 @@
+Index 160:
+  Style: Heading 1
+  Text: CHƯƠNG 1: GIỚI THIỆU (INTRODUCTION)
+  Run 0: font=None, size=203200, bold=None, italic=None
+  Format: space_before=None, space_after=None, line_spacing=None
+Index 161:
+  Style: Heading 2
+  Text: 1.1 Bối cảnh và lý do thực hiện đề tài
+  Run 0: font=None, size=177800, bold=None, italic=None
+  Format: space_before=None, space_after=None, line_spacing=None
+Index 162:
+  Style: normal
+  Text: Trong kỷ nguyên chuyển đổi số và sự bùng nổ của thị trường việc làm, quy trình tuyển dụng nhân sự đóng vai trò then chốt đối với sự phát triển của doanh nghiệp cũng như định hướng nghề nghiệp của mỗi cá nhân. Tuy nhiên, qua quá trình tìm hiểu thực tế, nhóm em nhận thấy phương thức tuyển dụng và tìm việc hiện nay đang bộc lộ nhiều điểm nghẽn lớn từ cả hai phía:
+  Run 0: font=None, size=165100, bold=None, italic=None
+  Format: space_before=None, space_after=None, line_spacing=None
+Index 240:
+  Style: Heading 1
+  Text: CHƯƠNG 2: CƠ SỞ LÝ THUYẾT (LITERATURE REVIEW)
+  Run 0: font=None, size=203200, bold=None, italic=None
+  Format: space_before=None, space_after=None, line_spacing=None
+Index 241:
+  Style: Heading 2
+  Text: 2.1 Các sản phẩm/công trình tương tự (Related Works)
+  Run 0: font=None, size=177800, bold=None, italic=None
+  Format: space_before=None, space_after=None, line_spacing=None
+Index 440:
+  Style: Heading 1
+  Text: CHƯƠNG 4: THIẾT KẾ HỆ THỐNG (SYSTEM DESIGN)
+  Run 0: font=None, size=203200, bold=None, italic=None
+  Format: space_before=None, space_after=None, line_spacing=None
+Index 441:
+  Style: Heading 2
+  Text: 4.1 Kiến trúc hệ thống
+  Run 0: font=None, size=177800, bold=None, italic=None
+  Format: space_before=None, space_after=None, line_spacing=None
+Index 442:
+  Style: Heading 3
+  Text: 4.1.1 Kiến trúc tổng quan (High-Level Architecture) 
+  Run 0: font=None, size=None, bold=None, italic=None
+  Format: space_before=None, space_after=None, line_spacing=None
+Index 443:
+  Style: normal
+  Text: Hệ thống JobMatch AI được thiết kế theo mô hình kiến trúc phân tán đa ngôn ngữ (Polyglot Event-Driven Architecture), tách bạch rõ ràng giữa tầng xử lý nghiệp vụ giao dịch lõi và tầng trí tuệ nhân tạo chuyên sâu. Kiến trúc tổng thể bao gồm các phân hệ chính sau: 
+  Run 0: font=None, size=165100, bold=None, italic=None
+  Format: space_before=None, space_after=None, line_spacing=None

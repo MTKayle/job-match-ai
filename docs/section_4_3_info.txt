@@ -1,0 +1,451 @@
+Start at 110: Để hiện thực hóa các tính năng trên, hệ thống ứng dụng các công nghệ hiện đại bao gồm mô hình ngôn ngữ lớn (Gemini LLM) phục vụ đọc hiểu ngữ cảnh và phân tích hội thoại; kỹ thuật biểu diễn vector ngữ nghĩa kết hợp cơ sở dữ liệu vector (pgvector) để tính toán độ tương đồng năng lực một cách khách quan; cùng kiến trúc phân tán kết hợp giữa Next.js ở giao diện, Spring Boot ở tầng nghiệp vụ lõi và FastAPI phụ trách các tác vụ trí tuệ nhân tạo.
+111: Kết quả của đề tài là việc xây dựng thành công một hệ thống website hoàn chỉnh, vận hành ổn định và đáp ứng tốt trải nghiệm người dùng. Đóng góp lớn nhất của đề tài là giúp doanh nghiệp rút ngắn đáng kể thời gian sàng lọc hồ sơ và nâng cao chất lượng tuyển dụng; đồng thời trang bị cho ứng viên một công cụ đánh giá năng lực minh bạch, giúp người học chủ động trau dồi kỹ năng và tự tin hơn khi tham gia vào thị trường lao động.
+112: 
+113: 
+114: 
+115: 
+116: 
+117: MỤC LỤC
+118: 
+119: 
+120: 
+121: (Mẫu 7: DANH MỤC HÌNH VẼ)
+122: DANH MỤC HÌNH VẼ
+123: (BOLD, size 16)
+124: 
+125: 
+126: 
+127: DANH MỤC BẢNG BIỂU
+128: 
+129: 
+130: 
+131: 
+132: (Mẫu 9: DANH MỤC CÁC CHỮ VIẾT TẮT)
+133: DANH MỤC CÁC CHỮ VIẾT TẮT
+134: (BOLD, size 16)
+135: 
+136: (Sắp xếp theo thứ tự ABC)
+137: 
+138: 
+139: 
+140: 
+141: 
+142: 
+143: 
+144: 
+145: 
+146: 
+147: 
+148: 
+149: 
+150: 
+151: 
+152: 
+153: 
+154: 
+155: 
+156: 
+157: 
+158: 
+159: 
+160: CHƯƠNG 1: GIỚI THIỆU (INTRODUCTION)
+161: 1.1 Bối cảnh và lý do thực hiện đề tài
+162: Trong kỷ nguyên chuyển đổi số và sự bùng nổ của thị trường việc làm, quy trình tuyển dụng nhân sự đóng vai trò then chốt đối với sự phát triển của doanh nghiệp cũng như định hướng nghề nghiệp của mỗi cá nhân. Tuy nhiên, qua quá trình tìm hiểu thực tế, nhóm em nhận thấy phương thức tuyển dụng và tìm việc hiện nay đang bộc lộ nhiều điểm nghẽn lớn từ cả hai phía:
+163: Về phía ứng viên (Candidate): Người tìm việc, đặc biệt là sinh viên mới tốt nghiệp hoặc nhân sự trẻ, thường gặp khó khăn trong việc tự định vị bản thân trước các bản mô tả công việc (Job Description – JD). Ứng viên khó xác định mức độ phù hợp thực tế của hồ sơ năng lực (CV), mơ hồ về những kỹ năng còn thiếu hụt (Skill Gap) và không biết cách cải thiện hồ sơ sao cho sát với nhu cầu thị trường. Hơn thế nữa, phần lớn ứng viên thiếu môi trường luyện tập phỏng vấn thực tế được cá nhân hóa theo từng vị trí cụ thể, dẫn đến tâm lý e ngại, lúng túng khi bước vào các vòng phỏng vấn chính thức.
+164: Về phía nhà tuyển dụng (Recruiter): Với số lượng hồ sơ ứng tuyển ngày càng lớn, bộ phận nhân sự phải dành hàng chục giờ đồng hồ để đọc và sàng lọc thủ công từng CV. Đa số các hệ thống theo dõi ứng viên (Applicant Tracking System – ATS) truyền thống hiện nay vẫn dựa trên cơ chế đối chiếu từ khóa cứng nhắc (Keyword Matching). Cơ chế này tồn tại nhược điểm nghiêm trọng: dễ dàng bỏ sót các ứng viên tiềm năng có kỹ năng tương đương nhưng sử dụng cách diễn đạt khác nhau, đồng thời phụ thuộc nhiều vào cảm tính chủ quan của người sàng lọc, gây khó khăn cho việc xếp hạng ứng viên một cách minh bạch, nhất quán.
+165: Sự phát triển đột phá của Trí tuệ nhân tạo (AI), đặc biệt là các mô hình ngôn ngữ lớn (Large Language Models – LLMs) và kỹ thuật biểu diễn vector ngữ nghĩa (Vector Embeddings), đã mở ra cơ hội giải quyết triệt để các hạn chế trên. Bằng cách hiểu sâu sắc ngữ cảnh thay vì đối chiếu từ ngữ đơn thuần, AI có thể tự động phân tích hồ sơ, đo lường độ tương thích thực tế, chỉ ra điểm thiếu sót và tương tác phỏng vấn theo thời gian thực. Xuất phát từ nhu cầu thực tiễn đó, nhóm em đã lựa chọn và thực hiện dự án: "JobMatch - Hệ thống kết nối việc làm và giả lập phỏng vấn thông minh" (JobMatch AI) nhằm xây dựng một nền tảng tuyển dụng hiện đại, minh bạch và toàn diện.
+166: 1.2 Mục tiêu của đề tài
+167: 1.2.1 Mục tiêu tổng quát
+168: Xây dựng một nền tảng ứng dụng web thông minh ứng dụng Trí tuệ nhân tạo nhằm tối ưu hóa toàn diện chu trình tuyển dụng và tìm việc; tự động hóa quá trình so khớp hồ sơ ứng viên với bản mô tả công việc dựa trên ngữ nghĩa; đồng thời cung cấp môi trường giả lập phỏng vấn tương tác thích ứng giúp ứng viên hoàn thiện kỹ năng và gia tăng cơ hội trúng tuyển.
+169: 1.2.2 Mục tiêu cụ thể
+170: Xây dựng hệ thống quản lý tuyển dụng hai chiều: Cung cấp đầy đủ các phân hệ chức năng cho Ứng viên (quản lý thông tin cá nhân, tải lên và quản lý nhiều phiên bản CV, theo dõi trạng thái ứng tuyển) và Nhà tuyển dụng (quản lý hồ sơ công ty, đăng tải tin tuyển dụng, quản lý danh sách ứng viên).
+171: Tự động hóa xử lý và chuẩn hóa dữ liệu: Ứng dụng mô hình ngôn ngữ lớn để trích xuất tự động thông tin từ CV (định dạng PDF) và văn bản JD thành cấu trúc dữ liệu chuẩn hóa gồm các nhóm kỹ năng, kinh nghiệm làm việc, học vấn, chứng chỉ và ngoại ngữ.
+172: Hiện thực hóa cơ chế so khớp ngữ nghĩa (Semantic Matching): Ứng dụng mô hình biểu diễn vector kết hợp cơ sở dữ liệu vector để tính toán mức độ tương thích (Match Score) giữa CV và JD theo đa tiêu chí trọng số; tự động phát hiện khoảng cách kỹ năng (Skill Gap) và sinh lời giải thích kết quả chi tiết bằng ngôn ngữ tự nhiên.
+173: Phát triển công cụ giả lập phỏng vấn thông minh (Adaptive Mock Interview): Xây dựng phòng phỏng vấn trực tuyến tương tác dạng hội thoại nhiều lượt, có khả năng tự động điều chỉnh câu hỏi thích ứng linh hoạt theo từng câu trả lời thực tế của ứng viên và đưa ra báo cáo đánh giá, nhận xét toàn diện sau buổi luyện tập.
+174: Đảm bảo tính tin cậy và hiệu năng hệ thống: Thiết kế kiến trúc dịch vụ phân tán, bảo mật phân quyền theo vai trò (Role-Based Access Control) và thời gian phản hồi nhanh, mang lại trải nghiệm mượt mà cho người dùng.
+175: 1.3 Phạm vi của đề tài
+176: Đối tượng phục vụ: Hệ thống tập trung phục vụ hai nhóm người dùng chính:
+177: Ứng viên (Candidate): Người tìm kiếm cơ hội việc làm, có nhu cầu đánh giá hồ sơ và luyện tập phỏng vấn.
+178: Nhà tuyển dụng (Recruiter): Doanh nghiệp hoặc chuyên viên tuyển dụng có nhu cầu đăng tuyển và sàng lọc ứng viên.
+179: Lĩnh vực áp dụng: Tập trung trọng tâm vào thị trường việc làm ngành Công nghệ Thông tin và các ngành kỹ thuật liên quan – nơi có khối lượng kỹ năng chuyên môn phong phú và nhu cầu ứng tuyển trực tuyến cao.
+180: Phạm vi nền tảng: Dự án tập trung phát triển nền tảng ứng dụng web (Web Application) tối ưu hóa trên máy tính (Desktop-first) và có khả năng đáp ứng (Responsive) tốt trên các trình duyệt thiết bị di động. Dự án chưa mở rộng sang việc xây dựng ứng dụng di động độc lập (Native Mobile Application).
+181: Phạm vi chức năng và AI:
+182: Hệ thống hỗ trợ xử lý trích xuất hồ sơ định dạng tệp PDF dạng văn bản chuẩn (chưa mở rộng xử lý các CV dạng ảnh chụp có chất lượng phân giải thấp).
+Start at 183: Quy trình phỏng vấn giả lập thực hiện qua giao diện hội thoại tương tác (Text-based Conversation) có phản hồi tức thì.
+184: Giới hạn đạo đức và an toàn (Out of Scope): Hệ thống không triển khai các tính năng giám sát xâm lấn quyền riêng tư như theo dõi chuyển đổi tab trình duyệt hay giám sát camera trong quá trình luyện tập; AI chỉ đóng vai trò phân tích, hỗ trợ gợi ý và xếp hạng ứng viên, không tự động đưa ra quyết định tuyển dụng hay loại bỏ ứng viên thay cho con người.
+185: 1.4 Phương pháp nghiên cứu
+186: Để hoàn thành dự án một cách khoa học và hiệu quả, nhóm em đã áp dụng kết hợp các phương pháp sau:
+187: Phương pháp khảo sát và nghiên cứu công nghệ:
+188: Khảo sát các hệ thống tuyển dụng hiện hành (như LinkedIn, Indeed, Greenhouse, HireVue, TopCV) để nắm bắt luồng nghiệp vụ tiêu chuẩn và xác định điểm khác biệt của dự án.
+189: Nghiên cứu ứng dụng các công nghệ Trí tuệ nhân tạo: mô hình ngôn ngữ lớn (Google Gemini LLM), kỹ thuật sinh vector nhúng (Vector Embeddings), độ tương đồng Cosine (Cosine Similarity) và hệ quản trị cơ sở dữ liệu vector (pgvector trong PostgreSQL).
+190: Phương pháp khảo sát và phân tích yêu cầu:
+191: Khảo sát thực tế những khó khăn của sinh viên khi tham gia ứng tuyển và phỏng vấn.
+192: Tham khảo quy trình làm việc của chuyên viên nhân sự để xây dựng danh sách các yêu cầu chức năng (Functional Requirements) và yêu cầu phi chức năng (Non-Functional Requirements) sát thực tế.
+193: Phương pháp thiết kế và phát triển kỹ thuật:
+Start at 194: Áp dụng kiến trúc đa ngôn ngữ phân tán (Polyglot Architecture) nhằm tối ưu thế mạnh của từng công nghệ: Next.js cho giao diện người dùng, Java Spring Boot cho tầng xử lý nghiệp vụ bảo mật và Python FastAPI chuyên trách các dịch vụ trí tuệ nhân tạo.
+195: Áp dụng quy trình phát triển phần mềm linh hoạt (Agile/Scrum) với các chu kỳ lặp tăng trưởng, giúp nhóm em chủ động kiểm soát tiến độ, sớm phát hiện sai sót và kịp thời điều chỉnh tính năng.
+196: Phương pháp kiểm thử và đánh giá:
+Start at 197: Thực hiện kiểm thử đơn vị (Unit Testing), kiểm thử tích hợp (Integration Testing) trên các tầng API và kiểm thử giao diện người dùng để đảm bảo độ tin cậy và tính ổn định của toàn hệ thống trước khi đưa vào vận hành.
+198: 
+199: 
+200: 
+201: 
+202: 
+203: 
+204: 1.5 Ý nghĩa thực tiễn của đề tài
+205: Dự án được nhóm em nghiên cứu và phát triển không chỉ dừng lại ở mặt ứng dụng kỹ thuật mà còn hướng đến việc giải quyết những bài toán thực tế, mang lại giá trị rõ rệt cho nhiều đối tượng:
+206: Đối với người tìm việc (Ứng viên):
+207: Tự định vị năng lực minh bạch: Ứng viên nắm được chính xác mức độ phù hợp của hồ sơ năng lực đối với vị trí ứng tuyển, hiểu rõ các thế mạnh và đặc biệt là nhận diện cụ thể các kỹ năng còn thiếu (Skill Gap) cùng lộ trình gợi ý cải thiện rõ ràng.
+208: Nâng cao kỹ năng và sự tự tin khi phỏng vấn: Tính năng giả lập phỏng vấn tương tác bằng AI tạo ra môi trường luyện tập an toàn, không tạo áp lực tâm lý nhưng bám sát thực tế câu hỏi của từng vị trí công việc. Qua đó, ứng viên được rèn luyện tư duy phản biện, làm quen với các tình huống chuyên môn và nhận phản hồi chi tiết ngay sau buổi tập để khắc phục điểm yếu.
+209: Tối ưu hóa thời gian tìm việc: Nhờ cơ chế gợi ý việc làm thông minh, ứng viên nhanh chóng tiếp cận được các cơ hội nghề nghiệp phù hợp nhất với năng lực thực tế của mình mà không mất nhiều thời gian tra cứu thủ công.
+210: Đối với nhà tuyển dụng và doanh nghiệp:
+211: Tối ưu hóa nguồn lực và thời gian sàng lọc: Giúp bộ phận nhân sự tự động hóa khâu đọc hiểu và phân tích hàng trăm hồ sơ nộp về, rút ngắn quy trình tuyển dụng từ nhiều ngày xuống còn vài giờ làm việc.
+212: Hạn chế bỏ sót nhân tài tiềm năng: Việc so khớp dựa trên ngữ nghĩa và bản chất kỹ năng giúp khắc phục triệt để nhược điểm của các bộ lọc từ khóa truyền thống, tránh việc loại bỏ oan các ứng viên có năng lực tương đương nhưng sử dụng cách dùng từ khác biệt trong CV.
+213: Đưa ra quyết định tuyển dụng khách quan: Bảng xếp hạng ứng viên cùng báo cáo phân tích chi tiết về điểm mạnh, điểm yếu và mức độ đáp ứng của từng cá nhân cung cấp cho nhà tuyển dụng cái nhìn toàn diện, đa chiều và công bằng hơn trước khi bước vào vòng phỏng vấn trực tiếp.
+214: Đối với xã hội và ngành Công nghệ Thông tin:
+215: Dự án là minh chứng thực tế cho việc ứng dụng công nghệ Trí tuệ nhân tạo có trách nhiệm vào đời sống và quản trị nguồn nhân lực, góp phần thu hẹp khoảng cách cung – cầu lao động số và thúc đẩy các bạn trẻ chủ động nâng cao năng lực chuyên môn để đáp ứng tiêu chuẩn của thị trường việc làm.
+216: 
+217: 
+218: 
+219: 
+220: 
+221: 1.6 Cấu trúc của đề tài
+222: Báo cáo dự án được nhóm em tổ chức và trình bày chi tiết qua 7 chương với nội dung tổng quát như sau:
+223: Chương 1 – Giới thiệu (Introduction): Trình bày tổng quan về bối cảnh thực tế, lý do chọn đề tài, mục tiêu tổng quát và cụ thể, phạm	 vi dự án, các phương pháp nghiên cứu áp dụng, ý nghĩa thực tiễn của sản phẩm và cấu trúc toàn bộ bài báo cáo.
+224: Chương 2 – Cơ sở lý thuyết (Literature Review): Khảo sát các hệ thống tuyển dụng hiện hành; trình bày các cơ sở lý thuyết nền tảng về mô hình ngôn ngữ lớn (Gemini LLM), kỹ thuật biểu diễn vector ngữ nghĩa (Vector Embeddings), tìm kiếm tương đồng vector (pgvector trong PostgreSQL) cùng các công nghệ được lựa chọn xây dựng hệ thống (Next.js, Spring Boot, FastAPI).
+225: Chương 3 – Phân tích yêu cầu (Requirements Analysis): Xác định các nhóm người dùng của hệ thống, xây dựng các kịch bản người dùng (User Story), phân tích chi tiết danh mục yêu cầu chức năng (Functional Requirements), yêu cầu phi chức năng (Non-Functional Requirements), biểu đồ ca sử dụng (Use Case) và quy trình nghiệp vụ tổng quan.
+Start at 226: Chương 4 – Thiết kế hệ thống (System Design): Trình bày thiết kế kiến trúc phân tán tổng thể (Polyglot Microservices), thiết kế đường ống xử lý trí tuệ nhân tạo (AI Pipeline), thiết kế cơ sở dữ liệu quan hệ kết hợp lưu trữ vector, thiết kế giao tiếp API giữa các dịch vụ và thiết kế giao diện người dùng (UI/UX).
+227: Chương 5 – Phát triển và Kiểm thử (Development and Testing): Mô tả chi tiết quá trình hiện thực hóa các chức năng của website trên từng nền tảng công nghệ; xây dựng các kịch bản kiểm thử, thực hiện kiểm thử đơn vị, kiểm thử tích hợp và kiểm thử chức năng nhằm đảm bảo tính ổn định của hệ thống.
+228: Chương 6 – Triển khai và Đánh giá (Deployment and Evaluation): Trình bày phương án đóng gói và triển khai hệ thống thông qua Docker; thực hiện đánh giá hiệu năng vận hành, độ chính xác của cơ chế so khớp AI và kết quả thu thập phản hồi từ người dùng thực nghiệm.
+229: Chương 7 – Kết luận (Conclusion): Đánh giá tổng kết các kết quả mà dự án đã hoàn thành so với mục tiêu đề ra, nhìn nhận thẳng thắn các mặt hạn chế còn tồn tại và đề xuất hướng mở rộng, phát triển sản phẩm trong tương lai.
+230: 
+231: 
+232: 
+233: 
+234: 
+235: 
+236: 
+237: 
+238: 
+239: 
+240: CHƯƠNG 2: CƠ SỞ LÝ THUYẾT (LITERATURE REVIEW)
+241: 2.1 Các sản phẩm/công trình tương tự (Related Works)
+242: Để định vị rõ nét giá trị và sự khác biệt của dự án JobMatch AI, nhóm em đã tiến hành khảo sát, phân tích các nền tảng tuyển dụng và hỗ trợ ứng viên phổ biến hiện nay trên thị trường trong nước và quốc tế.
+243: 2.1.1 Khảo sát các sản phẩm tiêu biểu
+244: 1. LinkedIn (Mạng xã hội nghề nghiệp và tuyển dụng toàn cầu)
+245: Nhà phát triển: Microsoft Corporation.
+246: Tính năng chính: Cho phép người dùng tạo hồ sơ năng lực cá nhân, kết nối mạng lưới nghề nghiệp; nhà tuyển dụng đăng tin tuyển dụng; hệ thống tự động gợi ý việc làm dựa trên thông tin hồ sơ và kỹ năng được gắn thẻ (Skills tag).
+247: Công nghệ sử dụng: Kiến trúc phân tán quy mô lớn, thuật toán gợi ý học máy (Machine Learning Recommendation System), Graph Database.
+248: Ưu điểm: Cơ sở dữ liệu người dùng và việc làm khổng lồ trên toàn thế giới; mạng lưới kết nối nghề nghiệp mạnh mẽ.
+249: Nhược điểm: Cơ chế so khớp vẫn chủ yếu dựa trên các thẻ kỹ năng cố định hoặc từ khóa; không phân tích chi tiết khoảng cách kỹ năng (Skill Gap) cụ thể cho từng vị trí; không cung cấp môi trường luyện tập phỏng vấn tương tác cho ứng viên.
+250: 2. HireVue (Nền tảng phỏng vấn và đánh giá nhân sự bằng AI)
+251: Nhà phát triển: HireVue Inc.
+252: Tính năng chính: Cung cấp giải pháp phỏng vấn qua video theo yêu cầu (On-demand Video Interview); AI phân tích biểu cảm, giọng nói, ngôn ngữ hình thể và nội dung trả lời để chấm điểm sàng lọc ứng viên cho doanh nghiệp.
+253: Công nghệ sử dụng: Computer Vision, Voice Analysis, Natural Language Processing (NLP), Deep Learning.
+254: Ưu điểm: Tự động hóa mạnh mẽ vòng phỏng vấn sơ loại quy mô lớn cho các tập đoàn đa quốc gia; tiết kiệm thời gian đáng kể cho nhà tuyển dụng.
+255: Nhược điểm: Là nền tảng đóng (B2B Enterprise) phục vụ riêng cho nhà tuyển dụng với chi phí bản quyền rất cao, ứng viên không có quyền chủ động truy cập để tự luyện tập; việc AI phân tích biểu cảm khuôn mặt từng gây ra nhiều tranh cãi về tính công bằng và định kiến (bias).
+256: 3. TopCV (Nền tảng tuyển dụng và tạo CV hàng đầu tại Việt Nam)
+257: Nhà phát triển: Công ty Cổ phần TopCV Việt Nam.
+258: Tính năng chính: Cung cấp kho mẫu CV chuyên nghiệp, hỗ trợ ứng viên tự tạo hồ sơ; kết nối việc làm với các doanh nghiệp trong nước; hệ thống Toppy AI hỗ trợ gợi ý việc làm phù hợp.
+259: Công nghệ sử dụng: Web application, ElasticSearch phục vụ tìm kiếm toàn văn (Full-text search), mô hình học máy gợi ý việc làm.
+Start at 260: Ưu điểm: Giao diện thân thiện, phù hợp với thói quen của người dùng Việt Nam; hệ sinh thái doanh nghiệp và việc làm trong nước rất phong phú.
+261: Nhược điểm: Việc so khớp CV và JD còn phụ thuộc nhiều vào việc trùng khớp từ khóa; chưa có tính năng giải thích chi tiết lý do phù hợp/không phù hợp bằng ngôn ngữ tự nhiên; hoàn toàn chưa có công cụ hỗ trợ giả lập phỏng vấn tương tác.
+262: 2.1.2 Bảng so sánh tổng hợp các sản phẩm
+263: Nhóm em tổng hợp các tiêu chí so sánh giữa các sản phẩm hiện có và sản phẩm JobMatch AI của nhóm qua bảng sau:
+264: Bảng 2.1: So sánh JobMatch AI với các nền tảng tuyển dụng hiện có
+265: 
+266: 
+267: 
+268: 
+269: 
+270: 
+271: 2.1.3 Nhận xét và điểm cải tiến của JobMatch AI
+272: Qua khảo sát, nhóm em nhận thấy các sản phẩm hiện hành hoặc chỉ tập trung vào một khâu riêng lẻ (TopCV mạnh về tạo CV, HireVue chuyên về phỏng vấn doanh nghiệp), hoặc sử dụng cơ chế tìm kiếm từ khóa cứng nhắc. JobMatch AI khắc phục những điểm hạn chế trên bằng cách:
+273: Thay thế so khớp từ khóa bằng so khớp ngữ nghĩa: Giúp nhận diện chính xác các kỹ năng tương đương (ví dụ: ứng viên ghi "ReactJS" vẫn được đánh giá phù hợp với JD yêu cầu "Frontend Developer có kinh nghiệm thư viện Javascript hiện đại").
+274: Minh bạch hóa kết quả đánh giá: Cung cấp tính năng diễn giải trực quan giúp ứng viên thấy rõ điểm mạnh, điểm yếu và khoảng cách kỹ năng cần bồi dưỡng.
+275: Mô phỏng phỏng vấn tương tác hướng đến người học: Tạo ra phòng luyện phỏng vấn cá nhân hóa theo thời gian thực, nơi AI đóng vai trò nhà tuyển dụng ảo phản hồi tức thì, trao quyền cho ứng viên tự tin rèn luyện trước khi đi phỏng vấn thực tế.
+276: 
+277: 
+278: 
+279: 
+280: 
+281: 
+282: 
+283: 
+284: 
+285: 
+286: 
+287: 
+288: 
+289: 
+290: 
+291: 
+292: 
+293: 
+294: 2.2 Các công nghệ liên quan (Related Technologies)
+295: Để xây dựng một hệ thống hoàn chỉnh, đáp ứng đồng thời cả năng lực xử lý AI phức tạp lẫn tính bảo mật, ổn định của ứng dụng nghiệp vụ doanh nghiệp, nhóm em đã lựa chọn kiến trúc công nghệ đa ngôn ngữ (Polyglot Architecture) với các thành phần cụ thể sau:
+296: 
+297: Hình 2.1: Sơ đồ phân tầng ngăn xếp công nghệ tổng thể (Technology Stack Overview)
+298: 
+299: 
+300: 
+Start at 301: 2.2.1 Next.js Framework (Tầng giao diện người dùng)
+302: 1. Tổng quan và Nguyên lý hoạt động
+303: Next.js là một framework mở rộng từ thư viện React, hỗ trợ kiến trúc kết xuất lai (Hybrid Rendering) bao gồm: Kết xuất phía máy chủ (Server-Side Rendering - SSR), Tạo trang tĩnh (Static Site Generation - SSG) và Kết xuất phía máy khách (Client-Side Rendering - CSR).
+304: Phiên bản Next.js 14+ với cơ chế App Router hoạt động dựa trên mô hình React Server Components (RSC). Theo mô hình này:
+Start at 305: Các thành phần giao diện không yêu cầu tương tác (như danh sách tin tuyển dụng, chi tiết công ty) được xử lý và dựng sẵn thành HTML ngay tại máy chủ (Server-rendered), giúp giảm thiểu kích thước gói JavaScript (bundle size) tải về trình duyệt.
+306: Các thành phần tương tác cao (phòng phỏng vấn trực tiếp, bộ lọc tìm kiếm theo thời gian thực) được đóng gói dưới dạng Client Components ('use client'), được cấp quyền truy cập vào các Web API và quản lý trạng thái động (stateful).
+307: 2. Lý do lựa chọn và Đánh giá so sánh
+308: Trong bài toán cổng thông tin việc làm, hiệu năng tải trang lần đầu (First Contentful Paint - FCP) và khả năng tối ưu hóa công cụ tìm kiếm (SEO) đối với các trang chi tiết bài đăng (Job Details) mang tính sống còn để tiếp cận ứng viên.
+309: Bảng 2.2: So sánh Next.js với giải pháp React SPA truyền thống (Vite/CRA)
+310: 
+311: 
+312: 
+313: 
+314: 
+315: 
+316: 
+317: 
+318: 
+319: 
+320: 3. Hiện thực hóa trong hệ thống
+321: Triển khai Server Components cho các trang tĩnh và dữ liệu bán tĩnh: Trang chủ (/), Trang chi tiết tin tuyển dụng (/jobs/[id]).
+Start at 322: Triển khai Client Components kết hợp React Hooks (useState, useEffect, useRef) cho giao diện phòng phỏng vấn giả lập (/interview/[sessionId]), đảm bảo luồng hội thoại được cập nhật mượt mà theo từng ký tự mà không gây giật lag (Zero-layout shift).
+323: 2.2.2 Java Spring Boot (Tầng nghiệp vụ lõi & Quản trị giao dịch)
+324: 1. Tổng quan và Nguyên lý hoạt động
+325: Spring Boot là framework phát triển ứng dụng Java cấp doanh nghiệp theo mẫu kiến trúc Model-View-Controller (MVC) và nguyên lý Đảo ngược điều khiển (Inversion of Control - IoC) kết hợp Tiêm phụ thuộc (Dependency Injection - DI).
+326: Tầng nghiệp vụ lõi của JobMatch AI được chia thành ba lớp chức năng nghiêm ngặt:
+327: Controller Layer: Tiếp nhận yêu cầu HTTP, kiểm tra tính hợp lệ của dữ liệu đầu vào (Data Validation via JSR-380/Hibernate Validator) và điều hướng.
+328: Service Layer: Thực thi toàn bộ quy tắc nghiệp vụ (Business Rules), điều phối luồng dữ liệu và quản lý giao dịch (Transaction Management với chú thích @Transactional).
+329: Repository Layer: Sử dụng Spring Data JPA để tương tác với cơ sở dữ liệu quan hệ, trừu tượng hóa các thao tác CRUD thông qua đối tượng ánh xạ thực thể (Object-Relational Mapping - ORM).
+330: 2. Lý do lựa chọn và Đánh giá so sánh
+331: Tầng Core đòi hỏi độ tin cậy tuyệt đối về mặt dữ liệu, khả năng xử lý đồng thời đa luồng (Multi-threading) và tính an toàn hệ thống cao.
+332: Bảng 2.3: So sánh lựa chọn nền tảng Backend Core
+333: 
+334: 
+335: 3. Hiện thực hóa trong hệ thống
+336: Tích hợp Spring Security kết hợp bộ lọc phi trạng thái JWT Filter để chặn và kiểm tra token xác thực trên từng request.
+337: Định nghĩa các thực thể quan hệ JPA phức tạp (User, CandidateProfile, JobPosting, Application) với các ràng buộc khóa ngoại và quan hệ Cascade chặt chẽ.
+338: 2.2.3 Python FastAPI (Tầng dịch vụ Trí tuệ nhân tạo chuyên biệt)
+339: 1. Tổng quan và Nguyên lý hoạt động
+340: FastAPI là một web framework bất đồng bộ (Asynchronous) viết trên nền tảng Python 3.8+, vận hành trên máy chủ web ASGI (Uvicorn). Kiến trúc của FastAPI hoạt động dựa trên hai trụ cột:
+341: Starlette: Đảm bảo hiệu năng mạng bất đồng bộ tương đương Node.js và Go.
+342: Pydantic: Đảm bảo kiểm tra kiểu dữ liệu (Data Validation) và tự động tuần tự hóa/giải tuần tự hóa (Serialization/Deserialization) dữ liệu JSON.
+343: FastAPI chuyên trách tiếp nhận các tài liệu phi cấu trúc (PDF, DOCX), tiền xử lý văn bản, điều phối các lời gọi đến mô hình ngôn ngữ lớn (LLM) và thực hiện các phép toán vector số học.
+344: 2. Lý do lựa chọn và Đánh giá so sánh
+345: Mặc dù Spring Boot quản lý nghiệp vụ rất tốt, nhưng toàn bộ hệ sinh thái tính toán số học, học máy và kết nối AI hiện đại đều được tối ưu hóa tốt nhất trên nền tảng Python.
+346: Bảng 2.4: So sánh các Python Web Frameworks cho dịch vụ AI
+347: 
+348: 
+349: Đánh giá: FastAPI hỗ trợ hoàn hảo cú pháp async def. Khi thực hiện các tác vụ I/O bound kéo dài (như chờ API Gemini phân tích một CV 5 trang mất từ 2-4 giây), luồng xử lý không bị block, cho phép hệ thống phục vụ các request khác đồng thời mà không suy giảm thông lượng.
+350: 3. Hiện thực hóa trong hệ thống
+351: Xây dựng pipeline trích xuất văn bản từ CV sử dụng thư viện pypdf kết hợp các biểu thức chính quy (Regex) làm sạch dữ liệu nhiễu.
+352: Định nghĩa các cấu trúc dữ liệu nghiêm ngặt bằng Pydantic model (ExtractedCVData, MatchAnalysisResult, InterviewSessionState) để đảm bảo dữ liệu trao đổi với Spring Boot luôn chính xác 100%.
+353: 2.2.4 PostgreSQL kết hợp Phần mở rộng pgvector (Lưu trữ quan hệ & Vector Store thống nhất)
+354: 1. Tổng quan và Nguyên lý hoạt động
+355: PostgreSQL là hệ quản trị cơ sở dữ liệu quan hệ đối tượng (ORDBMS) hàng đầu. Khi được nhúng thêm phần mở rộng pgvector, PostgreSQL được bổ sung kiểu dữ liệu mới vector(n) và các toán tử tính khoảng cách vector trực tiếp thông qua câu lệnh SQL chuẩn.
+356: Cơ chế chỉ mục vector được pgvector cung cấp gồm hai thuật toán chính:
+357: IVFFlat (Inverted File Flat): Gom cụm không gian vector thành kkk danh sách đảo (clusters) bằng giải thuật kkk-means; khi tìm kiếm, thuật toán chỉ quét qua các vector thuộc các cụm lân cận gần nhất.
+358: HNSW (Hierarchical Navigable Small World): Xây dựng đồ thị đa tầng với khả năng định tuyến tìm kiếm theo đường dẫn gần nhất; cho tốc độ truy vấn vượt trội và độ chính xác (Recall rate) lên tới trên 95% ở các không gian nhiều chiều.
+359: 2. Lý do lựa chọn: Giải pháp thống nhất (Unified) so với Cơ sở dữ liệu Vector chuyên dụng
+360: Nhiều hệ thống AI hiện nay sử dụng kiến trúc phân tách: một CSDL quan hệ (như MySQL) để lưu người dùng và một Vector DB chuyên dụng (như Pinecone, Milvus, Qdrant) để lưu vector embedding. Tuy nhiên, nhóm tác giả chọn giải pháp PostgreSQL + pgvector vì các lý do vượt trội sau:
+361: 
+362: 
+363: 
+364: 
+365: Bảng 2.5: So sánh giữa Kiến trúc lưu trữ phân tách và Kiến trúc thống nhất (PostgreSQL + pgvector)
+366: 
+367: 
+368: 
+369: 
+370: 
+371: 
+372: 
+373: 
+374: 
+375: 
+376: 
+377: 2.2.5 Nền tảng Trí tuệ nhân tạo (Google Gemini Foundation Models)
+378: 1. Tổng quan và Vai trò
+379: Đề tài sử dụng hai mô hình chuyên biệt thuộc hệ sinh thái AI của Google:
+380: Mô hình nhúng văn bản (Text Embedding Model - text-embedding-004): Chịu trách nhiệm chuyển đổi các đoạn văn bản mô tả kỹ năng, học vấn, kinh nghiệm của ứng viên và tiêu chuẩn tuyển dụng trong JD thành vector số thực 768 chiều.
+381: Mô hình sinh ngôn ngữ lớn (Large Language Model - gemini-1.5-flash): Mô hình có hiệu năng cao, độ trễ cực thấp (Ultra-low latency), phụ trách nhiệm vụ đọc hiểu phân tích CV, suy luận khoảng cách kỹ năng và đóng vai trò Agent hội thoại trong phòng phỏng vấn.
+382: 2. Các ưu điểm kỹ thuật áp dụng vào dự án
+383: Cửa sổ ngữ cảnh khổng lồ (Large Context Window): Mô hình hỗ trợ context window lên đến hơn 1 triệu tokens, cho phép nạp toàn bộ lịch sử hội thoại của 10-15 lượt hỏi đáp kèm theo nội dung CV và JD chi tiết mà không lo tràn bộ nhớ đệm (context overflow).
+384: Định dạng đầu ra có cấu trúc (Strict JSON Schema Mode): Bằng việc sử dụng thuộc tính response_schema, Gemini ép buộc phản hồi phải tuân thủ nghiêm ngặt định dạng JSON được định nghĩa trước bởi thư viện Pydantic, loại bỏ hoàn toàn hiện tượng AI sinh các đoạn text thừa ngoài schema.
+385: 2.2.6 Công nghệ ảo hóa và Đóng gói (Docker & Docker Compose)
+386: Toàn bộ các dịch vụ độc lập của JobMatch AI được đóng gói thành các Docker Container chuẩn hóa:
+387: Áp dụng kỹ thuật Multi-stage build cho cả Next.js và Spring Boot, giúp loại bỏ các công cụ biên dịch (Maven, Node modules dư thừa) ra khỏi image cuối cùng, giảm kích thước image từ hàng gigabyte xuống dưới 150MB.
+388: Sử dụng Docker Compose để điều phối và thiết lập mạng ảo cục bộ (Bridge Network), đảm bảo các service giao tiếp nội bộ an toàn mà không cần mở public cổng mạng của các dịch vụ backend và database ra môi trường internet.
+389: 
+390: 
+391: 
+392: 
+393: 
+394: 
+395: 
+396: 
+397: 2.3 Các nguyên lý và mô hình lý thuyết (Theories & Architectural Models)
+398: 2.3.1 Kiến trúc dịch vụ phân tách đa ngôn ngữ (Decoupled Polyglot Architecture)
+399: 1. Nguyên lý lý thuyết
+400: Nguyên tắc phân tách mối quan tâm (Separation of Concerns - SoC) khẳng định rằng một hệ thống phần mềm phức tạp nên được module hóa thành các phân vùng riêng biệt, mỗi phân vùng giải quyết một khía cạnh độc lập.
+401: Trong kiến trúc Polyglot:
+402: Không ép buộc toàn bộ hệ thống phải sử dụng một ngôn ngữ lập trình duy nhất.
+Start at 403: Mỗi ngôn ngữ được phân bổ đúng vào miền giá trị mạnh nhất của nó (Right tool for the right job): Java mạnh về tính nhất quán và bảo mật nghiệp vụ; Python mạnh về xử lý dữ liệu và thuật toán AI; TypeScript mạnh về giao diện và trải nghiệm tương tác.
+404: Các dịch vụ giao tiếp hoàn toàn qua chuẩn giao thức RESTful API phi trạng thái, dữ liệu trao đổi được chuẩn hóa bằng định dạng JSON.
+405: 
+406: 
+407: Hình 2.2: Luồng phối hợp nghiệp vụ giữa các dịch vụ trong kiến trúc phân tách
+408: 
+409: 
+410: 
+411: 2. Ứng dụng thực tế trong JobMatch AI
+412: Khi người dùng tải lên một CV để so khớp với một JD:
+413: Frontend (Next.js) gửi tệp PDF đến endpoint /api/v1/applications/analyze của Spring Boot Core.
+414: Spring Boot thực hiện xác thực người dùng (User Authentication), lưu trữ tạm thời tệp, sau đó gọi lời gọi nội bộ (Internal HTTP Request) đến endpoint /ai/v1/cv/extract-and-match của FastAPI Service.
+415: FastAPI điều phối tác vụ AI, bóc tách dữ liệu, tính toán độ tương đồng và gửi kết quả dạng JSON ngược lại cho Spring Boot.
+Start at 416: Spring Boot lưu trữ kết quả cuối cùng vào PostgreSQL và trả phản hồi về cho giao diện. Kiến trúc này cách ly hoàn toàn lỗi: nếu dịch vụ AI quá tải hoặc gặp sự cố mạng tạm thời, hệ thống Spring Boot vẫn vận hành bình thường và đưa ra thông báo phù hợp mà không làm sập toàn bộ ứng dụng.
+417: 2.3.2 Cơ sở toán học của Không gian Vector và Độ tương đồng Cosine (Vector Space Model & Cosine Similarity)
+418: 2.3.2.1 Mô hình không gian vector (Vector Space Model - VSM)
+419: 2.3.2.2 Độ tương đồng Cosine (Cosine Similarity)
+420: 2.3.2.3 Mô hình tính điểm phù hợp hỗn hợp (Hybrid Match Score Formulation)
+421: 2.3.3 Quản lý máy trạng thái hội thoại đa lượt và Kỹ thuật điều khiển chỉ thị (Conversational State Machine & Prompt Engineering)
+422: 2.3.3.1 Bài toán phi trạng thái của LLM và Quản lý phiên hội thoại
+423: 2.3.3.2 Kỹ thuật điều khiển chỉ thị nâng cao (Advanced Prompt Engineering)
+424: 2.3.4 Nguyên lý xác thực không trạng thái (Stateless Authentication) và Kiểm soát truy cập dựa trên vai trò (RBAC)
+425: 2.3.4.1 Xác thực phân quyền không trạng thái bằng JSON Web Token (JWT)
+426: 2.3.4.2 Mô hình phân quyền dựa trên vai trò (Role-Based Access Control - RBAC)
+427: 
+428: 
+429: 
+430: 
+431: CHƯƠNG 3: PHÂN TÍCH YÊU CẦU (REQUIREMENTS ANALYSIS)
+432: 3.1 Yêu cầu từ người dùng (User Requirements)
+433: Hệ thống JobMatch AI phục vụ 3 nhóm tác nhân chính (Stakeholders). Mỗi nhóm tác nhân có vai trò và kỳ vọng nghiệp vụ riêng biệt:
+434: 
+435: 
+436: 
+437: 
+438: 
+439: 
+440: Hình 3.1: Sơ đồ cấu trúc các bên liên quan (Stakeholders) trong hệ thống JobMatch AI
+441: Mô tả sơ đồ: Sơ đồ Hình 3.1 thể hiện cấu trúc 3 nhóm tác nhân chính bao gồm: Nhóm Ứng viên (Candidate) tập trung vào việc quản lý hồ sơ, đo lường độ phù hợp và luyện phỏng vấn; Nhóm Nhà tuyển dụng (Recruiter) tập trung vào đăng tin tuyển dụng, tiếp nhận sàng lọc ứng viên và quản lý quy trình phỏng vấn; Nhóm Quản trị viên (Admin) chịu trách nhiệm quản trị tài khoản, kiểm duyệt nội dung, giám sát hạ tầng và thiết lập hạn ngạch tài nguyên AI.
+442: 3.1.1 Phân tích chi tiết vai trò và yêu cầu của từng nhóm tác nhân
+443: A. Nhóm Ứng viên («Candidate» [ỨNG VIÊN - CANDIDATE])
+444: Là nhóm người dùng đầu cuối (B2C), sử dụng nền tảng để tìm kiếm cơ hội việc làm phù hợp, nâng cao năng lực ứng tuyển và tối ưu hóa hồ sơ cá nhân:
+445: 1. Tải lên & quản lý CV (Multi-CV Management):
+446: - Ứng viên có nhu cầu lưu trữ nhiều phiên bản CV (ví dụ: CV chuyên môn Frontend, CV Fullstack, CV Tiếng Anh/Tiếng Việt) để ứng tuyển linh hoạt vào các vị trí khác nhau mà không làm nhiễu hồ sơ gốc.
+447: - Yêu cầu hệ thống hỗ trợ định dạng PDF chuẩn, dung lượng tối đa 10 MB, kiểm tra mã độc và đảm bảo tính an toàn dữ liệu cá nhân.
+448: - Hệ thống tự động nhận diện tài liệu trùng lặp để tiết kiệm thời gian xử lý và bảo vệ hồ sơ thủ công (chỉ tự động điền thông tin ở lần đầu tiên đăng ký tài khoản).
+449: 2. Đo lường độ phù hợp CV-JD (Match Scoring & Skill Gap):
+450: - Ứng viên cần biết chính xác mình phù hợp bao nhiêu phần trăm với một công việc cụ thể trước khi quyết định nộp đơn, tránh việc ứng tuyển rải rác không hiệu quả.
+451: - Yêu cầu hệ thống cung cấp điểm số tương thích đa chiều: Kỹ năng chuyên môn, kinh nghiệm thực chiến, trình độ học vấn.
+452: - Cung cấp lời giải thích tự nhiên (Natural Language Explanation), chỉ rõ danh sách kỹ năng còn thiếu (Skill Gap) và hướng dẫn cải thiện CV để tăng tỷ lệ trúng tuyển.
+453: 3. Giả lập phỏng vấn AI (Adaptive Mock Interview):
+454: - Ứng viên cần một môi trường luyện tập phỏng vấn thực tế, phản hồi nhanh để khắc phục điểm yếu và rèn luyện tâm lý trước khi bước vào buổi phỏng vấn chính thức.
+455: - Hệ thống đóng vai trò Nhà tuyển dụng kỹ thuật, đưa ra câu hỏi bám sát điểm yếu trong CV đối chiếu với JD mục tiêu.
+456: - Nhận phản hồi tức thì (Instant Feedback) sau mỗi câu trả lời (phân tích điểm đạt, điểm thiếu sót, gợi ý cấu trúc STAR) và xuất báo cáo tổng hợp sau khi hoàn thành phiên phỏng vấn.
+457: 4. Theo dõi trạng thái nộp (Application Tracking & Locking):
+458: - Ứng viên cần theo dõi minh bạch vòng đời của hồ sơ theo thời gian thực: Đã nộp (APPLIED), Đang sàng lọc (SCREENING), Danh sách ngắn (SHORTLISTED), Mời phỏng vấn (INTERVIEW), Chấp nhận tuyển dụng (ACCEPTED) hoặc Từ chối (REJECTED).
+459: - Có quyền cập nhật đổi file CV khi đơn còn ở bước tiếp nhận ban đầu, đồng thời tuân thủ quy định khóa hồ sơ bất biến một khi Nhà tuyển dụng đã bắt đầu quy trình đánh giá.
+460: B. Nhóm Nhà tuyển dụng («Recruiter» [NHÀ TUYỂN DỤNG - RECRUITER])
+461: Là nhóm khách hàng doanh nghiệp (B2B), chịu trách nhiệm vận hành công tác tuyển dụng nhân sự cho tổ chức:
+462: 1. Đăng tin tuyển dụng (JD Management):
+463: - Nhà tuyển dụng cần công cụ soạn thảo, thiết lập tiêu chí tuyển dụng (tiêu đề, địa điểm, mức lương, số năm kinh nghiệm, kỹ năng cốt lõi bắt buộc và ưu tiên).
+464: - Hệ thống tự động phân tích và chuẩn hóa văn bản JD thành các trường dữ liệu có cấu trúc phục vụ việc tìm kiếm ngữ nghĩa.
+465: - Quản lý vòng đời tin tuyển dụng linh hoạt: Bản nháp (DRAFT), Đang công khai (PUBLISHED), Tạm dừng nhận đơn (CLOSED), Lưu trữ lịch sử (ARCHIVED).
+466: 2. Tiếp nhận & lọc ứng viên (Candidate Screening & Ranking):
+467: - Khi có hàng trăm hồ sơ nộp về, Nhà tuyển dụng cần danh sách ứng viên được xếp hạng tự động từ cao xuống thấp dựa trên điểm số tương thích ngữ nghĩa (Semantic Fast Match).
+468: - Hỗ trợ bộ lọc nâng cao theo khoảng điểm, kỹ năng, kinh nghiệm và trạng thái xét duyệt để nhanh chóng tiếp cận nhóm ứng viên tiềm năng nhất.
+469: 3. Xem báo cáo phân tích AI (Bar Raiser Vetting):
+470: - Nhà tuyển dụng cần báo cáo thẩm định chuyên sâu từ AI độc lập: Phân tích các "cờ đỏ" (Red Flags) bất thường về số năm kinh nghiệm hoặc tính nhất quán trong hồ sơ.
+471: - Hệ thống tự động gợi ý bộ câu hỏi phỏng vấn khai thác sâu vào các điểm nghi vấn trong CV ứng viên để hội đồng tuyển dụng sử dụng trực tiếp trong vòng phỏng vấn.
+472: - Đảm bảo bảo mật Zero Data Leakage: Báo cáo thẩm định và câu hỏi phỏng vấn của Nhà tuyển dụng là tuyệt mật, ứng viên không thể nhìn thấy.
+473: 4. Quản lý quy trình phỏng vấn (Interview Pipeline & Status Workflow):
+474: - Thực hiện chuyển trạng thái hồ sơ theo đúng quy trình xét duyệt của công ty, ghi chú đánh giá nội bộ của hội đồng tuyển dụng.
+475: - Khi chuyển trạng thái xét duyệt, hệ thống tự động khóa tính năng thay đổi CV của ứng viên nhằm đảm bảo tính toàn vẹn và công bằng của dữ liệu đánh giá.
+476: C. Nhóm Quản trị viên («Admin» [QUẢN TRỊ VIÊN - ADMIN])
+477: Là đội ngũ vận hành hệ thống, chịu trách nhiệm bảo đảm an toàn, ổn định và tuân thủ chính sách của nền tảng:
+478: 1. Quản trị tài khoản (User & IAM Management):
+479: - Quản lý danh sách người dùng, kích hoạt hoặc khóa tài khoản khi có dấu hiệu vi phạm điều khoản dịch vụ.
+480: - Phân quyền nghiêm ngặt dựa trên vai trò (RBAC) gồm CANDIDATE, RECRUITER, ADMIN.
+481: 2. Kiểm duyệt tin tuyển dụng (Job Content Moderation):
+482: - Giám sát các tin tuyển dụng được đăng tải trên nền tảng, ngăn chặn tin tuyển dụng ảo, nội dung lừa đảo, đa cấp hoặc vi phạm pháp luật lao động.
+483: - Có quyền gỡ bỏ hoặc chuyển trạng thái tin tuyển dụng về CLOSED hoặc ARCHIVED.
+484: 3. Giám sát hệ thống & AI (System & Pipeline Monitoring):
+485: - Theo dõi trạng thái hoạt động của cụm dịch vụ: Java Spring Boot Core, Python FastAPI AI Service, cơ sở dữ liệu PostgreSQL + pgvector, hàng đợi tin nhắn Apache Kafka.
+486: - Giám sát độ trễ xử lý sự kiện (Kafka Consumer Lag), tỷ lệ thành công của các pipeline bóc tách CV và tỷ lệ Cache Hit của bộ đệm Deduplication.
+487: 4. Cấu hình hạn mức (Quota & Token Governance):
+488: - Thiết lập và quản lý hạn ngạch gọi API mô hình ngôn ngữ lớn (Gemini LLM) cho từng gói tài khoản để kiểm soát ngân sách vận hành.
+489: - Cấu hình số lượt yêu cầu tối đa (Rate Limiting) cho tính năng Deep Match và Mock Interview nhằm chống tấn công từ chối dịch vụ và lạm dụng tài nguyên.
+490: 3.1.2 Bảng phân tích User Stories và Tiêu chí chấp nhận (Acceptance Criteria)
+491: Các yêu cầu người dùng được cụ thể hóa thành hệ thống User Stories chuẩn hóa theo định dạng Agile kèm kịch bản nghiệm thu kiểm thử (Given - When - Then):
+492: Bảng 3.1: Hệ thống User Stories và Tiêu chí chấp nhận (Acceptance Criteria)
+493: 
+494: 3.2 Yêu cầu chức năng (Functional Requirements)
+495: Hệ thống JobMatch AI được tổ chức và phân rã thành 8 phân hệ chức năng chính bám sát kiến trúc kỹ thuật của đồ án:
+496: 3.2.1 FR-M01: Quản trị Định danh & Xác thực (Auth & RBAC)
+497: - FR-01.1 (Đăng ký tài khoản phân vai): Cho phép người dùng đăng ký tài khoản với vai trò rõ ràng: ROLE_CANDIDATE hoặc ROLE_RECRUITER. Hệ thống xác thực tính hợp lệ của định dạng email và độ phức tạp mật khẩu.
+498: - FR-01.2 (Mã hóa mật khẩu an toàn): Áp dụng thuật toán băm mật khẩu một chiều Argon2id (hoặc BCrypt cấu hình vòng lặp cao), chống tấn công vét cạn và dò từ điển.
+499: - FR-01.3 (Quản lý phiên làm việc với JWT Rotation): Sinh cặp Access Token (thời hạn 15-30 phút) và Refresh Token (thời hạn 7 ngày). Hỗ trợ cơ chế thu hồi token khi đăng xuất.
+500: - FR-01.4 (Kiểm soát truy cập dựa trên vai trò - RBAC): Phân định ranh giới tài nguyên tuyệt đối giữa 3 vai trò: CANDIDATE chỉ truy cập hồ sơ cá nhân và luyện phỏng vấn; RECRUITER chỉ xem các đơn nộp vào công ty của mình; ADMIN quản trị toàn hệ thống, kiểm duyệt nội dung và giám sát hạ tầng.
+501: 3.2.2 FR-M02: Quản lý Hồ sơ Ứng viên & CV Đa phiên bản (Candidate & Multi-CV)
+502: - FR-02.1 (Tải lên CV PDF an toàn): Hỗ trợ upload file định dạng PDF, kích thước ≤ 10 MB. Kiểm tra Magic Bytes chống giả mạo định dạng. Tên file lưu trên ổ cứng được thay bằng UUIDv4 để triệt tiêu lỗ hổng Path Traversal.
+503: - FR-02.2 (Cơ chế chống trùng lặp 2 tầng - Two-Tier Deduplication): Tầng 1 (Binary Hash) tính SHA-256(file_bytes), tái sử dụng ngay kết quả trong < 2 ms nếu file đã tồn tại; Tầng 2 (Normalized Text Hash) tính SHA-256(normalized_text) để tái sử dụng vector có sẵn khi xuất lại file khác metadata, tiết kiệm 100% token LLM.
+504: - FR-02.3 (Bóc tách dữ liệu có cấu trúc qua AI): AI Service sử dụng pypdf đọc văn bản thô và đưa qua Gemini Structured Outputs để trích xuất thành JSON chuẩn: Kỹ năng (technical skills, soft skills), Kinh nghiệm làm việc (work experience), Học vấn (education), Chứng chỉ (certifications).
+505: - FR-02.4 (Vòng đời trạng thái CV - CvStatus): Quản lý trạng thái CV chính xác: UPLOADED → PARSING → PARSED (hoặc FAILED); cho phép đánh dấu CV hoạt động (ACTIVE) hoặc lưu trữ (ARCHIVED).
+506: - FR-02.5 (Bảo vệ hồ sơ chỉnh sửa thủ công): Tính năng Auto-fill từ CV vào bảng hồ sơ candidate_profiles chỉ được kích hoạt một lần duy nhất khi người dùng mới tạo tài khoản (Onboarding). Các lần tải CV sau chỉ tạo bản ghi cvs mới, không bao giờ ghi đè lên các chỉnh sửa thủ công của ứng viên.
+507: 3.2.3 FR-M03: Quản lý Tuyển dụng & Vòng đời JD (Recruitment & Job Lifecycle)
+508: - FR-03.1 (Hồ sơ công ty): Quản lý thông tin doanh nghiệp: Tên công ty, logo, địa chỉ, website, quy mô nhân sự và mô tả văn hóa làm việc.
+509: - FR-03.2 (Soạn thảo và đăng tin tuyển dụng): Nhập thông tin việc làm gồm: Tiêu đề, vị trí, cấp bậc (JobLevel: INTERN, FRESHER, JUNIOR, MIDDLE, SENIOR, LEAD), loại hình làm việc (JobType: FULL_TIME, PART_TIME, CONTRACT, REMOTE, HYBRID), dải lương và yêu cầu công việc.
+510: - FR-03.3 (Bóc tách tiêu chí JD tự động): AI Service tự động phân loại yêu cầu công việc thành 2 nhóm: Kỹ năng bắt buộc (Must-have) và Kỹ năng ưu tiên (Nice-to-have) phục vụ tính điểm tương thích.
+511: - FR-03.4 (Máy trạng thái tin tuyển dụng - JobStatus): Hỗ trợ chuyển tiếp trạng thái theo chuẩn: DRAFT (Biên tập) → PUBLISHED (Mở nhận hồ sơ) → CLOSED (Tạm dừng) → ARCHIVED (Lưu trữ lịch sử).
+512: - FR-03.5 (Quản lý phiên bản JD - Job Versioning): Khi Nhà tuyển dụng thay đổi các yêu cầu cốt lõi của công việc đã công bố, hệ thống tự động tăng jobs.version để đảm bảo tính nhất quán của dữ liệu đánh giá lịch sử.
+513: 3.2.4 FR-M04: So khớp Thông minh Đa tầng (Two-Tier Hybrid Matching Engine)
+514: - FR-04.1 (Tầng 1 - Fast Match bằng Vector Cosine Similarity): Hệ thống vector hóa 6 phân đoạn độc lập của CV và JD bằng mô hình text-embedding-004 (không gian 768 chiều). Sử dụng chỉ mục HNSW trên PostgreSQL pgvector để tính toán độ tương đồng Cosine theo trọng số: Skills (50%) + Exp (35%) + Edu (15%). Trả về kết quả trong thời gian mili-giây, phục vụ lọc và xếp hạng ứng viên tức thì.
+515: - FR-04.2 (Tầng 2 - Deep Match B2C: Career Coach cho Ứng viên): Áp dụng kỹ thuật Fast Hint Token Pruning (chỉ đưa phần lệch kỹ năng vào prompt, cắt giảm ~70% token). AI đóng vai trò chuyên gia tư vấn nghề nghiệp: Giải thích nguyên nhân điểm số, chỉ rõ các kỹ năng còn thiếu (Skill Gap) và hướng dẫn cải thiện CV. Dữ liệu lưu độc lập tại bảng candidate_job_insights.
+Start at 516: - FR-04.3 (Tầng 2 - Deep Match B2B: Bar Raiser Vetting cho Doanh nghiệp): AI đóng vai trò chuyên gia thẩm định kỹ thuật: Phát hiện cờ đỏ (Red Flags), đánh giá mức độ tương xứng số năm kinh nghiệm, tự động sinh bộ câu hỏi phỏng vấn chuyên sâu cho hội đồng tuyển dụng. Dữ liệu lưu độc lập tại bảng recruiter_application_screenings.
+517: - Cam kết Zero Data Leakage: Ứng viên không thể xem dữ liệu thẩm định và bộ câu hỏi phỏng vấn của Nhà tuyển dụng; Nhà tuyển dụng không xem các ghi chú cải thiện riêng tư của ứng viên.
+518: 3.2.5 FR-M05: Gợi ý Việc làm Cá nhân hóa (Hybrid Recommendation System)
+519: - FR-05.1 (Gợi ý việc làm thời gian thực): Sử dụng vector đại diện năng lực cá nhân candidate_profile_embeddings để quét tìm và gợi ý Top-K công việc có độ tương đồng cao nhất đang mở tuyển (PUBLISHED).
+520: - FR-05.2 (Bộ lọc cứng kết hợp): Lọc theo các tiêu chí thực tế: Địa điểm làm việc, hình thức làm việc (Remote/Hybrid), dải lương mong muốn.
+521: - FR-05.3 (Cập nhật định kỳ Batch Recommender): Tiến trình Cron định kỳ tính toán trước ma trận gợi ý việc làm cho các người dùng thường xuyên hoạt động, lưu vào bảng đệm để thời gian tải trang gợi ý < 300 ms.
+522: 3.2.6 FR-M06: Quản lý Đơn ứng tuyển & Khóa trạng thái (Application Lifecycle & Status-Based Locking)
+523: - FR-06.1 (Nộp đơn ứng tuyển): Cho phép ứng viên chọn 1 bản CV cụ thể từ danh sách CV của mình để nộp vào công việc đang mở tuyển. Khi nộp, hệ thống chụp nhanh (Snapshot) điểm Fast Match lưu vào bảng application_matches.
+524: - FR-06.2 (Máy trạng thái đơn ứng tuyển - ApplicationStatus): Hỗ trợ luồng chuyển đổi trạng thái nghiêm ngặt bám sát logic ApplicationService.java: APPLIED → SCREENING → SHORTLISTED → INTERVIEW → ACCEPTED / REJECTED.
+525: - FR-06.3 (Cơ chế Khóa trạng thái - Status-Based Locking): Khi đơn ở trạng thái APPLIED, ứng viên được phép đổi file CV đã nộp. Ngay khi Nhà tuyển dụng chuyển trạng thái sang bất kỳ trạng thái nào khác APPLIED (như SCREENING, SHORTLISTED), thuộc tính is_locked lập tức chuyển thành true. Mọi yêu cầu thay đổi file CV sau khi đã bị khóa sẽ bị hệ thống chặn lại và ném ngoại lệ ApplicationLockedException (HTTP 409 Conflict).
+526: 3.2.7 FR-M07: Giả lập Phỏng vấn Tương tác Thích ứng (Adaptive AI Mock Interview)
+527: - FR-07.1 (Khởi tạo phiên phỏng vấn thông minh): Thiết lập phiên phỏng vấn tương tác dựa trên: CV ứng viên đã chọn + JD công việc mục tiêu + Danh sách lỗ hổng kỹ năng (Skill Gap) đã phát hiện từ bước so khớp.
+528: - FR-07.2 (Dẫn dắt câu hỏi thích ứng - Adaptive Questioning): AI sinh câu hỏi đầu tiên theo ngữ cảnh. Dựa trên câu trả lời của ứng viên: Nếu trả lời sơ sài → AI hỏi đào sâu (Drill-down); nếu trả lời tốt → AI nâng cao độ khó hoặc chuyển sang khía cạnh kỹ năng khác.
+529: - FR-07.3 (Phản hồi đánh giá theo lượt - Per-turn Feedback): Sau mỗi lượt trả lời, hệ thống chấm điểm nhanh và đưa ra nhận xét: Điểm đạt, điểm thiếu sót, gợi ý cách trả lời chuẩn theo mô hình STAR.
+530: - FR-07.4 (Báo cáo tổng kết phiên phỏng vấn): Khi kết thúc phiên (5-7 câu), AI tổng hợp toàn bộ lịch sử trao đổi, xuất báo cáo điểm số tổng quan (0-100), đánh giá năng lực tư duy, giao tiếp và đề xuất lộ trình ôn tập.
+531: 3.2.8 FR-M08: Quản trị Hệ thống & Sự kiện Bất đồng bộ (Admin & Event-driven Bus)
+532: - FR-08.1 (Giao tiếp bất đồng bộ qua Apache Kafka): Tách rời các tác vụ nặng khỏi luồng xử lý web chính bằng các sự kiện: CV_UPLOADED, JOB_PUBLISHED, APPLICATION_CREATED, APPLICATION_STATUS_CHANGED, APPLICATION_CV_UPDATED. Đảm bảo hệ thống phản hồi tức thì cho người dùng.
+Start at 533: - FR-08.2 (Bảng điều khiển quản trị Admin): Cung cấp giao diện quản lý người dùng, duyệt/hạ tin tuyển dụng, xem nhật ký kiểm toán hệ thống.
+534: - FR-08.3 (Quản trị hạn mức API & Chi phí AI): Kiểm soát số lượt gọi Deep Match và Mock Interview của từng tài khoản, ngăn chặn lạm dụng và bảo vệ ngân sách API Gemini.
+535: 3.3 Yêu cầu phi chức năng (Non-Functional Requirements)
+536: Bảng phân tích chi tiết các yêu cầu phi chức năng cùng chỉ số định lượng cụ thể của hệ thống:
+537: Bảng 3.2: Danh mục chỉ tiêu định lượng Yêu cầu phi chức năng (Non-Functional Requirements)
+538: 
+539: 3.4 Sơ đồ Use Case và các sơ đồ UML (Use Case & UML Diagrams)
+540: 3.4.1 Sơ đồ Use Case tổng thể toàn hệ thống
+541: [CHÈN HÌNH 3.2 TẠI ĐÂY]
+Hình 3.2: Sơ đồ Use Case tổng thể toàn hệ thống JobMatch AI
+542: Mô tả sơ đồ: Sơ đồ Hình 3.2 thể hiện tổng quan tương tác giữa 3 tác nhân người dùng (Ứng viên, Nhà tuyển dụng, Quản trị viên) và tác nhân hệ thống tự động (Dịch vụ AI). Các quan hệ <<include>> biểu thị các tác vụ phân tích AI tự động được kích hoạt khi người dùng tải CV, đăng tin hoặc luyện phỏng vấn.
+543: 3.4.2 Bảng đặc tả chi tiết các Use Case cốt lõi
+544: Bảng 3.3: Đặc tả Use Case UC-C02: Tải lên và Quản lý CV Đa phiên bản
+545: 
+546: Bảng 3.4: Đặc tả Use Case UC-C06: Ứng tuyển việc làm và Khóa trạng thái hồ sơ
+547: 
+548: Bảng 3.5: Đặc tả Use Case UC-R05: Thẩm định chuyên sâu hồ sơ ứng viên (Bar Raiser Vetting)
+549: 
+Start at 550: 3.4.3 Sơ đồ Hoạt động (Activity Diagrams) mô tả luồng nghiệp vụ cốt lõi
+551: A. Luồng xử lý So khớp Đa tầng (Two-Tier Matching Pipeline):
+552: [CHÈN HÌNH 3.3 TẠI ĐÂY]
+Hình 3.3: Sơ đồ Hoạt động luồng xử lý So khớp Đa tầng (Two-Tier Matching Pipeline)
+553: Mô tả sơ đồ: Sơ đồ Hình 3.3 thể hiện quy trình so khớp 2 tầng: Tầng 1 thực hiện kiểm tra trùng lặp (Deduplication) để tái sử dụng vector trong vòng dưới 2ms, tính điểm Cosine Similarity trên pgvector. Tầng 2 áp dụng kỹ thuật Fast Hint Token Pruning để cắt giảm 70% token đầu vào và phân tách độc lập thành hai luồng dữ liệu riêng biệt: B2C Career Coach cho Ứng viên và B2B Bar Raiser Vetting cho Nhà tuyển dụng, đảm bảo tính bảo mật Zero Data Leakage.
+554: B. Luồng Quản lý Đơn ứng tuyển và Khóa trạng thái (Status-Based Locking):
+555: [CHÈN HÌNH 3.4 TẠI ĐÂY]
+Hình 3.4: Sơ đồ Hoạt động luồng Quản lý Đơn ứng tuyển và Khóa trạng thái (Status-Based Locking)
+556: Mô tả sơ đồ: Sơ đồ Hình 3.4 mô tả quá trình nộp đơn và cơ chế khóa bất biến. Khi đơn ở trạng thái ban đầu (APPLIED), ứng viên vẫn có quyền cập nhật file CV. Tuy nhiên, ngay khi Nhà tuyển dụng chuyển trạng thái sang SCREENING hoặc SHORTLISTED, hệ thống tự động kích hoạt cờ khóa is_locked = true và ném ngoại lệ ApplicationLockedException (HTTP 409 Conflict) nếu có bất kỳ nỗ lực thay đổi CV nào sau đó.
+End at 557: 3.4.4 Sơ đồ Máy trạng thái (State Machine Diagrams)

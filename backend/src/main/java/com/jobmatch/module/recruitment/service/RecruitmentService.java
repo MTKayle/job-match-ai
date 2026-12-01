@@ -1,11 +1,15 @@
 package com.jobmatch.module.recruitment.service;
 
-import com.jobmatch.core.client.AiServiceClient;
+import com.jobmatch.core.event.EventPublisher;
+import com.jobmatch.core.event.JobPublishedEvent;
+import com.jobmatch.core.event.JobUpdatedEvent;
+import com.jobmatch.core.exception.BadRequestException;
 import com.jobmatch.core.exception.ConflictException;
 import com.jobmatch.core.exception.ForbiddenException;
 import com.jobmatch.core.exception.ResourceNotFoundException;
 import com.jobmatch.module.auth.entity.User;
 import com.jobmatch.module.auth.repository.UserRepository;
+import com.jobmatch.module.billing.service.EntitlementService;
 import com.jobmatch.module.recruitment.dto.CompanyRequest;
 import com.jobmatch.module.recruitment.dto.CompanyResponse;
 import com.jobmatch.module.recruitment.dto.JobRequest;
@@ -16,6 +20,7 @@ import com.jobmatch.module.recruitment.dto.RecruiterProfileRequest;
 import com.jobmatch.module.recruitment.dto.RecruiterProfileResponse;
 import com.jobmatch.module.recruitment.entity.Company;
 import com.jobmatch.module.recruitment.entity.Job;
+import com.jobmatch.module.recruitment.entity.JobLevel;
 import com.jobmatch.module.recruitment.entity.JobRequirement;
 import com.jobmatch.module.recruitment.entity.JobStatus;
 import com.jobmatch.module.recruitment.entity.RecruiterProfile;
@@ -46,7 +51,9 @@ public class RecruitmentService {
     private final JobRequirementRepository jobRequirementRepository;
     private final SkillRepository skillRepository;
     private final UserRepository userRepository;
-    private final AiServiceClient aiServiceClient;
+    private final EventPublisher eventPublisher;
+    private final com.jobmatch.module.application.repository.ApplicationRepository applicationRepository;
+    private final EntitlementService entitlementService;
 
     // ==========================================
     // COMPANY
@@ -81,6 +88,40 @@ public class RecruitmentService {
     public CompanyResponse getCompany(UUID companyId) {
         Company company = companyRepository.findById(companyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Company", "id", companyId));
+        return CompanyResponse.fromEntity(company);
+    }
+
+    @Transactional
+    public CompanyResponse updateCompany(UUID userId, UUID companyId, CompanyRequest request) {
+        Company company = companyRepository.findById(companyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Company", "id", companyId));
+
+        RecruiterProfile profile = recruiterProfileRepository.findByUserId(userId)
+                .orElseThrow(() -> new ForbiddenException(
+                        "Recruiter profile is required to update company details",
+                        "FORBIDDEN_COMPANY_UPDATE"
+                ));
+
+        if (profile.getCompany() == null || !profile.getCompany().getId().equals(companyId)) {
+            throw new ForbiddenException(
+                    "You can only update your linked company",
+                    "FORBIDDEN_COMPANY_UPDATE"
+            );
+        }
+
+        String trimmedName = request.getName().trim();
+        if (companyRepository.existsByNameIgnoreCaseAndIdNot(trimmedName, companyId)) {
+            throw new ConflictException(
+                    "Company with name '" + trimmedName + "' already exists",
+                    "COMPANY_NAME_TAKEN"
+            );
+        }
+
+        company.setName(trimmedName);
+        company.setWebsite(request.getWebsite() != null && !request.getWebsite().isBlank() ? request.getWebsite().trim() : null);
+        company.setDescription(request.getDescription() != null && !request.getDescription().isBlank() ? request.getDescription().trim() : null);
+        company = companyRepository.save(company);
+        log.info("Updated company {} by recruiter {}", company.getId(), userId);
         return CompanyResponse.fromEntity(company);
     }
 
@@ -131,6 +172,14 @@ public class RecruitmentService {
         User creator = recruiter.getUser();
         Company company = recruiter.getCompany();
 
+        validateExperienceRange(request.getExperienceMin(), request.getExperienceMax());
+        Integer expMin = request.getExperienceMin();
+        Integer expMax = request.getExperienceMax();
+
+        JobLevel resolvedLevel = request.getJobLevel() != null
+                ? request.getJobLevel()
+                : resolveJobLevel(expMin, expMax, request.getTitle(), null);
+
         Job job = Job.builder()
                 .company(company)
                 .createdBy(creator)
@@ -138,7 +187,9 @@ public class RecruitmentService {
                 .description(request.getDescription())
                 .location(request.getLocation())
                 .jobType(request.getJobType())
-                .jobLevel(request.getJobLevel())
+                .jobLevel(resolvedLevel)
+                .experienceMin(expMin)
+                .experienceMax(expMax)
                 .salaryMin(request.getSalaryMin())
                 .salaryMax(request.getSalaryMax())
                 .salaryCurrency(request.getSalaryCurrency())
@@ -164,7 +215,9 @@ public class RecruitmentService {
         if (job.getJobStatus() != JobStatus.PUBLISHED || !job.getIsActive()) {
             throw new ResourceNotFoundException("Job", "id", jobId);
         }
-        return JobResponse.fromEntity(job);
+        JobResponse resp = JobResponse.fromEntity(job);
+        resp.setApplicantCount(applicationRepository.countByJobId(job.getId()));
+        return resp;
     }
 
     @Transactional(readOnly = true)
@@ -172,7 +225,11 @@ public class RecruitmentService {
         RecruiterProfile recruiter = getRecruiterProfileByUserId(userId);
         return jobRepository.findByCompanyIdOrderByCreatedAtDesc(recruiter.getCompany().getId())
                 .stream()
-                .map(JobResponse::fromEntity)
+                .map(job -> {
+                    JobResponse resp = JobResponse.fromEntity(job);
+                    resp.setApplicantCount(applicationRepository.countByJobId(job.getId()));
+                    return resp;
+                })
                 .toList();
     }
 
@@ -191,19 +248,38 @@ public class RecruitmentService {
         job.setDescription(request.getDescription());
         job.setLocation(request.getLocation());
         job.setJobType(request.getJobType());
-        job.setJobLevel(request.getJobLevel());
+        if (request.getExperienceMin() != null) {
+            validateExperienceRange(request.getExperienceMin(), request.getExperienceMax());
+            Integer expMin = request.getExperienceMin();
+            Integer expMax = request.getExperienceMax();
+            job.setExperienceMin(expMin);
+            job.setExperienceMax(expMax);
+            if (request.getJobLevel() == null) {
+                job.setJobLevel(resolveJobLevel(expMin, expMax, request.getTitle(), job.getJobLevel()));
+            }
+        }
+        if (request.getJobLevel() != null) {
+            job.setJobLevel(request.getJobLevel());
+        }
         job.setSalaryMin(request.getSalaryMin());
         job.setSalaryMax(request.getSalaryMax());
         job.setSalaryCurrency(request.getSalaryCurrency());
         job.setClosesOn(request.getClosesOn());
+        job.setVersion((job.getVersion() != null ? job.getVersion() : 1) + 1);
 
         job = jobRepository.save(job);
+
+        // J5-3: Publish JobUpdatedEvent if job is already PUBLISHED (AI needs to re-embed)
+        if (job.getJobStatus() == JobStatus.PUBLISHED) {
+            publishJobUpdatedEvent(job);
+        }
+
         return JobResponse.fromEntity(job);
     }
 
     /**
      * Publish a job: DRAFT → PUBLISHED.
-     * Triggers AI JD processing after transition.
+     * Triggers AI JD processing after transition via Kafka event.
      */
     @Transactional
     public JobResponse publishJob(UUID userId, UUID jobId) {
@@ -216,13 +292,40 @@ public class RecruitmentService {
             );
         }
 
+        // Billing gatekeeper: kiểm tra giới hạn số tin đăng ACTIVE của công ty
+        long activeJobsCount = jobRepository.countByCompanyIdAndJobStatus(job.getCompany().getId(), JobStatus.PUBLISHED);
+        entitlementService.checkCountQuota(userId, EntitlementService.FEATURE_ACTIVE_JOBS, activeJobsCount, "RECRUITER_STARTER");
+
+        if (job.getExperienceMin() == null) {
+            throw new BadRequestException("Job must specify required experience before publishing", "MISSING_EXPERIENCE_RANGE");
+        }
+        validateExperienceRange(job.getExperienceMin(), job.getExperienceMax());
+        if (job.getJobLevel() == null) {
+            job.setJobLevel(resolveJobLevel(job.getExperienceMin(), job.getExperienceMax(), job.getTitle(), null));
+        }
+
         job.setJobStatus(JobStatus.PUBLISHED);
         job.setAiProcessingStatus("PENDING");
         job = jobRepository.save(job);
         log.info("Published job: {}", jobId);
 
-        // Async trigger — non-blocking
-        aiServiceClient.triggerJdProcessing(jobId);
+        // J5-3: Publish JobPublishedEvent — replaces direct aiServiceClient.processJd call
+        List<String> requiredSkillNames = jobRequirementRepository
+                .findByJobIdOrderByCategoryAscNameAsc(job.getId())
+                .stream()
+                .map(r -> r.getName())
+                .toList();
+
+        JobPublishedEvent event = JobPublishedEvent.builder()
+                .jobId(job.getId())
+                .companyId(job.getCompany().getId())
+                .title(job.getTitle())
+                .description(job.getDescription())
+                .requiredSkills(requiredSkillNames)
+                .minExperienceYears(job.getExperienceMin())
+                .location(job.getLocation())
+                .build();
+        eventPublisher.publishJobPublished(event);
 
         return JobResponse.fromEntity(job);
     }
@@ -242,6 +345,7 @@ public class RecruitmentService {
         }
 
         job.setJobStatus(JobStatus.CLOSED);
+        job.setIsActive(false);
         job = jobRepository.save(job);
         log.info("Closed job: {}", jobId);
         return JobResponse.fromEntity(job);
@@ -284,12 +388,13 @@ public class RecruitmentService {
                 .build();
 
         req = jobRequirementRepository.save(req);
+        bumpVersionAndPublishIfPublished(job);
         return JobRequirementResponse.fromEntity(req);
     }
 
     @Transactional
     public JobRequirementResponse updateRequirement(UUID userId, UUID jobId, UUID reqId, JobRequirementRequest request) {
-        getOwnedJob(userId, jobId); // ownership check
+        Job job = getOwnedJob(userId, jobId); // ownership check
 
         JobRequirement req = jobRequirementRepository.findByIdAndJobId(reqId, jobId)
                 .orElseThrow(() -> new ResourceNotFoundException("JobRequirement", "id", reqId));
@@ -310,22 +415,50 @@ public class RecruitmentService {
         }
 
         req = jobRequirementRepository.save(req);
+        bumpVersionAndPublishIfPublished(job);
         return JobRequirementResponse.fromEntity(req);
     }
 
     @Transactional
     public void deleteRequirement(UUID userId, UUID jobId, UUID reqId) {
-        getOwnedJob(userId, jobId); // ownership check
+        Job job = getOwnedJob(userId, jobId); // ownership check
 
         JobRequirement req = jobRequirementRepository.findByIdAndJobId(reqId, jobId)
                 .orElseThrow(() -> new ResourceNotFoundException("JobRequirement", "id", reqId));
 
         jobRequirementRepository.delete(req);
+        bumpVersionAndPublishIfPublished(job);
     }
 
     // ==========================================
     // HELPERS
     // ==========================================
+
+    private void bumpVersionAndPublishIfPublished(Job job) {
+        if (job.getJobStatus() == JobStatus.PUBLISHED) {
+            job.setVersion((job.getVersion() != null ? job.getVersion() : 1) + 1);
+            job = jobRepository.save(job);
+            publishJobUpdatedEvent(job);
+        }
+    }
+
+    private void publishJobUpdatedEvent(Job job) {
+        List<String> requiredSkillNames = jobRequirementRepository
+                .findByJobIdOrderByCategoryAscNameAsc(job.getId())
+                .stream()
+                .map(JobRequirement::getName)
+                .toList();
+
+        JobUpdatedEvent event = JobUpdatedEvent.builder()
+                .jobId(job.getId())
+                .title(job.getTitle())
+                .description(job.getDescription())
+                .requiredSkills(requiredSkillNames)
+                .minExperienceYears(job.getExperienceMin())
+                .location(job.getLocation())
+                .build();
+        eventPublisher.publishJobUpdated(event);
+    }
 
     private RecruiterProfile getRecruiterProfileByUserId(UUID userId) {
         RecruiterProfile recruiter = recruiterProfileRepository.findByUserId(userId)
@@ -348,5 +481,83 @@ public class RecruitmentService {
 
         return jobRepository.findByIdAndCompanyId(jobId, companyId)
                 .orElseThrow(() -> new ForbiddenException("You do not have permission to manage this job"));
+    }
+
+    public void validateExperienceRange(Integer min, Integer max) {
+        if (min == null) {
+            throw new BadRequestException("Minimum years of experience is required", "INVALID_EXPERIENCE_RANGE");
+        }
+        if (min < 0) {
+            throw new BadRequestException("Minimum years of experience must be non-negative", "INVALID_EXPERIENCE_RANGE");
+        }
+        if (max != null) {
+            if (max < min) {
+                throw new BadRequestException(
+                        "Maximum experience (" + max + ") cannot be less than minimum experience (" + min + ")",
+                        "INVALID_EXPERIENCE_RANGE"
+                );
+            }
+            if ((max - min) > 2) {
+                throw new BadRequestException(
+                        "Experience range cannot span more than 2 years (e.g., 1-3 years). Given: " + min + "-" + max + " years",
+                        "INVALID_EXPERIENCE_RANGE"
+                );
+            }
+        }
+    }
+
+    public static JobLevel resolveJobLevel(Integer minExp, Integer maxExp, String title, JobLevel existingLevel) {
+        if (minExp == null && maxExp == null) {
+            return existingLevel != null ? existingLevel : JobLevel.MID_LEVEL;
+        }
+        int min = minExp != null ? minExp : 0;
+        int max = maxExp != null ? maxExp : min;
+        String t = title != null ? title.toLowerCase() : "";
+
+        // Check title for explicit level keywords
+        JobLevel titleLevel = null;
+        if (t.contains("intern") || t.contains("thực tập")) {
+            titleLevel = JobLevel.INTERN;
+        } else if (t.contains("fresher")) {
+            titleLevel = JobLevel.FRESHER;
+        } else if (t.contains("junior")) {
+            titleLevel = JobLevel.JUNIOR;
+        } else if (t.contains("senior")) {
+            titleLevel = JobLevel.SENIOR;
+        } else if (t.contains("lead") || t.contains("trưởng nhóm") || t.contains("principal")) {
+            titleLevel = JobLevel.LEAD;
+        } else if (t.contains("manager") || t.contains("quản lý")) {
+            titleLevel = JobLevel.MANAGER;
+        } else if (t.contains("mid") || t.contains("middle")) {
+            titleLevel = JobLevel.MID_LEVEL;
+        }
+
+        // If title explicitly has a level keyword and it's plausible with experience
+        if (titleLevel != null) {
+            if (!(min >= 4 && (titleLevel == JobLevel.INTERN || titleLevel == JobLevel.FRESHER))
+                    && !(max <= 1 && (titleLevel == JobLevel.SENIOR || titleLevel == JobLevel.LEAD || titleLevel == JobLevel.MANAGER))) {
+                return titleLevel;
+            }
+        }
+
+        // Map primarily from years of experience
+        if (min == 0 && max == 0) {
+            return titleLevel != null ? titleLevel : JobLevel.FRESHER;
+        }
+        if (max <= 1) {
+            return min == 0 ? JobLevel.FRESHER : JobLevel.JUNIOR;
+        }
+        double avg = (min + max) / 2.0;
+        if (avg < 1.0) {
+            return JobLevel.FRESHER;
+        } else if (avg < 2.0) {
+            return JobLevel.JUNIOR;
+        } else if (avg < 4.5) {
+            return JobLevel.MID_LEVEL;
+        } else if (avg < 6.5) {
+            return JobLevel.SENIOR;
+        } else {
+            return JobLevel.LEAD;
+        }
     }
 }

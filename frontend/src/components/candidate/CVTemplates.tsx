@@ -85,7 +85,7 @@ export function CVRenderView({ data, accentColor = "#009951", templateId, isCard
 }
 
 // -------------------------------------------------------------
-// 1. MẪU IT & TECH MODERN (2 Cột Hiện Đại - Chuẩn TopCV Tech)
+// 1. MẪU IT & TECH MODERN (2 Cột Hiện Đại - Chuẩn JobMatch Tech)
 // -------------------------------------------------------------
 function ITModernTemplate({
   data,
@@ -114,6 +114,7 @@ function ITModernTemplate({
             <img
               src={data.avatar}
               alt={data.fullName}
+              crossOrigin="anonymous"
               className={`${isCardPreview ? "w-12 h-12" : "w-20 h-20"} rounded-full object-cover border-2 border-white/80 shadow-md shrink-0`}
             />
           ) : (
@@ -124,9 +125,9 @@ function ITModernTemplate({
             </div>
           )}
           <div>
-            <h1 className={`${isCardPreview ? "text-base font-black" : "text-2xl sm:text-3xl font-black"} tracking-tight`}>
+            <h2 className={`${isCardPreview ? "text-base font-black" : "text-2xl sm:text-3xl font-black"} tracking-tight`}>
               {data.fullName}
-            </h1>
+            </h2>
             <p className={`${isCardPreview ? "text-[11px]" : "text-sm"} font-semibold text-white/90 mt-0.5`}>
               {data.title}
             </p>
@@ -334,9 +335,9 @@ function ExecutiveTemplate({
     >
       {/* Classic Centered Header */}
       <div className={`text-center ${isCardPreview ? "pb-3" : "pb-5"} border-b-2`} style={{ borderColor: accentColor }}>
-        <h1 className={`${isCardPreview ? "text-lg" : "text-3xl"} font-black tracking-tight text-slate-950 uppercase`}>
+        <h2 className={`${isCardPreview ? "text-lg" : "text-3xl"} font-black tracking-tight text-slate-950 uppercase`}>
           {data.fullName}
-        </h1>
+        </h2>
         <p
           className={`${isCardPreview ? "text-[11px]" : "text-sm"} font-semibold tracking-wide uppercase mt-0.5`}
           style={{ color: accentColor }}
@@ -476,6 +477,7 @@ function CreativeTemplate({
               <img
                 src={data.avatar}
                 alt={data.fullName}
+                crossOrigin="anonymous"
                 className={`${
                   isCardPreview ? "w-12 h-12 rounded-xl" : "w-18 h-18 rounded-2xl"
                 } object-cover border-2 shadow-xs shrink-0`}
@@ -489,9 +491,9 @@ function CreativeTemplate({
               >
                 Portfolio CV
               </span>
-              <h1 className={`${isCardPreview ? "text-base" : "text-3xl"} font-black tracking-tight text-slate-900`}>
+              <h2 className={`${isCardPreview ? "text-base" : "text-3xl"} font-black tracking-tight text-slate-900`}>
                 {data.fullName}
-              </h1>
+              </h2>
               <p className={`${isCardPreview ? "text-[11px]" : "text-sm"} font-bold text-slate-600 mt-0.5`}>
                 {data.title}
               </p>
@@ -621,9 +623,9 @@ function HarvardATSTemplate({
         className={`w-full text-center ${isCardPreview ? "pb-2 mb-2" : "pb-4 mb-4"} border-b-2`}
         style={{ borderColor: accentColor }}
       >
-        <h1 className={`${isCardPreview ? "text-base font-bold" : "text-3xl font-extrabold"} tracking-tight uppercase text-slate-950`}>
+        <h2 className={`${isCardPreview ? "text-base font-bold" : "text-3xl font-extrabold"} tracking-tight uppercase text-slate-950`}>
           {data.fullName}
-        </h1>
+        </h2>
         <p className={`${isCardPreview ? "text-[9px]" : "text-xs sm:text-[13px]"} mt-1 text-slate-600 font-medium`}>
           {[data.location, data.phone, data.email, data.website].filter(Boolean).join("  |  ")}
         </p>
@@ -804,7 +806,7 @@ function HarvardATSTemplate({
 // -------------------------------------------------------------
 function SimpleDungTemplate({
   data,
-  accentColor = "#00b14f",
+  accentColor = "#18181b",
   isCardPreview,
 }: {
   data: CV["extractedData"];
@@ -830,20 +832,21 @@ function SimpleDungTemplate({
       >
         <img
           src={avatarUrl}
-          alt={data.fullName || "Lê Quang Dũng"}
+          alt={data.fullName || "Nguyễn Hoàng Nam"}
+          crossOrigin="anonymous"
           className={`${
             isCardPreview ? "w-16 h-20" : "w-28 h-36"
           } object-cover rounded-xl border-2 shadow-md shrink-0`}
           style={{ borderColor: accentColor }}
         />
         <div className="flex-1 min-w-0">
-          <h1
+          <h2
             className={`${
               isCardPreview ? "text-base font-black" : "text-3xl sm:text-4xl font-black"
             } text-slate-900 tracking-tight leading-tight`}
           >
-            {data.fullName || "Lê Quang Dũng"}
-          </h1>
+            {data.fullName || "Nguyễn Hoàng Nam"}
+          </h2>
           <p
             className={`${
               isCardPreview ? "text-[11px] font-bold mt-0.5 mb-2" : "text-sm sm:text-base font-bold mt-1 mb-3"
@@ -1109,19 +1112,20 @@ function SimpleTrangTemplate({
           <img
             src={avatarUrl}
             alt={data.fullName || "Nguyễn Minh Trang"}
+            crossOrigin="anonymous"
             className={`${
               isCardPreview ? "w-16 h-16 border-2" : "w-28 h-28 border-4"
             } rounded-full object-cover shadow-md shrink-0`}
             style={{ borderColor: accentColor }}
           />
         </div>
-        <h1
+        <h2
           className={`${
             isCardPreview ? "text-base font-black" : "text-3xl sm:text-4xl font-black"
           } text-slate-900 tracking-tight uppercase`}
         >
           {data.fullName || "Nguyễn Minh Trang"}
-        </h1>
+        </h2>
         <p
           className={`${
             isCardPreview ? "text-[11px] font-bold" : "text-sm sm:text-base font-bold"
@@ -1463,6 +1467,7 @@ function ProfessionalNhuTemplate({
           <img
             src={avatarUrl}
             alt={data.fullName || "Nguyễn Quỳnh Như"}
+            crossOrigin="anonymous"
             className={`${
               isCardPreview ? "w-16 h-20" : "w-28 h-36"
             } object-cover rounded-xl border-2 shadow-md`}
@@ -1503,13 +1508,13 @@ function ProfessionalNhuTemplate({
         {/* Right Column: Name, Title & Summary */}
         <div className={`col-span-8 pl-3 flex flex-col justify-between ${isCardPreview ? "space-y-2" : "space-y-4"}`}>
           <div>
-            <h1
+            <h2
               className={`${
                 isCardPreview ? "text-base font-black" : "text-3xl sm:text-4xl font-black"
               } text-slate-900 tracking-tight leading-tight`}
             >
               {data.fullName || "Nguyễn Quỳnh Như"}
-            </h1>
+            </h2>
             <p
               className={`${
                 isCardPreview ? "text-[10.5px] font-bold mt-0.5 mb-2" : "text-sm sm:text-base font-bold mt-1 mb-3"
@@ -1641,16 +1646,16 @@ function NovoresumeCompactTemplate({
   accentColor: string;
   isCardPreview?: boolean;
 }) {
-  const barColor = accentColor || "#00b14f";
+  const barColor = accentColor || "#18181b";
   return (
     <div className={`w-full bg-white font-sans ${isCardPreview ? "text-[10px]" : "text-xs"} text-slate-800`}>
       {/* Header with full width border */}
       <div className={`w-full border-b-2 pb-3 mb-3`} style={{ borderColor: barColor }}>
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h1 className={`font-extrabold uppercase tracking-tight text-slate-900 ${isCardPreview ? "text-base" : "text-2xl"}`}>
+            <h2 className={`font-extrabold uppercase tracking-tight text-slate-900 ${isCardPreview ? "text-base" : "text-2xl"}`}>
               {data.fullName}
-            </h1>
+            </h2>
             <p className={`font-semibold tracking-wide ${isCardPreview ? "text-[10px]" : "text-sm"}`} style={{ color: barColor }}>
               {data.title || "Chuyên gia / Kỹ sư"}
             </p>
@@ -1659,6 +1664,7 @@ function NovoresumeCompactTemplate({
             <img
               src={data.avatar}
               alt={data.fullName}
+              crossOrigin="anonymous"
               className={`rounded-lg object-cover border-2 shrink-0 ${isCardPreview ? "w-11 h-11" : "w-16 h-16"}`}
               style={{ borderColor: barColor }}
             />
@@ -1796,6 +1802,7 @@ function ZetyCascadeTemplate({
               <img
                 src={data.avatar}
                 alt={data.fullName}
+                crossOrigin="anonymous"
                 className={`rounded-full object-cover border-2 border-white/60 shadow-xs ${isCardPreview ? "w-12 h-12" : "w-20 h-20"}`}
               />
             </div>
@@ -1836,9 +1843,9 @@ function ZetyCascadeTemplate({
       {/* Right Content */}
       <div className="col-span-8 p-3 sm:p-4 space-y-3">
         <div className="border-b pb-2">
-          <h1 className={`font-black text-slate-900 uppercase tracking-tight ${isCardPreview ? "text-base" : "text-2xl"}`}>
+          <h2 className={`font-black text-slate-900 uppercase tracking-tight ${isCardPreview ? "text-base" : "text-2xl"}`}>
             {data.fullName}
-          </h1>
+          </h2>
           <p className={`font-bold uppercase tracking-wider ${isCardPreview ? "text-[9px]" : "text-xs"}`} style={{ color: barColor }}>
             {data.title || "Chuyên gia Quản lý & Phát triển"}
           </p>
@@ -1906,9 +1913,9 @@ function VietnamWorksSeniorTemplate({
             <span className="text-[8px] sm:text-[9.5px] uppercase font-bold tracking-widest text-emerald-400 bg-white/10 px-2 py-0.5 rounded-full inline-block mb-1">
               Senior Specialist Profile
             </span>
-            <h1 className={`font-extrabold uppercase tracking-tight text-white ${isCardPreview ? "text-base" : "text-2xl"}`}>
+            <h2 className={`font-extrabold uppercase tracking-tight text-white ${isCardPreview ? "text-base" : "text-2xl"}`}>
               {data.fullName}
-            </h1>
+            </h2>
             <p className={`font-medium text-slate-200 ${isCardPreview ? "text-[9.5px]" : "text-sm"}`}>
               {data.title || "Giám đốc / Trưởng phòng Cao cấp"}
             </p>
@@ -1917,6 +1924,7 @@ function VietnamWorksSeniorTemplate({
             <img
               src={data.avatar}
               alt={data.fullName}
+              crossOrigin="anonymous"
               className={`rounded-lg object-cover border-2 border-white/50 shrink-0 ${isCardPreview ? "w-11 h-11" : "w-16 h-16"}`}
             />
           )}
@@ -1988,12 +1996,13 @@ function CakeResumeProductTemplate({
           <img
             src={data.avatar}
             alt={data.fullName}
+            crossOrigin="anonymous"
             className={`rounded-full object-cover border-2 shrink-0 ${isCardPreview ? "w-11 h-11" : "w-16 h-16"}`}
             style={{ borderColor: barColor }}
           />
         )}
         <div className="flex-1 min-w-0">
-          <h1 className={`font-black text-slate-900 truncate ${isCardPreview ? "text-sm" : "text-xl"}`}>{data.fullName}</h1>
+          <h2 className={`font-black text-slate-900 truncate ${isCardPreview ? "text-sm" : "text-xl"}`}>{data.fullName}</h2>
           <p className={`font-semibold truncate ${isCardPreview ? "text-[9px]" : "text-xs"}`} style={{ color: barColor }}>
             {data.title || "Product Manager / Tech Lead"}
           </p>
@@ -2060,9 +2069,9 @@ function CanvaEditorialTemplate({
     <div className={`w-full bg-white font-serif ${isCardPreview ? "text-[10px]" : "text-xs"} text-slate-800`}>
       {/* Editorial Header */}
       <div className="text-center pb-3 border-b-2 border-slate-200 mb-3">
-        <h1 className={`font-bold tracking-wider text-slate-900 uppercase ${isCardPreview ? "text-lg" : "text-3xl"}`}>
+        <h2 className={`font-bold tracking-wider text-slate-900 uppercase ${isCardPreview ? "text-lg" : "text-3xl"}`}>
           {data.fullName}
-        </h1>
+        </h2>
         <p className={`font-sans tracking-widest uppercase mt-0.5 ${isCardPreview ? "text-[9px]" : "text-xs"}`} style={{ color: barColor }}>
           — {data.title || "Art Director / Creative Lead"} —
         </p>
@@ -2118,7 +2127,7 @@ function CanvaEditorialTemplate({
 }
 
 // -------------------------------------------------------------
-// 13. MẪU TOPCV NĂNG ĐỘNG (Dành Cho Gen Z, Sinh Viên & Fresher)
+// 13. MẪU NĂNG ĐỘNG (Dành Cho Gen Z, Sinh Viên & Fresher)
 // -------------------------------------------------------------
 function TopCVDynamicTemplate({
   data,
@@ -2138,13 +2147,14 @@ function TopCVDynamicTemplate({
           <img
             src={data.avatar}
             alt={data.fullName}
+            crossOrigin="anonymous"
             className={`rounded-full object-cover border-2 shrink-0 ${isCardPreview ? "w-12 h-12" : "w-16 h-16"}`}
             style={{ borderColor: barColor }}
           />
         )}
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
-            <h1 className={`font-black text-slate-900 truncate ${isCardPreview ? "text-sm" : "text-xl"}`}>{data.fullName}</h1>
+            <h2 className={`font-black text-slate-900 truncate ${isCardPreview ? "text-sm" : "text-xl"}`}>{data.fullName}</h2>
             <span className="px-2 py-0.5 rounded-full text-white font-bold text-[8px]" style={{ backgroundColor: barColor }}>
               Gen Z • Năng động
             </span>
@@ -2232,9 +2242,9 @@ function StanfordClassicTemplate({
     <div className={`w-full bg-white font-serif ${isCardPreview ? "text-[10px]" : "text-xs"} text-slate-900`}>
       {/* Centered Stanford Header */}
       <div className="text-center pb-2 border-b-2 mb-2" style={{ borderColor: barColor }}>
-        <h1 className={`font-bold uppercase tracking-wider text-slate-900 ${isCardPreview ? "text-base" : "text-2xl"}`}>
+        <h2 className={`font-bold uppercase tracking-wider text-slate-900 ${isCardPreview ? "text-base" : "text-2xl"}`}>
           {data.fullName}
-        </h1>
+        </h2>
         <p className={`font-sans tracking-wide uppercase font-semibold ${isCardPreview ? "text-[9px]" : "text-xs"}`} style={{ color: barColor }}>
           {data.title || "Senior Financial Analyst & Investment"}
         </p>
@@ -2304,9 +2314,9 @@ function EnhancvImpactTemplate({
       {/* Enhancv Impact Header */}
       <div className="flex justify-between items-center gap-3 pb-2 border-b-2" style={{ borderColor: barColor }}>
         <div>
-          <h1 className={`font-black text-slate-900 tracking-tight ${isCardPreview ? "text-base" : "text-2xl"}`}>
+          <h2 className={`font-black text-slate-900 tracking-tight ${isCardPreview ? "text-base" : "text-2xl"}`}>
             {data.fullName}
-          </h1>
+          </h2>
           <p className={`font-bold uppercase tracking-wide ${isCardPreview ? "text-[9px]" : "text-xs"}`} style={{ color: barColor }}>
             {data.title || "Human Resources Business Partner (HRBP)"}
           </p>

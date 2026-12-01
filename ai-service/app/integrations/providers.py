@@ -5,10 +5,36 @@ from collections.abc import Mapping
 
 
 class AIProvider(ABC):
-    """Contract for future AI integrations; no vendor is selected in v1."""
+    """Contract for AI integrations (Gemini, embeddings, structured parsing)."""
 
     @abstractmethod
     async def generate(self, prompt: str, *, metadata: Mapping[str, object] | None = None) -> str:
+        """Generate free-form text response from the model."""
+        raise NotImplementedError
+
+    async def generate_text(self, prompt: str, *, metadata: Mapping[str, object] | None = None) -> str:
+        """Convenience alias for generate() for text-generation callers."""
+        return await self.generate(prompt, metadata=metadata)
+
+    @abstractmethod
+    async def generate_structured(
+        self,
+        prompt: str,
+        schema: type,
+        *,
+        metadata: Mapping[str, object] | None = None,
+    ) -> object:
+        """Generate a structured response adhering to a given schema (e.g. Pydantic model)."""
+        raise NotImplementedError
+
+    @abstractmethod
+    async def generate_embedding(
+        self,
+        text: str,
+        *,
+        task_type: str | None = None,
+    ) -> list[float]:
+        """Generate a vector embedding (768 dimensions) for the given input text."""
         raise NotImplementedError
 
 

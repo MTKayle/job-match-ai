@@ -1,0 +1,152 @@
+name: Reusable Service Build & Isolated Deploy
+
+on:
+  workflow_call:
+    inputs:
+      service_name:
+        description: "Tên service trong docker-compose.prod.yml"
+        required: true
+        type: string
+      context_path:
+        description: "Đường dẫn build context của service"
+        required: true
+        type: string
+      push_image:
+        description: "Push image lên GHCR & deploy nếu VM đang chạy (chỉ true trên main)"
+        required: true
+        type: boolean
+    secrets:
+      AZURE_CREDENTIALS:
+        required: false
+      VM_HOST:
+        required: false
+      VM_USER:
+        required: false
+      VM_SSH_KEY:
+        required: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  docker-build-and-push:
+    name: Build Image (${{ inputs.service_name }})
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Chuẩn bị tên image GHCR viết thường
+        id: meta
+        run: |
+          REPO_LOWER="$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          SHORT_SHA="${GITHUB_SHA::7}"
+          IMAGE_NAME="ghcr.io/${REPO_LOWER}/${{ inputs.service_name }}"
+          echo "image_name=${IMAGE_NAME}" >> "$GITHUB_OUTPUT"
+          echo "sha_tag=sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        if: ${{ inputs.push_image }}
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build & Push Docker image (${{ inputs.service_name }})
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ inputs.context_path }}
+          push: ${{ inputs.push_image }}
+          tags: |
+            ${{ steps.meta.outputs.image_name }}:latest
+            ${{ steps.meta.outputs.image_name }}:${{ steps.meta.outputs.sha_tag }}
+          cache-from: type=gha,scope=${{ inputs.service_name }}
+          cache-to: type=gha,mode=max,scope=${{ inputs.service_name }}
+
+  deploy-to-azure-vm:
+    name: Isolated Deploy (${{ inputs.service_name }})
+    needs: docker-build-and-push
+    if: ${{ inputs.push_image }}
+    concurrency:
+      group: azure-vm-ssh-deploy
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout infra & deploy scripts
+        uses: actions/checkout@v4
+
+      - name: Kiểm tra cấu hình Azure & SSH Secrets
+        id: check_config
+        env:
+          AZURE_CREDS: ${{ secrets.AZURE_CREDENTIALS }}
+          SSH_HOST: ${{ secrets.VM_HOST }}
+          SSH_USER: ${{ secrets.VM_USER }}
+          SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+          RG_NAME: ${{ vars.AZURE_RESOURCE_GROUP }}
+          VM_NAME: ${{ vars.AZURE_VM_NAME }}
+        run: |
+          if [[ -z "$AZURE_CREDS" || -z "$SSH_HOST" || -z "$SSH_USER" || -z "$SSH_KEY" || -z "$RG_NAME" || -z "$VM_NAME" ]]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Chưa cấu hình đầy đủ Secrets/Vars của Azure VM. Đã bỏ qua bước deploy tự động (image mới vẫn đã lưu trên GHCR)."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Đăng nhập Azure
+        if: ${{ steps.check_config.outputs.configured == 'true' }}
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Kiểm tra trạng thái Azure VM
+        if: ${{ steps.check_config.outputs.configured == 'true' }}
+        id: vm_state
+        run: |
+          POWER_STATE=$(az vm get-instance-view \
+            --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
+            --name "${{ vars.AZURE_VM_NAME }}" \
+            --query "instanceView.statuses[?starts_with(code,'PowerState/')].code | [0]" \
+            -o tsv || echo "unknown")
+          echo "power_state=${POWER_STATE}" >> "$GITHUB_OUTPUT"
+          if [[ "$POWER_STATE" != "PowerState/running" ]]; then
+            echo "::notice::Azure VM đang tắt (${POWER_STATE}). Bỏ qua auto-deploy để tiết kiệm $100 Azure; image sha-${GITHUB_SHA::7} đã sẵn sàng trên GHCR."
+          fi
+
+      - name: Cấu hình SSH Key
+        if: ${{ steps.check_config.outputs.configured == 'true' && steps.vm_state.outputs.power_state == 'PowerState/running' }}
+        env:
+          VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+          VM_HOST: ${{ secrets.VM_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$VM_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -H "$VM_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+
+      - name: Đồng bộ cấu hình & deploy riêng ${{ inputs.service_name }} (--no-deps)
+        if: ${{ steps.check_config.outputs.configured == 'true' && steps.vm_state.outputs.power_state == 'PowerState/running' }}
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_USER: ${{ secrets.VM_USER }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+        run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
+          SSH_OPTS="-i ~/.ssh/id_deploy -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
+
+          scp $SSH_OPTS docker-compose.prod.yml "${VM_USER}@${VM_HOST}:/opt/jobmatch/docker-compose.prod.yml"
+          rsync -az --delete -e "ssh $SSH_OPTS" docker/caddy docker/nginx docker/postgres docker/scripts "${VM_USER}@${VM_HOST}:/opt/jobmatch/docker/"
+
+          ssh $SSH_OPTS "${VM_USER}@${VM_HOST}" "bash -s" <<EOF
+            set -euo pipefail
+            sed -i 's/\r$//' /opt/jobmatch/docker/scripts/*.sh /opt/jobmatch/docker/postgres/*.sh
+            chmod +x /opt/jobmatch/docker/scripts/*.sh /opt/jobmatch/docker/postgres/*.sh
+            echo "${GHCR_TOKEN}" | docker login ghcr.io -u "${GHCR_USER}" --password-stdin
+            /opt/jobmatch/docker/scripts/deploy-service.sh "${{ inputs.service_name }}" "sha-${SHORT_SHA}"
+          EOF

@@ -29,12 +29,15 @@ public class JobResponse {
     private JobStatus jobStatus;
     private JobType jobType;
     private JobLevel jobLevel;
+    private Integer experienceMin;
+    private Integer experienceMax;
     private Integer salaryMin;
     private Integer salaryMax;
     private String salaryCurrency;
     private Boolean isActive;
     private LocalDate closesOn;
     private String aiProcessingStatus;
+    private Long applicantCount;
     private Instant createdAt;
     private Instant updatedAt;
 
@@ -50,6 +53,8 @@ public class JobResponse {
                 .jobStatus(job.getJobStatus())
                 .jobType(job.getJobType())
                 .jobLevel(job.getJobLevel())
+                .experienceMin(job.getExperienceMin())
+                .experienceMax(job.getExperienceMax())
                 .salaryMin(job.getSalaryMin())
                 .salaryMax(job.getSalaryMax())
                 .salaryCurrency(job.getSalaryCurrency())

@@ -1,0 +1,37 @@
+428: style=normal text=
+   [RUN HAS DRAWING/IMAGE]
+429: style=normal text=
+   [RUN HAS DRAWING/IMAGE]
+430: style=normal text=
+   [RUN HAS DRAWING/IMAGE]
+431: style=Heading 1 text=CHƯƠNG 3: PHÂN TÍCH YÊU CẦU (REQUIREMENTS ANALYSIS)
+   [RUN HAS DRAWING/IMAGE]
+432: style=Heading 2 text=3.1 Yêu cầu từ người dùng (User Requirements)
+   [RUN HAS DRAWING/IMAGE]
+433: style=normal text=Hệ thống JobMatch AI phục vụ 3 nhóm tác nhân chính (Stakeholders). Mỗi nhóm tác nhân có vai trò và kỳ vọng nghiệp vụ riêng biệt:
+   [RUN HAS DRAWING/IMAGE]
+434: style=normal text=
+   [RUN HAS DRAWING/IMAGE]
+   [RUN HAS DRAWING/IMAGE]
+435: style=normal text=
+   [RUN HAS DRAWING/IMAGE]
+436: style=normal text=
+   [RUN HAS DRAWING/IMAGE]
+437: style=normal text=
+   [RUN HAS DRAWING/IMAGE]
+438: style=normal text=
+   [RUN HAS DRAWING/IMAGE]
+   [RUN HAS DRAWING/IMAGE]
+439: style=normal text=
+   [RUN HAS DRAWING/IMAGE]
+   [RUN HAS DRAWING/IMAGE]
+440: style=Heading 1 text=CHƯƠNG 4: THIẾT KẾ HỆ THỐNG (SYSTEM DESIGN)
+   [RUN HAS DRAWING/IMAGE]
+441: style=Heading 2 text=4.1 Kiến trúc hệ thống
+   [RUN HAS DRAWING/IMAGE]
+442: style=Heading 3 text=4.1.1 Kiến trúc tổng quan (High-Level Architecture) 
+   [RUN HAS DRAWING/IMAGE]
+443: style=normal text=Hệ thống JobMatch AI được thiết kế theo mô hình kiến trúc phân tán đa ngôn ngữ (Polyglot Event-Driven Architecture), tách bạch rõ ràng giữa tầng xử lý nghiệp vụ giao dịch lõi và tầng trí tuệ nhân tạo chuyên sâu. Kiến trúc tổng thể bao gồm các phân hệ chính sau: 
+   [RUN HAS DRAWING/IMAGE]
+444: style=normal text=Phân hệ trình diễn (Frontend Presentation Layer - Next.js 14):
+   [RUN HAS DRAWING/IMAGE]

@@ -213,7 +213,7 @@ JobMatchAI/
 
 ## PHASE 5 — Java Core: AIServiceClient (Java ↔ Python bridge)
 
-- [ ] **J5-1** `AIServiceClient.java` (Spring RestTemplate hoặc WebClient):
+- [x] **J5-1** `AIServiceClient.java` (Spring RestTemplate hoặc WebClient):
   - `processCv(UUID cvId, String objectKey, UUID candidateId)` — async (CompletableFuture)
   - `processJd(UUID jobId, String description)` — async
   - `computeMatch(UUID candidateId, UUID jobId) -> MatchResult`
