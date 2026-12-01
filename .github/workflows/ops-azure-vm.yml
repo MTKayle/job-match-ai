@@ -1,0 +1,200 @@
+name: Ops - Azure VM Control (Demo On-Demand)
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "Thao tác điều khiển Azure VM Demo"
+        required: true
+        default: "start-and-deploy"
+        type: choice
+        options:
+          - start-and-deploy
+          - deploy-only
+          - stop-deallocate
+          - status
+          - rollback
+      service:
+        description: "Chọn service áp dụng (mặc định all khi start-and-deploy; hoặc chọn riêng 1 service khi rollback/deploy-only)"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - backend
+          - ai-service
+          - interview-service
+          - notification-service
+          - infra
+      image_tag:
+        description: "Tag Docker image (để 'latest', hoặc nhập 'sha-xxxxxxx' khi rollback)"
+        required: true
+        default: "latest"
+        type: string
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: ops-azure-vm-control
+  cancel-in-progress: false
+
+jobs:
+  vm-operations:
+    name: Azure VM (${{ inputs.action }} - ${{ inputs.service }})
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout latest infra configs
+        uses: actions/checkout@v4
+
+      - name: Validate required secrets & variables
+        env:
+          AZURE_CREDS: ${{ secrets.AZURE_CREDENTIALS }}
+          SSH_HOST: ${{ secrets.VM_HOST }}
+          SSH_USER: ${{ secrets.VM_USER }}
+          SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+          RG_NAME: ${{ vars.AZURE_RESOURCE_GROUP }}
+          VM_NAME: ${{ vars.AZURE_VM_NAME }}
+        run: |
+          for v in AZURE_CREDS SSH_HOST SSH_USER SSH_KEY RG_NAME VM_NAME; do
+            if [[ -z "${!v}" ]]; then
+              echo "ERROR: Thiếu GitHub Secret/Variable cần thiết cho VM ops." >&2
+              exit 1
+            fi
+          done
+          if [[ "${{ inputs.action }}" == "rollback" && ( -z "${{ inputs.image_tag }}" || "${{ inputs.image_tag }}" == "latest" ) ]]; then
+            echo "ERROR: Khi rollback, hãy nhập chính xác tag cũ dạng 'sha-xxxxxxx'." >&2
+            exit 1
+          fi
+
+      - name: Log in to Azure
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Check current Azure VM state
+        id: state
+        run: |
+          POWER_STATE=$(az vm get-instance-view \
+            --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
+            --name "${{ vars.AZURE_VM_NAME }}" \
+            --query "instanceView.statuses[?starts_with(code,'PowerState/')].code | [0]" \
+            -o tsv || echo "unknown")
+          echo "power_state=${POWER_STATE}" >> "$GITHUB_OUTPUT"
+          echo "==> Trạng thái VM hiện tại: ${POWER_STATE}"
+
+      - name: Start Azure VM (if deallocated/stopped)
+        if: ${{ inputs.action == 'start-and-deploy' || inputs.action == 'rollback' }}
+        run: |
+          if [[ "${{ steps.state.outputs.power_state }}" != "PowerState/running" ]]; then
+            echo "==> Đang bật Azure VM (${{ vars.AZURE_VM_NAME }})..."
+            az vm start \
+              --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
+              --name "${{ vars.AZURE_VM_NAME }}"
+          else
+            echo "==> Azure VM đang chạy sẵn."
+          fi
+
+      - name: Enforce running state for deploy-only
+        if: ${{ inputs.action == 'deploy-only' && steps.state.outputs.power_state != 'PowerState/running' }}
+        run: |
+          echo "ERROR: VM đang ở trạng thái '${{ steps.state.outputs.power_state }}'. Hãy chạy action 'start-and-deploy' thay vì 'deploy-only'." >&2
+          exit 1
+
+      - name: Configure SSH & Wait for VM port 22
+        if: ${{ (inputs.action == 'start-and-deploy' || inputs.action == 'rollback' || inputs.action == 'deploy-only') || (steps.state.outputs.power_state == 'PowerState/running' && (inputs.action == 'status' || inputs.action == 'stop-deallocate')) }}
+        env:
+          VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_USER: ${{ secrets.VM_USER }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$VM_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+
+          for i in $(seq 1 24); do
+            if ssh-keyscan -T 5 -H "$VM_HOST" >> ~/.ssh/known_hosts 2>/dev/null && \
+               ssh -i ~/.ssh/id_deploy -o BatchMode=yes -o ConnectTimeout=5 "${VM_USER}@${VM_HOST}" "docker info >/dev/null 2>&1"; then
+              echo "==> SSH & Docker trên VM đã sẵn sàng!"
+              exit 0
+            fi
+            echo "Đợi VM & Docker khởi động (${i}/24)..."
+            sleep 5
+          done
+          echo "ERROR: Quá thời gian chờ SSH/Docker trên VM." >&2
+          exit 1
+
+      - name: Show VM & Container Status
+        if: ${{ inputs.action == 'status' }}
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_USER: ${{ secrets.VM_USER }}
+        run: |
+          if [[ "${{ steps.state.outputs.power_state }}" == "PowerState/running" ]]; then
+            ssh -i ~/.ssh/id_deploy -o BatchMode=yes -o StrictHostKeyChecking=accept-new "${VM_USER}@${VM_HOST}" \
+              "docker compose --env-file /opt/jobmatch/.env.prod -f /opt/jobmatch/docker-compose.prod.yml ps; free -h"
+          else
+            echo "VM đang tắt (${{ steps.state.outputs.power_state }}). Chi phí compute hiện tại = $0."
+          fi
+
+      - name: Deploy / Rollback Services on VM
+        if: ${{ inputs.action == 'start-and-deploy' || inputs.action == 'deploy-only' || inputs.action == 'rollback' }}
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_USER: ${{ secrets.VM_USER }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+        run: |
+          SSH_OPTS="-i ~/.ssh/id_deploy -o BatchMode=yes -o StrictHostKeyChecking=accept-new"
+          scp $SSH_OPTS docker-compose.prod.yml "${VM_USER}@${VM_HOST}:/opt/jobmatch/docker-compose.prod.yml"
+          rsync -az --delete -e "ssh $SSH_OPTS" docker/caddy docker/nginx docker/postgres docker/scripts "${VM_USER}@${VM_HOST}:/opt/jobmatch/docker/"
+
+          ssh $SSH_OPTS "${VM_USER}@${VM_HOST}" "bash -s" <<EOF
+            set -euo pipefail
+            sed -i 's/\r$//' /opt/jobmatch/docker/scripts/*.sh /opt/jobmatch/docker/postgres/*.sh
+            chmod +x /opt/jobmatch/docker/scripts/*.sh /opt/jobmatch/docker/postgres/*.sh
+            echo "${GHCR_TOKEN}" | docker login ghcr.io -u "${GHCR_USER}" --password-stdin
+            /opt/jobmatch/docker/scripts/deploy-service.sh "${{ inputs.service }}" "${{ inputs.image_tag }}"
+            sudo -n systemctl restart jobmatch-autoscaler 2>/dev/null || true
+          EOF
+
+      - name: Smoke Test HTTPS Gateway
+        if: ${{ inputs.action == 'start-and-deploy' || inputs.action == 'deploy-only' || inputs.action == 'rollback' }}
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+        run: |
+          echo "==> Kiểm tra cổng Gateway..."
+          curl -fsS --retry 5 --retry-delay 4 "https://${VM_HOST}/nginx-health" || \
+            echo "::warning::HTTPS chưa sẵn sàng ngay (nếu mới trỏ DNS lần đầu, Caddy cần thêm 15-30s xin SSL Let's Encrypt). Kiểm tra lại sau vài giây."
+
+      - name: Gracefully Stop Containers & Deallocate VM
+        if: ${{ inputs.action == 'stop-deallocate' }}
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_USER: ${{ secrets.VM_USER }}
+        run: |
+          if [[ "${{ steps.state.outputs.power_state }}" == "PowerState/running" ]]; then
+            echo "==> Dừng container nhẹ nhàng để flush Postgres/Redis/Kafka xuống đĩa..."
+            ssh -i ~/.ssh/id_deploy -o BatchMode=yes -o StrictHostKeyChecking=accept-new "${VM_USER}@${VM_HOST}" \
+              "docker compose --env-file /opt/jobmatch/.env.prod -f /opt/jobmatch/docker-compose.prod.yml stop -t 30" || true
+
+            echo "==> Gọi Azure Deallocate VM để cắt 100% chi phí compute..."
+            az vm deallocate \
+              --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
+              --name "${{ vars.AZURE_VM_NAME }}"
+          else
+            echo "==> VM đã ở trạng thái '${{ steps.state.outputs.power_state }}'."
+          fi
+
+          FINAL_STATE=$(az vm get-instance-view \
+            --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
+            --name "${{ vars.AZURE_VM_NAME }}" \
+            --query "instanceView.statuses[?starts_with(code,'PowerState/')].code | [0]" \
+            -o tsv || echo "unknown")
+          echo "==> Trạng thái sau cùng: ${FINAL_STATE}"
+          if [[ "$FINAL_STATE" != "PowerState/deallocated" ]]; then
+            echo "WARNING: VM chưa về PowerState/deallocated! Hãy kiểm tra Azure Portal để tránh tốn credit." >&2
+            exit 1
+          fi

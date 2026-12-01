@@ -1,0 +1,70 @@
+name: CI/CD - Backend (Spring Boot)
+
+on:
+  push:
+    branches: [main, dev]
+    paths:
+      - "backend/**"
+      - ".github/workflows/ci-cd-backend.yml"
+      - ".github/workflows/_reusable-service-deploy.yml"
+  pull_request:
+    branches: [main, dev]
+    paths:
+      - "backend/**"
+      - ".github/workflows/ci-cd-backend.yml"
+      - ".github/workflows/_reusable-service-deploy.yml"
+
+concurrency:
+  group: ci-cd-backend-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  test-backend:
+    name: Maven Test & Integration (Postgres)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: jobmatch
+          POSTGRES_USER: jobmatch
+          POSTGRES_PASSWORD: jobmatch
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U jobmatch -d jobmatch"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 & Maven cache
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+
+      - name: Run Spring Boot unit & Billing integration tests
+        working-directory: backend
+        run: mvn test -B
+
+  build-and-deploy:
+    needs: test-backend
+    uses: ./.github/workflows/_reusable-service-deploy.yml
+    with:
+      service_name: backend
+      context_path: ./backend
+      push_image: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    secrets:
+      AZURE_CREDENTIALS: ${{ secrets.AZURE_CREDENTIALS }}
+      VM_HOST: ${{ secrets.VM_HOST }}
+      VM_USER: ${{ secrets.VM_USER }}
+      VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}

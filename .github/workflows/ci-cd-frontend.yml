@@ -1,0 +1,52 @@
+name: CI - Frontend (Next.js)
+
+on:
+  push:
+    branches: [main, dev]
+    paths:
+      - "frontend/**"
+      - ".github/workflows/ci-cd-frontend.yml"
+  pull_request:
+    branches: [main, dev]
+    paths:
+      - "frontend/**"
+      - ".github/workflows/ci-cd-frontend.yml"
+
+concurrency:
+  group: ci-cd-frontend-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify-frontend:
+    name: TypeCheck & Next.js Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund
+
+      - name: TypeScript typecheck (strict)
+        working-directory: frontend
+        run: npx tsc --noEmit
+
+      - name: ESLint summary (non-blocking for legacy rules)
+        working-directory: frontend
+        run: npx eslint . --quiet || echo "::warning::ESLint có cảnh báo/lỗi legacy cần dọn dần, nhưng Next.js build vẫn được phép chạy."
+
+      - name: Next.js production build verification
+        working-directory: frontend
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+          NEXT_PUBLIC_API_URL: https://example-api.invalid
+          NEXT_PUBLIC_INTERVIEW_WS_URL: wss://example-api.invalid
+        run: npm run build
