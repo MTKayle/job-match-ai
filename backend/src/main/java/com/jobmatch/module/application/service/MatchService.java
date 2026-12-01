@@ -375,7 +375,10 @@ public class MatchService {
         Job job = jobRepository.findById(jobId)
                 .orElseThrow(() -> new ResourceNotFoundException("Job", "id", jobId));
 
-        if (cvId == null) {
+        Optional<Application> existingAppOpt = applicationRepository.findByCandidateIdAndJobId(candidate.getId(), job.getId());
+        if (existingAppOpt.isPresent() && existingAppOpt.get().getCv() != null) {
+            cvId = existingAppOpt.get().getCv().getId();
+        } else if (cvId == null) {
             List<CV> cvs = cvRepository.findByCandidateIdOrderByCreatedAtDesc(candidate.getId());
             if (cvs.isEmpty()) {
                 throw new ResourceNotFoundException("No CV found for candidate");

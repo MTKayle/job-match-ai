@@ -3,7 +3,22 @@
  * Handles JWT Authorization headers, role-aware token routing, automatic Token Refresh, and error wrapping.
  */
 
-export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8180";
+function resolveApiBaseUrl(): string {
+  const configured = process.env.NEXT_PUBLIC_API_URL;
+  if (configured !== undefined) {
+    return configured.replace(/\/$/, "");
+  }
+  if (typeof window !== "undefined") {
+    const port = window.location.port;
+    // Empty port (80/443) means requests are served via Nginx same-origin gateway
+    if (port === "" || port === "80" || port === "443") {
+      return "";
+    }
+  }
+  return "http://localhost:8180";
+}
+
+export const API_BASE_URL = resolveApiBaseUrl();
 
 export const ACCESS_TOKEN_KEY = "jobmatch_access_token";
 export const REFRESH_TOKEN_KEY = "jobmatch_refresh_token";
@@ -51,6 +66,8 @@ function extractErrorDetails(errData: any): Record<string, unknown> | undefined 
   const base = errData.details && typeof errData.details === "object" ? { ...errData.details } : {};
   if (errData.featureKey !== undefined) base.featureKey = errData.featureKey;
   if (errData.upgradeRequired !== undefined) base.upgradeRequired = errData.upgradeRequired;
+  if (errData.retryAfterSeconds !== undefined) base.retryAfterSeconds = errData.retryAfterSeconds;
+  if (errData.remainingAttempts !== undefined) base.remainingAttempts = errData.remainingAttempts;
   return Object.keys(base).length > 0 ? base : undefined;
 }
 
@@ -100,10 +117,21 @@ export function saveTokens(accessToken: string, refreshToken?: string) {
     localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
   }
 
-  // Also sync role-specific keys so role-aware requests (interviews, profile, etc.) use the refreshed token
-  const activeRole = (localStorage.getItem(ACTIVE_ROLE_KEY) as "candidate" | "recruiter") || "candidate";
-  const accessKey = activeRole === "recruiter" ? RECRUITER_ACCESS_TOKEN_KEY : CANDIDATE_ACCESS_TOKEN_KEY;
-  const refreshKey = activeRole === "recruiter" ? RECRUITER_REFRESH_TOKEN_KEY : CANDIDATE_REFRESH_TOKEN_KEY;
+  // Also sync role-specific keys so role-aware requests (admin, recruiter, candidate) use the refreshed token
+  const activeRole =
+    (localStorage.getItem(ACTIVE_ROLE_KEY) as "candidate" | "recruiter" | "admin") || "candidate";
+  const accessKey =
+    activeRole === "admin"
+      ? ADMIN_ACCESS_TOKEN_KEY
+      : activeRole === "recruiter"
+      ? RECRUITER_ACCESS_TOKEN_KEY
+      : CANDIDATE_ACCESS_TOKEN_KEY;
+  const refreshKey =
+    activeRole === "admin"
+      ? ADMIN_REFRESH_TOKEN_KEY
+      : activeRole === "recruiter"
+      ? RECRUITER_REFRESH_TOKEN_KEY
+      : CANDIDATE_REFRESH_TOKEN_KEY;
   localStorage.setItem(accessKey, accessToken);
   if (refreshToken) {
     localStorage.setItem(refreshKey, refreshToken);
@@ -305,11 +333,19 @@ export async function apiClient<T>(endpoint: string, options: RequestOptions = {
     });
   } catch (networkErr: unknown) {
     const msg = networkErr instanceof Error ? networkErr.message : "Network error";
-    throw new ApiError(0, `Không thể kết nối đến máy chủ (${API_BASE_URL}): ${msg}`, "NETWORK_ERROR");
+    const target = API_BASE_URL || (typeof window !== "undefined" ? window.location.origin : "API Gateway");
+    throw new ApiError(0, `Không thể kết nối đến máy chủ (${target}): ${msg}`, "NETWORK_ERROR");
   }
 
   // Handle 401 Unauthorized -> Attempt token refresh
-  if (response.status === 401 && requiresAuth && !endpoint.includes("/api/v1/auth/")) {
+  const isAuthBypassRefresh =
+    endpoint.includes("/api/v1/auth/login") ||
+    endpoint.includes("/api/v1/auth/register") ||
+    endpoint.includes("/api/v1/auth/refresh") ||
+    endpoint.includes("/api/v1/auth/logout") ||
+    endpoint.includes("/api/v1/auth/oauth/");
+
+  if (response.status === 401 && requiresAuth && !isAuthBypassRefresh) {
     if (!isRefreshing) {
       isRefreshing = true;
       const newToken = await refreshAccessToken();
@@ -336,6 +372,9 @@ export async function apiClient<T>(endpoint: string, options: RequestOptions = {
         }
         if (retryRes.status === 204) return null as T;
         return (await retryRes.json()) as T;
+      } else {
+        clearStoredTokens();
+        throw new ApiError(401, "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.", "UNAUTHORIZED");
       }
     } else {
       // Wait for ongoing refresh

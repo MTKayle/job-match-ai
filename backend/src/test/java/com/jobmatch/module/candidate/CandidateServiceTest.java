@@ -323,4 +323,89 @@ class CandidateServiceTest {
         assertThat(response.getCompanyName()).isEqualTo("Tech Corp");
         assertThat(response.getYears()).isEqualTo(2.0);
     }
+
+    @Test
+    @DisplayName("uploadCv with metadata: persists metadata JSON and extracts fileSize")
+    void uploadCv_WithMetadata_PersistsMetadataAndFileSize() throws IOException {
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "studio_cv.pdf", "application/pdf", new byte[2048]
+        );
+        String meta = "{\"studio\":{\"templateId\":\"it-tech-modern\",\"accentColor\":\"#18181b\",\"cvTitle\":\"CV Tech Lead\"}}";
+
+        when(profileRepository.findByUserId(userId)).thenReturn(Optional.of(profile));
+        when(storageService.store(file, candidateId)).thenReturn("cvs/" + candidateId + "/studio_cv.pdf");
+        when(cvRepository.countByCandidateId(candidateId)).thenReturn(1);
+        when(cvRepository.save(any(CV.class))).thenAnswer(inv -> {
+            CV arg = inv.getArgument(0);
+            arg.setId(UUID.randomUUID());
+            return arg;
+        });
+
+        CvResponse response = candidateService.uploadCv(userId, file, meta);
+
+        assertThat(response).isNotNull();
+        assertThat(response.getFileSize()).isEqualTo(2048L);
+        assertThat(response.getMetadata()).contains("it-tech-modern");
+        assertThat(response.getMetadata()).contains("CV Tech Lead");
+        verify(eventPublisher).publishCvUploaded(any(com.jobmatch.core.event.CvUploadedEvent.class));
+    }
+
+    @Test
+    @DisplayName("updateCv: replaces file, increments version, merges metadata and keeps ACTIVE status")
+    void updateCv_Success() throws IOException {
+        UUID cvId = UUID.randomUUID();
+        CV existing = CV.builder()
+                .id(cvId)
+                .candidate(profile)
+                .objectKey("cvs/" + candidateId + "/old.pdf")
+                .originalFilename("old.pdf")
+                .contentType("application/pdf")
+                .version(1)
+                .status(CvStatus.ACTIVE)
+                .metadata("{\"studio\":{\"templateId\":\"simple-dung\",\"cvTitle\":\"Old Title\"}}")
+                .build();
+
+        MockMultipartFile newFile = new MockMultipartFile(
+                "file", "updated.pdf", "application/pdf", new byte[4096]
+        );
+        String newMeta = "{\"skills\":[\"React\",\"Spring Boot\"],\"studio\":{\"templateId\":\"harvard-classic\",\"cvTitle\":\"Updated Title\"}}";
+
+        when(profileRepository.findByUserId(userId)).thenReturn(Optional.of(profile));
+        when(cvRepository.findByIdAndCandidateId(cvId, candidateId)).thenReturn(Optional.of(existing));
+        when(storageService.store(newFile, candidateId)).thenReturn("cvs/" + candidateId + "/updated.pdf");
+        when(cvRepository.save(any(CV.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        CvResponse response = candidateService.updateCv(userId, cvId, newFile, newMeta);
+
+        assertThat(response.getVersion()).isEqualTo(2);
+        assertThat(response.getStatus()).isEqualTo(CvStatus.ACTIVE);
+        assertThat(response.getFileSize()).isEqualTo(4096L);
+        assertThat(response.getMetadata()).contains("harvard-classic");
+        assertThat(response.getMetadata()).contains("Spring Boot");
+        verify(storageService).delete("cvs/" + candidateId + "/old.pdf");
+        verify(eventPublisher).publishCvUploaded(any(com.jobmatch.core.event.CvUploadedEvent.class));
+    }
+
+    @Test
+    @DisplayName("renameCv: updates filename and studio cvTitle metadata")
+    void renameCv_Success() {
+        UUID cvId = UUID.randomUUID();
+        CV existing = CV.builder()
+                .id(cvId)
+                .candidate(profile)
+                .objectKey("cvs/" + candidateId + "/old.pdf")
+                .originalFilename("old.pdf")
+                .status(CvStatus.UPLOADED)
+                .metadata("{\"studio\":{\"templateId\":\"simple-dung\",\"cvTitle\":\"Old\"}}")
+                .build();
+
+        when(profileRepository.findByUserId(userId)).thenReturn(Optional.of(profile));
+        when(cvRepository.findByIdAndCandidateId(cvId, candidateId)).thenReturn(Optional.of(existing));
+        when(cvRepository.save(any(CV.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        CvResponse response = candidateService.renameCv(userId, cvId, "CV Backend Senior 2026");
+
+        assertThat(response.getOriginalFilename()).isEqualTo("CV Backend Senior 2026.pdf");
+        assertThat(response.getMetadata()).contains("CV Backend Senior 2026");
+    }
 }

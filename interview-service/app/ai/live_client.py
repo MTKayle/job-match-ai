@@ -92,6 +92,7 @@ class GeminiLiveSession:
         has_cv: bool,
         language: str = "vi",
         initial_state: str = "INTRODUCTION",
+        system_instruction: str | None = None,
     ) -> None:
         self.session_id = session_id
         self.snapshot_data = snapshot_data
@@ -114,12 +115,16 @@ class GeminiLiveSession:
             api_key=api_key,
             http_options=types.HttpOptions(api_version="v1alpha"),
         )
-        # Build SI for the specified initial_state (INTRODUCTION by default)
-        self._system_instruction = build_live_system_instruction_for_state(
-            snapshot_data=snapshot_data,
-            current_state=initial_state,
-            has_cv=has_cv,
-            language=self.language,
+        # Build SI for the specified initial_state unless caller supplies a pre-built handoff SI
+        self._system_instruction = (
+            system_instruction
+            if system_instruction is not None
+            else build_live_system_instruction_for_state(
+                snapshot_data=snapshot_data,
+                current_state=initial_state,
+                has_cv=has_cv,
+                language=self.language,
+            )
         )
         self._model = getattr(settings, "gemini_live_model", "gemini-3.8-live")
         self._cm = None  # context manager from client.aio.live.connect
@@ -128,7 +133,6 @@ class GeminiLiveSession:
 
     async def __aenter__(self) -> "GeminiLiveSession":
         self._closed = False
-        lang_hints = ["en-US"] if self.language == "en" else ["vi-VN"]
         config = types.LiveConnectConfig(
             response_modalities=[types.Modality.AUDIO],
             realtime_input_config=types.RealtimeInputConfig(
@@ -139,13 +143,10 @@ class GeminiLiveSession:
             system_instruction=types.Content(
                 parts=[types.Part(text=self._system_instruction)]
             ),
-            input_audio_transcription=types.AudioTranscriptionConfig(
-                language_codes=lang_hints,
-            ),
             output_audio_transcription=types.AudioTranscriptionConfig(),
             context_window_compression=types.ContextWindowCompressionConfig(
-                trigger_tokens=16000,
-                sliding_window=types.SlidingWindow(target_tokens=8000),
+                trigger_tokens=6000,
+                sliding_window=types.SlidingWindow(target_tokens=3000),
             ),
             tools=[build_propose_turn_decision_tool()],
         )

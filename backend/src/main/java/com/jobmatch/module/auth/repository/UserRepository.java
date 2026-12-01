@@ -23,6 +23,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     long countByRole(UserRole role);
 
+    long countByRoleAndIsActiveTrue(UserRole role);
+
     long countByIsActiveTrue();
 
     Page<User> findByRole(UserRole role, Pageable pageable);
@@ -38,4 +40,45 @@ public interface UserRepository extends JpaRepository<User, UUID> {
                    OR LOWER(u.email) LIKE CONCAT('%', LOWER(:search), '%'))
             """)
     Page<User> findByRoleAndSearch(@Param("role") UserRole role, @Param("search") String search, Pageable pageable);
+
+    @Query("""
+            SELECT u FROM User u
+            WHERE (cast(:search as String) IS NULL
+                   OR LOWER(u.fullName) LIKE CONCAT('%', LOWER(cast(:search as String)), '%')
+                   OR LOWER(u.email) LIKE CONCAT('%', LOWER(cast(:search as String)), '%'))
+            """)
+    Page<User> findAdminUsersAllRoles(@Param("search") String search, Pageable pageable);
+
+    @Query("""
+            SELECT u FROM User u
+            WHERE u.isActive = :active
+              AND (cast(:search as String) IS NULL
+                   OR LOWER(u.fullName) LIKE CONCAT('%', LOWER(cast(:search as String)), '%')
+                   OR LOWER(u.email) LIKE CONCAT('%', LOWER(cast(:search as String)), '%'))
+            """)
+    Page<User> findAdminUsersAllRolesByActive(@Param("active") boolean active, @Param("search") String search, Pageable pageable);
+
+    @Query("""
+            SELECT u FROM User u
+            WHERE u.role = :role
+              AND (cast(:search as String) IS NULL
+                   OR LOWER(u.fullName) LIKE CONCAT('%', LOWER(cast(:search as String)), '%')
+                   OR LOWER(u.email) LIKE CONCAT('%', LOWER(cast(:search as String)), '%'))
+            """)
+    Page<User> findAdminUsersByRole(@Param("role") UserRole role, @Param("search") String search, Pageable pageable);
+
+    @Query("""
+            SELECT u FROM User u
+            WHERE u.role = :role
+              AND u.isActive = :active
+              AND (cast(:search as String) IS NULL
+                   OR LOWER(u.fullName) LIKE CONCAT('%', LOWER(cast(:search as String)), '%')
+                   OR LOWER(u.email) LIKE CONCAT('%', LOWER(cast(:search as String)), '%'))
+            """)
+    Page<User> findAdminUsersByRoleAndActive(
+            @Param("role") UserRole role,
+            @Param("active") boolean active,
+            @Param("search") String search,
+            Pageable pageable
+    );
 }

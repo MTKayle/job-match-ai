@@ -69,6 +69,10 @@ export interface CV {
   isPrimary: boolean;
   pdfUrl?: string;
   templateId?: string;
+  accentColor?: string;
+  version?: number;
+  status?: "ACTIVE" | "UPLOADED" | "ARCHIVED";
+  aiProcessingStatus?: "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED";
   source?: "upload" | "builder";
   extractedData: {
     fullName: string;
@@ -334,13 +338,19 @@ export interface AdminStats {
   recruiterCount?: number;
   adminCount?: number;
   activeUsers: number;
+  lockedUsers?: number;
   totalJobs: number;
+  activeJobs?: number;
   publishedJobs: number;
   draftJobs: number;
   closedJobs: number;
+  archivedJobs?: number;
   totalApplications: number;
   totalCompanies: number;
+  totalCvs?: number;
+  aiCompletedCvs?: number;
   averageMatchScore: number;
+  applicationStatusBreakdown?: Record<string, number>;
   recentActivities?: {
     id: string;
     type: string;
@@ -354,11 +364,15 @@ export interface AdminUser {
   id: string;
   email: string;
   fullName: string;
+  avatarUrl?: string;
   role: UserRole;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
   detail?: string;
+  planId?: string;
+  planName?: string;
+  planTier?: string;
 }
 
 export interface AdminJob {
@@ -371,14 +385,29 @@ export interface AdminJob {
   location?: string;
   jobType?: string;
   jobLevel?: string;
+  experienceMin?: number;
+  experienceMax?: number;
   salaryMin?: number;
   salaryMax?: number;
   salaryCurrency?: string;
   status: "DRAFT" | "PUBLISHED" | "CLOSED" | "ARCHIVED";
   isActive: boolean;
+  aiProcessingStatus?: string;
+  closesOn?: string;
   applicantCount: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface AdminJobDetail extends AdminJob {
+  description: string;
+  companyWebsite?: string;
+  requirements: {
+    name: string;
+    category: string;
+    isRequired: boolean;
+    minimumYears?: number;
+  }[];
 }
 
 export interface AdminCompany {
@@ -388,7 +417,9 @@ export interface AdminCompany {
   description?: string;
   totalJobs: number;
   activeJobs: number;
-  isVerified?: boolean;
+  draftJobs?: number;
+  totalApplications?: number;
+  recruiterCount: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -413,10 +444,19 @@ export interface AdminApplication {
   updatedAt: string;
 }
 
+export interface AdminUserQuotaItem {
+  featureKey: string;
+  periodRemaining: number;
+  addonRemaining: number;
+  periodType: string;
+  periodResetAt?: string;
+}
+
 export interface AdminUserProfile {
   userId: string;
   email: string;
   fullName: string;
+  avatarUrl?: string;
   role: UserRole;
   isActive: boolean;
   createdAt: string;
@@ -443,14 +483,22 @@ export interface AdminUserProfile {
   cvs?: {
     id: string;
     originalFilename: string;
+    status?: string;
+    aiProcessingStatus?: string;
     createdAt?: string;
   }[];
   recruiterProfileId?: string;
+  recruiterTitle?: string;
   companyId?: string;
   companyName?: string;
   companyWebsite?: string;
   companyDescription?: string;
   totalJobsPosted?: number;
+  planId?: string;
+  planName?: string;
+  planTier?: string;
+  planExpiresAt?: string;
+  quotas?: AdminUserQuotaItem[];
 }
 
 export interface AdminSkillMarket {

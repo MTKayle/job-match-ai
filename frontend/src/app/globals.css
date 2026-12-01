@@ -363,4 +363,17 @@ dialog::backdrop {
   .admin-chart-area {
     animation: adminAreaFade 520ms ease-out both;
   }
+
+  @keyframes floatSlow {
+    0%, 100% {
+      transform: translateY(0px);
+    }
+    50% {
+      transform: translateY(-6px);
+    }
+  }
+
+  .animate-float-slow {
+    animation: floatSlow 5.5s ease-in-out infinite;
+  }
 }

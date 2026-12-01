@@ -2,12 +2,18 @@ package com.jobmatch.module.auth.controller;
 
 import com.jobmatch.core.security.UserPrincipal;
 import com.jobmatch.module.auth.dto.AuthResponse;
+import com.jobmatch.module.auth.dto.ForgotPasswordRequest;
+import com.jobmatch.module.auth.dto.ForgotPasswordResponse;
 import com.jobmatch.module.auth.dto.LoginRequest;
 import com.jobmatch.module.auth.dto.RefreshTokenRequest;
 import com.jobmatch.module.auth.dto.RegisterRequest;
+import com.jobmatch.module.auth.dto.ResetPasswordRequest;
 import com.jobmatch.module.auth.dto.TokenResponse;
 import com.jobmatch.module.auth.dto.UserResponse;
+import com.jobmatch.module.auth.dto.VerifyOtpRequest;
+import com.jobmatch.module.auth.dto.VerifyOtpResponse;
 import com.jobmatch.module.auth.service.AuthService;
+import com.jobmatch.module.auth.service.PasswordResetService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -25,10 +31,10 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Duration;
+import java.util.Map;
 
 @Tag(name = "Authentication", description = "Endpoints for user registration, login, token refresh, and logout")
 @RestController
@@ -37,6 +43,7 @@ import java.time.Duration;
 public class AuthController {
 
     private final AuthService AuthService;
+    private final PasswordResetService passwordResetService;
 
     @Value("${app.jwt.cookie-secure:false}")
     private boolean cookieSecure;
@@ -112,6 +119,34 @@ public class AuthController {
                 .header(HttpHeaders.SET_COOKIE, deleteAccessCookie.toString())
                 .header(HttpHeaders.SET_COOKIE, deleteRefreshCookie.toString())
                 .build();
+    }
+
+    @Operation(summary = "Request forgot-password 6-digit OTP via email (async Kafka)")
+    @PostMapping("/forgot-password")
+    public ResponseEntity<ForgotPasswordResponse> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        return ResponseEntity.ok(passwordResetService.requestOtp(request, false));
+    }
+
+    @Operation(summary = "Resend forgot-password 6-digit OTP with cooldown and hourly limit")
+    @PostMapping("/forgot-password/resend")
+    public ResponseEntity<ForgotPasswordResponse> resendForgotPasswordOtp(@Valid @RequestBody ForgotPasswordRequest request) {
+        return ResponseEntity.ok(passwordResetService.requestOtp(request, true));
+    }
+
+    @Operation(summary = "Verify forgot-password 6-digit OTP and issue one-time reset token")
+    @PostMapping("/forgot-password/verify-otp")
+    public ResponseEntity<VerifyOtpResponse> verifyForgotPasswordOtp(@Valid @RequestBody VerifyOtpRequest request) {
+        return ResponseEntity.ok(passwordResetService.verifyOtp(request));
+    }
+
+    @Operation(summary = "Reset user password using verified one-time reset token")
+    @PostMapping("/forgot-password/reset")
+    public ResponseEntity<Map<String, Object>> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        passwordResetService.resetPassword(request);
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "message", "Mật khẩu đã được đặt lại thành công. Vui lòng đăng nhập lại."
+        ));
     }
 
     private ResponseCookie createAccessCookie(String token, long maxAgeSeconds) {

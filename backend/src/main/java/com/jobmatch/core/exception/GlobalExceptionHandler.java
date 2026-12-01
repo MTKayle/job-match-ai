@@ -37,15 +37,37 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.PAYMENT_REQUIRED).body(response);
     }
 
+    @ExceptionHandler(TooManyRequestsException.class)
+    public ResponseEntity<ErrorResponse> handleTooManyRequestsException(
+            TooManyRequestsException ex, HttpServletRequest request) {
+        log.warn("TooManyRequests [{}]: {}", ex.getErrorCode(), ex.getMessage());
+        ErrorResponse response = ErrorResponse.builder()
+                .timestamp(Instant.now())
+                .status(HttpStatus.TOO_MANY_REQUESTS.value())
+                .error(HttpStatus.TOO_MANY_REQUESTS.getReasonPhrase())
+                .errorCode(ex.getErrorCode())
+                .message(ex.getMessage())
+                .retryAfterSeconds(ex.getRetryAfterSeconds())
+                .path(request.getRequestURI())
+                .build();
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header("Retry-After", String.valueOf(ex.getRetryAfterSeconds()))
+                .body(response);
+    }
+
     @ExceptionHandler(AppException.class)
     public ResponseEntity<ErrorResponse> handleAppException(AppException ex, HttpServletRequest request) {
         log.warn("AppException [{}]: {}", ex.getErrorCode(), ex.getMessage());
+        Integer remainingAttempts = (ex instanceof BadRequestException badReq)
+                ? badReq.getRemainingAttempts()
+                : null;
         ErrorResponse response = ErrorResponse.builder()
                 .timestamp(Instant.now())
                 .status(ex.getStatus().value())
                 .error(ex.getStatus().getReasonPhrase())
                 .errorCode(ex.getErrorCode())
                 .message(ex.getMessage())
+                .remainingAttempts(remainingAttempts)
                 .path(request.getRequestURI())
                 .build();
         return ResponseEntity.status(ex.getStatus()).body(response);

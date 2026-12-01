@@ -22,6 +22,7 @@ from app.core.config import settings
 from app.kafka.application_events_consumer import consume_application_events
 from app.kafka.cv_events_consumer import consume_cv_events
 from app.kafka.job_events_consumer import consume_job_events
+from app.services.batch_scheduler import nightly_recommendation_scheduler_loop
 from app.services.usage_tracker import start_usage_producer, stop_usage_producer
 
 logger = logging.getLogger(__name__)
@@ -38,19 +39,24 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     app_consumer_task = asyncio.create_task(
         consume_application_events(), name="kafka-application-events-consumer"
     )
-    logger.info("Kafka job, cv & application consumers started as background tasks.")
+    reco_scheduler_task = asyncio.create_task(
+        nightly_recommendation_scheduler_loop(), name="nightly-fastmatch-scheduler"
+    )
+    logger.info("Kafka job, cv, application consumers & nightly FastMatch scheduler started.")
 
     yield  # application is live — serve HTTP requests
 
     # ── Shutdown ─────────────────────────────────────────────────────────────
-    logger.info("JobMatch AI Service shutting down — cancelling Kafka consumers…")
+    logger.info("JobMatch AI Service shutting down — cancelling background tasks…")
     job_consumer_task.cancel()
     cv_consumer_task.cancel()
     app_consumer_task.cancel()
+    reco_scheduler_task.cancel()
     await asyncio.gather(
         asyncio.shield(job_consumer_task),
         asyncio.shield(cv_consumer_task),
         asyncio.shield(app_consumer_task),
+        asyncio.shield(reco_scheduler_task),
         return_exceptions=True,
     )
     await stop_usage_producer()

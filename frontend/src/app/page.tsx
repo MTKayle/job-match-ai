@@ -24,11 +24,12 @@ import {
   Mic,
   FileText,
   X,
-  Bot,
   RotateCcw,
   Copy,
   Check,
-  Sparkles
+  Sparkles,
+  Target,
+  CheckCircle2,
 } from "lucide-react";
 
 export default function HomePage() {
@@ -387,17 +388,17 @@ export default function HomePage() {
   ];
 
   return (
-    <div className="flex flex-col min-h-screen bg-white text-zinc-900 selection:bg-zinc-900 selection:text-white">
+    <div className="flex flex-col min-h-screen bg-white text-zinc-900 selection:bg-emerald-600 selection:text-white">
       {/* 1. EXTENDED HERO & DOWNWARD FADING TRANSITION ZONE */}
       <div className="relative w-full overflow-hidden bg-white">
-        {/* Background Canvas: Deep Obsidian + Chevron Wings + Gradual Dissolve Blend into Page Background */}
+        {/* Background Canvas: Deep Emerald-Slate Aurora + Chevron Wings + Gradual Dissolve Blend */}
         <div className="absolute top-0 left-0 right-0 h-[890px] sm:h-[930px] lg:h-[900px] pointer-events-none overflow-hidden select-none">
-          {/* Base Dark Gradient: Deep obsidian dark at top, transitioning down */}
-          <div className="absolute inset-0 bg-gradient-to-b from-zinc-950 via-zinc-900 via-45% to-zinc-900" />
+          {/* Base Aurora Gradient: Deep emerald-teal into rich slate */}
+          <div className="absolute inset-0 bg-gradient-to-br from-[#041f18] via-[#06382b] via-45% to-[#0f172a]" />
 
-          {/* Left Flank: Layered Geometric Chevron Ribbons (Pointing Inward to Center >) */}
+          {/* Left Flank: Layered Geometric Chevron Ribbons (Emerald & Teal Depth) */}
           <svg
-            className="absolute left-0 top-0 h-[750px] w-[240px] sm:w-[320px] lg:w-[420px] opacity-90 pointer-events-none"
+            className="absolute left-0 top-0 h-[750px] w-[240px] sm:w-[320px] lg:w-[420px] opacity-85 pointer-events-none"
             viewBox="0 0 360 600"
             fill="none"
             preserveAspectRatio="none"
@@ -406,36 +407,36 @@ export default function HomePage() {
             <polygon points="0,0 180,300 0,600" fill="url(#heroLeftGrad2)" opacity="0.9" />
             <polygon points="0,60 140,300 0,540" fill="url(#heroLeftGrad3)" opacity="0.85" />
             <polygon points="0,120 100,300 0,480" fill="url(#heroLeftGrad4)" opacity="0.8" />
-            <polyline points="0,0 220,300 0,600" stroke="#71717a" strokeWidth="1.5" strokeOpacity="0.7" />
-            <polyline points="0,0 180,300 0,600" stroke="#a1a1aa" strokeWidth="1.5" strokeOpacity="0.6" />
-            <polyline points="0,60 140,300 0,540" stroke="#e4e4e7" strokeWidth="1.2" strokeOpacity="0.5" strokeDasharray="6 4" />
-            <polyline points="0,120 100,300 0,480" stroke="#52525b" strokeWidth="1" strokeOpacity="0.6" />
+            <polyline points="0,0 220,300 0,600" stroke="#10b981" strokeWidth="1.5" strokeOpacity="0.45" />
+            <polyline points="0,0 180,300 0,600" stroke="#34d399" strokeWidth="1.5" strokeOpacity="0.4" />
+            <polyline points="0,60 140,300 0,540" stroke="#6ee7b7" strokeWidth="1.2" strokeOpacity="0.35" strokeDasharray="6 4" />
+            <polyline points="0,120 100,300 0,480" stroke="#14b8a6" strokeWidth="1" strokeOpacity="0.4" />
 
             <defs>
               <linearGradient id="heroLeftGrad1" x1="0" y1="0" x2="220" y2="300" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stopColor="#18181b" />
-                <stop offset="50%" stopColor="#27272a" />
-                <stop offset="100%" stopColor="#09090b" />
+                <stop offset="0%" stopColor="#042f24" />
+                <stop offset="50%" stopColor="#064e3b" />
+                <stop offset="100%" stopColor="#021f17" />
               </linearGradient>
               <linearGradient id="heroLeftGrad2" x1="0" y1="0" x2="180" y2="300" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stopColor="#27272a" />
-                <stop offset="50%" stopColor="#3f3f46" />
-                <stop offset="100%" stopColor="#18181b" />
+                <stop offset="0%" stopColor="#065f46" />
+                <stop offset="50%" stopColor="#047857" />
+                <stop offset="100%" stopColor="#064e3b" />
               </linearGradient>
               <linearGradient id="heroLeftGrad3" x1="0" y1="60" x2="140" y2="300" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stopColor="#3f3f46" stopOpacity="0.9" />
-                <stop offset="100%" stopColor="#27272a" stopOpacity="0.95" />
+                <stop offset="0%" stopColor="#0d9488" stopOpacity="0.45" />
+                <stop offset="100%" stopColor="#065f46" stopOpacity="0.7" />
               </linearGradient>
               <linearGradient id="heroLeftGrad4" x1="0" y1="120" x2="100" y2="300" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stopColor="#52525b" stopOpacity="0.7" />
-                <stop offset="100%" stopColor="#27272a" stopOpacity="0.85" />
+                <stop offset="0%" stopColor="#10b981" stopOpacity="0.35" />
+                <stop offset="100%" stopColor="#047857" stopOpacity="0.55" />
               </linearGradient>
             </defs>
           </svg>
 
-          {/* Right Flank: Mirrored Layered Geometric Chevron Ribbons (Pointing Inward to Center <) */}
+          {/* Right Flank: Mirrored Layered Geometric Chevron Ribbons */}
           <svg
-            className="absolute right-0 top-0 h-[750px] w-[240px] sm:w-[320px] lg:w-[420px] opacity-90 pointer-events-none"
+            className="absolute right-0 top-0 h-[750px] w-[240px] sm:w-[320px] lg:w-[420px] opacity-85 pointer-events-none"
             viewBox="0 0 360 600"
             fill="none"
             preserveAspectRatio="none"
@@ -444,41 +445,42 @@ export default function HomePage() {
             <polygon points="360,0 180,300 360,600" fill="url(#heroRightGrad2)" opacity="0.9" />
             <polygon points="360,60 220,300 360,540" fill="url(#heroRightGrad3)" opacity="0.85" />
             <polygon points="360,120 260,300 360,480" fill="url(#heroRightGrad4)" opacity="0.8" />
-            <polyline points="360,0 140,300 360,600" stroke="#71717a" strokeWidth="1.5" strokeOpacity="0.7" />
-            <polyline points="360,0 180,300 360,600" stroke="#a1a1aa" strokeWidth="1.5" strokeOpacity="0.6" />
-            <polyline points="360,60 220,300 360,540" stroke="#e4e4e7" strokeWidth="1.2" strokeOpacity="0.5" strokeDasharray="6 4" />
-            <polyline points="360,120 260,300 360,480" stroke="#52525b" strokeWidth="1" strokeOpacity="0.6" />
+            <polyline points="360,0 140,300 360,600" stroke="#10b981" strokeWidth="1.5" strokeOpacity="0.45" />
+            <polyline points="360,0 180,300 360,600" stroke="#34d399" strokeWidth="1.5" strokeOpacity="0.4" />
+            <polyline points="360,60 220,300 360,540" stroke="#6ee7b7" strokeWidth="1.2" strokeOpacity="0.35" strokeDasharray="6 4" />
+            <polyline points="360,120 260,300 360,480" stroke="#14b8a6" strokeWidth="1" strokeOpacity="0.4" />
 
             <defs>
               <linearGradient id="heroRightGrad1" x1="360" y1="0" x2="140" y2="300" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stopColor="#18181b" />
-                <stop offset="50%" stopColor="#27272a" />
-                <stop offset="100%" stopColor="#09090b" />
+                <stop offset="0%" stopColor="#042f24" />
+                <stop offset="50%" stopColor="#064e3b" />
+                <stop offset="100%" stopColor="#021f17" />
               </linearGradient>
               <linearGradient id="heroRightGrad2" x1="360" y1="0" x2="180" y2="300" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stopColor="#27272a" />
-                <stop offset="50%" stopColor="#3f3f46" />
-                <stop offset="100%" stopColor="#18181b" />
+                <stop offset="0%" stopColor="#065f46" />
+                <stop offset="50%" stopColor="#047857" />
+                <stop offset="100%" stopColor="#064e3b" />
               </linearGradient>
               <linearGradient id="heroRightGrad3" x1="360" y1="60" x2="220" y2="300" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stopColor="#3f3f46" stopOpacity="0.9" />
-                <stop offset="100%" stopColor="#27272a" stopOpacity="0.95" />
+                <stop offset="0%" stopColor="#0d9488" stopOpacity="0.45" />
+                <stop offset="100%" stopColor="#065f46" stopOpacity="0.7" />
               </linearGradient>
               <linearGradient id="heroRightGrad4" x1="360" y1="120" x2="260" y2="300" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stopColor="#52525b" stopOpacity="0.7" />
-                <stop offset="100%" stopColor="#27272a" stopOpacity="0.85" />
+                <stop offset="0%" stopColor="#10b981" stopOpacity="0.35" />
+                <stop offset="100%" stopColor="#047857" stopOpacity="0.55" />
               </linearGradient>
             </defs>
           </svg>
 
-          {/* Ambient Center Glow */}
-          <div className="absolute top-[200px] left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[320px] bg-white/[0.04] rounded-full blur-3xl pointer-events-none" />
+          {/* Ambient Center Aurora Glow */}
+          <div className="absolute top-[160px] left-1/2 -translate-x-1/2 -translate-y-1/2 w-[760px] h-[340px] bg-emerald-400/20 rounded-full blur-3xl pointer-events-none" />
+          <div className="absolute top-[240px] left-[32%] -translate-y-1/2 w-[380px] h-[220px] bg-teal-400/15 rounded-full blur-3xl pointer-events-none" />
 
           {/* Subtle Matrix Texture */}
           <div
-            className="absolute inset-0 h-[650px] opacity-[0.06] pointer-events-none"
+            className="absolute inset-0 h-[650px] opacity-[0.07] pointer-events-none"
             style={{
-              backgroundImage: "radial-gradient(#ffffff 1px, transparent 1px)",
+              backgroundImage: "radial-gradient(#a7f3d0 1px, transparent 1px)",
               backgroundSize: "28px 28px",
             }}
           />
@@ -488,19 +490,41 @@ export default function HomePage() {
             className="absolute inset-0 pointer-events-none"
             style={{
               background:
-                "linear-gradient(to bottom, transparent 0%, transparent 45%, rgba(255, 255, 255, 0.12) 56%, rgba(255, 255, 255, 0.55) 72%, rgba(255, 255, 255, 0.92) 88%, #ffffff 98%, #ffffff 100%)",
+                "linear-gradient(to bottom, transparent 0%, transparent 45%, rgba(255, 255, 255, 0.14) 56%, rgba(255, 255, 255, 0.58) 72%, rgba(255, 255, 255, 0.92) 88%, #ffffff 98%, #ffffff 100%)",
             }}
           />
         </div>
 
         {/* Hero Content Section */}
-        <section className="relative pt-10 pb-6 px-4 sm:px-8 lg:px-12 xl:px-14 z-10 select-none">
+        <section className="relative pt-8 pb-6 px-4 sm:px-8 lg:px-12 xl:px-14 z-10 select-none">
           <div className="w-full max-w-7xl mx-auto relative">
-            {/* Main Hero Title in High-Contrast White */}
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-white text-center tracking-tight mb-8 drop-shadow-xs">
-              {isVi
-                ? "JobMatch - Tạo CV, Tìm việc làm, Tuyển dụng hiệu quả"
-                : "JobMatch - Build CV, Find Jobs, Recruit Effectively"}
+            {/* Subtle AI Platform Pill */}
+            <div className="flex justify-center mb-3.5">
+              <span className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/10 border border-emerald-300/25 backdrop-blur-md text-[11px] font-semibold text-emerald-100 shadow-xs">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                {isVi ? "Nền tảng Kết nối Việc làm & Phỏng vấn AI" : "AI Career Matching & Interview Platform"}
+              </span>
+            </div>
+
+            {/* Main Hero Title in High-Contrast White + Emerald Highlight */}
+            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-white text-center tracking-tight mb-7 drop-shadow-xs">
+              {isVi ? (
+                <>
+                  JobMatch - Tạo CV,{" "}
+                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-300 to-teal-200">
+                    Tìm việc làm
+                  </span>
+                  , Tuyển dụng hiệu quả
+                </>
+              ) : (
+                <>
+                  JobMatch - Build CV,{" "}
+                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-300 to-teal-200">
+                    Find Jobs
+                  </span>
+                  , Recruit Effectively
+                </>
+              )}
             </h1>
 
           {/* Unified Minimalist Search Bar */}
@@ -558,10 +582,10 @@ export default function HomePage() {
                 <ChevronDown className="w-3.5 h-3.5 text-zinc-400 shrink-0 pointer-events-none" />
               </div>
 
-              {/* Field 3: Submit Button (High-End Tactile Obsidian) */}
+              {/* Field 3: Submit Button (Vibrant Brand Emerald) */}
               <button
                 type="submit"
-                className="bg-zinc-900 hover:bg-black text-white font-semibold px-6 sm:px-8 py-2.5 sm:py-3 rounded-full text-xs sm:text-sm flex items-center gap-2 transition-all duration-150 active:scale-[0.98] cursor-pointer shrink-0 ml-1 shadow-sm hover:shadow-md ring-1 ring-white/10"
+                className="bg-[#009951] hover:bg-[#008043] text-white font-semibold px-6 sm:px-8 py-2.5 sm:py-3 rounded-full text-xs sm:text-sm flex items-center gap-2 transition-all duration-150 active:scale-[0.98] cursor-pointer shrink-0 ml-1 shadow-md shadow-emerald-950/20 hover:shadow-lg"
               >
                 <Search className="w-4 h-4" />
                 <span>{isVi ? "Tìm kiếm" : "Search"}</span>
@@ -620,14 +644,14 @@ export default function HomePage() {
                       title={cat.name}
                       className={`group/cat flex items-center justify-between py-2 px-3 rounded-xl transition-all duration-150 cursor-pointer text-xs sm:text-[13px] ${
                         isHovered
-                          ? "bg-zinc-900 text-white font-semibold shadow-xs pl-3.5"
-                          : "hover:bg-zinc-100 hover:text-zinc-950 hover:pl-3.5 text-zinc-700 font-medium"
+                          ? "bg-[#009951] text-white font-semibold shadow-xs pl-3.5"
+                          : "hover:bg-emerald-50/70 hover:text-[#00875a] hover:pl-3.5 text-zinc-700 font-medium"
                       }`}
                     >
                       <span className="truncate pr-2">{cat.name}</span>
                       <ChevronRight
                         className={`w-3.5 h-3.5 transition-all shrink-0 ${
-                          isHovered ? "text-white translate-x-1" : "text-zinc-400 group-hover/cat:text-zinc-700 group-hover/cat:translate-x-0.5"
+                          isHovered ? "text-white translate-x-1" : "text-zinc-400 group-hover/cat:text-[#00875a] group-hover/cat:translate-x-0.5"
                         }`}
                       />
                     </Link>
@@ -741,7 +765,7 @@ export default function HomePage() {
                             </span>
                             <Link
                               href={slide.ctaLink}
-                              className="inline-flex items-center gap-2 px-5 py-2 bg-zinc-900 hover:bg-black text-white font-semibold text-xs rounded-xl shadow-xs hover:shadow-md transition-all active:scale-[0.98] group/cta"
+                              className="inline-flex items-center gap-2 px-5 py-2 bg-[#009951] hover:bg-[#008043] text-white font-semibold text-xs rounded-xl shadow-xs hover:shadow-md transition-all active:scale-[0.98] group/cta"
                             >
                               <span>{slide.ctaText}</span>
                               <ArrowRight className="w-3.5 h-3.5 group-hover/cta:translate-x-0.5 transition-transform" />
@@ -839,10 +863,10 @@ export default function HomePage() {
               <div
                 key={idx}
                 onClick={() => router.push(`/jobs?query=${encodeURIComponent(cat.query)}`)}
-                className="bg-white hover:bg-zinc-50 rounded-xl border border-zinc-200 hover:border-zinc-400 transition-all duration-150 cursor-pointer group flex flex-col overflow-hidden p-3.5"
+                className="bg-white hover:bg-emerald-50/30 rounded-2xl border border-zinc-200 hover:border-emerald-300 hover:shadow-md transition-all duration-200 cursor-pointer group flex flex-col overflow-hidden p-3.5"
               >
                 {/* Career Photo Container */}
-                <div className="relative w-full h-32 rounded-lg overflow-hidden mb-3 bg-zinc-100 border border-zinc-200">
+                <div className="relative w-full h-32 rounded-xl overflow-hidden mb-3 bg-zinc-100 border border-zinc-200">
                   <img
                     src={cat.image}
                     alt={cat.name}
@@ -852,17 +876,17 @@ export default function HomePage() {
                     }}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
-                  <span className="absolute top-2 left-2 px-2 py-0.5 rounded text-[10px] font-medium bg-zinc-900/80 text-white backdrop-blur-xs">
+                  <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-950/75 text-emerald-100 border border-emerald-400/25 backdrop-blur-xs">
                     {cat.tag}
                   </span>
                 </div>
 
                 {/* Content */}
                 <div className="flex-1 flex flex-col justify-between">
-                  <h3 className="font-semibold text-xs sm:text-sm text-zinc-950 leading-snug line-clamp-1">
+                  <h3 className="font-semibold text-xs sm:text-sm text-zinc-950 group-hover:text-[#00875a] transition-colors leading-snug line-clamp-1">
                     {cat.name}
                   </h3>
-                  <div className="mt-2 pt-2 border-t border-zinc-100 flex items-center justify-between text-[11px] font-medium text-zinc-500 group-hover:text-zinc-950">
+                  <div className="mt-2 pt-2 border-t border-zinc-100 flex items-center justify-between text-[11px] font-semibold text-zinc-500 group-hover:text-[#00875a]">
                     <span>{isVi ? "Xem việc làm" : "Explore"}</span>
                     <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
                   </div>
@@ -901,8 +925,8 @@ export default function HomePage() {
                 onClick={() => setSelectedFilter(f.id)}
                 className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
                   selectedFilter === f.id
-                    ? "bg-zinc-900 text-white shadow-xs font-semibold"
-                    : "text-zinc-600 hover:text-zinc-950 hover:bg-white/60"
+                    ? "bg-[#009951] text-white shadow-xs font-semibold"
+                    : "text-zinc-600 hover:text-[#00875a] hover:bg-white/70"
                 }`}
               >
                 {f.label}
@@ -931,7 +955,7 @@ export default function HomePage() {
               .map((job) => (
                 <div
                   key={job.id}
-                  className="bg-white p-4 rounded-2xl border border-zinc-200/90 hover:border-zinc-400 hover:shadow-xl hover:-translate-y-1 transition-all duration-200 flex flex-col justify-between space-y-4 group/card"
+                  className="bg-white p-4 rounded-2xl border border-zinc-200/90 hover:border-emerald-300 hover:shadow-xl hover:-translate-y-1 transition-all duration-200 flex flex-col justify-between space-y-4 group/card"
                 >
                   <div>
                     <div className="flex items-start justify-between gap-2">
@@ -942,12 +966,12 @@ export default function HomePage() {
                           className="w-full h-full object-contain rounded-lg"
                         />
                       </div>
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-zinc-100 text-zinc-700 border border-zinc-200/90">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/70">
                         {job.experienceLevel || "Full-time"}
                       </span>
                     </div>
 
-                    <h3 className="font-bold text-xs sm:text-sm text-zinc-950 mt-3 line-clamp-1 group-hover/card:text-zinc-700 transition-colors">
+                    <h3 className="font-bold text-xs sm:text-sm text-zinc-950 mt-3 line-clamp-1 group-hover/card:text-[#00875a] transition-colors">
                       {job.title}
                     </h3>
                     <p className="text-xs text-zinc-600 mt-0.5 truncate">{job.company}</p>
@@ -958,17 +982,17 @@ export default function HomePage() {
 
                   <div className="space-y-3 pt-3 border-t border-zinc-100">
                     <div className="flex items-center justify-between text-xs gap-2">
-                      <span className="font-mono font-bold text-zinc-950 truncate">
+                      <span className="font-mono font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/80 truncate">
                         {formatSalary(job.minSalary, job.maxSalary)}
                       </span>
-                      <span className="px-2 py-0.5 bg-zinc-100 text-zinc-700 text-[10px] rounded-md font-medium border border-zinc-200 shrink-0">
+                      <span className="px-2 py-0.5 bg-slate-100 text-slate-700 text-[10px] rounded-md font-medium border border-slate-200 shrink-0">
                         {job.workplaceType}
                       </span>
                     </div>
 
                     <Link
                       href={`/jobs?jobId=${job.id}`}
-                      className="w-full py-2 bg-zinc-900 hover:bg-black text-white font-semibold text-xs rounded-xl shadow-xs hover:shadow-md transition-all text-center block active:scale-[0.98]"
+                      className="w-full py-2 bg-slate-900 group-hover/card:bg-[#009951] hover:bg-[#008043] text-white font-semibold text-xs rounded-xl shadow-xs hover:shadow-md transition-all text-center block active:scale-[0.98]"
                     >
                       {isVi ? "Xem chi tiết & Ứng tuyển" : "View & Apply"}
                     </Link>
@@ -981,7 +1005,7 @@ export default function HomePage() {
         <div className="mt-8 flex items-center justify-between pt-4 border-t border-zinc-100 text-xs">
           <Link
             href="/jobs"
-            className="text-zinc-900 underline underline-offset-4 hover:text-zinc-600 font-medium"
+            className="text-[#00875a] font-semibold underline underline-offset-4 hover:text-[#006b47]"
           >
             {isVi ? "Xem toàn bộ việc làm trên hệ thống →" : "Explore all open jobs →"}
           </Link>
@@ -991,53 +1015,76 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 5. AI ASSISTANT SPOTLIGHT (Clean Minimalist White Card) */}
+      {/* 5. AI ASSISTANT SPOTLIGHT (Luminous Emerald-Teal AI Card) */}
       <section className="py-8 px-4 sm:px-8 lg:px-12 xl:px-14 max-w-7xl mx-auto w-full mb-14">
-        <div className="rounded-xl border border-zinc-200 bg-zinc-50/50 p-6 sm:p-10 text-zinc-900">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-            {/* Left Column: AI Avatar */}
+        <div className="relative overflow-hidden rounded-2xl border border-emerald-200/80 bg-gradient-to-br from-emerald-50/85 via-white to-teal-50/70 p-6 sm:p-10 text-zinc-900 shadow-sm">
+          <div className="absolute -top-24 -right-24 w-64 h-64 bg-emerald-300/20 rounded-full blur-3xl pointer-events-none" />
+          <div className="absolute -bottom-24 -left-24 w-64 h-64 bg-teal-300/20 rounded-full blur-3xl pointer-events-none" />
+
+          <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+            {/* Left Column: AI Avatar with Ambient Ring */}
             <div className="lg:col-span-4 flex flex-col items-center justify-center">
-              <div className="w-36 h-36 sm:w-44 sm:h-44 rounded-full p-1.5 border-2 border-zinc-300 bg-white shadow-xs flex items-center justify-center">
-                <img
-                  src="/images/robot_avatar_portrait.webp"
-                  alt="JobMatch AI Avatar"
-                  className="w-full h-full object-cover rounded-full"
-                />
+              <div className="relative">
+                <div className="absolute -inset-3 rounded-full bg-emerald-400/25 blur-xl pointer-events-none" />
+                <div className="relative w-36 h-36 sm:w-44 sm:h-44 rounded-full p-1.5 border-2 border-emerald-300/80 ring-4 ring-emerald-100/80 bg-white shadow-md flex items-center justify-center animate-float-slow">
+                  <img
+                    src="/images/robot_avatar_portrait.webp"
+                    alt="JobMatch AI Avatar"
+                    className="w-full h-full object-cover rounded-full"
+                  />
+                </div>
               </div>
-              <span className="mt-3 text-xs font-mono text-zinc-500 uppercase tracking-wider">
+              <span className="mt-4 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/90 border border-emerald-200 text-[11px] font-mono font-semibold text-emerald-800 shadow-2xs uppercase tracking-wider">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                 JobMatch AI Companion
               </span>
             </div>
 
             {/* Right Column: Capabilities */}
             <div className="lg:col-span-8 space-y-4">
-              <div className="text-xs font-mono uppercase tracking-wider text-zinc-500">
-                {isVi ? "Trợ lý AI Độc Quyền" : "AI Powered Assistance"}
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100/80 text-[#00875a] text-[11px] font-semibold uppercase tracking-wider">
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{isVi ? "Trợ lý AI Độc Quyền" : "AI Powered Assistance"}</span>
               </div>
 
-              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-zinc-950">
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-950">
                 {isVi ? "Đồng Hành Cùng Trợ Lý AI Trong Mọi Vòng Tuyển Dụng" : "Accelerate Your Career with AI"}
               </h2>
 
-              <p className="text-xs sm:text-sm text-zinc-600 leading-relaxed max-w-xl">
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-xl">
                 {isVi
                   ? "Hệ thống hỗ trợ 24/7: Phân tích CV chuẩn ATS, đối soát khoảng cách kỹ năng (Skill Gap) với từng JD công ty và tổ chức buổi phỏng vấn giả lập thích ứng theo khung STAR."
                   : "24/7 AI Companion: ATS CV analysis, multi-criteria skill gap diagnostics, and adaptive 1-on-1 STAR mock interviews."}
               </p>
 
-              {/* 3 Capabilities */}
+              {/* 3 Capabilities with Color Icons */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-                <div className="p-3 bg-white rounded-lg border border-zinc-200">
-                  <p className="font-bold text-xs text-zinc-950">{isVi ? "Tạo CV Chuẩn ATS" : "ATS CV Builder"}</p>
-                  <p className="text-[11px] text-zinc-500 mt-0.5">{isVi ? "Tự động trích xuất & tối ưu" : "Auto optimization"}</p>
+                <div className="p-3.5 bg-white/95 rounded-xl border border-emerald-200/70 shadow-2xs flex items-start gap-2.5">
+                  <div className="p-1.5 rounded-lg bg-emerald-50 text-emerald-600 shrink-0">
+                    <FileText className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="font-bold text-xs text-slate-950">{isVi ? "Tạo CV Chuẩn ATS" : "ATS CV Builder"}</p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">{isVi ? "Tự động trích xuất & tối ưu" : "Auto optimization"}</p>
+                  </div>
                 </div>
-                <div className="p-3 bg-white rounded-lg border border-zinc-200">
-                  <p className="font-bold text-xs text-zinc-950">{isVi ? "Đo Skill Gap" : "Skill Gap Analysis"}</p>
-                  <p className="text-[11px] text-zinc-500 mt-0.5">{isVi ? "So khớp 15+ tiêu chí JD" : "15+ match criteria"}</p>
+                <div className="p-3.5 bg-white/95 rounded-xl border border-indigo-200/70 shadow-2xs flex items-start gap-2.5">
+                  <div className="p-1.5 rounded-lg bg-indigo-50 text-indigo-600 shrink-0">
+                    <Target className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="font-bold text-xs text-slate-950">{isVi ? "Đo Skill Gap" : "Skill Gap Analysis"}</p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">{isVi ? "So khớp 15+ tiêu chí JD" : "15+ match criteria"}</p>
+                  </div>
                 </div>
-                <div className="p-3 bg-white rounded-lg border border-zinc-200">
-                  <p className="font-bold text-xs text-zinc-950">{isVi ? "Phỏng Vấn Thích Ứng" : "Adaptive Interview"}</p>
-                  <p className="text-[11px] text-zinc-500 mt-0.5">{isVi ? "Đánh giá STAR & phản hồi" : "Instant STAR feedback"}</p>
+                <div className="p-3.5 bg-white/95 rounded-xl border border-amber-200/70 shadow-2xs flex items-start gap-2.5">
+                  <div className="p-1.5 rounded-lg bg-amber-50 text-amber-600 shrink-0">
+                    <Mic className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <p className="font-bold text-xs text-slate-950">{isVi ? "Phỏng Vấn Thích Ứng" : "Adaptive Interview"}</p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">{isVi ? "Đánh giá STAR & phản hồi" : "Instant STAR feedback"}</p>
+                  </div>
                 </div>
               </div>
 
@@ -1045,13 +1092,13 @@ export default function HomePage() {
               <div className="flex flex-wrap items-center gap-3 pt-2">
                 <Link
                   href="/interview"
-                  className="px-5 py-2.5 bg-zinc-950 hover:bg-zinc-800 text-white font-medium text-xs rounded-md transition-colors"
+                  className="px-5 py-2.5 bg-[#009951] hover:bg-[#008043] text-white font-semibold text-xs rounded-xl shadow-sm transition-colors"
                 >
                   {isVi ? "Luyện phỏng vấn cùng AI" : "Practice with AI"}
                 </Link>
                 <Link
                   href="/cv"
-                  className="px-5 py-2.5 bg-white hover:bg-zinc-100 text-zinc-900 border border-zinc-300 font-medium text-xs rounded-md transition-colors"
+                  className="px-5 py-2.5 bg-white hover:bg-emerald-50/60 text-slate-800 hover:text-[#00875a] border border-slate-200 hover:border-emerald-200 font-semibold text-xs rounded-xl transition-colors"
                 >
                   {isVi ? "Tạo CV chuẩn ATS" : "Build ATS Resume"}
                 </Link>
@@ -1061,7 +1108,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 6. FOLLOW OUR STEPS (3 Simple Steps) */}
+      {/* 6. FOLLOW OUR STEPS (3 Vibrant Steps) */}
       <section className="py-12 px-4 sm:px-8 lg:px-12 xl:px-14 max-w-7xl mx-auto w-full mb-14">
         <div className="text-center max-w-2xl mx-auto mb-10">
           <h2 className="text-2xl sm:text-3xl font-bold text-zinc-950 tracking-tight">
@@ -1074,12 +1121,19 @@ export default function HomePage() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 relative">
           {/* Step 1 */}
-          <div className="bg-white rounded-xl border border-zinc-200 p-6 text-left flex flex-col justify-between">
+          <div className="bg-white rounded-2xl border border-zinc-200/90 hover:border-emerald-300 hover:shadow-lg hover:-translate-y-0.5 transition-all p-6 text-left flex flex-col justify-between group">
             <div>
-              <span className="text-xs font-mono font-bold text-zinc-400">01</span>
-              <h3 className="font-bold text-base text-zinc-950 mt-1">
+              <div className="flex items-center justify-between mb-4">
+                <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-600 flex items-center justify-center group-hover:bg-[#009951] group-hover:text-white transition-colors">
+                  <UploadCloud className="w-5 h-5" />
+                </div>
+                <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+                  01
+                </span>
+              </div>
+              <h3 className="font-bold text-base text-zinc-950">
                 {isVi ? "Tạo Hồ Sơ & Tải CV" : "Create Resume & Profile"}
               </h3>
               <p className="text-xs text-zinc-600 mt-2 leading-relaxed">
@@ -1088,16 +1142,24 @@ export default function HomePage() {
                   : "Upload your resume or build a fresh one. AI parses your profile automatically."}
               </p>
             </div>
-            <Link href="/cv" className="mt-4 text-xs font-medium text-zinc-900 underline underline-offset-4 hover:text-zinc-600">
-              {isVi ? "Quản lý CV →" : "Manage CVs →"}
+            <Link href="/cv" className="mt-5 inline-flex items-center gap-1 text-xs font-semibold text-[#00875a] hover:text-[#006b47]">
+              <span>{isVi ? "Quản lý CV" : "Manage CVs"}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
 
           {/* Step 2 */}
-          <div className="bg-white rounded-xl border border-zinc-200 p-6 text-left flex flex-col justify-between">
+          <div className="bg-white rounded-2xl border border-zinc-200/90 hover:border-indigo-300 hover:shadow-lg hover:-translate-y-0.5 transition-all p-6 text-left flex flex-col justify-between group">
             <div>
-              <span className="text-xs font-mono font-bold text-zinc-400">02</span>
-              <h3 className="font-bold text-base text-zinc-950 mt-1">
+              <div className="flex items-center justify-between mb-4">
+                <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-200/80 text-indigo-600 flex items-center justify-center group-hover:bg-indigo-600 group-hover:text-white transition-colors">
+                  <Target className="w-5 h-5" />
+                </div>
+                <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200/70">
+                  02
+                </span>
+              </div>
+              <h3 className="font-bold text-base text-zinc-950">
                 {isVi ? "So Khớp AI & Phỏng Vấn Thử" : "AI Matching & Mock Practice"}
               </h3>
               <p className="text-xs text-zinc-600 mt-2 leading-relaxed">
@@ -1106,16 +1168,24 @@ export default function HomePage() {
                   : "Review multi-criteria match scores, identify skill gaps, and practice STAR interviews."}
               </p>
             </div>
-            <Link href="/jobs" className="mt-4 text-xs font-medium text-zinc-900 underline underline-offset-4 hover:text-zinc-600">
-              {isVi ? "Khám phá việc làm →" : "Explore Jobs →"}
+            <Link href="/jobs" className="mt-5 inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-800">
+              <span>{isVi ? "Khám phá việc làm" : "Explore Jobs"}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
 
           {/* Step 3 */}
-          <div className="bg-white rounded-xl border border-zinc-200 p-6 text-left flex flex-col justify-between">
+          <div className="bg-white rounded-2xl border border-zinc-200/90 hover:border-amber-300 hover:shadow-lg hover:-translate-y-0.5 transition-all p-6 text-left flex flex-col justify-between group">
             <div>
-              <span className="text-xs font-mono font-bold text-zinc-400">03</span>
-              <h3 className="font-bold text-base text-zinc-950 mt-1">
+              <div className="flex items-center justify-between mb-4">
+                <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200/80 text-amber-600 flex items-center justify-center group-hover:bg-amber-500 group-hover:text-white transition-colors">
+                  <CheckCircle2 className="w-5 h-5" />
+                </div>
+                <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200/70">
+                  03
+                </span>
+              </div>
+              <h3 className="font-bold text-base text-zinc-950">
                 {isVi ? "Nộp Hồ Sơ & Nhận Lời Mời Làm Việc" : "Apply & Receive Offers"}
               </h3>
               <p className="text-xs text-zinc-600 mt-2 leading-relaxed">
@@ -1124,28 +1194,38 @@ export default function HomePage() {
                   : "Apply in 1-click, track application pipeline, and connect with top recruiters."}
               </p>
             </div>
-            <Link href="/interview" className="mt-4 text-xs font-medium text-zinc-900 underline underline-offset-4 hover:text-zinc-600">
-              {isVi ? "Luyện phỏng vấn ngay →" : "Practice Interview →"}
+            <Link href="/interview" className="mt-5 inline-flex items-center gap-1 text-xs font-semibold text-amber-700 hover:text-amber-900">
+              <span>{isVi ? "Luyện phỏng vấn ngay" : "Practice Interview"}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
         </div>
       </section>
 
-      {/* Floating Minimal AI Assistant Trigger & Dialog */}
+      {/* Floating Emerald-Teal AI Assistant Trigger & Dialog */}
       <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end">
         {isMascotOpen && (
-          <div className="mb-3 w-[340px] sm:w-[380px] h-[500px] bg-white rounded-xl shadow-xl border border-zinc-300 flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-2 duration-150">
+          <div className="mb-3 w-[340px] sm:w-[380px] h-[500px] bg-white rounded-2xl shadow-2xl border border-emerald-200/80 flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-2 duration-150">
             {/* Header */}
-            <div className="px-4 py-3 bg-zinc-950 text-white flex items-center justify-between shrink-0">
-              <div>
-                <div className="text-xs font-bold tracking-tight">Trợ lý AI JobMatch</div>
-                <div className="text-[10px] text-zinc-400 font-mono">Tư vấn tìm việc & phỏng vấn</div>
+            <div className="px-4 py-3 bg-gradient-to-r from-[#064e3b] via-[#047857] to-[#0f766e] text-white flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-full p-0.5 bg-white/95 border border-emerald-200 shadow-xs shrink-0 overflow-hidden">
+                  <img
+                    src="/images/robot_avatar_portrait.webp"
+                    alt="JobMatch AI Avatar"
+                    className="w-full h-full object-cover rounded-full"
+                  />
+                </div>
+                <div>
+                  <div className="text-xs font-bold tracking-tight">Trợ lý AI JobMatch</div>
+                  <div className="text-[10px] text-emerald-100/80 font-mono">Tư vấn tìm việc & phỏng vấn</div>
+                </div>
               </div>
               <div className="flex items-center gap-1">
                 <button
                   type="button"
                   onClick={() => setChatMessages([chatMessages[0]])}
-                  className="w-7 h-7 rounded text-zinc-400 hover:text-white hover:bg-zinc-800 flex items-center justify-center transition-colors"
+                  className="w-7 h-7 rounded-lg text-emerald-100 hover:text-white hover:bg-white/15 flex items-center justify-center transition-colors"
                   title="Làm mới"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
@@ -1153,7 +1233,7 @@ export default function HomePage() {
                 <button
                   type="button"
                   onClick={() => setIsMascotOpen(false)}
-                  className="w-7 h-7 rounded text-zinc-400 hover:text-white hover:bg-zinc-800 flex items-center justify-center transition-colors"
+                  className="w-7 h-7 rounded-lg text-emerald-100 hover:text-white hover:bg-white/15 flex items-center justify-center transition-colors"
                   title="Đóng"
                 >
                   <X className="w-4 h-4" />
@@ -1162,17 +1242,17 @@ export default function HomePage() {
             </div>
 
             {/* Chat Stream */}
-            <div className="flex-1 p-4 overflow-y-auto space-y-3 bg-zinc-50 font-sans">
+            <div className="flex-1 p-4 overflow-y-auto space-y-3 bg-slate-50/70 font-sans">
               {chatMessages.map((msg) => (
                 <div
                   key={msg.id}
                   className={`flex flex-col ${msg.sender === "user" ? "items-end" : "items-start"}`}
                 >
                   <div
-                    className={`max-w-[88%] text-xs leading-relaxed p-3 rounded-lg ${
+                    className={`max-w-[88%] text-xs leading-relaxed p-3 rounded-xl ${
                       msg.sender === "user"
-                        ? "bg-zinc-950 text-white"
-                        : "bg-white text-zinc-900 border border-zinc-200"
+                        ? "bg-[#009951] text-white shadow-xs"
+                        : "bg-white text-zinc-900 border border-slate-200"
                     }`}
                   >
                     <p className="whitespace-pre-line">{msg.text}</p>
@@ -1180,20 +1260,20 @@ export default function HomePage() {
                       <Link
                         href={msg.link}
                         onClick={() => setIsMascotOpen(false)}
-                        className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-medium text-zinc-900 underline underline-offset-2 hover:text-zinc-600"
+                        className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[#00875a] underline underline-offset-2 hover:text-[#006b47]"
                       >
                         <span>{msg.linkText}</span>
                         <ArrowRight className="w-3 h-3" />
                       </Link>
                     )}
-                    <div className="mt-1.5 text-[9px] text-zinc-400 text-right">
+                    <div className={`mt-1.5 text-[9px] text-right ${msg.sender === "user" ? "text-emerald-100/80" : "text-zinc-400"}`}>
                       {msg.timestamp}
                     </div>
                   </div>
                 </div>
               ))}
               {isAiTyping && (
-                <div className="text-[11px] text-zinc-500 italic">
+                <div className="text-[11px] text-emerald-700 font-medium italic">
                   AI đang trả lời...
                 </div>
               )}
@@ -1206,19 +1286,19 @@ export default function HomePage() {
                 e.preventDefault();
                 handleSendChatMessage();
               }}
-              className="p-3 bg-white border-t border-zinc-200 flex items-center gap-2"
+              className="p-3 bg-white border-t border-slate-200 flex items-center gap-2"
             >
               <input
                 type="text"
                 value={chatInput}
                 onChange={(e) => setChatInput(e.target.value)}
                 placeholder="Hỏi AI về CV, việc làm, phỏng vấn..."
-                className="flex-1 bg-white border border-zinc-300 rounded-md px-3 py-1.5 text-xs text-zinc-900 placeholder-zinc-400 outline-none focus:border-zinc-900"
+                className="flex-1 bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-xs text-zinc-900 placeholder-zinc-400 outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
               />
               <button
                 type="submit"
                 disabled={!chatInput.trim() || isAiTyping}
-                className="px-3 py-1.5 rounded-md bg-zinc-950 hover:bg-zinc-800 disabled:bg-zinc-300 text-white text-xs font-medium transition-colors"
+                className="px-3.5 py-1.5 rounded-lg bg-[#009951] hover:bg-[#008043] disabled:bg-zinc-300 text-white text-xs font-semibold transition-colors cursor-pointer"
               >
                 Gửi
               </button>
@@ -1226,32 +1306,38 @@ export default function HomePage() {
           </div>
         )}
 
-        {/* Sleek Compact Circular Robot Avatar Trigger */}
+        {/* Sleek Circular 3D Robot Avatar Trigger */}
         <button
           type="button"
           onClick={() => setIsMascotOpen(!isMascotOpen)}
-          className="w-12 h-12 rounded-full bg-zinc-950 hover:bg-black text-white shadow-xl hover:shadow-2xl border border-zinc-700/80 hover:border-zinc-500 transition-all duration-200 hover:scale-105 active:scale-90 cursor-pointer flex items-center justify-center relative group"
+          className={`w-14 h-14 rounded-full transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer flex items-center justify-center relative group ${
+            isMascotOpen
+              ? "bg-gradient-to-br from-[#059669] to-[#0f766e] text-white shadow-xl border border-emerald-400/50"
+              : "bg-white p-0.5 border-2 border-emerald-400 ring-4 ring-emerald-500/20 shadow-xl hover:shadow-emerald-500/35"
+          }`}
           title="Trợ lý AI JobMatch"
           aria-label="Trợ lý AI JobMatch"
         >
           {/* Subtle Hover Tooltip to the left */}
-          <span className="absolute right-full mr-3 px-2.5 py-1 bg-zinc-900/95 backdrop-blur-xs text-white text-[11px] font-medium rounded-lg whitespace-nowrap opacity-0 group-hover:opacity-100 transition-all duration-150 pointer-events-none shadow-lg border border-zinc-800 -translate-x-1 group-hover:translate-x-0">
+          <span className="absolute right-full mr-3 px-2.5 py-1 bg-emerald-950/95 backdrop-blur-xs text-white text-[11px] font-medium rounded-lg whitespace-nowrap opacity-0 group-hover:opacity-100 transition-all duration-150 pointer-events-none shadow-lg border border-emerald-700/60 -translate-x-1 group-hover:translate-x-0">
             Hỏi AI Assistant
           </span>
 
           {/* Active Online Indicator in Top-Right Corner */}
-          <span className="absolute top-1 right-1 flex h-2.5 w-2.5">
+          <span className="absolute top-0 right-0 flex h-3.5 w-3.5 z-10">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500 border-2 border-zinc-950"></span>
+            <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-emerald-500 border-2 border-white"></span>
           </span>
 
-          {/* Animated Icon: Bot Avatar / Close X */}
+          {/* Robot Portrait Avatar / Close X */}
           {isMascotOpen ? (
             <X className="w-5 h-5 text-white transition-transform duration-200 rotate-0 hover:rotate-90" />
           ) : (
-            <div className="relative flex items-center justify-center">
-              <Bot className="w-5 h-5 text-white group-hover:scale-110 transition-transform duration-200" />
-            </div>
+            <img
+              src="/images/robot_avatar_portrait.webp"
+              alt="JobMatch AI"
+              className="w-full h-full object-cover rounded-full group-hover:scale-105 transition-transform duration-200"
+            />
           )}
         </button>
       </div>

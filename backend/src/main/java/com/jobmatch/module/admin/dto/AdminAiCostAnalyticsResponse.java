@@ -87,6 +87,7 @@ public class AdminAiCostAnalyticsResponse {
         private UUID userId;
         private String fullName;
         private String email;
+        private String avatarUrl;
         private String role;
         private String currentPlanId;
         private long calls;

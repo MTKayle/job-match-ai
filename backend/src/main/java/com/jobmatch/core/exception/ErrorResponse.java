@@ -26,6 +26,8 @@ public class ErrorResponse {
     private String path;
     private String featureKey;
     private Boolean upgradeRequired;
+    private Long retryAfterSeconds;
+    private Integer remainingAttempts;
     private List<ValidationError> validationErrors;
 
     @Data

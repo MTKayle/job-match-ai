@@ -18,6 +18,7 @@ import com.jobmatch.module.auth.dto.TokenResponse;
 import com.jobmatch.module.auth.dto.UserResponse;
 import com.jobmatch.module.auth.entity.UserRole;
 import com.jobmatch.module.auth.service.AuthService;
+import com.jobmatch.module.auth.service.PasswordResetService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,6 +34,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -97,6 +99,9 @@ class AuthControllerTest {
 
     @MockBean
     private AuthService authService;
+
+    @MockBean
+    private PasswordResetService passwordResetService;
 
     @MockBean
     private JwtService jwtService;
@@ -335,5 +340,72 @@ class AuthControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(userId.toString()))
                 .andExpect(jsonPath("$.email").value("me@example.com"));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/auth/forgot-password -> 200 OK")
+    void forgotPassword_Success() throws Exception {
+        var resp = com.jobmatch.module.auth.dto.ForgotPasswordResponse.builder()
+                .message("OTP sent")
+                .otpExpirySeconds(300)
+                .resendCooldownSeconds(60)
+                .resendsRemainingInWindow(4)
+                .maxAttempts(5)
+                .build();
+        when(passwordResetService.requestOtp(any(), eq(false))).thenReturn(resp);
+
+        mockMvc.perform(post("/api/v1/auth/forgot-password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"user@example.com\",\"locale\":\"vi\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.otpExpirySeconds").value(300))
+                .andExpect(jsonPath("$.resendCooldownSeconds").value(60))
+                .andExpect(jsonPath("$.resendsRemainingInWindow").value(4));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/auth/forgot-password/resend -> 429 Too Many Requests during cooldown")
+    void resendForgotPasswordOtp_Cooldown_Returns429() throws Exception {
+        when(passwordResetService.requestOtp(any(), eq(true)))
+                .thenThrow(new com.jobmatch.core.exception.TooManyRequestsException(
+                        "Please wait 45s", "OTP_RESEND_COOLDOWN", 45L
+                ));
+
+        mockMvc.perform(post("/api/v1/auth/forgot-password/resend")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"user@example.com\"}"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.errorCode").value("OTP_RESEND_COOLDOWN"))
+                .andExpect(jsonPath("$.retryAfterSeconds").value(45));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/auth/forgot-password/verify-otp -> 200 OK")
+    void verifyForgotPasswordOtp_Success() throws Exception {
+        var resp = com.jobmatch.module.auth.dto.VerifyOtpResponse.builder()
+                .verified(true)
+                .resetToken("reset-tok-123")
+                .resetTokenExpirySeconds(600)
+                .build();
+        when(passwordResetService.verifyOtp(any())).thenReturn(resp);
+
+        mockMvc.perform(post("/api/v1/auth/forgot-password/verify-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"user@example.com\",\"otp\":\"123456\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.verified").value(true))
+                .andExpect(jsonPath("$.resetToken").value("reset-tok-123"));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/auth/forgot-password/reset -> 200 OK")
+    void resetPassword_Success() throws Exception {
+        doNothing().when(passwordResetService).resetPassword(any());
+
+        mockMvc.perform(post("/api/v1/auth/forgot-password/reset")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"user@example.com\",\"resetToken\":\"tok\",\"newPassword\":\"NewPass123!\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
     }
 }

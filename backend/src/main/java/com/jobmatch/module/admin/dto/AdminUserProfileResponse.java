@@ -19,6 +19,7 @@ public class AdminUserProfileResponse {
     private UUID userId;
     private String email;
     private String fullName;
+    private String avatarUrl;
     private UserRole role;
     private boolean isActive;
     private Instant createdAt;
@@ -36,10 +37,18 @@ public class AdminUserProfileResponse {
 
     // Recruiter Profile Info
     private UUID recruiterProfileId;
+    private String recruiterTitle;
     private UUID companyId;
     private String companyName;
     private String companyWebsite;
     private String companyDescription;
     private long totalJobsPosted;
+
+    // Billing & Quota Info
+    private String planId;
+    private String planName;
+    private String planTier;
+    private Instant planExpiresAt;
+    private List<Map<String, Object>> quotas;
 }
 

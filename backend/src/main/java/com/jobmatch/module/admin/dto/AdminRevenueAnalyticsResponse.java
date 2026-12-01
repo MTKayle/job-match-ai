@@ -60,6 +60,7 @@ public class AdminRevenueAnalyticsResponse {
         private UUID userId;
         private String fullName;
         private String email;
+        private String avatarUrl;
         private String role;
         private long totalPaidVnd;
         private long paidOrders;

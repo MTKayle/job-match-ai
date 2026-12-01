@@ -81,6 +81,16 @@ app:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:3000}
 
+  oauth:
+    frontend-redirect-url: ${OAUTH_FRONTEND_REDIRECT_URL:http://localhost:3000/auth/callback}
+    backend-base-url: ${OAUTH_BACKEND_BASE_URL:http://localhost:8180}
+    google:
+      client-id: ${GOOGLE_CLIENT_ID:}
+      client-secret: ${GOOGLE_CLIENT_SECRET:}
+    github:
+      client-id: ${GITHUB_CLIENT_ID:}
+      client-secret: ${GITHUB_CLIENT_SECRET:}
+
 payos:
   client-id: ${PAYOS_CLIENT_ID:}
   api-key: ${PAYOS_API_KEY:}
@@ -96,6 +106,7 @@ billing:
 
 server:
   port: ${PORT:8180}
+  forward-headers-strategy: framework
   servlet:
     context-path: /
 

@@ -167,7 +167,14 @@ async def handle_cv_uploaded(payload: dict) -> None:  # type: ignore[type-arg]
                         SET ai_processing_status = 'COMPLETED',
                             file_hash = :file_hash,
                             text_hash = :text_hash,
-                            metadata = CAST(:metadata AS jsonb),
+                            metadata = (
+                                COALESCE(metadata, '{}'::jsonb)
+                                || (CAST(:metadata AS jsonb) - 'studio' - 'cv_title')
+                            ) || CASE
+                                WHEN COALESCE(metadata, '{}'::jsonb) ? 'studio'
+                                    THEN jsonb_build_object('studio', metadata->'studio')
+                                ELSE '{}'::jsonb
+                            END,
                             updated_at = :now
                         WHERE id = :cv_id
                         """
@@ -419,7 +426,14 @@ async def handle_cv_uploaded(payload: dict) -> None:  # type: ignore[type-arg]
                     SET ai_processing_status = 'COMPLETED',
                         file_hash = :file_hash,
                         text_hash = :text_hash,
-                        metadata = CAST(:metadata AS jsonb),
+                        metadata = (
+                            COALESCE(metadata, '{}'::jsonb)
+                            || (CAST(:metadata AS jsonb) - 'studio' - 'cv_title')
+                        ) || CASE
+                            WHEN COALESCE(metadata, '{}'::jsonb) ? 'studio'
+                                THEN jsonb_build_object('studio', metadata->'studio')
+                            ELSE '{}'::jsonb
+                        END,
                         updated_at = :now
                     WHERE id = :cv_id
                     """
@@ -438,6 +452,15 @@ async def handle_cv_uploaded(payload: dict) -> None:  # type: ignore[type-arg]
                 cv_id,
                 candidate_id,
             )
+            try:
+                from app.services.recommendation_batch_service import refresh_candidate_recommendations
+                await refresh_candidate_recommendations(db, candidate_id)
+            except Exception as reco_exc:
+                logger.debug(
+                    "[CV_UPLOADED] Non-critical recommendation refresh skipped for candidate_id=%s: %s",
+                    candidate_id,
+                    reco_exc,
+                )
         except Exception as exc:
             await db.rollback()
             logger.error(
@@ -485,6 +508,15 @@ async def handle_candidate_profile_updated(payload: dict) -> None:  # type: igno
                 candidate_id,
                 embed_res.sections_processed,
             )
+            try:
+                from app.services.recommendation_batch_service import refresh_candidate_recommendations
+                await refresh_candidate_recommendations(db, candidate_id)
+            except Exception as reco_exc:
+                logger.debug(
+                    "[CANDIDATE_PROFILE_UPDATED] Non-critical recommendation refresh skipped for candidate_id=%s: %s",
+                    candidate_id,
+                    reco_exc,
+                )
         except Exception as exc:
             await db.rollback()
             logger.error(
@@ -544,7 +576,7 @@ async def _mark_cv_status(cv_id: UUID, status: str, error: str = "") -> None:
                     """
                     UPDATE cvs
                     SET ai_processing_status = :status,
-                        metadata = CAST(:metadata AS jsonb),
+                        metadata = COALESCE(metadata, '{}'::jsonb) || CAST(:metadata AS jsonb),
                         updated_at = :now
                     WHERE id = :cv_id
                     """

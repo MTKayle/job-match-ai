@@ -436,7 +436,9 @@ async def _buffer_turn_in_redis(session_id: str, entry: dict[str, Any]) -> bool:
             val = int(entry.get(col, 0) or 0)
             if val > 0:
                 pipe.hincrby(bucket_key, col, val)
-        pipe.hincrby(bucket_key, "turnCount", 1)
+        if not entry.get("isHandoffFlush"):
+            pipe.hincrby(bucket_key, "turnCount", 1)
+        pipe.hincrby(bucket_key, "segmentCount", 1)
         pipe.hset(
             bucket_key,
             mapping={
@@ -581,7 +583,20 @@ def _build_settlement_items(claimed: dict[str, Any], *, reason: str) -> list[dic
         feature_key = str(fields.get("featureKey") or "INTERVIEW_LLM").strip().upper()
         model_id = str(fields.get("modelId") or "gemini-3.8-live").strip().lower()
         token_source = str(fields.get("tokenSource") or "EXACT").strip().upper()
-        turn_count = int(fields.get("turnCount") or 1)
+        turn_count = int(fields.get("turnCount") or 0)
+        segment_count = int(fields.get("segmentCount") or turn_count or 1)
+        handoff_count = int(meta.get("handoffCount") or 0) if feature_key == "INTERVIEW_S2S" else 0
+
+        meta_json: dict[str, Any] = {
+            "sessionId": session_id,
+            "flushId": flush_id,
+            "flushReason": reason,
+            "turnCount": turn_count if turn_count > 0 else segment_count,
+            "segmentCount": segment_count,
+            "aggregatedFromRedis": True,
+        }
+        if feature_key == "INTERVIEW_S2S":
+            meta_json["handoffCount"] = handoff_count
 
         item: dict[str, Any] = {
             "userId": meta.get("userId") or None,
@@ -591,13 +606,7 @@ def _build_settlement_items(claimed: dict[str, Any], *, reason: str) -> list[dic
             "sessionRef": session_id[:100],
             "modelId": model_id,
             "tokenSource": token_source,
-            "metadataJson": {
-                "sessionId": session_id,
-                "flushId": flush_id,
-                "flushReason": reason,
-                "turnCount": turn_count,
-                "aggregatedFromRedis": True,
-            },
+            "metadataJson": meta_json,
             "idempotencyKey": f"iv:{session_id[:36]}:{flush_id[:16]}:{feature_key}:{model_id}:{idx}"[:120],
         }
         for col in _NUMERIC_METRIC_KEYS:
@@ -986,11 +995,26 @@ async def usage_scope(
             dispatch_usage_async(entry)
 
 
+async def _increment_handoff_meta_in_redis(session_id: str) -> None:
+    """Increment handoffCount on session metadata hash without emitting a synthetic 0-token turn."""
+    redis_client = _get_redis_client()
+    if redis_client is None:
+        return
+    try:
+        pipe = redis_client.pipeline(transaction=False)
+        pipe.hincrby(_meta_key(session_id), "handoffCount", 1)
+        pipe.hset(_meta_key(session_id), "last_activity_ms", str(int(time.time() * 1000)))
+        await pipe.execute()
+    except Exception as exc:
+        logger.debug("Redis handoffCount increment skipped for session=%s (%s)", session_id, exc)
+
+
 class LiveSessionUsageAccumulator:
     """Deduplicates chunk-level Live API usageMetadata updates inside a single turn.
 
     Commits each finished/interrupted turn ONCE to `dispatch_usage_async` -> Redis buffer
-    (or direct Kafka/HTTP fallback if Redis is disabled).
+    (or direct Kafka/HTTP fallback if Redis is disabled), and handles pre-handoff
+    flushes without inflating logical turnCount.
     """
 
     def __init__(
@@ -1009,6 +1033,7 @@ class LiveSessionUsageAccumulator:
         self.feature_key = feature_key
         self._pending_meta: Any | None = None
         self._turn_seq: int = 0
+        self._handoff_count: int = 0
         self._committed_turns: int = 0
         self._total_prompt_tokens: int = 0
         self._total_response_tokens: int = 0
@@ -1018,7 +1043,28 @@ class LiveSessionUsageAccumulator:
         if usage_meta is not None:
             self._pending_meta = usage_meta
 
-    def commit_turn(self, *, duration_secs: int = 0, interrupted: bool = False) -> dict[str, Any] | None:
+    def record_handoff(self, *, duration_secs: int = 0) -> dict[str, Any] | None:
+        """Record a WebSocket session handoff and flush any pending pre-handoff usage.
+
+        Pre-handoff tool/rogue usage from the closing WebSocket is billed and summed
+        accurately into the session bucket without incrementing logical `turnCount`.
+        """
+        self._handoff_count += 1
+        if _parse_uuid(self.session_id) is not None and _is_redis_enabled():
+            _spawn_session_write(self.session_id, _increment_handoff_meta_in_redis(self.session_id))
+        return self.commit_turn(
+            duration_secs=duration_secs,
+            interrupted=False,
+            is_handoff_flush=True,
+        )
+
+    def commit_turn(
+        self,
+        *,
+        duration_secs: int = 0,
+        interrupted: bool = False,
+        is_handoff_flush: bool = False,
+    ) -> dict[str, Any] | None:
         """Finalize current turn snapshot and fire non-blocking turn buffer/telemetry."""
         if self._pending_meta is None:
             return None
@@ -1029,8 +1075,6 @@ class LiveSessionUsageAccumulator:
         if not entry:
             return None
 
-        self._turn_seq += 1
-        self._committed_turns += 1
         self._total_prompt_tokens += int(entry["inputTokens"])
         self._total_response_tokens += int(entry["outputTokens"])
 
@@ -1038,11 +1082,24 @@ class LiveSessionUsageAccumulator:
         entry["sessionId"] = self.session_id
         entry["candidateId"] = self.candidate_id
         entry["jobId"] = self.job_id
-        entry["sessionRef"] = f"{self.session_id}:t{self._turn_seq}"[:100]
-        entry["metadataJson"] = {
-            "sessionId": self.session_id,
-            "turnIndex": self._turn_seq,
-            "interrupted": interrupted,
-        }
+
+        if is_handoff_flush:
+            entry["isHandoffFlush"] = True
+            entry["sessionRef"] = f"{self.session_id}:h{self._handoff_count}"[:100]
+            entry["metadataJson"] = {
+                "sessionId": self.session_id,
+                "handoffIndex": self._handoff_count,
+                "isHandoffFlush": True,
+                "interrupted": interrupted,
+            }
+        else:
+            self._turn_seq += 1
+            self._committed_turns += 1
+            entry["sessionRef"] = f"{self.session_id}:t{self._turn_seq}"[:100]
+            entry["metadataJson"] = {
+                "sessionId": self.session_id,
+                "turnIndex": self._turn_seq,
+                "interrupted": interrupted,
+            }
         dispatch_usage_async(entry)
         return entry

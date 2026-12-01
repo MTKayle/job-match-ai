@@ -38,4 +38,15 @@ public final class KafkaTopics {
      * Dead-letter topic for AI usage telemetry events failing batch ingestion after retries.
      */
     public static final String AI_USAGE_EVENTS_DLT = "jobmatch.ai-usage-events.DLT";
+
+    /**
+     * Topic for scheduled / bulk email notification digests (08:00 AM Job Alerts, etc.).
+     * Partition key: userId
+     */
+    public static final String NOTIFICATION_EVENTS = "jobmatch.notification-events";
+
+    /**
+     * Dead-letter topic for notification emails exhausting retries.
+     */
+    public static final String NOTIFICATION_EVENTS_DLT = "jobmatch.notification-events.DLT";
 }

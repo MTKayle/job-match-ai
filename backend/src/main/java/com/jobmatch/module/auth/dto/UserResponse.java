@@ -22,8 +22,13 @@ public class UserResponse {
     private UserRole role;
     private boolean isActive;
     private Instant createdAt;
+    private String avatarUrl;
 
     public static UserResponse fromEntity(User user) {
+        return fromEntity(user, null);
+    }
+
+    public static UserResponse fromEntity(User user, String avatarUrl) {
         return UserResponse.builder()
                 .id(user.getId())
                 .email(user.getEmail())
@@ -31,6 +36,7 @@ public class UserResponse {
                 .role(user.getRole())
                 .isActive(user.isActive())
                 .createdAt(user.getCreatedAt())
+                .avatarUrl(avatarUrl)
                 .build();
     }
 }

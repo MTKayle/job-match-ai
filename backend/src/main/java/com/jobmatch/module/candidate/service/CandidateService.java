@@ -1,9 +1,13 @@
 package com.jobmatch.module.candidate.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jobmatch.core.client.AiServiceClient;
 import com.jobmatch.core.event.CandidateProfileUpdatedEvent;
 import com.jobmatch.core.event.CvUploadedEvent;
 import com.jobmatch.core.event.EventPublisher;
+import com.jobmatch.core.exception.BadRequestException;
 import com.jobmatch.core.exception.ConflictException;
 import com.jobmatch.core.exception.ResourceNotFoundException;
 import com.jobmatch.module.auth.entity.User;
@@ -128,20 +132,29 @@ public class CandidateService {
     // CVS
     // ==========================================
 
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+
     @Transactional
     public CvResponse uploadCv(UUID userId, MultipartFile file) throws IOException {
+        return uploadCv(userId, file, null);
+    }
+
+    @Transactional
+    public CvResponse uploadCv(UUID userId, MultipartFile file, String metadataJson) throws IOException {
         CandidateProfile candidate = getOrCreateProfileEntity(userId);
 
         String objectKey = storageService.store(file, candidate.getId());
         int existingCount = cvRepository.countByCandidateId(candidate.getId());
 
         CvStatus initialStatus = existingCount == 0 ? CvStatus.ACTIVE : CvStatus.UPLOADED;
+        String mergedMetadata = mergeCvMetadata(null, metadataJson, file.getSize());
 
         CV cv = CV.builder()
                 .candidate(candidate)
                 .objectKey(objectKey)
                 .originalFilename(file.getOriginalFilename() != null ? file.getOriginalFilename() : "cv.pdf")
                 .contentType(file.getContentType() != null ? file.getContentType() : "application/pdf")
+                .metadata(mergedMetadata)
                 .version(existingCount + 1)
                 .status(initialStatus)
                 .aiProcessingStatus("PENDING")
@@ -160,6 +173,114 @@ public class CandidateService {
         eventPublisher.publishCvUploaded(event);
 
         return CvResponse.fromEntity(cv);
+    }
+
+    @Transactional
+    public CvResponse updateCv(UUID userId, UUID cvId, MultipartFile file, String metadataJson) throws IOException {
+        CandidateProfile candidate = getOrCreateProfileEntity(userId);
+        CV cv = cvRepository.findByIdAndCandidateId(cvId, candidate.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("CV", "id", cvId));
+
+        String newObjectKey = storageService.store(file, candidate.getId());
+        String oldObjectKey = cv.getObjectKey();
+
+        cv.setObjectKey(newObjectKey);
+        if (file.getOriginalFilename() != null && !file.getOriginalFilename().isBlank()) {
+            cv.setOriginalFilename(file.getOriginalFilename());
+        }
+        if (file.getContentType() != null && !file.getContentType().isBlank()) {
+            cv.setContentType(file.getContentType());
+        }
+        cv.setVersion((cv.getVersion() != null ? cv.getVersion() : 1) + 1);
+        cv.setMetadata(mergeCvMetadata(cv.getMetadata(), metadataJson, file.getSize()));
+        cv.setAiProcessingStatus("PENDING");
+
+        cv = cvRepository.save(cv);
+        if (oldObjectKey != null && !oldObjectKey.equals(newObjectKey)) {
+            storageService.delete(oldObjectKey);
+        }
+
+        CvUploadedEvent event = CvUploadedEvent.builder()
+                .cvId(cv.getId())
+                .candidateId(candidate.getId())
+                .objectKey(newObjectKey)
+                .originalFilename(cv.getOriginalFilename())
+                .build();
+        eventPublisher.publishCvUploaded(event);
+
+        log.info("Updated CV {} to version {} for candidate {}", cvId, cv.getVersion(), candidate.getId());
+        return CvResponse.fromEntity(cv);
+    }
+
+    @Transactional
+    public CvResponse renameCv(UUID userId, UUID cvId, String newTitle) {
+        if (newTitle == null || newTitle.trim().isEmpty()) {
+            throw new BadRequestException("CV title must not be blank", "INVALID_CV_TITLE");
+        }
+        String cleanTitle = newTitle.trim();
+        if (cleanTitle.length() > 120) {
+            cleanTitle = cleanTitle.substring(0, 120).trim();
+        }
+
+        CandidateProfile candidate = getOrCreateProfileEntity(userId);
+        CV cv = cvRepository.findByIdAndCandidateId(cvId, candidate.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("CV", "id", cvId));
+
+        String safeFilename = cleanTitle.replaceAll("[\\\\/:*?\"<>|]+", "_") + ".pdf";
+        cv.setOriginalFilename(safeFilename);
+
+        try {
+            ObjectNode root = parseObjectNode(cv.getMetadata());
+            root.put("cv_title", cleanTitle);
+            JsonNode studioNode = root.get("studio");
+            if (studioNode instanceof ObjectNode studioObj) {
+                studioObj.put("cvTitle", cleanTitle);
+            }
+            cv.setMetadata(OBJECT_MAPPER.writeValueAsString(root));
+        } catch (Exception e) {
+            log.warn("Failed to update metadata title for CV {}: {}", cvId, e.getMessage());
+        }
+
+        cv = cvRepository.save(cv);
+        log.info("Renamed CV {} to '{}' for candidate {}", cvId, cleanTitle, candidate.getId());
+        return CvResponse.fromEntity(cv);
+    }
+
+    private String mergeCvMetadata(String existingJson, String incomingJson, long fileSize) {
+        try {
+            ObjectNode merged = parseObjectNode(existingJson);
+            if (incomingJson != null && !incomingJson.isBlank()) {
+                JsonNode incomingNode = OBJECT_MAPPER.readTree(incomingJson);
+                if (incomingNode instanceof ObjectNode incomingObj) {
+                    incomingObj.fields().forEachRemaining(entry -> merged.set(entry.getKey(), entry.getValue()));
+                }
+            }
+            merged.put("file_size", fileSize);
+            return OBJECT_MAPPER.writeValueAsString(merged);
+        } catch (Exception e) {
+            log.warn("Failed to parse CV metadata JSON, keeping safe fallback: {}", e.getMessage());
+            ObjectNode fallback = parseObjectNode(existingJson);
+            fallback.put("file_size", fileSize);
+            try {
+                return OBJECT_MAPPER.writeValueAsString(fallback);
+            } catch (Exception ignored) {
+                return "{\"file_size\":" + fileSize + "}";
+            }
+        }
+    }
+
+    private ObjectNode parseObjectNode(String rawJson) {
+        if (rawJson != null && !rawJson.isBlank()) {
+            try {
+                JsonNode node = OBJECT_MAPPER.readTree(rawJson);
+                if (node instanceof ObjectNode obj) {
+                    return obj.deepCopy();
+                }
+            } catch (Exception ignored) {
+                // Fall back to empty object
+            }
+        }
+        return OBJECT_MAPPER.createObjectNode();
     }
 
     @Transactional(readOnly = true)

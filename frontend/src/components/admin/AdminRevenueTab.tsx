@@ -21,6 +21,7 @@ import {
   getAdminRevenueApi,
 } from "@/lib/api/adminBilling";
 import AdminInteractiveChart from "./AdminInteractiveChart";
+import { AdminUserAvatar } from "./AdminAvatar";
 
 interface AdminRevenueTabProps {
   isVi: boolean;
@@ -115,12 +116,12 @@ export default function AdminRevenueTab({ isVi, onNotify }: AdminRevenueTabProps
   return (
     <div className="space-y-6">
       {/* Toolbar */}
-      <div className="bg-white rounded-3xl p-4 sm:p-5 border border-zinc-200/90 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/90 shadow-2xs flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-extrabold text-zinc-900">
+          <h2 className="text-base font-extrabold text-slate-900">
             {isVi ? "Phân tích Doanh thu & Biên lợi nhuận" : "Revenue & Margin Analytics"}
           </h2>
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-slate-500">
             {isVi
               ? `Đối chiếu doanh thu PayOS thực tế với chi phí vận hành Gemini AI (1 USD = ${(data?.usdToVndRate ?? 25400).toLocaleString("vi-VN")} ₫)`
               : `PayOS settled revenue vs Gemini AI cost (1 USD = ${(data?.usdToVndRate ?? 25400).toLocaleString("vi-VN")} ₫)`}
@@ -128,7 +129,7 @@ export default function AdminRevenueTab({ isVi, onNotify }: AdminRevenueTabProps
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-xl bg-zinc-100 p-1">
+          <div className="inline-flex rounded-xl bg-slate-100 p-1">
             {[
               { label: isVi ? "7 ngày" : "7d", value: 7 },
               { label: isVi ? "30 ngày" : "30d", value: 30 },
@@ -139,10 +140,10 @@ export default function AdminRevenueTab({ isVi, onNotify }: AdminRevenueTabProps
                 key={opt.value}
                 type="button"
                 onClick={() => setDays(opt.value)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer whitespace-nowrap ${
                   days === opt.value
-                    ? "bg-white text-zinc-900 shadow-2xs"
-                    : "text-zinc-500 hover:text-zinc-800"
+                    ? "bg-white text-slate-900 shadow-2xs"
+                    : "text-slate-500 hover:text-slate-800"
                 }`}
               >
                 {opt.label}
@@ -154,7 +155,7 @@ export default function AdminRevenueTab({ isVi, onNotify }: AdminRevenueTabProps
             type="button"
             onClick={() => loadData(days)}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-zinc-200 bg-white text-xs font-bold text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer whitespace-nowrap"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
             <span>{isVi ? "Làm mới" : "Refresh"}</span>
@@ -164,7 +165,7 @@ export default function AdminRevenueTab({ isVi, onNotify }: AdminRevenueTabProps
             type="button"
             onClick={exportCsv}
             disabled={!data || series.length === 0}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white transition disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#00875a] hover:bg-[#00704a] text-xs font-bold text-white transition disabled:opacity-50 cursor-pointer whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
             <span>{isVi ? "Xuất CSV" : "Export CSV"}</span>
@@ -515,11 +516,16 @@ export default function AdminRevenueTab({ isVi, onNotify }: AdminRevenueTabProps
               </thead>
               <tbody className="divide-y divide-zinc-100">
                 {(data?.topSpenders ?? []).map((u) => (
-                  <tr key={u.userId} className="hover:bg-zinc-50/70">
-                    <th scope="row" className="px-4 py-3 font-semibold text-zinc-900">
-                      <div className="truncate max-w-[220px]">{u.fullName}</div>
-                      <div className="text-[11px] font-normal text-zinc-500 truncate max-w-[220px]">
-                        {u.email}
+                  <tr key={u.userId} className="hover:bg-slate-50/70">
+                    <th scope="row" className="px-4 py-3 font-semibold text-slate-900">
+                      <div className="flex items-center gap-2.5">
+                        <AdminUserAvatar src={u.avatarUrl} name={u.fullName} role={u.role} size="sm" />
+                        <div className="min-w-0">
+                          <div className="truncate max-w-[190px]">{u.fullName}</div>
+                          <div className="text-[11px] font-normal text-slate-500 truncate max-w-[190px]">
+                            {u.email}
+                          </div>
+                        </div>
                       </div>
                     </th>
                     <td data-label={isVi ? "Vai trò" : "Role"} className="px-4 py-3">

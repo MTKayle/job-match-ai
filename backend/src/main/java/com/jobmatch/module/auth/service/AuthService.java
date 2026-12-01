@@ -12,9 +12,15 @@ import com.jobmatch.module.auth.dto.TokenResponse;
 import com.jobmatch.module.auth.dto.UserResponse;
 import com.jobmatch.module.auth.entity.RefreshToken;
 import com.jobmatch.module.auth.entity.User;
+import com.jobmatch.module.auth.entity.UserOAuthAccount;
 import com.jobmatch.module.auth.entity.UserRole;
 import com.jobmatch.module.auth.repository.RefreshTokenRepository;
+import com.jobmatch.module.auth.repository.UserOAuthAccountRepository;
 import com.jobmatch.module.auth.repository.UserRepository;
+import com.jobmatch.module.recruitment.entity.Company;
+import com.jobmatch.module.recruitment.entity.RecruiterProfile;
+import com.jobmatch.module.recruitment.repository.CompanyRepository;
+import com.jobmatch.module.recruitment.repository.RecruiterProfileRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -30,7 +36,10 @@ import java.util.UUID;
 public class AuthService {
 
     private final UserRepository userRepository;
+    private final UserOAuthAccountRepository userOAuthAccountRepository;
     private final RefreshTokenRepository refreshTokenRepository;
+    private final CompanyRepository companyRepository;
+    private final RecruiterProfileRepository recruiterProfileRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
 
@@ -55,10 +64,25 @@ public class AuthService {
         user = userRepository.save(user);
         log.info("Registered new user with id: {} and role: {}", user.getId(), user.getRole());
 
+        if (user.getRole() == UserRole.RECRUITER) {
+            String rawCompanyName = (request.getCompanyName() != null && !request.getCompanyName().isBlank())
+                    ? request.getCompanyName().trim()
+                    : user.getFullName() + " Company";
+            Company company = companyRepository.findByNameIgnoreCase(rawCompanyName)
+                    .orElseGet(() -> companyRepository.save(Company.builder().name(rawCompanyName).build()));
+            RecruiterProfile recruiterProfile = RecruiterProfile.builder()
+                    .user(user)
+                    .company(company)
+                    .title("Talent Acquisition")
+                    .build();
+            recruiterProfileRepository.save(recruiterProfile);
+            log.info("Provisioned RecruiterProfile and Company '{}' for recruiter {}", company.getName(), user.getId());
+        }
+
         TokenResponse tokens = createTokenPair(user);
         return AuthResponse.builder()
                 .tokens(tokens)
-                .user(UserResponse.fromEntity(user))
+                .user(UserResponse.fromEntity(user, resolveAvatarUrl(user.getId())))
                 .build();
     }
 
@@ -68,6 +92,13 @@ public class AuthService {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new UnauthorizedException("Invalid email or password", "INVALID_CREDENTIALS"));
 
+        if (user.getPasswordHash() == null || user.getPasswordHash().isBlank()) {
+            throw new UnauthorizedException(
+                    "This account uses Google or GitHub sign-in. Please continue with your social provider.",
+                    "OAUTH_ONLY_ACCOUNT"
+            );
+        }
+
         if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
             throw new UnauthorizedException("Invalid email or password", "INVALID_CREDENTIALS");
         }
@@ -76,12 +107,17 @@ public class AuthService {
             throw new UnauthorizedException("Account is deactivated", "ACCOUNT_INACTIVE");
         }
 
+        return issueAuthResponseForUser(user);
+    }
+
+    @Transactional
+    public AuthResponse issueAuthResponseForUser(User user) {
         TokenResponse tokens = createTokenPair(user);
-        log.info("User logged in successfully: {}", user.getId());
+        log.info("Issued auth tokens for user: {}", user.getId());
 
         return AuthResponse.builder()
                 .tokens(tokens)
-                .user(UserResponse.fromEntity(user))
+                .user(UserResponse.fromEntity(user, resolveAvatarUrl(user.getId())))
                 .build();
     }
 
@@ -131,7 +167,18 @@ public class AuthService {
         User user = userRepository.findByIdAndIsActiveTrue(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
 
-        return UserResponse.fromEntity(user);
+        return UserResponse.fromEntity(user, resolveAvatarUrl(user.getId()));
+    }
+
+    private String resolveAvatarUrl(UUID userId) {
+        if (userId == null || userOAuthAccountRepository == null) {
+            return null;
+        }
+        return userOAuthAccountRepository.findByUserId(userId).stream()
+                .map(UserOAuthAccount::getAvatarUrl)
+                .filter(url -> url != null && !url.isBlank())
+                .findFirst()
+                .orElse(null);
     }
 
     private TokenResponse createTokenPair(User user) {

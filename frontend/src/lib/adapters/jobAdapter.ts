@@ -128,7 +128,7 @@ export function getCompanyLogoFallback(companyName: string = ""): string {
   if (lower.includes("unilever")) return "/images/companies/unilever.svg";
   if (lower.includes("honda")) return "/images/companies/honda.svg";
 
-  return `https://ui-avatars.com/api/?name=${encodeURIComponent(companyName || "JM")}&background=18181b&color=ffffff&bold=true&size=128`;
+  return `https://ui-avatars.com/api/?name=${encodeURIComponent(companyName || "JM")}&background=065f46&color=ecfdf5&bold=true&size=128`;
 }
 
 /**
@@ -284,7 +284,10 @@ export function adaptBackendJob(
       (typeof window !== "undefined" && localStorage.getItem(`job_logo_${backendJob.id}`)) ||
       getCompanyLogoFallback(backendJob.companyName),
     companyTagline: "Doanh nghiệp tuyển dụng",
-    location: backendJob.location || "Toàn quốc",
+    location:
+      (backendJob.location || "Toàn quốc").replace(/\s*\((Hybrid|Remote|On-site)\)\s*$/i, "").trim() ||
+      backendJob.location ||
+      "Toàn quốc",
     workplaceType: inferWorkplaceType(backendJob.location),
     employmentType: mapBackendJobType(backendJob.jobType),
     experienceMin: backendJob.experienceMin,

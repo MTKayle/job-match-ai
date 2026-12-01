@@ -1,7 +1,17 @@
-import { apiClient } from "@/lib/api-client";
+import { apiClient, ApiError } from "@/lib/api-client";
 import { isUuid } from "@/lib/utils";
 import { BackendJobResponse, PageResponse } from "./job";
 import { PaginationParams } from "./application";
+
+let aiMatchCircuitOpenUntil = 0;
+
+export function isAiMatchCircuitOpen(): boolean {
+  return Date.now() < aiMatchCircuitOpenUntil;
+}
+
+export function resetAiMatchCircuit(): void {
+  aiMatchCircuitOpenUntil = 0;
+}
 
 export interface BackendMatchResultResponse {
   id: string;
@@ -34,6 +44,9 @@ export async function getJobMatchApi(
   if (!isUuid(jobId) || (cvId && !isUuid(cvId))) {
     return null;
   }
+  if (!refresh && isAiMatchCircuitOpen()) {
+    return null;
+  }
   try {
     const params = new URLSearchParams();
     if (cvId) params.append("cvId", cvId);
@@ -41,12 +54,17 @@ export async function getJobMatchApi(
     if (locale) params.append("locale", locale);
     const query = params.toString() ? `?${params.toString()}` : "";
 
-    return await apiClient<BackendMatchResultResponse>(`/api/v1/jobs/${jobId}/match${query}`, {
+    const res = await apiClient<BackendMatchResultResponse>(`/api/v1/jobs/${jobId}/match${query}`, {
       method: "GET",
       requiresAuth: true,
     });
+    resetAiMatchCircuit();
+    return res;
   } catch (err: unknown) {
-    // Graceful degradation on any client/server error or offline AI
+    // Open short circuit-breaker on 503/502/network failure to avoid N+1 error storms
+    if (err instanceof ApiError && (err.status === 503 || err.status === 502 || err.status === 0)) {
+      aiMatchCircuitOpenUntil = Date.now() + 30_000;
+    }
     return null;
   }
 }
@@ -147,13 +165,60 @@ export async function getJobCandidatesRankingApi(
   });
 }
 
+export interface BackendRecommendedJobResponse extends BackendJobResponse {
+  score?: number | null;
+  matchedSkills?: string[];
+}
+
+export interface NotificationPreferenceResponse {
+  emailApplicationUpdates: boolean;
+  emailJobAlerts: boolean;
+  jobAlertFrequency: "DAILY" | "WEEKLY" | "OFF";
+  minMatchScore: number;
+  emailBounced: boolean;
+  preferredLocale: "vi" | "en";
+}
+
 /**
  * Candidate: Get top recommended jobs based on CV embedding & skills
  */
-export async function getRecommendedJobsApi(limit: number = 10): Promise<BackendJobResponse[]> {
-  return apiClient<BackendJobResponse[]>(`/api/v1/candidates/me/recommendations?limit=${limit}`, {
+export async function getRecommendedJobsApi(limit: number = 10): Promise<BackendRecommendedJobResponse[]> {
+  return apiClient<BackendRecommendedJobResponse[]>(`/api/v1/candidates/me/recommendations?limit=${limit}`, {
     method: "GET",
     requiresAuth: true,
+  });
+}
+
+/**
+ * Candidate: Get paginated precomputed recommended jobs directly from PostgreSQL
+ */
+export async function getRecommendedJobsPagedApi(
+  page: number = 0,
+  size: number = 12
+): Promise<PageResponse<BackendRecommendedJobResponse>> {
+  return apiClient<PageResponse<BackendRecommendedJobResponse>>(
+    `/api/v1/candidates/me/recommendations/paged?page=${page}&size=${size}`,
+    {
+      method: "GET",
+      requiresAuth: true,
+    }
+  );
+}
+
+export async function getNotificationPreferencesApi(): Promise<NotificationPreferenceResponse> {
+  return apiClient<NotificationPreferenceResponse>("/api/v1/candidates/me/notification-preferences", {
+    method: "GET",
+    requiresAuth: true,
+  });
+}
+
+export async function updateNotificationPreferencesApi(
+  payload: Partial<Omit<NotificationPreferenceResponse, "emailBounced">>
+): Promise<NotificationPreferenceResponse> {
+  return apiClient<NotificationPreferenceResponse>("/api/v1/candidates/me/notification-preferences", {
+    method: "PUT",
+    requiresAuth: true,
+    body: JSON.stringify(payload),
   });
 }
 
