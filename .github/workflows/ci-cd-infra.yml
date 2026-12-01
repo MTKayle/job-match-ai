@@ -34,11 +34,13 @@ jobs:
           docker compose --env-file .env.prod.ci -f docker-compose.prod.yml config -q
           rm -f .env.prod.ci
 
-      - name: Validate bash syntax for VM scripts
+      - name: Validate bash syntax & run autoscaler tests
         run: |
           bash -n docker/scripts/bootstrap-vm.sh
           bash -n docker/scripts/deploy-service.sh
           bash -n docker/scripts/autoscaler.sh
+          bash -n docker/scripts/test_autoscaler.sh
+          bash docker/scripts/test_autoscaler.sh
 
   sync-gateway-if-running:
     name: Reload Caddy & Nginx Gateway (If VM Running)
