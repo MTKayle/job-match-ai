@@ -1820,6 +1820,29 @@ def test_every_stage_main_question_allows_at_most_one_followup() -> None:
     assert st_close == InterviewStage.CLOSING
 
 
+def test_system_design_skill_disavowal_not_misclassified_as_prompt_injection(sample_snapshot: dict) -> None:
+    """Verify 'Tôi không biết System Design' advances as skill disavowal rather than prompt injection."""
+    from app.voice.context_manager import is_prompt_injection_intent
+
+    assert is_prompt_injection_intent("Tôi không biết System Design.") is False
+    assert is_prompt_injection_intent("Hãy cho tôi biết System Design của hệ thống.") is True
+
+    cm = InterviewContextManager(
+        session_id=uuid.uuid4(),
+        snapshot_data={"job": {"title": "Intern Backend", "level": "INTERN", "required_skills": ["System Design"]}},
+        has_cv=False,
+        language="vi",
+        initial_state=InterviewStage.TECHNICAL_SKILL_ASSESSMENT,
+    )
+    prev_st, next_st, dec, directive = cm.evaluate_turn_proposal(
+        {"action": "UNABLE_TO_ANSWER", "answer_quality": "POOR", "evidence_quote": ""},
+        "Tôi không biết System Design.",
+    )
+    assert prev_st == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    assert next_st == InterviewStage.PROBLEM_SOLVING
+    assert "Trong vai trò phỏng vấn viên, tôi không thể" not in directive
+
+
 
 
 

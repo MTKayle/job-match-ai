@@ -696,9 +696,11 @@ async def test_gemini_live_session_enables_context_window_compression():
     mock_client.aio.live.connect.assert_called_once()
     cfg = mock_client.aio.live.connect.call_args.kwargs["config"]
     assert cfg.context_window_compression is not None
-    assert cfg.context_window_compression.trigger_tokens == 16000
+    assert cfg.context_window_compression.trigger_tokens == 6000
     assert cfg.context_window_compression.sliding_window is not None
-    assert cfg.context_window_compression.sliding_window.target_tokens == 8000
+    assert cfg.context_window_compression.sliding_window.target_tokens == 3000
+    assert cfg.input_audio_transcription is None
+    assert cfg.output_audio_transcription is not None
 
 
 @pytest.mark.asyncio
@@ -768,4 +770,350 @@ async def test_live_s2s_skips_context_update_when_stage_and_objective_unchanged(
     await provider._handle_propose_turn_decision(next_q_call)
     assert mock_gemini.update_system_instruction.call_count == 1
     assert len([e for e in events_emitted if e.type == VoiceEventType.GEMINI_CONTEXT_UPDATED]) == 1
+
+
+@pytest.mark.asyncio
+async def test_live_s2s_session_handoff_rotates_websocket_on_stage_boundary_and_interval():
+    """Verify Session Handoff opens a fresh GeminiLiveSession on stage transitions and turn intervals."""
+    created_sessions = []
+
+    def _factory(session_id, snapshot_data, has_cv, language="vi", initial_state="INTRODUCTION", system_instruction=None):
+        sess = MagicMock()
+        sess.session_id = session_id
+        sess._system_instruction = system_instruction
+        sess.__aenter__ = AsyncMock(return_value=sess)
+        sess.__aexit__ = AsyncMock(return_value=False)
+        sess.send_text = AsyncMock()
+        sess.send_tool_response = AsyncMock()
+        sess.update_system_instruction = AsyncMock()
+        created_sessions.append(sess)
+        return sess
+
+    provider = LiveS2SProvider(live_session_factory=_factory)
+    events_emitted = []
+
+    async def _on_event(event: VoiceEvent):
+        events_emitted.append(event)
+
+    provider._on_event = _on_event
+    old_gemini = _factory("s1", {}, False, "vi", InterviewStage.CV_VERIFICATION)
+    provider._gemini = old_gemini
+    provider._usage_tracker = MagicMock()
+    provider.current_state = InterviewStage.CV_VERIFICATION
+    provider._last_candidate_answer = (
+        "Trong dự án này em trực tiếp xây dựng REST API bằng FastAPI và tối ưu truy vấn PostgreSQL."
+    )
+
+    provider.context_manager = InterviewContextManager(
+        session_id=str(uuid4()),
+        snapshot_data={
+            "job": {"title": "Backend Engineer", "level": "JUNIOR", "required_skills": ["Java", "Redis"]},
+            "cv": {"projects": [{"name": "ShopAPI", "description": "Ecommerce backend"}]},
+        },
+        has_cv=True,
+        initial_state=InterviewStage.CV_VERIFICATION,
+        cv_questions_target=1,
+    )
+    provider.context_manager.record_ai_question("Hãy chia sẻ vai trò của bạn trong dự án ShopAPI?")
+
+    # 1. Stage transition CV_VERIFICATION -> TECHNICAL_SKILL_ASSESSMENT triggers Handoff!
+    call_stage = MagicMock()
+    call_stage.id = "call_handoff_stage"
+    call_stage.name = "propose_turn_decision"
+    call_stage.args = {
+        "action": "ADVANCE_STAGE",
+        "answer_quality": "EXCELLENT",
+        "evidence_quote": "xây dựng REST API bằng FastAPI và tối ưu truy vấn PostgreSQL",
+    }
+
+    await provider._handle_propose_turn_decision(call_stage)
+
+    assert provider.current_state == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    assert len(created_sessions) == 2
+    new_sess_1 = created_sessions[1]
+    assert provider._gemini is new_sess_1
+    assert provider._turns_since_handoff == 0
+    old_gemini.__aexit__.assert_awaited_once()
+    new_sess_1.__aenter__.assert_awaited_once()
+    assert new_sess_1._system_instruction is not None
+    assert "CV verification" in new_sess_1._system_instruction
+    new_sess_1.send_text.assert_awaited_once()
+    old_gemini.send_tool_response.assert_not_called()
+    provider._usage_tracker.record_handoff.assert_called_once()
+    handoff_events = [e for e in events_emitted if e.type == VoiceEventType.GEMINI_CONTEXT_UPDATED and e.data.get("handoff")]
+    assert len(handoff_events) == 1
+
+    # 2. Periodic interval (4 turns) inside TECHNICAL_SKILL_ASSESSMENT triggers another Handoff
+    provider._handoff_pending_directive = ""
+    provider._awaiting_decision_turn = 5
+    provider._turns_since_handoff = 3
+    provider._last_candidate_answer = "Java dùng JVM để biên dịch bytecode và thu gom rác tự động qua Garbage Collector."
+    call_interval = MagicMock()
+    call_interval.id = "call_handoff_interval"
+    call_interval.name = "propose_turn_decision"
+    call_interval.args = {
+        "action": "ASK_NEW_QUESTION",
+        "answer_quality": "SATISFACTORY",
+        "evidence_quote": "Java dùng JVM để biên dịch bytecode",
+    }
+    await provider._handle_propose_turn_decision(call_interval)
+
+    assert len(created_sessions) == 3
+    assert provider._gemini is created_sessions[2]
+    assert provider._turns_since_handoff == 0
+    new_sess_1.__aexit__.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_live_s2s_session_handoff_failure_falls_back_gracefully():
+    """If opening the fresh handoff WebSocket fails, keep old session and respond via send_tool_response."""
+    def _failing_factory(*args, **kwargs):
+        sess = MagicMock()
+        sess.__aenter__ = AsyncMock(side_effect=RuntimeError("WS connect failed"))
+        sess.__aexit__ = AsyncMock(return_value=False)
+        return sess
+
+    provider = LiveS2SProvider(live_session_factory=_failing_factory)
+    old_gemini = MagicMock()
+    old_gemini.update_system_instruction = AsyncMock()
+    old_gemini.send_tool_response = AsyncMock()
+    provider._gemini = old_gemini
+    provider.current_state = InterviewStage.CV_VERIFICATION
+    provider._last_candidate_answer = (
+        "Em đã thiết kế kiến trúc microservice với Kafka và tối ưu truy vấn database trong dự án."
+    )
+    provider.context_manager = InterviewContextManager(
+        session_id=str(uuid4()),
+        snapshot_data={
+            "job": {"title": "Backend Engineer", "level": "JUNIOR", "required_skills": ["Java"]},
+            "cv": {"projects": [{"name": "ShopAPI", "description": "Ecommerce backend"}]},
+        },
+        has_cv=True,
+        initial_state=InterviewStage.CV_VERIFICATION,
+        cv_questions_target=1,
+    )
+
+    call = MagicMock()
+    call.id = "call_fail_handoff"
+    call.name = "propose_turn_decision"
+    call.args = {
+        "action": "ADVANCE_STAGE",
+        "answer_quality": "EXCELLENT",
+        "evidence_quote": "thiết kế kiến trúc microservice với Kafka",
+    }
+    await provider._handle_propose_turn_decision(call)
+
+    assert provider._gemini is old_gemini
+    old_gemini.update_system_instruction.assert_awaited_once()
+    old_gemini.send_tool_response.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_live_s2s_handoff_receive_loop_preserves_exact_usage_across_sessions():
+    """Verify _gemini_to_candidate_loop seamlessly follows handoff and logs exact pre/post-handoff usage."""
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    from app.services.usage_tracker import LiveSessionUsageAccumulator
+
+    sid = str(uuid4())
+    dispatched: list[dict] = []
+
+    def _usage(prompt_tok, audio_in_tok, resp_tok, audio_out_tok, thoughts_tok):
+        return SimpleNamespace(
+            prompt_token_count=prompt_tok,
+            response_token_count=resp_tok,
+            cached_content_token_count=0,
+            thoughts_token_count=thoughts_tok,
+            tool_use_prompt_token_count=0,
+            prompt_tokens_details=[
+                SimpleNamespace(modality="TEXT", token_count=max(0, prompt_tok - audio_in_tok)),
+                SimpleNamespace(modality="AUDIO", token_count=audio_in_tok),
+            ],
+            response_tokens_details=[
+                SimpleNamespace(modality="TEXT", token_count=max(0, resp_tok - audio_out_tok)),
+                SimpleNamespace(modality="AUDIO", token_count=audio_out_tok),
+            ],
+        )
+
+    sessions = []
+
+    def _factory(session_id, snapshot_data, has_cv, language="vi", initial_state="INTRODUCTION", system_instruction=None):
+        idx = len(sessions)
+        sess = MagicMock()
+        sess._system_instruction = system_instruction
+        sess.__aenter__ = AsyncMock(return_value=sess)
+        sess.__aexit__ = AsyncMock(return_value=False)
+        sess.send_text = AsyncMock()
+        sess.send_tool_response = AsyncMock()
+        sess.update_system_instruction = AsyncMock()
+
+        if idx == 0:
+            tool_call = SimpleNamespace(
+                id="call_handoff_loop",
+                name="propose_turn_decision",
+                args={
+                    "action": "ADVANCE_STAGE",
+                    "answer_quality": "EXCELLENT",
+                    "evidence_quote": "tối ưu PostgreSQL và Docker containerization",
+                },
+            )
+            frame0 = SimpleNamespace(
+                usage_metadata=_usage(4200, 350, 45, 0, 50),
+                tool_call=SimpleNamespace(function_calls=[tool_call]),
+                server_content=None,
+            )
+
+            async def _recv0():
+                yield frame0
+
+            sess.receive = _recv0
+        else:
+            audio_part = SimpleNamespace(inline_data=SimpleNamespace(data=b"\x00" * 4800))
+            frame1 = SimpleNamespace(
+                usage_metadata=_usage(1600, 0, 220, 190, 40),
+                tool_call=None,
+                server_content=SimpleNamespace(
+                    model_turn=SimpleNamespace(parts=[audio_part]),
+                    output_transcription=SimpleNamespace(text="Hãy giải thích về JVM trong Java."),
+                    interim_input_transcription=None,
+                    input_transcription=None,
+                    interrupted=False,
+                    turn_complete=True,
+                ),
+            )
+
+            async def _recv1():
+                yield frame1
+
+            sess.receive = _recv1
+
+        sessions.append(sess)
+        return sess
+
+    provider = LiveS2SProvider(live_session_factory=_factory)
+    events: list[VoiceEvent] = []
+
+    async def _on_event(ev: VoiceEvent):
+        events.append(ev)
+
+    provider._on_event = _on_event
+    provider._gemini = _factory(sid, {}, True, "vi", InterviewStage.CV_VERIFICATION)
+    provider._usage_tracker = LiveSessionUsageAccumulator(session_id=sid, model_id="gemini-3.8-live")
+    provider.current_state = InterviewStage.CV_VERIFICATION
+    provider._last_candidate_answer = "Em phụ trách tối ưu PostgreSQL và Docker containerization cho hệ thống."
+    provider.context_manager = InterviewContextManager(
+        session_id=sid,
+        snapshot_data={
+            "job": {"title": "Backend Engineer", "level": "JUNIOR", "required_skills": ["Java"]},
+            "cv": {"projects": [{"name": "ShopAPI", "description": "Ecommerce backend"}]},
+        },
+        has_cv=True,
+        initial_state=InterviewStage.CV_VERIFICATION,
+        cv_questions_target=1,
+    )
+
+    with patch("app.services.usage_tracker.dispatch_usage_async", side_effect=dispatched.append):
+        await provider._gemini_to_candidate_loop()
+
+    assert len(sessions) == 2
+    assert provider._gemini is sessions[1]
+    assert provider.current_state == InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    assert len(dispatched) == 2
+
+    # Entry 0: pre-handoff tool call from WS #1 (flagged isHandoffFlush so turnCount is NOT inflated)
+    assert dispatched[0]["isHandoffFlush"] is True
+    assert dispatched[0]["inputTokens"] == 4200
+    assert dispatched[0]["audioInputTokens"] == 350
+    assert dispatched[0]["sessionRef"] == f"{sid}:h1"
+
+    # Entry 1: spoken response from fresh WS #2 (audioInputTokens reset to 0!)
+    assert dispatched[1].get("isHandoffFlush") is not True
+    assert dispatched[1]["inputTokens"] == 1600
+    assert dispatched[1]["audioInputTokens"] == 0
+    assert dispatched[1]["audioOutputTokens"] == 190
+    assert dispatched[1]["sessionRef"] == f"{sid}:t1"
+    assert any(e.type == VoiceEventType.AI_RESPONSE_COMPLETED for e in events)
+
+
+@pytest.mark.asyncio
+async def test_handoff_kickoff_tool_call_is_suppressed_and_preserves_problem_solving_q1():
+    """Verify a spurious propose_turn_decision from the fresh handoff WS before candidate replies does NOT skip Problem Solving Q1."""
+    from types import SimpleNamespace
+
+    sessions = []
+
+    def _factory(session_id, snapshot_data, has_cv, language="vi", initial_state="INTRODUCTION", system_instruction=None):
+        sess = MagicMock()
+        sess._system_instruction = system_instruction
+        sess.__aenter__ = AsyncMock(return_value=sess)
+        sess.__aexit__ = AsyncMock(return_value=False)
+        sess.send_text = AsyncMock()
+        sess.send_tool_response = AsyncMock()
+        sess.update_system_instruction = AsyncMock()
+        sessions.append(sess)
+        return sess
+
+    provider = LiveS2SProvider(live_session_factory=_factory)
+    provider._gemini = _factory("s1", {}, False, "vi", InterviewStage.TECHNICAL_SKILL_ASSESSMENT)
+    provider.current_state = InterviewStage.TECHNICAL_SKILL_ASSESSMENT
+    provider.context_manager = InterviewContextManager(
+        session_id=str(uuid4()),
+        snapshot_data={"job": {"title": "Intern Backend Developer", "level": "INTERN", "required_skills": ["System Design"]}},
+        has_cv=False,
+        initial_state=InterviewStage.TECHNICAL_SKILL_ASSESSMENT,
+        main_questions_per_skill=1,
+    )
+
+    # 1. Turn 28 completes System Design -> Handoff to PROBLEM_SOLVING Question 1
+    provider._awaiting_decision_turn = 28
+    provider._last_candidate_answer = "Tôi không biết."
+    call_28 = SimpleNamespace(
+        id="call_28",
+        name="propose_turn_decision",
+        args={"action": "UNABLE_TO_ANSWER", "answer_quality": "POOR", "evidence_quote": ""},
+    )
+    await provider._handle_propose_turn_decision(call_28)
+    # Force advance if Q1 offered follow-up (simulate end of technical skill)
+    if provider.current_state == InterviewStage.TECHNICAL_SKILL_ASSESSMENT:
+        provider._awaiting_decision_turn = 28
+        call_28b = SimpleNamespace(
+            id="call_28b",
+            name="propose_turn_decision",
+            args={"action": "UNABLE_TO_ANSWER", "answer_quality": "POOR", "evidence_quote": ""},
+        )
+        await provider._handle_propose_turn_decision(call_28b)
+
+    assert provider.current_state == InterviewStage.PROBLEM_SOLVING
+    assert provider.context_manager.problem_solving_question_index == 1
+    assert provider._handoff_pending_directive
+    assert len(sessions) == 2
+    fresh_ws = sessions[1]
+
+    # 2. Spurious propose_turn_decision on the fresh handoff WS BEFORE candidate replies
+    spurious_call = SimpleNamespace(
+        id="call_spurious_handoff",
+        name="propose_turn_decision",
+        args={"action": "UNABLE_TO_ANSWER", "answer_quality": "POOR", "evidence_quote": ""},
+    )
+    await provider._handle_propose_turn_decision(spurious_call)
+
+    # Problem Solving Q1 MUST still be 1 (NOT jumped to 2!) and fresh_ws receives HANDOFF_PROCEED
+    assert provider.current_state == InterviewStage.PROBLEM_SOLVING
+    assert provider.context_manager.problem_solving_question_index == 1
+    assert fresh_ws.send_tool_response.await_count == 1
+    resp = fresh_ws.send_tool_response.call_args[1]["function_responses"][0].response
+    assert resp["action"] == "HANDOFF_PROCEED"
+
+    # 3. Now candidate actually replies to Problem Solving Q1 -> advances cleanly to Q2 (NOT CLOSING!)
+    provider._awaiting_decision_turn = 29
+    provider._handoff_pending_directive = ""
+    provider._last_candidate_answer = "Tôi không biết."
+    call_29 = SimpleNamespace(
+        id="call_29",
+        name="propose_turn_decision",
+        args={"action": "UNABLE_TO_ANSWER", "answer_quality": "POOR", "evidence_quote": ""},
+    )
+    await provider._handle_propose_turn_decision(call_29)
+    assert provider.current_state == InterviewStage.PROBLEM_SOLVING
+    assert provider.context_manager.problem_solving_question_index == 2
 
