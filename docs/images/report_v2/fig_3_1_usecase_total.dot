@@ -1,0 +1,52 @@
+
+digraph UC {
+    rankdir=LR;
+    splines=polyline;
+    nodesep=0.3;
+    ranksep=0.55;
+    node [fontname="Segoe UI", fontsize=9.5];
+    edge [fontname="Segoe UI", fontsize=8.5, color="#334155"];
+
+    cand [shape=box, style="rounded,filled", fillcolor="#F3E8FF", color="#7E22CE", label="<<Actor>>\nỨng viên\n(Candidate B2C)"];
+    rec  [shape=box, style="rounded,filled", fillcolor="#E0F2FE", color="#0369A1", label="<<Actor>>\nNhà tuyển dụng\n(Recruiter B2B)"];
+    adm  [shape=box, style="rounded,filled", fillcolor="#FEF3C7", color="#B45309", label="<<Actor>>\nQuản trị viên\n(Admin)"];
+    ai_a [shape=box, style="rounded,filled", fillcolor="#FFE4E6", color="#BE123C", label="<<System>>\nAI & Interview\nServices"];
+    pay  [shape=box, style="rounded,filled", fillcolor="#FFEDD5", color="#C2410C", label="<<External>>\nPayOS & OAuth2\nProviders"];
+
+    subgraph cluster_sys {
+        label="HỆ THỐNG JOBMATCH AI (PHẠM VI ĐẦY ĐỦ 9 PHÂN HỆ)";
+        fontname="Segoe UI Bold"; fontsize=10.5; style="rounded"; color="#059669"; bgcolor="#F8FAFC";
+
+        uc_auth [shape=ellipse, style=filled, fillcolor="#DCFCE7", color="#059669", label="UC-01: Đăng nhập / Đăng ký\n(JWT + OAuth2 Google/GitHub)"];
+        subgraph cluster_c {
+            label="Phân hệ Ứng viên"; bgcolor="#F0FDF4"; color="#10B981";
+            uc_cv   [shape=ellipse, style=filled, fillcolor="#FFFFFF", color="#059669", label="UC-02: Quản lý Multi-CV & CV Builder"];
+            uc_match[shape=ellipse, style=filled, fillcolor="#FFFFFF", color="#059669", label="UC-03: So khớp Fast/Deep Match & AI Assistant"];
+            uc_app  [shape=ellipse, style=filled, fillcolor="#FFFFFF", color="#059669", label="UC-04: Nộp đơn & Khóa hồ sơ (SCREENING)"];
+            uc_iv   [shape=ellipse, style=filled, fillcolor="#FFFFFF", color="#059669", label="UC-05: Phỏng vấn AI (Text / Voice / Live S2S)"];
+        }
+        subgraph cluster_r {
+            label="Phân hệ Nhà tuyển dụng"; bgcolor="#EFF6FF"; color="#3B82F6";
+            uc_jd   [shape=ellipse, style=filled, fillcolor="#FFFFFF", color="#0284C7", label="UC-06: Đăng & Quản lý phiên bản JD"];
+            uc_vet  [shape=ellipse, style=filled, fillcolor="#FFFFFF", color="#0284C7", label="UC-07: Xếp hạng & Bar Raiser Vetting"];
+            uc_pipe [shape=ellipse, style=filled, fillcolor="#FFFFFF", color="#0284C7", label="UC-08: Điều phối trạng thái ứng tuyển"];
+        }
+        subgraph cluster_b {
+            label="Phân hệ Thương mại & Quản trị"; bgcolor="#FFFBEB"; color="#F59E0B";
+            uc_bill [shape=ellipse, style=filled, fillcolor="#FFFFFF", color="#D97706", label="UC-09: Mua gói cước PayOS & Quản lý Quota"];
+            uc_adm  [shape=ellipse, style=filled, fillcolor="#FFFFFF", color="#D97706", label="UC-10: Quản trị User, Kiểm duyệt, Doanh thu & Chi phí AI"];
+        }
+    }
+
+    cand -> uc_auth; cand -> uc_cv; cand -> uc_match; cand -> uc_app; cand -> uc_iv; cand -> uc_bill;
+    rec -> uc_auth; rec -> uc_jd; rec -> uc_vet; rec -> uc_pipe; rec -> uc_bill;
+    adm -> uc_auth; adm -> uc_adm;
+
+    uc_cv -> ai_a [style=dashed, label=" bóc tách + 768d"];
+    uc_jd -> ai_a [style=dashed, label=" chuẩn hóa + vector"];
+    uc_match -> ai_a [style=dashed, label=" HNSW + pruning"];
+    uc_vet -> ai_a [style=dashed, label=" B2B vetting"];
+    uc_iv -> ai_a [style=dashed, label=" WSS / Live S2S"];
+    uc_auth -> pay [style=dashed, label=" OAuth2"];
+    uc_bill -> pay [style=dashed, label=" QR / HMAC Webhook"];
+}

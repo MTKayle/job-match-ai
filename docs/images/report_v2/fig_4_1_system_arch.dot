@@ -1,0 +1,57 @@
+
+digraph Arch {
+    rankdir=TB;
+    splines=polyline;
+    nodesep=0.4;
+    ranksep=0.55;
+    node [shape=box, style="rounded,filled", fontname="Segoe UI", fontsize=10.5, margin="0.2,0.12"];
+    edge [fontname="Segoe UI", fontsize=9, color="#334155"];
+
+    subgraph cluster_edge {
+        label="Tầng 1: Client & Edge Gateway";
+        fontname="Segoe UI Bold"; fontsize=10.5; style=rounded; color="#94A3B8"; bgcolor="#F8FAFC";
+        user [label="Người dùng\n(Candidate / Recruiter / Admin)", fillcolor="#F1F5F9", color="#475569"];
+        ngx [label="Nginx Reverse Proxy (443)\nSSL/TLS 1.3 • Rate Limit • WS Upgrade\nẨn toàn bộ cổng nội bộ", fillcolor="#E2E8F0", color="#334155"];
+        nxt [label="Next.js 16.3.4 (Port 3000)\nApp Router • React 19 • Tailwind v4\n25 Routes (Auth, CV, Jobs, Voice, Admin)", fillcolor="#E0F2FE", color="#0284C7"];
+    }
+
+    subgraph cluster_core {
+        label="Tầng 2: Mạng Container Nội bộ (Docker Bridge Network)";
+        labeljust="l";
+        fontname="Segoe UI Bold"; fontsize=10.5; style="rounded,dashed"; color="#059669"; bgcolor="#F0FDF4";
+        sb [label="Java 21 Spring Boot 3.3 Core\n(Port 8180 / Docker 8080)\n• Auth + Argon2 + OAuth2 Linking\n• CV / Job / Application Lock\n• PayOS Billing & Quota Saga\n• Admin Control & Usage Rollup", fillcolor="#DCFCE7", color="#047857"];
+        kf [label="Apache Kafka 3.7 KRaft\n(Port 9092)\n4 Topics bất đồng bộ", fillcolor="#FEF9C3", color="#CA8A04"];
+        rd [label="Redis 7 Alpine\n(Port 6379)\nSession Alive & Recovery", fillcolor="#FEE2E2", color="#DC2626"];
+        ai [label="Python AI Service\n(Port 8201 / Docker 8001)\n• pypdf + SHA-256 Cache\n• Fast Match (pgvector HNSW)\n• Deep Match Token Pruning\n• AI Assistant Router", fillcolor="#EDE9FE", color="#6D28D9"];
+        iv [label="Python Interview Service\n(Port 8202 / Docker 8002)\n• WebSocket Audio/Text Gateway\n• Cascaded (STT + LLM + TTS)\n• Native Live S2S Adapter\n• Cumulative STAR Evaluator", fillcolor="#E0E7FF", color="#4338CA"];
+        pg [label="PostgreSQL 16 + pgvector (5433/5432)\n[1] DB jobmatch: 20+ bảng nghiệp vụ & vector(768)\n[2] DB jobmatch_interview: 7 bảng phỏng vấn", fillcolor="#CCFBF1", color="#0F766E"];
+        fs [label="File / Object Storage\nPDF CV Vault (UUIDv4, Magic Bytes %PDF-)", fillcolor="#F1F5F9", color="#64748B"];
+    }
+
+    subgraph cluster_cloud {
+        label="Tầng 3: Dịch vụ Đám mây & Thanh toán";
+        fontname="Segoe UI Bold"; fontsize=10.5; style=rounded; color="#E11D48"; bgcolor="#FFF1F2";
+        gem [label="Google Gemini API\ngemini-3.5-flash-lite • 3.6-flash\n3.8-live • 3.5-transcribe-live • embedding-001", fillcolor="#FFE4E6", color="#BE123C"];
+        ext [label="PayOS Gateway & OAuth2\nQR Checkout / HMAC Webhook\nGoogle & GitHub Identity Providers", fillcolor="#FFEDD5", color="#C2410C"];
+    }
+
+    user -> ngx [label=" 1. HTTPS / WSS"];
+    ngx -> nxt [label=" 2. Web UI"];
+    ngx -> sb [label=" 3. /api/v1/*"];
+    ngx -> iv [label=" 4. WSS /ws/interviews/*"];
+    sb -> ai [label=" 5. Internal REST (X-Internal-Key)"];
+    sb -> iv [label=" 6. Session Init & Token"];
+    sb -> kf [label=" 7a. Publish Events"];
+    kf -> ai [label=" 7b. Consume CV/Job/App"];
+    iv -> kf [label=" 7c. AI Usage Events"];
+    kf -> sb [label=" 7d. Billing Telemetry"];
+    sb -> pg [label=" 8a. JDBC/HikariCP"];
+    ai -> pg [label=" 8b. asyncpg + HNSW"];
+    iv -> pg [label=" 8c. asyncpg"];
+    iv -> rd [label=" 9. Session Buffer"];
+    sb -> fs [label=" 10a. Write UUID.pdf"];
+    ai -> fs [label=" 10b. Read PDF Bytes"];
+    ai -> gem [label=" 11a. Structured JSON & Embed"];
+    iv -> gem [label=" 11b. Live S2S & STT"];
+    sb -> ext [label=" 12. PayOS & OAuth2"];
+}

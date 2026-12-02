@@ -217,11 +217,15 @@ export default function HomePage() {
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    router.push(
-      `/jobs?query=${encodeURIComponent(searchTitle)}&location=${encodeURIComponent(
-        searchLocation === "Địa điểm" || searchLocation === "Tất cả" ? "" : searchLocation
-      )}`
-    );
+    const params = new URLSearchParams();
+    if (searchTitle.trim()) {
+      params.set("query", searchTitle.trim());
+    }
+    if (searchLocation && searchLocation !== "Địa điểm" && searchLocation !== "Tất cả") {
+      params.set("location", searchLocation);
+    }
+    const qs = params.toString();
+    router.push(qs ? `/jobs?${qs}` : "/jobs");
   };
 
   const categoryPages = [
@@ -604,7 +608,11 @@ export default function HomePage() {
                   onSelectKeyword={(kw) => {
                     setSearchTitle(kw);
                     setIsHeroSearchOpen(false);
-                    router.push(`/jobs?query=${encodeURIComponent(kw)}&location=${encodeURIComponent(searchLocation)}`);
+                    const params = new URLSearchParams({ query: kw });
+                    if (searchLocation && searchLocation !== "Địa điểm") {
+                      params.set("location", searchLocation);
+                    }
+                    router.push(`/jobs?${params.toString()}`);
                   }}
                   onSelectCompany={(company) => {
                     setSearchTitle(company);
@@ -618,7 +626,11 @@ export default function HomePage() {
                   }}
                   onViewAll={(term) => {
                     setIsHeroSearchOpen(false);
-                    router.push(`/jobs?query=${encodeURIComponent(term)}&location=${encodeURIComponent(searchLocation)}`);
+                    const params = new URLSearchParams({ query: term });
+                    if (searchLocation && searchLocation !== "Địa điểm") {
+                      params.set("location", searchLocation);
+                    }
+                    router.push(`/jobs?${params.toString()}`);
                   }}
                   isVi={isVi}
                 />

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, Suspense } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { listMyCompanyJobsApi } from "@/lib/api/job";
 import {
@@ -57,6 +58,8 @@ import {
   LayoutGrid,
   List,
   Users,
+  Lock,
+  Crown,
 } from "lucide-react";
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -72,8 +75,19 @@ function ApplicantsRankingContent({
   filterMinScoreParam: number;
   filterQueryParam: string;
 }) {
-  const { language } = useAppStore();
+  const { language, subscription, syncSubscription, openUpgradeModal } = useAppStore();
   const isEn = language === "en";
+
+  const hasAiAccess = Boolean(
+    subscription &&
+      (subscription.planTier === "PRO" ||
+        subscription.planTier === "ENTERPRISE" ||
+        subscription.quotas?.some(
+          (q) =>
+            (q.featureKey === "AI_SCREENING" || q.featureKey === "AI_RANKING") &&
+            (q.periodRemaining === -1 || q.periodRemaining > 0 || q.addonRemaining > 0)
+        ))
+  );
 
   const [applications, setApplications] = useState<Application[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -95,6 +109,7 @@ function ApplicantsRankingContent({
   const [inspectTab, setInspectTab] = useState<"cv" | "ai">("cv");
   const [inspectMatch, setInspectMatch] = useState<CandidateMatchInfo | null>(null);
   const [inspectScreening, setInspectScreening] = useState<RecruiterDeepMatchResult | null>(null);
+  const [screeningLocked, setScreeningLocked] = useState(false);
   const [inspectHistory, setInspectHistory] = useState<BackendApplicationStatusHistoryResponse[]>([]);
   const [downloadingCv, setDownloadingCv] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
@@ -157,8 +172,9 @@ function ApplicantsRankingContent({
   }, [language]);
 
   useEffect(() => {
+    syncSubscription().catch(() => {});
     fetchData();
-  }, [fetchData]);
+  }, [fetchData, syncSubscription]);
 
   const showToast = (type: "success" | "error", text: string) => {
     setToastMsg({ type, text });
@@ -217,11 +233,16 @@ function ApplicantsRankingContent({
     setInspectMatch(null);
     setInspectHistory([]);
     setDownloadError(null);
+    setScreeningLocked(!hasAiAccess);
 
     try {
+      const shouldFetchAi = tab === "ai" && hasAiAccess && UUID_REGEX.test(app.id);
       const [screening, freshApp, historyRes] = await Promise.all([
-        UUID_REGEX.test(app.id)
-          ? getApplicationScreeningApi(app.id, false, language).catch((err: any) => ({ error: err?.message || "Service unavailable" }))
+        shouldFetchAi
+          ? getApplicationScreeningApi(app.id, false, language).catch((err: any) => ({
+              error: err?.message || "Service unavailable",
+              status: err?.status,
+            }))
           : null,
         UUID_REGEX.test(app.id)
           ? getApplicationApi(app.id).catch(() => null)
@@ -246,14 +267,25 @@ function ApplicantsRankingContent({
           candidateLocation: freshApp.candidateLocation || prev.candidateLocation,
           candidateHeadline: freshApp.candidateHeadline || prev.candidateHeadline,
           notes: freshApp.coverNote || prev.notes,
-          skillScore: normSub(freshApp.skillScore) ?? prev.skillScore,
-          experienceScore: normSub(freshApp.experienceScore) ?? prev.experienceScore,
-          educationScore: normSub(freshApp.educationScore) ?? prev.educationScore,
+          skillScore: hasAiAccess ? (normSub(freshApp.skillScore) ?? prev.skillScore) : undefined,
+          experienceScore: hasAiAccess ? (normSub(freshApp.experienceScore) ?? prev.experienceScore) : undefined,
+          educationScore: hasAiAccess ? (normSub(freshApp.educationScore) ?? prev.educationScore) : undefined,
         } : prev);
       }
 
-      if (screening && !("error" in (screening as any))) {
+      if (screening && "error" in (screening as any)) {
+        const errStatus = (screening as any).status;
+        if (errStatus === 402 || errStatus === 403) {
+          setScreeningLocked(true);
+        }
+      } else if (screening) {
         setInspectScreening(screening as RecruiterDeepMatchResult);
+        setScreeningLocked(false);
+      }
+
+      if (!hasAiAccess) {
+        setInspectLoading(false);
+        return;
       }
 
       const appMatchScore =
@@ -278,7 +310,7 @@ function ApplicantsRankingContent({
           matchedSkills: appMatched,
           missingSkills: appMissing,
         });
-      } else {
+      } else if (tab === "ai") {
         let rInfo = candidateRankings.get(`${app.jobId}_${app.candidateId}`);
         if (!rInfo && UUID_REGEX.test(app.jobId)) {
           try {
@@ -293,8 +325,10 @@ function ApplicantsRankingContent({
                 });
               }
             }
-          } catch {
-            // Ranking lookup failed
+          } catch (rankErr: any) {
+            if (rankErr?.status === 402 || rankErr?.status === 403) {
+              setScreeningLocked(true);
+            }
           }
         }
 
@@ -307,7 +341,6 @@ function ApplicantsRankingContent({
             missingSkills: rInfo.missingSkills || rInfo.missing_skills || [],
           });
         } else {
-          // Fallback match info based on app
           setInspectMatch({
             overallScore: app.matchScore,
             explanation: "Hệ thống đã phân tích hồ sơ và so khớp kỹ năng từ bản CV ứng tuyển với Job Description.",
@@ -325,14 +358,18 @@ function ApplicantsRankingContent({
   };
 
   const handleRefreshScreening = async () => {
-    if (!inspectApp || !UUID_REGEX.test(inspectApp.id)) return;
+    if (!inspectApp || !UUID_REGEX.test(inspectApp.id) || !hasAiAccess) return;
     setRefreshingScreening(true);
     try {
       const refreshed = await getApplicationScreeningApi(inspectApp.id, true, language);
       if (refreshed) {
         setInspectScreening(refreshed);
+        setScreeningLocked(false);
       }
-    } catch (e) {
+    } catch (e: any) {
+      if (e?.status === 402 || e?.status === 403) {
+        setScreeningLocked(true);
+      }
       console.warn("Error refreshing screening:", e);
     } finally {
       setRefreshingScreening(false);
@@ -340,16 +377,27 @@ function ApplicantsRankingContent({
   };
 
   useEffect(() => {
-    if (inspectApp && UUID_REGEX.test(inspectApp.id)) {
+    if (!inspectApp || inspectTab !== "ai") return;
+    if (!hasAiAccess) {
+      setScreeningLocked(true);
+      setInspectScreening(null);
+      return;
+    }
+    if (UUID_REGEX.test(inspectApp.id) && !inspectScreening && !screeningLocked) {
       getApplicationScreeningApi(inspectApp.id, false, language)
         .then((res) => {
           if (res && !("error" in (res as any))) {
             setInspectScreening(res as RecruiterDeepMatchResult);
+            setScreeningLocked(false);
           }
         })
-        .catch(() => {});
+        .catch((err: any) => {
+          if (err?.status === 402 || err?.status === 403) {
+            setScreeningLocked(true);
+          }
+        });
     }
-  }, [language, inspectApp?.id]);
+  }, [language, inspectApp?.id, inspectTab, hasAiAccess]);
 
   const handleDownloadCv = async () => {
     if (!inspectApp || downloadingCv) return;
@@ -398,7 +446,7 @@ function ApplicantsRankingContent({
   if (statusFilter !== "ALL") {
     filtered = filtered.filter((a) => a.status === statusFilter);
   }
-  if (minScoreFilter > 0) {
+  if (hasAiAccess && minScoreFilter > 0) {
     filtered = filtered.filter((a) => a.matchScore >= minScoreFilter);
   }
   if (searchQuery.trim()) {
@@ -408,11 +456,13 @@ function ApplicantsRankingContent({
       a.candidateEmail.toLowerCase().includes(q) ||
       a.jobTitle.toLowerCase().includes(q) ||
       (a.candidateSkills || []).some((s) => s.toLowerCase().includes(q)) ||
-      (a.matchedSkills || []).some((s) => s.toLowerCase().includes(q))
+      (hasAiAccess && (a.matchedSkills || []).some((s) => s.toLowerCase().includes(q)))
     );
   }
-  // Sort descending by Match Score
-  filtered.sort((a, b) => b.matchScore - a.matchScore);
+  // Sort descending by Match Score when AI access is unlocked; otherwise sort newest first
+  if (hasAiAccess) {
+    filtered.sort((a, b) => b.matchScore - a.matchScore);
+  }
 
   return (
     <div className="bg-slate-50/70 min-h-screen flex-1">
@@ -713,26 +763,38 @@ function ApplicantsRankingContent({
 
                   {/* AI Match Score Badge & Bar */}
                   <td className="py-4 px-4">
-                    <div className="space-y-1.5 w-24">
-                      <span
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-black text-xs ${
-                          app.matchScore >= 85
-                            ? "bg-emerald-100 text-emerald-900 border border-emerald-200"
-                            : "bg-emerald-50 text-emerald-800 border border-emerald-100"
-                        }`}
-                      >
-                        <Sparkles className="w-3 h-3 text-amber-500" />
-                        {app.matchScore}%
-                      </span>
-                      <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
-                        <div
-                          className={`h-full rounded-full ${
-                            app.matchScore >= 85 ? "bg-[#009951]" : app.matchScore >= 65 ? "bg-blue-500" : "bg-amber-400"
+                    {hasAiAccess ? (
+                      <div className="space-y-1.5 w-24">
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-black text-xs ${
+                            app.matchScore >= 85
+                              ? "bg-emerald-100 text-emerald-900 border border-emerald-200"
+                              : "bg-emerald-50 text-emerald-800 border border-emerald-100"
                           }`}
-                          style={{ width: `${Math.min(100, Math.max(0, app.matchScore))}%` }}
-                        />
+                        >
+                          <Sparkles className="w-3 h-3 text-amber-500" />
+                          {app.matchScore}%
+                        </span>
+                        <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${
+                              app.matchScore >= 85 ? "bg-[#009951]" : app.matchScore >= 65 ? "bg-blue-500" : "bg-amber-400"
+                            }`}
+                            style={{ width: `${Math.min(100, Math.max(0, app.matchScore))}%` }}
+                          />
+                        </div>
                       </div>
-                    </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => openUpgradeModal("AI_SCREENING", isEn ? "Upgrade to Recruiter Business Pro to unlock AI Match Scores & Bar-Raiser Screening." : "Nâng cấp gói Recruiter Business Pro để mở khóa điểm so khớp AI & Sàng lọc Bar-Raiser.")}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold transition cursor-pointer"
+                        title={isEn ? "Requires Recruiter Business Pro" : "Tính năng thuộc gói Recruiter Business Pro"}
+                      >
+                        <Lock className="w-3 h-3 text-amber-600" />
+                        <span>Pro AI</span>
+                      </button>
+                    )}
                   </td>
 
                   {/* Applied date & CV */}
@@ -881,16 +943,27 @@ function ApplicantsRankingContent({
                       </div>
                     </div>
 
-                    <span
-                      className={`inline-flex items-center gap-1 px-3 py-1 rounded-full font-black text-xs shrink-0 ${
-                        app.matchScore >= 85
-                          ? "bg-emerald-100 text-emerald-900 border border-emerald-200"
-                          : "bg-emerald-50 text-emerald-800 border border-emerald-100"
-                      }`}
-                    >
-                      <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                      {app.matchScore}%
-                    </span>
+                    {hasAiAccess ? (
+                      <span
+                        className={`inline-flex items-center gap-1 px-3 py-1 rounded-full font-black text-xs shrink-0 ${
+                          app.matchScore >= 85
+                            ? "bg-emerald-100 text-emerald-900 border border-emerald-200"
+                            : "bg-emerald-50 text-emerald-800 border border-emerald-100"
+                        }`}
+                      >
+                        <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                        {app.matchScore}%
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => openUpgradeModal("AI_SCREENING", isEn ? "Upgrade to Recruiter Business Pro to unlock AI Match Scores." : "Nâng cấp gói Recruiter Business Pro để mở khóa điểm so khớp AI.")}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold text-[11px] shrink-0 cursor-pointer"
+                      >
+                        <Lock className="w-3 h-3 text-amber-600" />
+                        <span>Pro AI</span>
+                      </button>
+                    )}
                   </div>
 
                   <div className="space-y-1.5 text-xs">
@@ -996,16 +1069,27 @@ function ApplicantsRankingContent({
                   </div>
                 </div>
 
-                <span
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-black text-xs shrink-0 ${
-                    app.matchScore >= 85
-                      ? "bg-emerald-100 text-emerald-900 border border-emerald-300"
-                      : "bg-emerald-50 text-emerald-800 border border-emerald-200"
-                  }`}
-                >
-                  <Sparkles className="w-3 h-3 text-amber-500" />
-                  {app.matchScore}%
-                </span>
+                {hasAiAccess ? (
+                  <span
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-black text-xs shrink-0 ${
+                      app.matchScore >= 85
+                        ? "bg-emerald-100 text-emerald-900 border border-emerald-300"
+                        : "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                    }`}
+                  >
+                    <Sparkles className="w-3 h-3 text-amber-500" />
+                    {app.matchScore}%
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => openUpgradeModal("AI_SCREENING", isEn ? "Upgrade to Recruiter Business Pro to unlock AI Match Scores." : "Nâng cấp gói Recruiter Business Pro để mở khóa điểm so khớp AI.")}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-bold text-[11px] shrink-0 cursor-pointer"
+                  >
+                    <Lock className="w-3 h-3 text-amber-600" />
+                    <span>Pro</span>
+                  </button>
+                )}
               </div>
 
               {/* Target Job & CV Info */}
@@ -1146,8 +1230,17 @@ function ApplicantsRankingContent({
                     : "bg-slate-100 text-slate-600 hover:bg-emerald-50 hover:text-[#00875a]"
                 }`}
               >
-                <Bot className="w-4 h-4 text-amber-400" />
+                {hasAiAccess && !screeningLocked ? (
+                  <Bot className="w-4 h-4 text-amber-400" />
+                ) : (
+                  <Lock className="w-3.5 h-3.5 text-amber-500" />
+                )}
                 <span>Đánh giá & Khuyến nghị Bar-Raiser AI</span>
+                {(!hasAiAccess || screeningLocked) && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-amber-400/20 text-amber-700 border border-amber-400/40 text-[9px] font-extrabold uppercase">
+                    PRO
+                  </span>
+                )}
               </button>
             </div>
 
@@ -1497,84 +1590,154 @@ function ApplicantsRankingContent({
                 {/* ============================================================== */}
                 {/* TAB 2: ĐÁNH GIÁ & KHUYẾN NGHỊ BAR-RAISER AI                    */}
                 {/* ============================================================== */}
-                {inspectTab === "ai" && (
+                {inspectTab === "ai" && (!hasAiAccess || screeningLocked ? (
+                  <div className="rounded-3xl border border-amber-200 bg-gradient-to-br from-amber-50/70 via-white to-emerald-50/40 p-6 sm:p-10 text-center space-y-5 animate-in fade-in">
+                    <div className="w-16 h-16 rounded-2xl bg-amber-100 border border-amber-200 text-amber-700 flex items-center justify-center mx-auto shadow-xs">
+                      <Lock className="w-8 h-8" />
+                    </div>
+                    <div className="max-w-lg mx-auto space-y-2">
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-200 text-[11px] font-extrabold uppercase tracking-wider">
+                        <Crown className="w-3.5 h-3.5 text-amber-600" />
+                        {isEn ? "Recruiter Business Pro Feature" : "Tính năng gói Recruiter Business Pro"}
+                      </span>
+                      <h3 className="text-lg sm:text-xl font-extrabold text-slate-900">
+                        {isEn
+                          ? "Unlock Bar-Raiser AI Screening & 5-Axis Radar"
+                          : "Mở khóa Sàng lọc Bar-Raiser AI & Biểu đồ 5 Trục"}
+                      </h3>
+                      <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                        {isEn
+                          ? "Your current Starter plan allows reviewing submitted CVs and managing application status. Upgrade to Recruiter Business Pro to access AI match scoring, 5-axis radar breakdown, risk analysis, and tailored Bar-Raiser interview questions."
+                          : "Gói Starter hiện tại cho phép bạn xem đầy đủ hồ sơ & CV ứng viên và quản lý trạng thái tuyển dụng. Nâng cấp lên Recruiter Business Pro để mở khóa chấm điểm AI, biểu đồ Radar 5 trục, phân tích rủi ro hồ sơ và bộ câu hỏi phỏng vấn Bar-Raiser."}
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-2xl mx-auto text-left text-xs">
+                      <div className="p-3 rounded-2xl bg-white border border-slate-200/80 shadow-2xs">
+                        <div className="font-bold text-slate-900 mb-0.5">
+                          {isEn ? "5-Axis Explainable AI" : "Radar AI 5 trục minh bạch"}
+                        </div>
+                        <p className="text-[11px] text-slate-500">
+                          {isEn ? "Deep skill, experience & education fit breakdown" : "Phân rã kỹ năng, kinh nghiệm, học vấn & khoảng trống kỹ năng"}
+                        </p>
+                      </div>
+                      <div className="p-3 rounded-2xl bg-white border border-slate-200/80 shadow-2xs">
+                        <div className="font-bold text-slate-900 mb-0.5">
+                          {isEn ? "Bar-Raiser Risk Check" : "Kiểm định rủi ro Bar-Raiser"}
+                        </div>
+                        <p className="text-[11px] text-slate-500">
+                          {isEn ? "Detect red flags, tenure risk & technical depth gaps" : "Phát hiện red flags, nhảy việc & lỗ hổng chuyên môn"}
+                        </p>
+                      </div>
+                      <div className="p-3 rounded-2xl bg-white border border-slate-200/80 shadow-2xs">
+                        <div className="font-bold text-slate-900 mb-0.5">
+                          {isEn ? "Tailored Interview Kit" : "Bộ câu hỏi phỏng vấn riêng"}
+                        </div>
+                        <p className="text-[11px] text-slate-500">
+                          {isEn ? "Probing questions with expected answer criteria" : "Câu hỏi đào sâu kèm tiêu chí đánh giá câu trả lời"}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openUpgradeModal(
+                            "AI_SCREENING",
+                            isEn
+                              ? "Upgrade to Recruiter Business Pro to unlock AI Bar-Raiser Screening & 5-Axis Radar."
+                              : "Nâng cấp gói Recruiter Business Pro để mở khóa AI Bar-Raiser Screening & Radar 5 trục."
+                          )
+                        }
+                        className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-[#009951] hover:bg-[#008043] text-white text-xs sm:text-sm font-bold shadow-md shadow-emerald-600/20 transition cursor-pointer"
+                      >
+                        <Crown className="w-4 h-4 text-amber-300" />
+                        <span>{isEn ? "Upgrade to Recruiter Pro" : "Nâng cấp gói Recruiter Pro"}</span>
+                      </button>
+                      <Link
+                        href="/pricing"
+                        className="inline-flex items-center gap-1.5 px-5 py-3 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-bold transition"
+                      >
+                        <span>{isEn ? "View Pricing Plans" : "Xem bảng giá chi tiết"}</span>
+                      </Link>
+                    </div>
+                  </div>
+                ) : (
                   <div className="space-y-6 text-xs animate-in fade-in">
                     {/* Sub-scores Breakdown Bar */}
-                    <div className="grid grid-cols-3 gap-3">
-                      {[
-                        {
-                          label: isEn ? "Skill Fit" : "Phù hợp Kỹ năng",
-                          val:
-                            inspectApp.skillScore !== undefined && inspectApp.skillScore !== null
-                              ? Math.round(Number(inspectApp.skillScore) <= 1 ? Number(inspectApp.skillScore) * 100 : Number(inspectApp.skillScore))
-                              : inspectApp.matchScore,
-                          bar: "bg-[#009951]",
-                        },
-                        {
-                          label: isEn ? "Experience" : "Kinh nghiệm",
-                          val:
-                            inspectApp.experienceScore !== undefined && inspectApp.experienceScore !== null
-                              ? Math.round(Number(inspectApp.experienceScore) <= 1 ? Number(inspectApp.experienceScore) * 100 : Number(inspectApp.experienceScore))
-                              : inspectApp.matchScore,
-                          bar: "bg-blue-500",
-                        },
-                        {
-                          label: isEn ? "Education" : "Học vấn",
-                          val:
-                            inspectApp.educationScore !== undefined && inspectApp.educationScore !== null
-                              ? Math.round(Number(inspectApp.educationScore) <= 1 ? Number(inspectApp.educationScore) * 100 : Number(inspectApp.educationScore))
-                              : inspectApp.matchScore,
-                          bar: "bg-indigo-500",
-                        },
-                      ].map((metric) => (
-                        <div key={metric.label} className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
-                          <div className="flex items-center justify-between">
-                            <span className="text-[11px] font-bold text-slate-500">{metric.label}</span>
-                            <span className="font-mono font-black text-slate-900">{metric.val}%</span>
+                    {(() => {
+                      const normAxis = (v?: number | null): number | null => {
+                        if (v === undefined || v === null || Number.isNaN(Number(v))) return null;
+                        const num = Number(v);
+                        return Math.min(Math.max(Math.round(num <= 1 ? num * 100 : num), 0), 100);
+                      };
+                      const skillVal = normAxis(inspectApp.skillScore);
+                      const expVal = normAxis(inspectApp.experienceScore);
+                      const eduVal = normAxis(inspectApp.educationScore);
+
+                      return (
+                        <>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            {[
+                              {
+                                label: isEn ? "Skill Fit" : "Phù hợp Kỹ năng",
+                                val: skillVal,
+                                bar: "bg-[#009951]",
+                              },
+                              {
+                                label: isEn ? "Experience" : "Kinh nghiệm",
+                                val: expVal,
+                                bar: "bg-blue-500",
+                              },
+                              {
+                                label: isEn ? "Education" : "Học vấn",
+                                val: eduVal,
+                                bar: "bg-indigo-500",
+                              },
+                            ].map((metric) => (
+                              <div key={metric.label} className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
+                                <div className="flex items-center justify-between">
+                                  <span className="text-[11px] font-bold text-slate-500">{metric.label}</span>
+                                  <span className="font-mono font-black text-slate-900">
+                                    {metric.val !== null ? `${metric.val}%` : "N/A"}
+                                  </span>
+                                </div>
+                                <div className="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                                  <div
+                                    className={`h-full rounded-full ${metric.bar}`}
+                                    style={{ width: `${metric.val !== null ? metric.val : 0}%` }}
+                                  />
+                                </div>
+                              </div>
+                            ))}
                           </div>
-                          <div className="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden">
-                            <div
-                              className={`h-full rounded-full ${metric.bar}`}
-                              style={{ width: `${Math.min(100, Math.max(0, metric.val))}%` }}
+
+                          {/* Explainable AI: 5-Axis Radar Chart & Matched / Missing Skill Gap */}
+                          <div className="bg-slate-50/80 p-4 sm:p-5 rounded-3xl border border-slate-200">
+                            <ExplainableAiRadar
+                              data={{
+                                overallScore: inspectApp.matchScore,
+                                skillScore: skillVal ?? undefined,
+                                experienceScore: expVal ?? undefined,
+                                educationScore: eduVal ?? undefined,
+                                semanticScore: undefined,
+                                jobFitScore: inspectApp.matchScore,
+                                matchedSkills: inspectMatch?.matchedSkills?.length ? inspectMatch.matchedSkills : (inspectApp.matchedSkills || []),
+                                missingSkills: inspectMatch?.missingSkills?.length ? inspectMatch.missingSkills : (inspectApp.missingSkills || []),
+                                explanation:
+                                  inspectMatch?.explanation ||
+                                  inspectApp.matchExplanation ||
+                                  (inspectApp.matchScore > 0
+                                    ? "Hệ thống AI đã phân tích hồ sơ ứng viên bằng pgvector Cosine Similarity 768-chiều kết hợp chuẩn hóa năng lực ATS."
+                                    : "Chưa có dữ liệu điểm so khớp AI chi tiết cho hồ sơ này."),
+                                candidateName: inspectApp.candidateName,
+                                jobTitle: inspectApp.jobTitle,
+                              }}
+                              isVi={!isEn}
                             />
                           </div>
-                        </div>
-                      ))}
-                    </div>
-
-                    {/* Explainable AI: 5-Axis Radar Chart & Matched / Missing Skill Gap */}
-                    <div className="bg-slate-50/80 p-5 rounded-3xl border border-slate-200">
-                      <ExplainableAiRadar
-                        data={{
-                          overallScore: inspectApp.matchScore,
-                          skillScore:
-                            inspectApp.skillScore !== undefined && inspectApp.skillScore !== null
-                              ? Math.round(Number(inspectApp.skillScore) <= 1 ? Number(inspectApp.skillScore) * 100 : Number(inspectApp.skillScore))
-                              : inspectApp.matchScore,
-                          experienceScore:
-                            inspectApp.experienceScore !== undefined && inspectApp.experienceScore !== null
-                              ? Math.round(Number(inspectApp.experienceScore) <= 1 ? Number(inspectApp.experienceScore) * 100 : Number(inspectApp.experienceScore))
-                              : inspectApp.matchScore,
-                          educationScore:
-                            inspectApp.educationScore !== undefined && inspectApp.educationScore !== null
-                              ? Math.round(Number(inspectApp.educationScore) <= 1 ? Number(inspectApp.educationScore) * 100 : Number(inspectApp.educationScore))
-                              : inspectApp.matchScore,
-                          semanticScore: inspectApp.matchScore,
-                          jobFitScore: inspectApp.matchScore,
-                          matchedSkills: inspectMatch?.matchedSkills?.length ? inspectMatch.matchedSkills : (inspectApp.matchedSkills || []),
-                          missingSkills: inspectMatch?.missingSkills?.length ? inspectMatch.missingSkills : (inspectApp.missingSkills || []),
-                          explanation:
-                            inspectMatch?.explanation ||
-                            inspectApp.matchExplanation ||
-                            (inspectApp.matchScore > 0
-                              ? "Hệ thống AI đã phân tích hồ sơ ứng viên bằng pgvector Cosine Similarity 768-chiều kết hợp chuẩn hóa năng lực ATS."
-                              : "Chưa có dữ liệu điểm so khớp AI chi tiết cho hồ sơ này."),
-                          candidateName: inspectApp.candidateName,
-                          jobTitle: inspectApp.jobTitle,
-                        }}
-                        isVi={!isEn}
-                      />
-                    </div>
+                        </>
+                      );
+                    })()}
 
                     {/* Stale Warning Banner */}
                     {(inspectScreening?.isStale || (inspectScreening as any)?.is_stale) && (
@@ -1836,7 +1999,7 @@ function ApplicantsRankingContent({
                       );
                     })()}
                   </div>
-                )}
+                ))}
 
                 {/* Recruiter Quick Status Action Footer */}
                 <div className="pt-4 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

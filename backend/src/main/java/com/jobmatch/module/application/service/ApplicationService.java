@@ -323,14 +323,17 @@ public class ApplicationService {
             throw new ForbiddenException("You don't have permission to view this application");
         }
 
-        ApplicationMatch match = applicationMatchRepository.findByApplicationId(application.getId()).orElse(null);
+        boolean allowAi = isCandidate || hasRecruiterAiAccess(userId);
+        ApplicationMatch match = allowAi
+                ? applicationMatchRepository.findByApplicationId(application.getId()).orElse(null)
+                : null;
         return mapToResponse(application, match);
     }
 
     @Transactional(readOnly = true)
     public Page<ApplicationResponse> listCandidateApplications(UUID userId, Pageable pageable) {
         return candidateProfileRepository.findByUserId(userId)
-                .map(candidate -> mapPageToResponse(applicationRepository.findByCandidateId(candidate.getId(), pageable)))
+                .map(candidate -> mapPageToResponse(applicationRepository.findByCandidateId(candidate.getId(), pageable), true))
                 .orElseGet(() -> Page.empty(pageable));
     }
 
@@ -346,7 +349,8 @@ public class ApplicationService {
             throw new ForbiddenException("You don't have permission to view applications for this job");
         }
 
-        return mapPageToResponse(applicationRepository.findByJobId(jobId, pageable));
+        boolean allowAi = hasRecruiterAiAccess(userId);
+        return mapPageToResponse(applicationRepository.findByJobId(jobId, pageable), allowAi);
     }
 
     @Transactional(readOnly = true)
@@ -358,7 +362,8 @@ public class ApplicationService {
             return Page.empty(pageable);
         }
 
-        return mapPageToResponse(applicationRepository.findByCompanyId(recruiter.getCompany().getId(), pageable));
+        boolean allowAi = hasRecruiterAiAccess(userId);
+        return mapPageToResponse(applicationRepository.findByCompanyId(recruiter.getCompany().getId(), pageable), allowAi);
     }
 
     @Transactional(readOnly = true)
@@ -375,9 +380,17 @@ public class ApplicationService {
         return from != to;
     }
 
-    private Page<ApplicationResponse> mapPageToResponse(Page<Application> page) {
+    private boolean hasRecruiterAiAccess(UUID userId) {
+        return entitlementService.hasFeatureAccess(userId, EntitlementService.FEATURE_AI_SCREENING, "RECRUITER_STARTER")
+                || entitlementService.hasFeatureAccess(userId, EntitlementService.FEATURE_AI_RANKING, "RECRUITER_STARTER");
+    }
+
+    private Page<ApplicationResponse> mapPageToResponse(Page<Application> page, boolean includeAiMatch) {
         if (page.isEmpty()) {
-            return page.map(this::mapToResponse);
+            return page.map(app -> mapToResponse(app, null));
+        }
+        if (!includeAiMatch) {
+            return page.map(app -> mapToResponse(app, null));
         }
         List<UUID> appIds = page.getContent().stream().map(Application::getId).toList();
         Map<UUID, ApplicationMatch> matchMap = applicationMatchRepository.findByApplicationIdIn(appIds).stream()

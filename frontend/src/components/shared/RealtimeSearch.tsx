@@ -16,7 +16,8 @@ import {
   Flame,
   ShieldCheck,
   ExternalLink,
-  Layers
+  Layers,
+  Loader2,
 } from "lucide-react";
 import { useAppStore } from "@/store/useAppStore";
 import { formatSalary } from "@/lib/utils";
@@ -172,6 +173,7 @@ export function RealtimeSearchDropdownContent({
   // Live PostgreSQL Jobs via Debounced API
   const [dbJobs, setDbJobs] = useState<UnifiedSearchJob[]>([]);
   const [initialJobs, setInitialJobs] = useState<UnifiedSearchJob[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -191,12 +193,16 @@ export function RealtimeSearchDropdownContent({
   useEffect(() => {
     if (!cleanQuery) {
       setDbJobs([]);
+      setIsSearching(false);
       return;
     }
 
+    setIsSearching(true);
+    let active = true;
     const timer = setTimeout(() => {
       listPublicJobsApi({ keyword: cleanQuery, size: 8 })
         .then((res) => {
+          if (!active) return;
           if (!res?.content) {
             setDbJobs([]);
             return;
@@ -204,11 +210,17 @@ export function RealtimeSearchDropdownContent({
           setDbJobs(res.content.map(mapBackendJobToSearchJob));
         })
         .catch(() => {
-          setDbJobs([]);
+          if (active) setDbJobs([]);
+        })
+        .finally(() => {
+          if (active) setIsSearching(false);
         });
     }, 200);
 
-    return () => clearTimeout(timer);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, [cleanQuery]);
 
   const filteredJobs = dbJobs;
@@ -381,6 +393,13 @@ export function RealtimeSearchDropdownContent({
                   <ArrowRight className="w-4 h-4 text-slate-300 group-hover:text-zinc-900 group-hover:translate-x-0.5 transition shrink-0 mt-2" />
                 </div>
               ))}
+            </div>
+          ) : isSearching ? (
+            <div className="p-6 text-center flex flex-col items-center justify-center gap-2 text-slate-500">
+              <Loader2 className="w-5 h-5 animate-spin text-emerald-600" />
+              <p className="text-xs font-medium">
+                {isVi ? `Đang tìm kiếm "${query}"...` : `Searching for "${query}"...`}
+              </p>
             </div>
           ) : (
             <div className="p-6 text-center">

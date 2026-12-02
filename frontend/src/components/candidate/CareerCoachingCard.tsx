@@ -16,7 +16,8 @@ import {
   Loader2,
   Bot,
   Zap,
-  Target
+  Target,
+  FileText
 } from "lucide-react";
 
 interface CareerCoachingCardProps {
@@ -24,19 +25,39 @@ interface CareerCoachingCardProps {
   jobTitle: string;
   companyName: string;
   cvId?: string;
+  sourceLabel?: string;
   matchScore?: number;
 }
 
-export function CareerCoachingCard({ jobId, jobTitle, companyName, cvId, matchScore }: CareerCoachingCardProps) {
-  const { language, syncSubscription } = useAppStore();
+export function CareerCoachingCard({
+  jobId,
+  jobTitle,
+  companyName,
+  cvId,
+  sourceLabel,
+  matchScore,
+}: CareerCoachingCardProps) {
+  const { language, syncSubscription, cvs } = useAppStore();
   const isEn = language === "en";
   const [coaching, setCoaching] = useState<CandidateDeepMatchResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [missingCv, setMissingCv] = useState(false);
+  const prevTargetRef = React.useRef<{ jobId: string; cvId?: string }>({ jobId, cvId });
+
+  const missingCvMessage = isEn
+    ? "You need to upload or create at least 1 CV to activate AI Career Coaching."
+    : "Bạn cần tải lên hoặc tạo ít nhất 1 CV để kích hoạt AI Career Coaching chuyên sâu.";
 
   const fetchCoaching = async (forceRefresh: boolean = false) => {
+    if (!cvId && (!cvs || cvs.length === 0)) {
+      setMissingCv(true);
+      setError(missingCvMessage);
+      return;
+    }
     setLoading(true);
     setError(null);
+    setMissingCv(false);
     try {
       const res = await getCandidateCoachingApi(jobId, cvId, forceRefresh, language);
       if (res) {
@@ -46,7 +67,10 @@ export function CareerCoachingCard({ jobId, jobTitle, companyName, cvId, matchSc
         setError(isEn ? "No in-depth coaching analysis available for this position." : "Chưa có dữ liệu phân tích chuyên sâu cho vị trí này.");
       }
     } catch (err: any) {
-      if (err?.status === 402) {
+      if (err?.status === 404) {
+        setMissingCv(true);
+        setError(missingCvMessage);
+      } else if (err?.status === 402) {
         setError(
           isEn
             ? "You have used all Deep Match Coaching credits for this period. Please upgrade your plan."
@@ -61,10 +85,19 @@ export function CareerCoachingCard({ jobId, jobTitle, companyName, cvId, matchSc
   };
 
   React.useEffect(() => {
+    const targetChanged =
+      prevTargetRef.current.jobId !== jobId || prevTargetRef.current.cvId !== cvId;
+    prevTargetRef.current = { jobId, cvId };
+    if (targetChanged) {
+      setCoaching(null);
+      setError(null);
+      setMissingCv(false);
+      return;
+    }
     if (coaching) {
       fetchCoaching(false);
     }
-  }, [language, cvId]);
+  }, [jobId, cvId, language]);
 
   // Safe normalized fields to prevent any TypeError crashes on undefined properties
   const strengths: string[] = Array.isArray(coaching?.strengths)
@@ -95,8 +128,11 @@ export function CareerCoachingCard({ jobId, jobTitle, companyName, cvId, matchSc
     ? (coaching as any).interview_talking_points
     : [];
 
-  // Determine qualitative coaching verdict based on the real match score (Single Source of Truth)
-  const effectiveScore = typeof matchScore === "number" ? matchScore : 0;
+  // Prefer DeepMatch's own calibrated score when available; fall back to FastMatch score prop
+  const rawDeepScore = typeof coaching?.matchScore === "number" ? coaching.matchScore : 0;
+  const normalizedDeepScore =
+    rawDeepScore > 0 ? (rawDeepScore <= 1 ? Math.round(rawDeepScore * 100) : Math.round(rawDeepScore)) : 0;
+  const effectiveScore = normalizedDeepScore > 0 ? normalizedDeepScore : typeof matchScore === "number" ? matchScore : 0;
 
   const getVerdict = (score: number) => {
     if (score >= 80) {
@@ -155,8 +191,16 @@ export function CareerCoachingCard({ jobId, jobTitle, companyName, cvId, matchSc
                 B2C Deep Match
               </span>
             </div>
-            <p className="text-xs text-emerald-200/80">
-              {isEn ? "Interview guidance & JD skill-gap coaching" : "Cố vấn định hướng phỏng vấn và khắc phục điểm yếu theo JD"}
+            <p className="text-xs text-emerald-200/80 flex flex-wrap items-center gap-1.5">
+              <span>
+                {isEn ? "Interview guidance & JD skill-gap coaching" : "Cố vấn định hướng phỏng vấn và khắc phục điểm yếu theo JD"}
+              </span>
+              {sourceLabel && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/10 text-emerald-100 border border-white/15 text-[10px] font-semibold">
+                  <FileText className="w-3 h-3" />
+                  {sourceLabel}
+                </span>
+              )}
             </p>
           </div>
         </div>
@@ -212,14 +256,23 @@ export function CareerCoachingCard({ jobId, jobTitle, companyName, cvId, matchSc
         )}
 
         {error && (
-          <div className="p-4 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-center justify-between">
+          <div className="mt-4 p-4 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex flex-wrap items-center justify-between gap-2">
             <span>{error}</span>
-            <button
-              onClick={() => fetchCoaching(false)}
-              className="font-bold underline hover:text-red-900 cursor-pointer ml-3 shrink-0"
-            >
-              {isEn ? "Retry" : "Thử lại"}
-            </button>
+            {missingCv ? (
+              <Link
+                href="/cv"
+                className="px-3 py-1.5 rounded-lg bg-[#009951] hover:bg-[#008043] text-white font-bold shrink-0 transition"
+              >
+                {isEn ? "Upload / Create CV" : "Tải lên / Tạo CV ngay"}
+              </Link>
+            ) : (
+              <button
+                onClick={() => fetchCoaching(false)}
+                className="font-bold underline hover:text-red-900 cursor-pointer shrink-0"
+              >
+                {isEn ? "Retry" : "Thử lại"}
+              </button>
+            )}
           </div>
         )}
 
@@ -240,7 +293,12 @@ export function CareerCoachingCard({ jobId, jobTitle, companyName, cvId, matchSc
                   {verdict.summary}
                 </p>
               </div>
-              <div className="shrink-0 self-start sm:self-auto">
+              <div className="shrink-0 self-start sm:self-auto flex items-center gap-2">
+                {effectiveScore > 0 && (
+                  <span className="px-3 py-1.5 rounded-full font-extrabold text-xs bg-white border border-zinc-200 text-zinc-900 font-mono shadow-2xs">
+                    {isEn ? `Deep Match: ${effectiveScore}%` : `Điểm Deep Match: ${effectiveScore}%`}
+                  </span>
+                )}
                 <span className={`px-3.5 py-1.5 rounded-full font-bold text-xs flex items-center gap-1.5 border shadow-2xs ${verdict.badgeBg}`}>
                   <VerdictIcon className={`w-4 h-4 ${verdict.iconColor}`} />
                   {verdict.badgeText}

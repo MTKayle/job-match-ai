@@ -963,16 +963,16 @@ export default function ApplicationsPage() {
                   skillScore:
                     inspectMatchApp.skillScore !== undefined && inspectMatchApp.skillScore !== null
                       ? Math.round(Number(inspectMatchApp.skillScore) <= 1 ? Number(inspectMatchApp.skillScore) * 100 : Number(inspectMatchApp.skillScore))
-                      : inspectMatchApp.matchScore,
+                      : undefined,
                   experienceScore:
                     inspectMatchApp.experienceScore !== undefined && inspectMatchApp.experienceScore !== null
                       ? Math.round(Number(inspectMatchApp.experienceScore) <= 1 ? Number(inspectMatchApp.experienceScore) * 100 : Number(inspectMatchApp.experienceScore))
-                      : inspectMatchApp.matchScore,
+                      : undefined,
                   educationScore:
                     inspectMatchApp.educationScore !== undefined && inspectMatchApp.educationScore !== null
                       ? Math.round(Number(inspectMatchApp.educationScore) <= 1 ? Number(inspectMatchApp.educationScore) * 100 : Number(inspectMatchApp.educationScore))
-                      : inspectMatchApp.matchScore,
-                  semanticScore: inspectMatchApp.matchScore,
+                      : undefined,
+                  semanticScore: undefined,
                   jobFitScore: inspectMatchApp.matchScore,
                   matchedSkills: inspectMatchApp.matchedSkills || [],
                   missingSkills: inspectMatchApp.missingSkills || [],

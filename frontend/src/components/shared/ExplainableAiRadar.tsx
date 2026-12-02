@@ -115,10 +115,12 @@ export function ExplainableAiRadar({
     ];
   }, [data, hasScore, normOverall, isVi]);
 
-  // Radar geometry calculations (Pentagon)
-  const size = 300;
-  const center = size / 2;
-  const radius = 105;
+  // Radar geometry calculations (Pentagon inside generous 460x360 viewBox so labels never overflow)
+  const viewWidth = 460;
+  const viewHeight = 360;
+  const centerX = viewWidth / 2;
+  const centerY = 185;
+  const radius = 92;
   const totalAxes = metrics.length;
   const levels = [0.25, 0.5, 0.75, 1.0];
 
@@ -127,8 +129,8 @@ export function ExplainableAiRadar({
     const angle = -Math.PI / 2 + (index * 2 * Math.PI) / totalAxes;
     const r = radius * distanceRatio;
     return {
-      x: center + r * Math.cos(angle),
-      y: center + r * Math.sin(angle),
+      x: centerX + r * Math.cos(angle),
+      y: centerY + r * Math.sin(angle),
     };
   };
 
@@ -194,8 +196,13 @@ export function ExplainableAiRadar({
             </p>
           </div>
 
-          <div className="relative w-[300px] h-[300px] flex items-center justify-center">
-            <svg width={size} height={size} className="overflow-visible select-none">
+          <div className="relative w-full max-w-[440px] flex items-center justify-center overflow-hidden">
+            <svg
+              viewBox={`0 0 ${viewWidth} ${viewHeight}`}
+              className="w-full h-auto select-none"
+              role="img"
+              aria-label={isVi ? "Biểu đồ Radar 5 trục năng lực" : "5-Axis Competency Radar"}
+            >
               <defs>
                 <linearGradient id="radarGradient" x1="0%" y1="0%" x2="100%" y2="100%">
                   <stop offset="0%" stopColor="#10b981" stopOpacity="0.55" />
@@ -233,8 +240,8 @@ export function ExplainableAiRadar({
                 return (
                   <line
                     key={i}
-                    x1={center}
-                    y1={center}
+                    x1={centerX}
+                    y1={centerY}
                     x2={pt.x}
                     y2={pt.y}
                     stroke="#d4d4d8"
@@ -252,10 +259,16 @@ export function ExplainableAiRadar({
                 filter="url(#radarGlow)"
               />
 
-              {/* Vertex Dots & Score Tooltips */}
+              {/* Vertex Dots & Score Labels */}
               {metrics.map((m, idx) => {
-                const pt = getCoordinates(idx, m.score / 100);
-                const outerPt = getCoordinates(idx, 1.22);
+                const pt = getCoordinates(idx, m.available ? m.score / 100 : 0);
+                const outerPt = getCoordinates(idx, idx === 0 ? 1.24 : 1.2);
+                const textAnchor: "start" | "middle" | "end" =
+                  idx === 0 ? "middle" : idx === 1 || idx === 2 ? "start" : "end";
+                const dx = idx === 0 ? 0 : idx === 1 || idx === 2 ? 8 : -8;
+                const dy = idx === 0 ? -10 : idx === 2 || idx === 3 ? 4 : -2;
+                const labelX = outerPt.x + dx;
+                const labelY = outerPt.y + dy;
 
                 return (
                   <g key={m.key}>
@@ -264,27 +277,29 @@ export function ExplainableAiRadar({
                       cy={pt.y}
                       r="4.5"
                       fill="#ffffff"
-                      stroke="#047857"
+                      stroke={m.available ? "#047857" : "#a1a1aa"}
                       strokeWidth="2"
                     />
                     {/* Axis Label */}
                     <text
-                      x={outerPt.x}
-                      y={outerPt.y}
-                      textAnchor="middle"
+                      x={labelX}
+                      y={labelY}
+                      textAnchor={textAnchor}
                       dominantBaseline="middle"
-                      className="text-[10px] font-bold fill-zinc-700"
+                      className="text-[10.5px] font-bold fill-zinc-700"
                     >
                       {isVi ? m.labelVi : m.label}
                     </text>
                     <text
-                      x={outerPt.x}
-                      y={outerPt.y + 11}
-                      textAnchor="middle"
+                      x={labelX}
+                      y={labelY + 13}
+                      textAnchor={textAnchor}
                       dominantBaseline="middle"
-                      className="text-[9px] font-mono font-bold fill-emerald-600"
+                      className={`text-[10px] font-mono font-bold ${
+                        m.available ? "fill-emerald-600" : "fill-zinc-400"
+                      }`}
                     >
-                      {m.score}%
+                      {m.available ? `${m.score}%` : "N/A"}
                     </text>
                   </g>
                 );
@@ -422,7 +437,7 @@ export function ExplainableAiRadar({
             <Info className="w-4 h-4 text-zinc-900" />
             <span>{isVi ? "Nhận định & Khuyến nghị Tuyển dụng của AI" : "AI Assessment Narrative"}</span>
           </div>
-          <p className="text-xs text-zinc-700 leading-relaxed font-normal bg-zinc-50 p-3.5 rounded-2xl border border-zinc-100">
+          <p className="whitespace-pre-line text-xs text-zinc-700 leading-relaxed font-normal bg-zinc-50 p-3.5 rounded-2xl border border-zinc-100">
             {data.explanation}
           </p>
         </div>

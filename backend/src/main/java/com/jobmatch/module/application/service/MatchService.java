@@ -100,8 +100,13 @@ public class MatchService {
 
             if (appMatchOpt.isPresent() && !refresh && !cvChanged && appMatchOpt.get().getOverallScore() != null) {
                 ApplicationMatch appMatch = appMatchOpt.get();
+                String cachedExp = appMatch.getExplanation();
+                boolean localeMismatch = cachedExp != null && (
+                        (isEnglish && (cachedExp.contains("1. Kỹ năng") || cachedExp.contains("2. Kinh nghiệm")))
+                                || (!isEnglish && (cachedExp.contains("1. Technical Skills") || cachedExp.contains("2. Role Experience")))
+                );
                 com.jobmatch.core.client.dto.FastMatchResult fast = null;
-                if (appliedCvId != null && (appMatch.getMatchedSkills() == null || appMatch.getMatchedSkills().isEmpty() || appMatch.getExplanation() == null)) {
+                if (appliedCvId != null && (localeMismatch || appMatch.getMatchedSkills() == null || appMatch.getMatchedSkills().isEmpty() || cachedExp == null)) {
                     fast = aiServiceClient.getFastMatch(candidate.getId(), job.getId(), appliedCvId, effectiveLocale);
                 }
 
@@ -111,9 +116,11 @@ public class MatchService {
                 List<String> missing = appMatch.getMissingSkills() != null && !appMatch.getMissingSkills().isEmpty()
                         ? appMatch.getMissingSkills()
                         : (fast != null && fast.getMissingSkills() != null ? fast.getMissingSkills() : List.of());
-                String exp = appMatch.getExplanation() != null
-                        ? appMatch.getExplanation()
-                        : (fast != null && fast.getExplanation() != null ? fast.getExplanation() : appliedCvFallback);
+                String exp = (localeMismatch && fast != null && fast.getExplanation() != null)
+                        ? fast.getExplanation()
+                        : (cachedExp != null
+                                ? cachedExp
+                                : (fast != null && fast.getExplanation() != null ? fast.getExplanation() : appliedCvFallback));
 
                 return MatchResultResponse.builder()
                         .id(appMatch.getId())
@@ -240,10 +247,15 @@ public class MatchService {
                     (match.getUpdatedAt() != null && candidate.getUpdatedAt().isAfter(match.getUpdatedAt().toInstant())) ||
                     (match.getUpdatedAt() == null && match.getCreatedAt() != null && candidate.getUpdatedAt().isAfter(match.getCreatedAt().toInstant()))
             );
-            // Auto-refresh legacy records that have dummy placeholder explanation, missing skills, zero score, or if requested/stale
-            if (refresh || isStale ||
+            String cachedMatchExp = match.getExplanation();
+            boolean profileLocaleMismatch = cachedMatchExp != null && (
+                    (isEnglish && (cachedMatchExp.contains("1. Kỹ năng") || cachedMatchExp.contains("2. Kinh nghiệm")))
+                            || (!isEnglish && (cachedMatchExp.contains("1. Technical Skills") || cachedMatchExp.contains("2. Role Experience")))
+            );
+            // Auto-refresh legacy records that have dummy placeholder explanation, missing skills, zero score, locale mismatch, or if requested/stale
+            if (refresh || isStale || profileLocaleMismatch ||
                 match.getOverallScore() == null || match.getOverallScore().doubleValue() <= 0.0 ||
-                match.getExplanation() == null || match.getExplanation().startsWith("Preliminary match") ||
+                cachedMatchExp == null || cachedMatchExp.startsWith("Preliminary match") ||
                 match.getMatchedSkills() == null || match.getMatchedSkills().isEmpty()) {
                 com.jobmatch.core.client.dto.FastMatchResult fresh = aiServiceClient.getFastMatch(candidate.getId(), job.getId(), null, effectiveLocale);
                 if (fresh != null) {

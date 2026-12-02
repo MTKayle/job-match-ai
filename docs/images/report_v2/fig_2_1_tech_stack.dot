@@ -1,0 +1,45 @@
+
+digraph G {
+    rankdir=TB;
+    splines=polyline;
+    nodesep=0.45;
+    ranksep=0.6;
+    node [shape=box, style="rounded,filled", fontname="Segoe UI", fontsize=11, margin="0.22,0.14"];
+    edge [fontname="Segoe UI", fontsize=9.5, color="#475569"];
+
+    fe [label="TẦNG GIAO DIỆN (FRONTEND LAYER)\nNext.js 16.3.4 (Turbopack) • React 19.2.8 • Tailwind CSS v4 • Zustand 5\nSSR/CSR, CV Builder, Interview Room (WebSocket Audio), Admin Console 8 tab", fillcolor="#E0F2FE", color="#0284C7"];
+    be [label="TẦNG NGHIỆP VỤ LÕI (CORE BUSINESS SERVICE - Port 8180/8080)\nJava 21 • Spring Boot 3.3.3 • Spring Security + JWT Rotation • OAuth2 (Google/GitHub)\nArgon2 • JPA/Hibernate • Flyway (V1–V15) • PayOS SDK • Saga Quota Reservation", fillcolor="#DCFCE7", color="#059669"];
+
+    subgraph cluster_py {
+        label="TẦNG DỊCH VỤ TRÍ TUỆ NHÂN TẠO & PHỎNG VẤN ĐA PHƯƠNG THỨC (Python 3.12+ / FastAPI)";
+        fontname="Segoe UI Bold"; fontsize=10.5; style="rounded,dashed"; color="#6366F1"; bgcolor="#F8FAFC";
+        ai [label="AI Processing Service (Port 8201/8001)\npypdf • SHA-256 Deduplication\nStructured JSON Extraction\nMulti-section 768d Embeddings\nTwo-Tier Matching & Assistant", fillcolor="#FEF3C7", color="#D97706"];
+        iv [label="Interview Service (Port 8202/8002)\nFastAPI WebSocket Gateway (/ws/)\nState Machine & Cumulative Assessment\nCascaded Voice (STT + Edge/VieNeu TTS)\nLive S2S Audio & Token Telemetry", fillcolor="#EDE9FE", color="#7C3AED"];
+    }
+
+    subgraph cluster_data {
+        label="TẦNG LƯU TRỮ & TRUYỀN THÔNG SỰ KIỆN (DATA & MESSAGING LAYER)";
+        fontname="Segoe UI Bold"; fontsize=10.5; style="rounded,dashed"; color="#0F766E"; bgcolor="#F0FDFA";
+        pg [label="PostgreSQL 16 + pgvector (5433)\n• DB jobmatch (Flyway + HNSW 768d)\n• DB jobmatch_interview (Alembic 7 bảng)", fillcolor="#CCFBF1", color="#0F766E"];
+        kf [label="Apache Kafka 3.7 (9092)\ncv-events • job-events\napplication-events • ai-usage-events", fillcolor="#E2E8F0", color="#475569"];
+        rd [label="Redis 7 (6379)\nPhục hồi phiên Voice/S2S\nLua Atomic Token Buffer", fillcolor="#FEE2E2", color="#DC2626"];
+    }
+
+    ext [shape=Mrecord, label="DỊCH VỤ ĐÁM MÂY BÊN THỨ BA (EXTERNAL APIS)\nGoogle Gemini (3.5-flash-lite, 3.6-flash, 3.8-live, 3.5-transcribe-live, embedding-001)\nPayOS Payment Gateway (QR/Webhook)  |  Google & GitHub OAuth2", fillcolor="#FFF1F2", color="#BE123C"];
+
+    fe -> be [label=" HTTPS/REST + JWT Bearer"];
+    fe -> iv [label=" WSS / Audio PCM & Transcripts"];
+    be -> ai [label=" Internal REST (X-Internal-Key)"];
+    be -> iv [label=" Session Init & Usage Callback"];
+    be -> kf [label=" Async Event Publish"];
+    kf -> ai [label=" Async Worker Consume"];
+    kf -> be [label=" Rollup & AI Usage Events"];
+    be -> pg [label=" JDBC / HikariCP"];
+    ai -> pg [label=" asyncpg / HNSW Search"];
+    iv -> pg [label=" asyncpg (jobmatch_interview)"];
+    iv -> rd [label=" Alive State / Crash Recovery"];
+    iv -> kf [label=" AI Usage Stream"];
+    ai -> ext [label=" HTTPS / google-genai SDK"];
+    iv -> ext [label=" Gemini Live API / STT"];
+    be -> ext [label=" PayOS Webhook / OAuth2"];
+}

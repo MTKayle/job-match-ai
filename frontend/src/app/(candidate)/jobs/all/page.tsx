@@ -47,10 +47,22 @@ interface GridJobItem {
   isBackend?: boolean;
 }
 
+function normalizeAllJobsLocation(rawLoc: string | null): string {
+  if (!rawLoc) return "Tất cả địa điểm";
+  const lower = rawLoc.trim().toLowerCase();
+  if (!lower || lower === "địa điểm" || lower === "tất cả địa điểm") return "Tất cả địa điểm";
+  if (lower.includes("hồ chí minh") || lower.includes("hcm")) return "Hồ Chí Minh";
+  if (lower.includes("hà nội") || lower.includes("hanoi")) return "Hà Nội";
+  if (lower.includes("đà nẵng") || lower.includes("da nang")) return "Đà Nẵng";
+  if (lower.includes("remote")) return "Remote";
+  return rawLoc.trim();
+}
+
 function AllJobsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryParam = searchParams.get("query") || "";
+  const locationParam = searchParams.get("location");
   const filterParam = searchParams.get("filter") || "";
 
   const [loading, setLoading] = useState(true);
@@ -58,7 +70,8 @@ function AllJobsContent() {
 
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState(queryParam);
-  const [locationFilter, setLocationFilter] = useState("Tất cả địa điểm");
+  const [debouncedQuery, setDebouncedQuery] = useState(queryParam);
+  const [locationFilter, setLocationFilter] = useState(() => normalizeAllJobsLocation(locationParam));
   const [workplaceFilter, setWorkplaceFilter] = useState("Tất cả");
   const [minScoreFilter, setMinScoreFilter] = useState<number>(0);
   const [onlySaved, setOnlySaved] = useState(filterParam === "saved");
@@ -78,6 +91,22 @@ function AllJobsContent() {
     setOnlySaved(filterParam === "saved");
   }, [filterParam]);
 
+  useEffect(() => {
+    setSearchQuery(queryParam);
+    setDebouncedQuery(queryParam);
+  }, [queryParam]);
+
+  useEffect(() => {
+    setLocationFilter(normalizeAllJobsLocation(locationParam));
+  }, [locationParam]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedQuery(searchQuery);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
   // Load live published jobs from backend (no N+1 match storm)
   useEffect(() => {
     const fetchAllJobs = async () => {
@@ -86,7 +115,7 @@ function AllJobsContent() {
 
       try {
         const pageRes = await listPublicJobsApi({
-          keyword: searchQuery || queryParam,
+          keyword: debouncedQuery.trim() || undefined,
           location: locationFilter === "Tất cả địa điểm" ? undefined : locationFilter,
           size: 100,
         });
@@ -127,7 +156,9 @@ function AllJobsContent() {
     };
 
     fetchAllJobs();
-  }, [searchQuery, queryParam, locationFilter, language, isEn]);
+  }, [debouncedQuery, locationFilter, language, isEn]);
+
+  const hasAiScores = useMemo(() => allJobs.some((j) => j.matchScore > 0), [allJobs]);
 
   // Filter and sort jobs
   const filteredAndSortedJobs = useMemo(() => {
@@ -196,24 +227,26 @@ function AllJobsContent() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 ml-auto">
-            <span className="text-xs font-medium text-zinc-500 hidden md:inline">
-              Sắp xếp theo:
-            </span>
-            <div className="relative inline-flex items-center">
-              <select
-                value={scoreSortOrder}
-                onChange={(e) => setScoreSortOrder(e.target.value as "desc" | "asc")}
-                className="text-xs font-bold text-zinc-800 bg-white border border-zinc-200 rounded-lg pl-7 pr-7 py-1.5 cursor-pointer hover:border-zinc-400 focus:outline-none focus:ring-1 focus:ring-zinc-900 transition shadow-2xs appearance-none"
-                aria-label="Sắp xếp việc làm"
-              >
-                <option value="desc">Điểm AI: Cao → Thấp</option>
-                <option value="asc">Điểm AI: Thấp → Cao</option>
-              </select>
-              <Sparkles className="w-3.5 h-3.5 text-amber-500 absolute left-2 pointer-events-none" />
-              <ArrowUpDown className="w-3 h-3 text-zinc-400 absolute right-2 pointer-events-none" />
+          {hasAiScores && (
+            <div className="flex items-center gap-2 ml-auto">
+              <span className="text-xs font-medium text-zinc-500 hidden md:inline">
+                Sắp xếp theo:
+              </span>
+              <div className="relative inline-flex items-center">
+                <select
+                  value={scoreSortOrder}
+                  onChange={(e) => setScoreSortOrder(e.target.value as "desc" | "asc")}
+                  className="text-xs font-bold text-zinc-800 bg-white border border-zinc-200 rounded-lg pl-7 pr-7 py-1.5 cursor-pointer hover:border-zinc-400 focus:outline-none focus:ring-1 focus:ring-zinc-900 transition shadow-2xs appearance-none"
+                  aria-label="Sắp xếp việc làm"
+                >
+                  <option value="desc">Điểm AI: Cao → Thấp</option>
+                  <option value="asc">Điểm AI: Thấp → Cao</option>
+                </select>
+                <Sparkles className="w-3.5 h-3.5 text-amber-500 absolute left-2 pointer-events-none" />
+                <ArrowUpDown className="w-3 h-3 text-zinc-400 absolute right-2 pointer-events-none" />
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
 
@@ -306,18 +339,20 @@ function AllJobsContent() {
               <span>Việc đã lưu ({savedJobIds.length})</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setMinScoreFilter(minScoreFilter === 85 ? 0 : 85)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
-                minScoreFilter === 85
-                  ? "bg-amber-500 text-white border-amber-500 shadow-xs font-bold"
-                  : "bg-amber-50/60 text-amber-800 border-amber-200/80 hover:bg-amber-100/70"
-              }`}
-            >
-              <Sparkles className={`w-3 h-3 ${minScoreFilter === 85 ? "text-white" : "text-amber-500"}`} />
-              <span>Độ phù hợp AI ≥ 85%</span>
-            </button>
+            {hasAiScores && (
+              <button
+                type="button"
+                onClick={() => setMinScoreFilter(minScoreFilter === 85 ? 0 : 85)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
+                  minScoreFilter === 85
+                    ? "bg-amber-500 text-white border-amber-500 shadow-xs font-bold"
+                    : "bg-amber-50/60 text-amber-800 border-amber-200/80 hover:bg-amber-100/70"
+                }`}
+              >
+                <Sparkles className={`w-3 h-3 ${minScoreFilter === 85 ? "text-white" : "text-amber-500"}`} />
+                <span>Độ phù hợp AI ≥ 85%</span>
+              </button>
+            )}
 
             <button
               type="button"

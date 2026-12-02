@@ -43,10 +43,11 @@ export interface MatchBreakdown {
   categoryScores?: {
     skills: number;
     experience: number;
-    education: number;
-    certifications: number;
-    language: number;
+    education?: number | null;
+    certifications?: number;
+    language?: number;
   };
+  educationStatus?: string;
   matchedSkills: string[];
   missingSkills: string[]; // Skill Gap
   relevantExperienceSummary: string;

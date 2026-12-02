@@ -14,7 +14,7 @@ import { ApplyModal } from "@/components/candidate/ApplyModal";
 import { SmartAutocompleteInput } from "@/components/shared/SmartAutocompleteInput";
 import { JOB_SEARCH_SUGGESTIONS } from "@/lib/data/cvSuggestions";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Search,
   MapPin,
@@ -41,9 +41,21 @@ import {
   FileText,
 } from "lucide-react";
 
+function normalizeLocationParam(rawLoc: string | null): string {
+  if (!rawLoc) return "Tất cả địa điểm";
+  const lower = rawLoc.trim().toLowerCase();
+  if (!lower || lower === "địa điểm" || lower === "tất cả địa điểm") return "Tất cả địa điểm";
+  if (lower.includes("hồ chí minh") || lower.includes("hcm")) return "Hồ Chí Minh";
+  if (lower.includes("hà nội") || lower.includes("hanoi")) return "Hà Nội";
+  if (lower.includes("remote")) return "Remote";
+  return rawLoc.trim();
+}
+
 function JobsPageContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const queryParam = searchParams.get("query") || "";
+  const locationParam = searchParams.get("location");
   const jobIdParam = searchParams.get("jobId") || "";
   const filterParam = searchParams.get("filter") || "";
 
@@ -57,8 +69,9 @@ function JobsPageContent() {
   const [mobileView, setMobileView] = useState<"list" | "detail">("list");
 
   // Filters
-  const [searchQuery, setSearchQuery] = useState("");
-  const [locationFilter, setLocationFilter] = useState("Tất cả địa điểm");
+  const [searchQuery, setSearchQuery] = useState(queryParam);
+  const [debouncedQuery, setDebouncedQuery] = useState(queryParam);
+  const [locationFilter, setLocationFilter] = useState(() => normalizeLocationParam(locationParam));
   const [workplaceFilter, setWorkplaceFilter] = useState("Tất cả");
   const [minScoreFilter, setMinScoreFilter] = useState<number>(0);
   const [onlySaved, setOnlySaved] = useState(filterParam === "saved");
@@ -147,7 +160,7 @@ function JobsPageContent() {
         setRecTotalPages(0);
         setRecTotalElements(0);
         const pageRes = await listPublicJobsApi({
-          keyword: searchQuery || queryParam,
+          keyword: debouncedQuery.trim() || undefined,
           location: locationFilter === "Tất cả địa điểm" ? undefined : locationFilter,
           size: 100,
         });
@@ -175,8 +188,8 @@ function JobsPageContent() {
         );
 
         let filtered = adaptedJobs;
-        if (onlyMatched && searchQuery.trim()) {
-          const q = searchQuery.toLowerCase();
+        if (onlyMatched && debouncedQuery.trim()) {
+          const q = debouncedQuery.toLowerCase();
           filtered = filtered.filter(
             (j) =>
               j.title.toLowerCase().includes(q) ||
@@ -223,8 +236,24 @@ function JobsPageContent() {
   };
 
   useEffect(() => {
+    setSearchQuery(queryParam);
+    setDebouncedQuery(queryParam);
+  }, [queryParam]);
+
+  useEffect(() => {
+    setLocationFilter(normalizeLocationParam(locationParam));
+  }, [locationParam]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedQuery(searchQuery);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  useEffect(() => {
     loadJobs();
-  }, [searchQuery, queryParam, locationFilter, workplaceFilter, minScoreFilter, jobIdParam, onlySaved, onlyMatched, recPage, savedJobIds, language, canUseCandidateAi]);
+  }, [debouncedQuery, locationFilter, workplaceFilter, minScoreFilter, jobIdParam, onlySaved, onlyMatched, recPage, savedJobIds, language, canUseCandidateAi]);
 
   // Re-sort existing jobs immediately when user changes score sort order
   useEffect(() => {
@@ -284,8 +313,27 @@ function JobsPageContent() {
               ? matchResult.missingSkills
               : (Array.isArray((matchResult as any).missing_skills) ? (matchResult as any).missing_skills : []);
 
+            const normalizePct = (val?: number | null): number | null => {
+              if (val === undefined || val === null || Number.isNaN(Number(val))) return null;
+              const num = Number(val);
+              return Math.min(Math.max(num <= 1 ? Math.round(num * 100) : Math.round(num), 0), 100);
+            };
+            const skillPct = normalizePct(matchResult.skillScore) ?? normalizedScore;
+            const expPct = normalizePct(matchResult.experienceScore) ?? normalizedScore;
+            const eduPct =
+              matchResult.educationStatus === "NOT_REQUIRED_NA" &&
+              (matchResult.educationScore === undefined || matchResult.educationScore === null)
+                ? null
+                : normalizePct(matchResult.educationScore);
+
             const breakdown: MatchBreakdown = {
               overallScore: normalizedScore,
+              categoryScores: {
+                skills: skillPct,
+                experience: expPct,
+                education: eduPct,
+              },
+              educationStatus: matchResult.educationStatus,
               matchedSkills: realMatched,
               missingSkills: realMissing,
               relevantExperienceSummary: isEn
@@ -506,12 +554,16 @@ function JobsPageContent() {
             type="button"
             onClick={() => {
               setSearchQuery("");
+              setDebouncedQuery("");
               setLocationFilter("Tất cả địa điểm");
               setWorkplaceFilter("Tất cả");
               setMinScoreFilter(0);
               setOnlySaved(false);
               setOnlyMatched(false);
               setRecPage(0);
+              if (queryParam || locationParam || filterParam || jobIdParam) {
+                router.replace("/jobs");
+              }
             }}
             className={`px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
               !onlySaved && !onlyMatched && minScoreFilter === 0 && locationFilter === "Tất cả địa điểm" && workplaceFilter === "Tất cả"
@@ -522,21 +574,23 @@ function JobsPageContent() {
             Tất cả ({jobs.length})
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setOnlyMatched(!onlyMatched);
-              setRecPage(0);
-            }}
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
-              onlyMatched
-                ? "bg-gradient-to-r from-[#009951] to-teal-600 text-white border-emerald-600 shadow-xs font-bold"
-                : "bg-emerald-50/60 text-emerald-800 border-emerald-200/80 hover:bg-emerald-100/70"
-            }`}
-          >
-            <Sparkles className={`w-3 h-3 ${onlyMatched ? "text-emerald-100" : "text-emerald-600"}`} />
-            <span>Gợi ý AI cho bạn</span>
-          </button>
+          {canUseCandidateAi && (
+            <button
+              type="button"
+              onClick={() => {
+                setOnlyMatched(!onlyMatched);
+                setRecPage(0);
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
+                onlyMatched
+                  ? "bg-gradient-to-r from-[#009951] to-teal-600 text-white border-emerald-600 shadow-xs font-bold"
+                  : "bg-emerald-50/60 text-emerald-800 border-emerald-200/80 hover:bg-emerald-100/70"
+              }`}
+            >
+              <Sparkles className={`w-3 h-3 ${onlyMatched ? "text-emerald-100" : "text-emerald-600"}`} />
+              <span>Gợi ý AI cho bạn</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -551,18 +605,20 @@ function JobsPageContent() {
             <span>Việc đã lưu ({savedJobIds.length})</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => setMinScoreFilter(minScoreFilter === 85 ? 0 : 85)}
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
-              minScoreFilter === 85
-                ? "bg-amber-500 text-white border-amber-500 shadow-xs font-bold"
-                : "bg-amber-50/60 text-amber-800 border-amber-200/80 hover:bg-amber-100/70"
-            }`}
-          >
-            <Sparkles className={`w-3 h-3 ${minScoreFilter === 85 ? "text-white" : "text-amber-500"}`} />
-            <span>Độ phù hợp AI &ge; 85%</span>
-          </button>
+          {canUseCandidateAi && jobs.some((j) => j.matchScore > 0) && (
+            <button
+              type="button"
+              onClick={() => setMinScoreFilter(minScoreFilter === 85 ? 0 : 85)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
+                minScoreFilter === 85
+                  ? "bg-amber-500 text-white border-amber-500 shadow-xs font-bold"
+                  : "bg-amber-50/60 text-amber-800 border-amber-200/80 hover:bg-amber-100/70"
+              }`}
+            >
+              <Sparkles className={`w-3 h-3 ${minScoreFilter === 85 ? "text-white" : "text-amber-500"}`} />
+              <span>Độ phù hợp AI &ge; 85%</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -883,36 +939,42 @@ function JobsPageContent() {
                       <span className="text-[10px] text-zinc-600 font-semibold uppercase block">Điểm so khớp</span>
                       <span className="text-lg font-black text-zinc-950 flex items-center justify-center gap-1">
                         <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                        {selectedJob.matchScore > 0 ? `${selectedJob.matchScore}%` : "—"}
+                        {matchAnalysis
+                          ? `${matchAnalysis.overallScore}%`
+                          : selectedJob.matchScore > 0
+                          ? `${selectedJob.matchScore}%`
+                          : "—"}
                       </span>
                     </div>
                   </div>
                 </div>
 
                 {/* AI Intelligence Match Summary Bar */}
-                <div className="mt-4 p-3 rounded-xl bg-zinc-50 border border-zinc-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center gap-2 text-zinc-900">
-                    <Sparkles className="w-4 h-4 text-zinc-900 shrink-0" />
-                    <span>
-                      <strong>{isEn ? "AI Assessment:" : "Đánh giá AI:"}</strong>{" "}
-                      {aiUnavailable
-                        ? isEn
-                          ? "AI Matching service is temporarily offline; job details and applications remain available."
-                          : "Dịch vụ AI Matching tạm thời chưa sẵn sàng; bạn vẫn có thể xem chi tiết và ứng tuyển bình thường."
-                        : matchAnalysis?.explanation ||
-                          selectedJob.matchExplanation ||
-                          (selectedJob.matchScore > 0
-                            ? isEn
-                              ? `Your profile matches ${selectedJob.matchScore}% of this role's requirements.`
-                              : `Hồ sơ của bạn đạt ${selectedJob.matchScore}% độ tương thích với các yêu cầu của vị trí này.`
-                            : isEn
-                            ? "Sign in as a Candidate and upload a CV to compute your AI match score."
-                            : "Đăng nhập và tải CV lên để hệ thống AI tính điểm tương thích chính xác cho vị trí này.")}
-                    </span>
+                <div className="mt-4 p-3 rounded-xl bg-zinc-50 border border-zinc-200/80 flex flex-col sm:flex-row sm:items-start justify-between gap-2 text-xs">
+                  <div className="flex items-start gap-2 text-zinc-900 min-w-0">
+                    <Sparkles className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                    <div className="space-y-1">
+                      <strong className="block">{isEn ? "AI Assessment:" : "Đánh giá AI:"}</strong>
+                      <p className="whitespace-pre-line text-zinc-700 leading-relaxed">
+                        {aiUnavailable
+                          ? isEn
+                            ? "AI Matching service is temporarily offline; job details and applications remain available."
+                            : "Dịch vụ AI Matching tạm thời chưa sẵn sàng; bạn vẫn có thể xem chi tiết và ứng tuyển bình thường."
+                          : matchAnalysis?.explanation ||
+                            selectedJob.matchExplanation ||
+                            (selectedJob.matchScore > 0
+                              ? isEn
+                                ? `Your profile matches ${selectedJob.matchScore}% of this role's requirements.`
+                                : `Hồ sơ của bạn đạt ${selectedJob.matchScore}% độ tương thích với các yêu cầu của vị trí này.`
+                              : isEn
+                              ? "Sign in as a Candidate and upload a CV to compute your AI match score."
+                              : "Đăng nhập và tải CV lên để hệ thống AI tính điểm tương thích chính xác cho vị trí này.")}
+                      </p>
+                    </div>
                   </div>
                   <button
                     onClick={() => setActiveTab("match")}
-                    className="text-xs font-bold text-zinc-900 hover:text-black underline self-end sm:self-auto shrink-0 cursor-pointer"
+                    className="text-xs font-bold text-zinc-900 hover:text-black underline self-end sm:self-center shrink-0 cursor-pointer"
                   >
                     Xem chi tiết so khớp &rarr;
                   </button>
@@ -1238,20 +1300,52 @@ function JobsPageContent() {
                         Đang phân tích điểm tương thích với CV...
                       </div>
                     ) : (
-                      <>
-                        <MatchScoreCard
-                          jobId={selectedJob.id}
-                          jobTitle={selectedJob.title}
-                          match={matchAnalysis}
-                        />
-                        <CareerCoachingCard
-                          jobId={selectedJob.id}
-                          jobTitle={selectedJob.title}
-                          companyName={selectedJob.company}
-                          cvId={appliedJobIds.includes(selectedJob.id) ? undefined : (previewCvId || undefined)}
-                          matchScore={matchAnalysis.overallScore}
-                        />
-                      </>
+                      (() => {
+                        const isAppliedToJob = appliedJobIds.includes(selectedJob.id);
+                        const activePreviewCv = cvs?.find((c) => c.id === previewCvId);
+                        const fastMatchSourceLabel = isAppliedToJob
+                          ? isEn
+                            ? "Applied CV (locked to your application)"
+                            : "CV đã nộp ứng tuyển"
+                          : activePreviewCv
+                          ? `CV: ${activePreviewCv.title}`
+                          : isEn
+                          ? "Default Candidate Profile"
+                          : "Hồ sơ ứng viên mặc định";
+                        const deepMatchSourceLabel = isAppliedToJob
+                          ? isEn
+                            ? "Applied CV"
+                            : "CV đã nộp ứng tuyển"
+                          : activePreviewCv
+                          ? `CV: ${activePreviewCv.title}`
+                          : cvs && cvs.length > 0
+                          ? `CV: ${cvs[0].title}${isEn ? " (latest CV)" : " (CV gần nhất)"}`
+                          : isEn
+                          ? "Candidate Profile"
+                          : "Hồ sơ mặc định";
+
+                        return (
+                          <>
+                            <MatchScoreCard
+                              jobId={selectedJob.id}
+                              jobTitle={selectedJob.title}
+                              match={matchAnalysis}
+                              sourceLabel={fastMatchSourceLabel}
+                              educationStatus={matchAnalysis.educationStatus}
+                              language={language}
+                            />
+                            <CareerCoachingCard
+                              key={`${selectedJob.id}-${isAppliedToJob ? "applied" : (previewCvId ?? "profile")}`}
+                              jobId={selectedJob.id}
+                              jobTitle={selectedJob.title}
+                              companyName={selectedJob.company}
+                              cvId={isAppliedToJob ? undefined : (previewCvId || undefined)}
+                              sourceLabel={deepMatchSourceLabel}
+                              matchScore={matchAnalysis.overallScore}
+                            />
+                          </>
+                        );
+                      })()
                     )}
                   </div>
                 )}

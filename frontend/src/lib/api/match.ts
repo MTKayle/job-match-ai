@@ -20,7 +20,8 @@ export interface BackendMatchResultResponse {
   overallScore: number;
   skillScore?: number;
   experienceScore?: number;
-  educationScore?: number;
+  educationScore?: number | null;
+  educationStatus?: string;
   explanation?: string;
   matchedSkills?: string[];
   matched_skills?: string[];
@@ -133,6 +134,9 @@ export async function getCandidateCoachingApi(
       preparationAdvice: raw.preparationAdvice || (cvCustomizationTips.length > 0 ? cvCustomizationTips[0] : ""),
     };
   } catch (err: unknown) {
+    if (err instanceof ApiError && (err.status === 402 || err.status === 404)) {
+      throw err;
+    }
     return null;
   }
 }

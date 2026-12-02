@@ -1,0 +1,131 @@
+
+digraph ERD {
+    rankdir=LR;
+    splines=polyline;
+    nodesep=0.35;
+    ranksep=0.55;
+    node [shape=plaintext, fontname="Segoe UI", fontsize=9.5];
+    edge [fontname="Segoe UI", fontsize=8.5, color="#475569"];
+
+    users [label=<
+        <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" COLOR="#64748B" BGCOLOR="#FFFFFF">
+            <TR><TD BGCOLOR="#1E293B" COLSPAN="2"><FONT COLOR="#FFFFFF"><B>USERS (Core)</B></FONT></TD></TR>
+            <TR><TD ALIGN="LEFT">id (UUID)</TD><TD ALIGN="RIGHT"><B>PK</B></TD></TR>
+            <TR><TD ALIGN="LEFT">email</TD><TD ALIGN="RIGHT">UQ</TD></TR>
+            <TR><TD ALIGN="LEFT">password_hash</TD><TD ALIGN="RIGHT">NULL (V15)</TD></TR>
+            <TR><TD ALIGN="LEFT">role / is_active</TD><TD ALIGN="RIGHT">ENUM</TD></TR>
+        </TABLE>
+    >];
+
+    oauth [label=<
+        <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" COLOR="#0284C7" BGCOLOR="#FFFFFF">
+            <TR><TD BGCOLOR="#0369A1" COLSPAN="2"><FONT COLOR="#FFFFFF"><B>USER_OAUTH_ACCOUNTS (V15)</B></FONT></TD></TR>
+            <TR><TD ALIGN="LEFT">id (UUID)</TD><TD ALIGN="RIGHT"><B>PK</B></TD></TR>
+            <TR><TD ALIGN="LEFT">user_id (UUID)</TD><TD ALIGN="RIGHT">FK</TD></TR>
+            <TR><TD ALIGN="LEFT">provider / provider_uid</TD><TD ALIGN="RIGHT">UQ</TD></TR>
+            <TR><TD ALIGN="LEFT">avatar_url</TD><TD ALIGN="RIGHT">VARCHAR</TD></TR>
+        </TABLE>
+    >];
+
+    plans [label=<
+        <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" COLOR="#059669" BGCOLOR="#FFFFFF">
+            <TR><TD BGCOLOR="#047857" COLSPAN="2"><FONT COLOR="#FFFFFF"><B>BILLING_PLANS (V12)</B></FONT></TD></TR>
+            <TR><TD ALIGN="LEFT">id (VARCHAR)</TD><TD ALIGN="RIGHT"><B>PK</B></TD></TR>
+            <TR><TD ALIGN="LEFT">target_role / plan_tier</TD><TD ALIGN="RIGHT">STR</TD></TR>
+            <TR><TD ALIGN="LEFT">price_vnd</TD><TD ALIGN="RIGHT">BIGINT</TD></TR>
+            <TR><TD ALIGN="LEFT">quotas_json / features_json</TD><TD ALIGN="RIGHT">JSONB</TD></TR>
+        </TABLE>
+    >];
+
+    subs [label=<
+        <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" COLOR="#059669" BGCOLOR="#FFFFFF">
+            <TR><TD BGCOLOR="#047857" COLSPAN="2"><FONT COLOR="#FFFFFF"><B>USER_SUBSCRIPTIONS</B></FONT></TD></TR>
+            <TR><TD ALIGN="LEFT">id (BIGSERIAL)</TD><TD ALIGN="RIGHT"><B>PK</B></TD></TR>
+            <TR><TD ALIGN="LEFT">user_id (UUID)</TD><TD ALIGN="RIGHT">FK</TD></TR>
+            <TR><TD ALIGN="LEFT">plan_id (VARCHAR)</TD><TD ALIGN="RIGHT">FK</TD></TR>
+            <TR><TD ALIGN="LEFT">status / expires_at</TD><TD ALIGN="RIGHT">TIMESTAMPTZ</TD></TR>
+        </TABLE>
+    >];
+
+    orders [label=<
+        <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" COLOR="#D97706" BGCOLOR="#FFFFFF">
+            <TR><TD BGCOLOR="#B45309" COLSPAN="2"><FONT COLOR="#FFFFFF"><B>PAYMENT_ORDERS (PayOS)</B></FONT></TD></TR>
+            <TR><TD ALIGN="LEFT">id / order_code</TD><TD ALIGN="RIGHT">PK / UQ</TD></TR>
+            <TR><TD ALIGN="LEFT">user_id / plan_id</TD><TD ALIGN="RIGHT">FK</TD></TR>
+            <TR><TD ALIGN="LEFT">idempotency_key</TD><TD ALIGN="RIGHT">UQ</TD></TR>
+            <TR><TD ALIGN="LEFT">amount_vnd / status</TD><TD ALIGN="RIGHT">PAID</TD></TR>
+        </TABLE>
+    >];
+
+    webhooks [label=<
+        <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" COLOR="#D97706" BGCOLOR="#FFFFFF">
+            <TR><TD BGCOLOR="#B45309" COLSPAN="2"><FONT COLOR="#FFFFFF"><B>PAYMENT_WEBHOOK_LOGS</B></FONT></TD></TR>
+            <TR><TD ALIGN="LEFT">id</TD><TD ALIGN="RIGHT"><B>PK</B></TD></TR>
+            <TR><TD ALIGN="LEFT">gateway + transaction_id</TD><TD ALIGN="RIGHT">UQ</TD></TR>
+            <TR><TD ALIGN="LEFT">order_code / raw_payload</TD><TD ALIGN="RIGHT">JSONB</TD></TR>
+            <TR><TD ALIGN="LEFT">processed</TD><TD ALIGN="RIGHT">BOOL</TD></TR>
+        </TABLE>
+    >];
+
+    quota [label=<
+        <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" COLOR="#059669" BGCOLOR="#FFFFFF">
+            <TR><TD BGCOLOR="#047857" COLSPAN="2"><FONT COLOR="#FFFFFF"><B>USER_QUOTA_BALANCES &amp; RESERVATIONS</B></FONT></TD></TR>
+            <TR><TD ALIGN="LEFT">user_id + feature_key</TD><TD ALIGN="RIGHT">UQ</TD></TR>
+            <TR><TD ALIGN="LEFT">period_remaining / addon_remaining</TD><TD ALIGN="RIGHT">INT</TD></TR>
+            <TR><TD ALIGN="LEFT">session_ref (reservation)</TD><TD ALIGN="RIGHT">UQ</TD></TR>
+            <TR><TD ALIGN="LEFT">status (RESERVED/COMMITTED/REFUNDED)</TD><TD ALIGN="RIGHT">STR</TD></TR>
+        </TABLE>
+    >];
+
+    ai_logs [label=<
+        <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" COLOR="#7C3AED" BGCOLOR="#FFFFFF">
+            <TR><TD BGCOLOR="#6D28D9" COLSPAN="2"><FONT COLOR="#FFFFFF"><B>AI_USAGE_LOGS &amp; DAILY_SUMMARY (V13–V14)</B></FONT></TD></TR>
+            <TR><TD ALIGN="LEFT">user_id (nullable) / feature_key</TD><TD ALIGN="RIGHT">IDX</TD></TR>
+            <TR><TD ALIGN="LEFT">model_id (FK pricing)</TD><TD ALIGN="RIGHT">STR</TD></TR>
+            <TR><TD ALIGN="LEFT">in / out / cached / thoughts / audio_in / out</TD><TD ALIGN="RIGHT">INT</TD></TR>
+            <TR><TD ALIGN="LEFT">cost_usd_micro / token_source</TD><TD ALIGN="RIGHT">BIGINT</TD></TR>
+        </TABLE>
+    >];
+
+    pricing [label=<
+        <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" COLOR="#7C3AED" BGCOLOR="#FFFFFF">
+            <TR><TD BGCOLOR="#6D28D9" COLSPAN="2"><FONT COLOR="#FFFFFF"><B>AI_MODEL_PRICING (V13)</B></FONT></TD></TR>
+            <TR><TD ALIGN="LEFT">model_id (VARCHAR)</TD><TD ALIGN="RIGHT"><B>PK</B></TD></TR>
+            <TR><TD ALIGN="LEFT">modality_type</TD><TD ALIGN="RIGHT">ENUM</TD></TR>
+            <TR><TD ALIGN="LEFT">input / output_micro_per_1m</TD><TD ALIGN="RIGHT">BIGINT</TD></TR>
+            <TR><TD ALIGN="LEFT">audio_in / out_micro_per_1m</TD><TD ALIGN="RIGHT">BIGINT</TD></TR>
+        </TABLE>
+    >];
+
+    iv_sess [label=<
+        <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" COLOR="#4338CA" BGCOLOR="#FFFFFF">
+            <TR><TD BGCOLOR="#3730A3" COLSPAN="2"><FONT COLOR="#FFFFFF"><B>INTERVIEW_SESSIONS (jobmatch_interview DB)</B></FONT></TD></TR>
+            <TR><TD ALIGN="LEFT">id (UUID)</TD><TD ALIGN="RIGHT"><B>PK</B></TD></TR>
+            <TR><TD ALIGN="LEFT">candidate_id / job_id / cv_id</TD><TD ALIGN="RIGHT">UUID (Logical)</TD></TR>
+            <TR><TD ALIGN="LEFT">mode (TEXT/VOICE/LIVE) / status</TD><TD ALIGN="RIGHT">STR</TD></TR>
+            <TR><TD ALIGN="LEFT">overall_score / final_report</TD><TD ALIGN="RIGHT">JSONB</TD></TR>
+        </TABLE>
+    >];
+
+    iv_sub [label=<
+        <TABLE BORDER="1" CELLBORDER="0" CELLSPACING="0" CELLPADDING="4" COLOR="#4338CA" BGCOLOR="#FFFFFF">
+            <TR><TD BGCOLOR="#3730A3" COLSPAN="2"><FONT COLOR="#FFFFFF"><B>6 BẢNG CHI TIẾT PHỎNG VẤN (Alembic 0001)</B></FONT></TD></TR>
+            <TR><TD ALIGN="LEFT">interview_turns / interview_transcripts</TD><TD ALIGN="RIGHT">1-N session_id</TD></TR>
+            <TR><TD ALIGN="LEFT">interview_ai_evaluations / interview_evidence</TD><TD ALIGN="RIGHT">1-N turn_id</TD></TR>
+            <TR><TD ALIGN="LEFT">interview_context_summaries</TD><TD ALIGN="RIGHT">Rolling Memory</TD></TR>
+            <TR><TD ALIGN="LEFT">interview_model_runs</TD><TD ALIGN="RIGHT">Latency &amp; Tokens</TD></TR>
+        </TABLE>
+    >];
+
+    users -> oauth [label=" 1-N"];
+    users -> subs [label=" 1-N"];
+    plans -> subs [label=" 1-N"];
+    users -> orders [label=" 1-N"];
+    plans -> orders [label=" 1-N"];
+    orders -> webhooks [label=" 1-N (order_code)"];
+    users -> quota [label=" 1-N"];
+    users -> ai_logs [label=" 1-N"];
+    pricing -> ai_logs [label=" 1-N"];
+    users -> iv_sess [style=dashed, label=" Cross-DB UUID"];
+    iv_sess -> iv_sub [label=" 1-N (FK Cascade)"];
+}
