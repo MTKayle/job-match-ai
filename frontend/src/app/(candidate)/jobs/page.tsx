@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { Job, MatchBreakdown } from "@/types";
 import { listPublicJobsApi, listJobRequirementsApi } from "@/lib/api/job";
-import { getJobMatchApi, getRecommendedJobsApi, isAiMatchCircuitOpen } from "@/lib/api/match";
+import { getJobMatchApi, getRecommendedJobsPagedApi, isAiMatchCircuitOpen } from "@/lib/api/match";
 import { adaptBackendJob, parseJobDescriptionSections } from "@/lib/adapters/jobAdapter";
 import { useAppStore } from "@/store/useAppStore";
 import { formatSalary, formatDate } from "@/lib/utils";
@@ -63,6 +63,9 @@ function JobsPageContent() {
   const [minScoreFilter, setMinScoreFilter] = useState<number>(0);
   const [onlySaved, setOnlySaved] = useState(filterParam === "saved");
   const [onlyMatched, setOnlyMatched] = useState(filterParam === "matched");
+  const [recPage, setRecPage] = useState(0);
+  const [recTotalPages, setRecTotalPages] = useState(0);
+  const [recTotalElements, setRecTotalElements] = useState(0);
   const [scoreSortOrder, setScoreSortOrder] = useState<"desc" | "asc">("desc");
 
   // Detail View Tab
@@ -110,6 +113,7 @@ function JobsPageContent() {
   useEffect(() => {
     setOnlySaved(filterParam === "saved");
     setOnlyMatched(filterParam === "matched");
+    setRecPage(0);
   }, [filterParam]);
 
   useEffect(() => {
@@ -121,19 +125,27 @@ function JobsPageContent() {
   const loadJobs = async () => {
     setLoading(true);
     try {
-      let rawJobs = [] as Awaited<ReturnType<typeof listPublicJobsApi>>["content"];
+      let rawJobs = [] as (Awaited<ReturnType<typeof listPublicJobsApi>>["content"][number] & { score?: number | null })[];
       if (onlyMatched) {
         if (!canUseCandidateAi) {
           rawJobs = [];
+          setRecTotalPages(0);
+          setRecTotalElements(0);
         } else {
           try {
-            const recList = await getRecommendedJobsApi(30);
-            rawJobs = Array.isArray(recList) ? recList : [];
+            const recPageRes = await getRecommendedJobsPagedApi(recPage, 12);
+            rawJobs = Array.isArray(recPageRes?.content) ? recPageRes.content : [];
+            setRecTotalPages(recPageRes?.totalPages ?? 0);
+            setRecTotalElements(recPageRes?.totalElements ?? rawJobs.length);
           } catch {
             rawJobs = [];
+            setRecTotalPages(0);
+            setRecTotalElements(0);
           }
         }
       } else {
+        setRecTotalPages(0);
+        setRecTotalElements(0);
         const pageRes = await listPublicJobsApi({
           keyword: searchQuery || queryParam,
           location: locationFilter === "Tất cả địa điểm" ? undefined : locationFilter,
@@ -143,11 +155,23 @@ function JobsPageContent() {
       }
 
       if (rawJobs.length > 0) {
+        // Use precomputed FastMatch score for recommended jobs; avoid N+1 AI calls on public search list
         const adaptedJobs: (Job & { matchScore: number; matchExplanation?: string })[] = rawJobs.map(
-          (bJob) => ({
-            ...adaptBackendJob(bJob),
-            matchScore: 0,
-          })
+          (bJob) => {
+            const adapted = adaptBackendJob(bJob);
+            if (onlyMatched && bJob.score !== undefined && bJob.score !== null) {
+              const s = Number(bJob.score);
+              const normalized = s <= 1 ? Math.round(s * 100) : Math.round(s);
+              return {
+                ...adapted,
+                matchScore: normalized,
+              };
+            }
+            return {
+              ...adapted,
+              matchScore: 0,
+            };
+          }
         );
 
         let filtered = adaptedJobs;
@@ -200,7 +224,7 @@ function JobsPageContent() {
 
   useEffect(() => {
     loadJobs();
-  }, [searchQuery, queryParam, locationFilter, workplaceFilter, minScoreFilter, jobIdParam, onlySaved, onlyMatched, canUseCandidateAi]);
+  }, [searchQuery, queryParam, locationFilter, workplaceFilter, minScoreFilter, jobIdParam, onlySaved, onlyMatched, recPage, savedJobIds, language, canUseCandidateAi]);
 
   // Re-sort existing jobs immediately when user changes score sort order
   useEffect(() => {
@@ -487,6 +511,7 @@ function JobsPageContent() {
               setMinScoreFilter(0);
               setOnlySaved(false);
               setOnlyMatched(false);
+              setRecPage(0);
             }}
             className={`px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
               !onlySaved && !onlyMatched && minScoreFilter === 0 && locationFilter === "Tất cả địa điểm" && workplaceFilter === "Tất cả"
@@ -499,7 +524,10 @@ function JobsPageContent() {
 
           <button
             type="button"
-            onClick={() => setOnlyMatched(!onlyMatched)}
+            onClick={() => {
+              setOnlyMatched(!onlyMatched);
+              setRecPage(0);
+            }}
             className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
               onlyMatched
                 ? "bg-gradient-to-r from-[#009951] to-teal-600 text-white border-emerald-600 shadow-xs font-bold"
@@ -764,6 +792,32 @@ function JobsPageContent() {
                 </div>
               );
             })
+          )}
+
+          {onlyMatched && recTotalPages > 1 && (
+            <div className="flex items-center justify-between pt-2 pb-1 px-1">
+              <button
+                type="button"
+                disabled={recPage <= 0 || loading}
+                onClick={() => setRecPage((p) => Math.max(0, p - 1))}
+                className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              >
+                {isEn ? "Previous" : "Trang trước"}
+              </button>
+              <span className="text-xs text-zinc-500 font-medium">
+                {isEn
+                  ? `Page ${recPage + 1} / ${recTotalPages} (${recTotalElements} jobs)`
+                  : `Trang ${recPage + 1} / ${recTotalPages} (${recTotalElements} việc làm)`}
+              </span>
+              <button
+                type="button"
+                disabled={recPage + 1 >= recTotalPages || loading}
+                onClick={() => setRecPage((p) => (p + 1 < recTotalPages ? p + 1 : p))}
+                className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              >
+                {isEn ? "Next" : "Trang sau"}
+              </button>
+            </div>
           )}
         </div>
 

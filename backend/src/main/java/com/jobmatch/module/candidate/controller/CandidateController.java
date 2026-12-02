@@ -12,15 +12,18 @@ import com.jobmatch.module.candidate.dto.ExperienceRequest;
 import com.jobmatch.module.candidate.dto.ExperienceResponse;
 import com.jobmatch.module.candidate.dto.LanguageRequest;
 import com.jobmatch.module.candidate.dto.LanguageResponse;
+import com.jobmatch.module.candidate.dto.RecommendedJobResponse;
 import com.jobmatch.module.candidate.dto.SkillRequest;
 import com.jobmatch.module.candidate.dto.SkillResponse;
 import com.jobmatch.module.candidate.service.CandidateService;
-import com.jobmatch.module.recruitment.dto.JobResponse;
+import com.jobmatch.module.candidate.service.RecommendationQueryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -55,6 +58,7 @@ import java.util.UUID;
 public class CandidateController {
 
     private final CandidateService candidateService;
+    private final RecommendationQueryService recommendationQueryService;
 
     // ==========================================
     // PROFILE
@@ -77,13 +81,25 @@ public class CandidateController {
         return ResponseEntity.ok(response);
     }
 
-    @Operation(summary = "Get recommended jobs for the candidate")
+    @Operation(summary = "Get recommended jobs for the candidate (direct PostgreSQL read)")
     @GetMapping("/recommendations")
-    public ResponseEntity<List<JobResponse>> getRecommendations(
+    public ResponseEntity<List<RecommendedJobResponse>> getRecommendations(
             @AuthenticationPrincipal UserPrincipal principal,
             @RequestParam(defaultValue = "10") int limit
     ) {
-        return ResponseEntity.ok(candidateService.getRecommendations(principal.getId(), limit));
+        return ResponseEntity.ok(recommendationQueryService.getRecommendations(principal.getId(), limit));
+    }
+
+    @Operation(summary = "Get paginated recommended jobs for the candidate (direct PostgreSQL read)")
+    @GetMapping("/recommendations/paged")
+    public ResponseEntity<Page<RecommendedJobResponse>> getRecommendationsPaged(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "12") int size
+    ) {
+        return ResponseEntity.ok(
+                recommendationQueryService.getRecommendationsPaged(principal.getId(), PageRequest.of(page, size))
+        );
     }
 
     // ==========================================

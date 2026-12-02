@@ -394,8 +394,6 @@ class TestGeminiTranscribeLiveAdapter:
                 nonlocal drop_count
                 drop_count += 1
                 if drop_count <= 4:
-                    # Simulate connection having been alive past the stability threshold
-                    adapter._connected_at = time.monotonic() - 60.0
                     raise RuntimeError("1008 None. The operation was aborted.")
                 resp = MagicMock()
                 resp.server_content.interim_input_transcription = None
@@ -415,6 +413,8 @@ class TestGeminiTranscribeLiveAdapter:
             initial_backoff=0.005,
             max_retries=2,
         )
+        # Treat any live connection as past the stability threshold regardless of runner uptime
+        adapter._stable_connection_seconds = 0.0
         await adapter.start_stream()
 
         chunk = None

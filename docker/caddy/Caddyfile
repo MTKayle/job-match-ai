@@ -1,0 +1,9 @@
+{$API_DOMAIN} {
+    encode gzip zstd
+
+    reverse_proxy nginx:80 {
+        flush_interval -1
+        header_up X-Forwarded-Proto https
+        header_up X-Forwarded-Port 443
+    }
+}

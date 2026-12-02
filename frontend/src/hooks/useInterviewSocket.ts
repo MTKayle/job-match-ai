@@ -71,13 +71,18 @@ function appendTranscriptSegment(prev: string, seg: string): string {
 }
 
 export function getWsBaseUrl(): string {
-  if (process.env.NEXT_PUBLIC_INTERVIEW_WS_URL) {
-    return process.env.NEXT_PUBLIC_INTERVIEW_WS_URL;
+  const configured = process.env.NEXT_PUBLIC_INTERVIEW_WS_URL;
+  if (configured !== undefined && configured !== "") {
+    return configured.replace(/\/$/, "");
   }
   if (typeof window !== "undefined") {
-    // Crucial for Windows: 'localhost' resolves to IPv6 [::1] in modern browsers,
-    // which Python uvicorn (bound to 0.0.0.0 IPv4) actively refuses with WinError 10061.
-    // Explicitly using 127.0.0.1 bypasses this failure completely.
+    const port = window.location.port;
+    // Same-origin WebSocket via Nginx gateway when served on ports 80/443 or explicitly configured empty
+    if (configured === "" || port === "" || port === "80" || port === "443") {
+      const wsProto = window.location.protocol === "https:" ? "wss:" : "ws:";
+      return `${wsProto}//${window.location.host}`;
+    }
+    // Direct local Next.js dev fallback (port 3000 -> interview-service port 8202)
     const hostname = window.location.hostname === "localhost" ? "127.0.0.1" : window.location.hostname;
     return `ws://${hostname}:8202`;
   }

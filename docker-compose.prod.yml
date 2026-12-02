@@ -1,0 +1,316 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: jobmatch-db
+    restart: unless-stopped
+    mem_limit: 1024m
+    cpus: 0.75
+    logging: *default-logging
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-jobmatch}
+      POSTGRES_USER: ${POSTGRES_USER:-jobmatch}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    expose:
+      - "5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-jobmatch} -d ${POSTGRES_DB:-jobmatch}"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init-multi-db.sh:/docker-entrypoint-initdb.d/init-multi-db.sh:ro
+    networks:
+      - jobmatch-network
+
+  kafka:
+    image: apache/kafka:3.7.0
+    container_name: jobmatch-kafka
+    restart: unless-stopped
+    mem_limit: 1024m
+    cpus: 0.60
+    logging: *default-logging
+    expose:
+      - "9092"
+      - "29092"
+    environment:
+      KAFKA_HEAP_OPTS: ${KAFKA_HEAP_OPTS:--Xms256m -Xmx512m}
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,PLAINTEXT_INTERNAL://0.0.0.0:29092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092,PLAINTEXT_INTERNAL://kafka:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT_INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      CLUSTER_ID: "4L622nShTUiBenAznMTALA"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server kafka:29092 || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 8
+      start_period: 30s
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    networks:
+      - jobmatch-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: jobmatch-redis
+    restart: unless-stopped
+    mem_limit: 192m
+    cpus: 0.25
+    logging: *default-logging
+    expose:
+      - "6379"
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    volumes:
+      - redis_data:/data
+    networks:
+      - jobmatch-network
+
+  backend:
+    image: ${GHCR_PREFIX:-ghcr.io/mtkayle/job-match-ai}/backend:${BACKEND_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    stop_grace_period: 30s
+    mem_limit: 1024m
+    cpus: 0.85
+    logging: *default-logging
+    expose:
+      - "8080"
+    environment:
+      PORT: 8080
+      JAVA_TOOL_OPTIONS: ${BACKEND_JAVA_OPTS:--Xms256m -Xmx640m -XX:+UseG1GC}
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-jobmatch}?reWriteBatchedInserts=true
+      DB_USERNAME: ${POSTGRES_USER:-jobmatch}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT_SECRET_KEY is required}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      AI_SERVICE_URL: http://nginx:8081
+      AI_INTERNAL_KEY: ${AI_INTERNAL_KEY:?AI_INTERNAL_KEY is required}
+      INTERVIEW_SERVICE_URL: http://interview-service:8002
+      INTERVIEW_INTERNAL_KEY: ${AI_INTERNAL_KEY:?AI_INTERNAL_KEY is required}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?CORS_ALLOWED_ORIGINS is required}
+      OAUTH_FRONTEND_REDIRECT_URL: ${OAUTH_FRONTEND_REDIRECT_URL}
+      OAUTH_BACKEND_BASE_URL: ${OAUTH_BACKEND_BASE_URL}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      PAYOS_CLIENT_ID: ${PAYOS_CLIENT_ID:-}
+      PAYOS_API_KEY: ${PAYOS_API_KEY:-}
+      PAYOS_CHECKSUM_KEY: ${PAYOS_CHECKSUM_KEY:-}
+      PAYOS_MOCK_ENABLED: ${PAYOS_MOCK_ENABLED:-false}
+      PAYOS_RETURN_URL: ${PAYOS_RETURN_URL}
+      PAYOS_CANCEL_URL: ${PAYOS_CANCEL_URL}
+    volumes:
+      - ${UPLOADS_HOST_DIR:-/opt/jobmatch/uploads}:/app/uploads
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 45s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - jobmatch-network
+
+  ai-service:
+    image: ${GHCR_PREFIX:-ghcr.io/mtkayle/job-match-ai}/ai-service:${AI_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    stop_grace_period: 30s
+    mem_limit: 768m
+    cpus: 0.50
+    logging: *default-logging
+    expose:
+      - "8001"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-jobmatch}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-jobmatch}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      AI_INTERNAL_KEY: ${AI_INTERNAL_KEY:?AI_INTERNAL_KEY is required}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?GEMINI_API_KEY is required}
+      JAVA_CORE_URL: http://nginx:8082
+      STORAGE_LOCAL_DIR: /app/backend/uploads
+    volumes:
+      - ${UPLOADS_HOST_DIR:-/opt/jobmatch/uploads}:/app/backend/uploads
+      - ${UPLOADS_HOST_DIR:-/opt/jobmatch/uploads}:/app/uploads
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    networks:
+      - jobmatch-network
+
+  interview-service:
+    image: ${GHCR_PREFIX:-ghcr.io/mtkayle/job-match-ai}/interview-service:${INTERVIEW_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    stop_grace_period: 30s
+    mem_limit: 768m
+    cpus: 0.60
+    logging: *default-logging
+    expose:
+      - "8002"
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-jobmatch}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/jobmatch_interview
+      AI_INTERNAL_KEY: ${AI_INTERNAL_KEY:?AI_INTERNAL_KEY is required}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT_SECRET_KEY is required}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?GEMINI_API_KEY is required}
+      GEMINI_LIVE_MODEL: ${GEMINI_LIVE_MODEL:-gemini-3.8-live}
+      CORE_BACKEND_URL: http://nginx:8082
+      REDIS_URL: redis://redis:6379/0
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      CORS_ORIGINS: ${CORS_ALLOWED_ORIGINS:?CORS_ALLOWED_ORIGINS is required}
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=3)\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - jobmatch-network
+
+  notification-service:
+    image: ${GHCR_PREFIX:-ghcr.io/mtkayle/job-match-ai}/notification-service:${NOTIFICATION_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    stop_grace_period: 30s
+    mem_limit: 384m
+    cpus: 0.30
+    logging: *default-logging
+    expose:
+      - "8003"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-jobmatch}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-jobmatch}
+      REDIS_URL: redis://redis:6379/0
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      AI_INTERNAL_KEY: ${AI_INTERNAL_KEY:?AI_INTERNAL_KEY is required}
+      UNSUBSCRIBE_HMAC_SECRET: ${UNSUBSCRIBE_HMAC_SECRET:?UNSUBSCRIBE_HMAC_SECRET is required}
+      FRONTEND_BASE_URL: ${FRONTEND_BASE_URL:?FRONTEND_BASE_URL is required}
+      NOTIFICATION_PUBLIC_BASE_URL: ${NOTIFICATION_PUBLIC_BASE_URL:?NOTIFICATION_PUBLIC_BASE_URL is required}
+      MAIL_PROVIDER: ${MAIL_PROVIDER:-resend}
+      MAIL_DRY_RUN: ${MAIL_DRY_RUN:-false}
+      MAIL_FROM_EMAIL: ${MAIL_FROM_EMAIL:-onboarding@resend.dev}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-JobMatch AI}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      RESEND_WEBHOOK_SECRET: ${RESEND_WEBHOOK_SECRET:-}
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      BREVO_WEBHOOK_TOKEN: ${BREVO_WEBHOOK_TOKEN:-}
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8003/health', timeout=3)\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - jobmatch-network
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: jobmatch-nginx
+    restart: unless-stopped
+    mem_limit: 128m
+    cpus: 0.25
+    logging: *default-logging
+    expose:
+      - "80"
+      - "8081"
+      - "8082"
+    volumes:
+      - ./docker/nginx/prod/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./docker/nginx/prod/proxy_headers.conf:/etc/nginx/proxy_headers.conf:ro
+      - ./docker/nginx/prod/default.conf:/etc/nginx/conf.d/default.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/nginx-health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    depends_on:
+      - backend
+      - ai-service
+      - interview-service
+      - notification-service
+    networks:
+      - jobmatch-network
+
+  caddy:
+    image: caddy:2.8-alpine
+    container_name: jobmatch-caddy
+    restart: unless-stopped
+    mem_limit: 96m
+    cpus: 0.20
+    logging: *default-logging
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?API_DOMAIN is required}
+    volumes:
+      - ./docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:2019/config/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    depends_on:
+      nginx:
+        condition: service_healthy
+    networks:
+      - jobmatch-network
+
+volumes:
+  postgres_data:
+  kafka_data:
+  redis_data:
+  caddy_data:
+  caddy_config:
+
+networks:
+  jobmatch-network:
+    driver: bridge

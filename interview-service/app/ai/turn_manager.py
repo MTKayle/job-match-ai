@@ -105,8 +105,14 @@ class TurnManager:
             existing = res.scalar_one_or_none()
 
             if existing:
+                changed = False
+                if stage and existing.stage != stage:
+                    existing.stage = stage
+                    changed = True
                 if question_text and not existing.question_text:
                     existing.question_text = question_text
+                    changed = True
+                if changed:
                     await session.commit()
                     await session.refresh(existing)
                 return existing

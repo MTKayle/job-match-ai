@@ -1,12 +1,16 @@
 package com.jobmatch.module.billing.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jobmatch.core.event.EventPublisher;
+import com.jobmatch.core.event.KafkaTopics;
+import com.jobmatch.core.event.PaymentSucceededEvent;
 import com.jobmatch.core.exception.ForbiddenException;
 import com.jobmatch.module.auth.entity.UserRole;
 import com.jobmatch.module.billing.dto.*;
 import com.jobmatch.module.billing.entity.*;
 import com.jobmatch.module.billing.gateway.*;
 import com.jobmatch.module.billing.repository.*;
+import com.jobmatch.module.notification.service.OutboxService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
@@ -15,7 +19,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.*;
 
@@ -45,6 +52,8 @@ public class BillingService {
     private final PaymentWebhookLogRepository webhookLogRepository;
     private final UserSubscriptionRepository subscriptionRepository;
     private final EntitlementService entitlementService;
+    private final OutboxService outboxService;
+    private final EventPublisher eventPublisher;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @PersistenceContext
@@ -385,7 +394,8 @@ public class BillingService {
 
     private void handlePaymentSuccess(PaymentOrder order, Map<String, Object> data) {
         order.setStatus("PAID");
-        order.setPaidAt(Instant.now());
+        Instant paidAt = Instant.now();
+        order.setPaidAt(paidAt);
         order.setGatewayResponse(data);
         orderRepository.save(order);
 
@@ -397,23 +407,73 @@ public class BillingService {
                 ? defaultRecruiterFreePlan
                 : defaultCandidateFreePlan;
 
+        Instant subscriptionExpiresAt = null;
         if ("ADDON".equalsIgnoreCase(plan.getPlanTier())) {
             activateAddonQuota(userId, plan, defaultFree);
         } else {
-            activateSubscription(userId, plan, order.getId());
+            subscriptionExpiresAt = activateSubscription(userId, plan, order.getId());
+        }
+
+        PaymentSucceededEvent event = PaymentSucceededEvent.builder()
+                .userId(userId)
+                .paymentOrderId(order.getId())
+                .orderCode(order.getOrderCode())
+                .planId(plan.getId())
+                .planName(plan.getName())
+                .planTier(plan.getPlanTier())
+                .billingCycle(plan.getBillingCycle())
+                .targetRole(plan.getTargetRole())
+                .amountVnd(order.getAmountVnd())
+                .gateway(order.getGateway())
+                .paidAt(paidAt)
+                .subscriptionExpiresAt(subscriptionExpiresAt)
+                .build();
+
+        UUID aggregateId = UUID.nameUUIDFromBytes(
+                ("PaymentOrder:" + order.getOrderCode()).getBytes(StandardCharsets.UTF_8)
+        );
+        UUID outboxId = outboxService.recordEvent(
+                "PaymentOrder",
+                aggregateId,
+                event,
+                KafkaTopics.NOTIFICATION_EVENTS,
+                userId.toString()
+        );
+
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    dispatchPaymentSucceededNotification(event, outboxId);
+                }
+            });
+        } else {
+            dispatchPaymentSucceededNotification(event, outboxId);
         }
 
         log.info("Payment success processed: userId={}, planId={}, orderCode={}",
                 userId, plan.getId(), order.getOrderCode());
     }
 
-    private void activateSubscription(UUID userId, BillingPlan plan, Long paymentOrderId) {
+    private void dispatchPaymentSucceededNotification(PaymentSucceededEvent event, UUID outboxId) {
+        var future = eventPublisher.publishPaymentSucceeded(event);
+        if (future != null) {
+            future.whenComplete((res, ex) -> {
+                if (ex == null) {
+                    outboxService.markPublished(outboxId);
+                }
+            });
+        }
+    }
+
+    private Instant activateSubscription(UUID userId, BillingPlan plan, Long paymentOrderId) {
         subscriptionRepository.findActiveByUserIdForUpdate(userId).ifPresent(old -> {
             old.setStatus("CANCELLED");
             subscriptionRepository.save(old);
             log.info("Cancelled old subscription: userId={}, oldPlanId={}", userId, old.getPlanId());
         });
 
+        Instant expiresAt = null;
         UserSubscription sub = new UserSubscription();
         sub.setUserId(userId);
         sub.setPlanId(plan.getId());
@@ -421,11 +481,13 @@ public class BillingService {
         sub.setPricePaidVnd(plan.getPriceVnd());
         sub.setPaymentOrderId(paymentOrderId);
         if ("MONTHLY".equalsIgnoreCase(plan.getBillingCycle())) {
-            sub.setExpiresAt(Instant.now().plusSeconds(30L * 24 * 3600));
+            expiresAt = Instant.now().plusSeconds(30L * 24 * 3600);
+            sub.setExpiresAt(expiresAt);
         }
         subscriptionRepository.save(sub);
 
         entitlementService.activateSubscriptionQuota(userId, plan);
+        return expiresAt;
     }
 
     private void activateAddonQuota(UUID userId, BillingPlan plan, String defaultFreePlanId) {

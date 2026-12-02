@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -101,13 +102,21 @@ def test_session_context_accepts_candidate_and_job_ids():
 async def _connect_local_redis_or_skip():
     import redis.asyncio as aioredis
 
-    client = aioredis.from_url("redis://localhost:6379/0", decode_responses=True, socket_connect_timeout=1.0)
+    env_url = (os.getenv("REDIS_URL") or "").strip()
+    redis_url = (
+        env_url
+        if env_url.startswith(("redis://", "rediss://", "unix://"))
+        else "redis://localhost:6379/0"
+    )
+    client = None
     try:
+        client = aioredis.from_url(redis_url, decode_responses=True, socket_connect_timeout=1.0)
         await client.ping()
     except Exception:
-        await client.aclose()
-        pytest.skip("Local Redis on localhost:6379 not running")
-    return client
+        if client is not None:
+            await client.aclose()
+        pytest.skip(f"Redis at {redis_url} not running")
+    return client, redis_url
 
 
 async def _cleanup_redis_session(redis_client, sid: str) -> None:
@@ -125,7 +134,7 @@ async def _cleanup_redis_session(redis_client, sid: str) -> None:
 
 @pytest.mark.asyncio
 async def test_redis_turn_buffer_atomic_lua_claim_and_single_kafka_settlement(monkeypatch):
-    redis_client = await _connect_local_redis_or_skip()
+    redis_client, redis_url = await _connect_local_redis_or_skip()
     sid = str(uuid4())
     cand_id = str(uuid4())
     job_id = str(uuid4())
@@ -135,7 +144,7 @@ async def test_redis_turn_buffer_atomic_lua_claim_and_single_kafka_settlement(mo
         published.append({"envelope": envelope, "key": partition_key})
         return True
 
-    monkeypatch.setattr(settings, "redis_url", "redis://localhost:6379/0")
+    monkeypatch.setattr(settings, "redis_url", redis_url)
     monkeypatch.setattr(settings, "kafka_bootstrap_servers", "localhost:9092")
     monkeypatch.setattr(usage_tracker, "_redis_client", redis_client)
     monkeypatch.setattr(usage_tracker, "_redis_loop_id", id(asyncio.get_running_loop()))
@@ -239,7 +248,7 @@ async def test_redis_turn_buffer_atomic_lua_claim_and_single_kafka_settlement(mo
 
 @pytest.mark.asyncio
 async def test_outbox_retry_and_20_minute_crash_recovery_conditions(db_engine, monkeypatch):
-    redis_client = await _connect_local_redis_or_skip()
+    redis_client, redis_url = await _connect_local_redis_or_skip()
     session_factory = async_sessionmaker(db_engine, expire_on_commit=False, class_=AsyncSession)
 
     sid_idle_20m = uuid4()
@@ -267,7 +276,7 @@ async def test_outbox_retry_and_20_minute_crash_recovery_conditions(db_engine, m
             )
         await db.commit()
 
-    monkeypatch.setattr(settings, "redis_url", "redis://localhost:6379/0")
+    monkeypatch.setattr(settings, "redis_url", redis_url)
     monkeypatch.setattr(settings, "kafka_bootstrap_servers", "localhost:9092")
     monkeypatch.setattr(settings, "usage_idle_timeout_seconds", 1200)
     monkeypatch.setattr(usage_tracker, "_redis_client", redis_client)
@@ -339,4 +348,149 @@ async def test_outbox_retry_and_20_minute_crash_recovery_conditions(db_engine, m
         monkeypatch.setattr(usage_tracker, "_redis_loop_id", None)
         for s in (sid_idle_20m, sid_idle_15m, sid_alive, sid_cancelled, sid_outbox):
             await _cleanup_redis_session(redis_client, str(s))
+        await redis_client.aclose()
+
+
+def _mock_live_usage_with_audio_in(
+    prompt_tok=900, audio_in_tok=200, resp_tok=320, thoughts_tok=50, audio_out_tok=280
+):
+    return SimpleNamespace(
+        prompt_token_count=prompt_tok,
+        response_token_count=resp_tok,
+        cached_content_token_count=0,
+        thoughts_token_count=thoughts_tok,
+        tool_use_prompt_token_count=0,
+        prompt_tokens_details=[
+            SimpleNamespace(modality="TEXT", token_count=max(0, prompt_tok - audio_in_tok)),
+            SimpleNamespace(modality="AUDIO", token_count=audio_in_tok),
+        ],
+        response_tokens_details=[
+            SimpleNamespace(modality="TEXT", token_count=max(0, resp_tok - audio_out_tok)),
+            SimpleNamespace(modality="AUDIO", token_count=audio_out_tok),
+        ],
+    )
+
+
+@pytest.mark.asyncio
+async def test_handoff_accumulator_and_parallel_stt_settle_accurately_without_turn_inflation(monkeypatch):
+    """Verify multi-handoff S2S + parallel STT + evaluation aggregate into exact per-feature session logs.
+
+    Ensures:
+      1. Pre-handoff usage from closing WebSocket is billed without inflating logical `turnCount`.
+      2. Handoffs without pending usage still increment `handoffCount` accurately.
+      3. Post-handoff fresh WebSocket usage (with reset audio_in) sums seamlessly with pre-handoff tokens.
+      4. Parallel STT (`INTERVIEW_STT`) and S2S (`INTERVIEW_S2S`) aggregate into 1 bucket each per session.
+    """
+    redis_client, redis_url = await _connect_local_redis_or_skip()
+    sid = str(uuid4())
+    cand_id = str(uuid4())
+    job_id = str(uuid4())
+    published: list[dict] = []
+
+    async def _fake_publish(envelope: dict, *, partition_key: str) -> bool:
+        published.append({"envelope": envelope, "key": partition_key})
+        return True
+
+    monkeypatch.setattr(settings, "redis_url", redis_url)
+    monkeypatch.setattr(settings, "kafka_bootstrap_servers", "localhost:9092")
+    monkeypatch.setattr(usage_tracker, "_redis_client", redis_client)
+    monkeypatch.setattr(usage_tracker, "_redis_loop_id", id(asyncio.get_running_loop()))
+
+    try:
+        with patch("app.services.usage_tracker._publish_kafka_envelope", side_effect=_fake_publish):
+            acc = LiveSessionUsageAccumulator(
+                session_id=sid,
+                candidate_id=cand_id,
+                job_id=job_id,
+                model_id="gemini-3.8-live",
+            )
+
+            # Turn 1 (normal spoken turn on WS #1)
+            acc.observe(_mock_live_usage_with_audio_in(prompt_tok=2500, audio_in_tok=0, resp_tok=260, thoughts_tok=80, audio_out_tok=220))
+            t1 = acc.commit_turn(duration_secs=8, interrupted=False)
+            assert t1 is not None and t1["sessionRef"] == f"{sid}:t1"
+
+            # Parallel STT Turn 1
+            usage_tracker.dispatch_usage_async({
+                "featureKey": "INTERVIEW_STT",
+                "modelId": "gemini-3.5-transcribe-live",
+                "tokenSource": "ESTIMATED",
+                "sessionId": sid,
+                "candidateId": cand_id,
+                "jobId": job_id,
+                "sessionRef": f"{sid}:stt:t1",
+                "inputTokens": 75,
+                "outputTokens": 12,
+                "audioInputTokens": 75,
+                "durationSecs": 3,
+            })
+
+            # Turn 2 triggers Handoff #1: WS #1 produced tool-call usage before closing -> WS #2 speaks Q2
+            acc.observe(_mock_live_usage_with_audio_in(prompt_tok=3400, audio_in_tok=220, resp_tok=40, thoughts_tok=50, audio_out_tok=0))
+            h1 = acc.record_handoff(duration_secs=0)
+            assert h1 is not None
+            assert h1["isHandoffFlush"] is True
+            assert h1["sessionRef"] == f"{sid}:h1"
+
+            # WS #2 speaks Turn 2 with reset audio_in = 0!
+            acc.observe(_mock_live_usage_with_audio_in(prompt_tok=1800, audio_in_tok=0, resp_tok=240, thoughts_tok=60, audio_out_tok=210))
+            t2 = acc.commit_turn(duration_secs=7, interrupted=False)
+            assert t2 is not None and t2["sessionRef"] == f"{sid}:t2"
+
+            # Parallel STT Turn 2
+            usage_tracker.dispatch_usage_async({
+                "featureKey": "INTERVIEW_STT",
+                "modelId": "gemini-3.5-transcribe-live",
+                "tokenSource": "ESTIMATED",
+                "sessionId": sid,
+                "candidateId": cand_id,
+                "jobId": job_id,
+                "sessionRef": f"{sid}:stt:t2",
+                "inputTokens": 125,
+                "outputTokens": 20,
+                "audioInputTokens": 125,
+                "durationSecs": 5,
+            })
+
+            # Turn 3 triggers Handoff #2 with NO pending usage on WS #2 yet, then WS #3 speaks Turn 3
+            h2 = acc.record_handoff(duration_secs=0)
+            assert h2 is None
+            acc.observe(_mock_live_usage_with_audio_in(prompt_tok=1900, audio_in_tok=0, resp_tok=250, thoughts_tok=40, audio_out_tok=215))
+            t3 = acc.commit_turn(duration_secs=7, interrupted=False)
+            assert t3 is not None and t3["sessionRef"] == f"{sid}:t3"
+
+            assert acc._committed_turns == 3
+            assert acc._handoff_count == 2
+
+            ok = await flush_session_to_kafka(sid, reason="complete_session")
+            assert ok is True
+            assert len(published) == 1
+
+            items = published[0]["envelope"]["items"]
+            by_feat = {it["featureKey"]: it for it in items}
+            assert set(by_feat.keys()) == {"INTERVIEW_S2S", "INTERVIEW_STT"}
+
+            s2s = by_feat["INTERVIEW_S2S"]
+            # Exact sum: 2500 (t1) + 3400 (h1) + 1800 (t2) + 1900 (t3) = 9600
+            assert s2s["inputTokens"] == 9600
+            assert s2s["audioInputTokens"] == 220
+            assert s2s["outputTokens"] == 260 + 40 + 240 + 250
+            assert s2s["audioOutputTokens"] == 220 + 210 + 215
+            assert s2s["thoughtsTokens"] == 80 + 50 + 60 + 40
+            assert s2s["durationSecs"] == 8 + 7 + 7
+            # turnCount reflects 3 logical turns (NOT 4), segmentCount = 4 commits, handoffCount = 2!
+            assert s2s["metadataJson"]["turnCount"] == 3
+            assert s2s["metadataJson"]["segmentCount"] == 4
+            assert s2s["metadataJson"]["handoffCount"] == 2
+
+            stt = by_feat["INTERVIEW_STT"]
+            assert stt["inputTokens"] == 200
+            assert stt["audioInputTokens"] == 200
+            assert stt["outputTokens"] == 32
+            assert stt["durationSecs"] == 8
+            assert stt["metadataJson"]["turnCount"] == 2
+    finally:
+        monkeypatch.setattr(usage_tracker, "_redis_client", None)
+        monkeypatch.setattr(usage_tracker, "_redis_loop_id", None)
+        await _cleanup_redis_session(redis_client, sid)
         await redis_client.aclose()

@@ -190,10 +190,11 @@ def _next_stage(current_stage: str, has_cv: bool) -> str:
 
 
 def _followup_limit(stage: str) -> int:
-    if is_cv_verification_stage(stage) or stage == InterviewStage.TECHNICAL_SKILL_ASSESSMENT:
-        return 2
-    if stage == InterviewStage.PROBLEM_SOLVING:
-        return 3
+    if is_cv_verification_stage(stage) or stage in (
+        InterviewStage.TECHNICAL_SKILL_ASSESSMENT,
+        InterviewStage.PROBLEM_SOLVING,
+    ):
+        return 1
     return 0
 
 

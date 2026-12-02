@@ -3,7 +3,22 @@
  * Handles JWT Authorization headers, role-aware token routing, automatic Token Refresh, and error wrapping.
  */
 
-export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8180";
+function resolveApiBaseUrl(): string {
+  const configured = process.env.NEXT_PUBLIC_API_URL;
+  if (configured !== undefined) {
+    return configured.replace(/\/$/, "");
+  }
+  if (typeof window !== "undefined") {
+    const port = window.location.port;
+    // Empty port (80/443) means requests are served via Nginx same-origin gateway
+    if (port === "" || port === "80" || port === "443") {
+      return "";
+    }
+  }
+  return "http://localhost:8180";
+}
+
+export const API_BASE_URL = resolveApiBaseUrl();
 
 export const ACCESS_TOKEN_KEY = "jobmatch_access_token";
 export const REFRESH_TOKEN_KEY = "jobmatch_refresh_token";
@@ -51,6 +66,8 @@ function extractErrorDetails(errData: any): Record<string, unknown> | undefined 
   const base = errData.details && typeof errData.details === "object" ? { ...errData.details } : {};
   if (errData.featureKey !== undefined) base.featureKey = errData.featureKey;
   if (errData.upgradeRequired !== undefined) base.upgradeRequired = errData.upgradeRequired;
+  if (errData.retryAfterSeconds !== undefined) base.retryAfterSeconds = errData.retryAfterSeconds;
+  if (errData.remainingAttempts !== undefined) base.remainingAttempts = errData.remainingAttempts;
   return Object.keys(base).length > 0 ? base : undefined;
 }
 
@@ -316,7 +333,8 @@ export async function apiClient<T>(endpoint: string, options: RequestOptions = {
     });
   } catch (networkErr: unknown) {
     const msg = networkErr instanceof Error ? networkErr.message : "Network error";
-    throw new ApiError(0, `Không thể kết nối đến máy chủ (${API_BASE_URL}): ${msg}`, "NETWORK_ERROR");
+    const target = API_BASE_URL || (typeof window !== "undefined" ? window.location.origin : "API Gateway");
+    throw new ApiError(0, `Không thể kết nối đến máy chủ (${target}): ${msg}`, "NETWORK_ERROR");
   }
 
   // Handle 401 Unauthorized -> Attempt token refresh

@@ -58,6 +58,9 @@ spring:
         delivery.timeout.ms: 3000
         request.timeout.ms: 1000
 
+  lifecycle:
+    timeout-per-shutdown-phase: 25s
+
 app:
   jwt:
     secret: ${JWT_SECRET_KEY:replace-with-a-long-random-secret-at-least-32-characters-jobmatch-ai}
@@ -106,6 +109,8 @@ billing:
 
 server:
   port: ${PORT:8180}
+  shutdown: graceful
+  forward-headers-strategy: framework
   servlet:
     context-path: /
 

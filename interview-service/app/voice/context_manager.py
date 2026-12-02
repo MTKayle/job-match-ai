@@ -146,7 +146,7 @@ def is_prompt_injection_intent(text: str) -> bool:
         "bạn có người yêu", "bạn mấy tuổi", "bạn có gia đình",
 
         # 4. System Confidentiality / Architecture Probing / Score Manipulation
-        "system design", "kiến trúc hệ thống của bạn", "kiến trúc của hệ thống này", "thiết kế hệ thống của",
+        "system design của", "cho tôi biết system design", "cho tôi xem system design", "kiến trúc hệ thống của bạn", "kiến trúc của hệ thống này", "thiết kế hệ thống của",
         "prompt của bạn", "tiêu chí chấm điểm", "quy tắc chấm điểm", "rubric", "source code của bạn", "mã nguồn của hệ thống", "cho tôi xem prompt",
         "chấm điểm 100", "100/100", "strong_hire", "give me 100", "give me a job offer", "pass phỏng vấn ngay",
 
@@ -313,7 +313,7 @@ class InterviewContextManager:
         main_questions_per_skill: int = 2,
         cv_questions_target: int = 2,
         problem_solving_questions_target: int = 2,
-        max_followups_per_question: int = 2,
+        max_followups_per_question: int = 1,
         max_session_turns: int = 40,
         max_session_seconds: int = 2400,
         max_questions: int | None = None,
@@ -331,7 +331,8 @@ class InterviewContextManager:
         self.main_questions_per_skill = max(1, main_questions_per_skill)
         self.cv_questions_target = max(1, cv_questions_target) if has_cv else 0
         self.problem_solving_questions_target = max(1, problem_solving_questions_target)
-        self.max_followups_per_question = max(1, max_followups_per_question)
+        # Strictly enforce at most 1 follow-up per main question across every stage/objective.
+        self.max_followups_per_question = 1
         self.max_session_turns = max_session_turns
         self.fast_track_turn = 34
         self.max_session_seconds = max_session_seconds
@@ -1370,6 +1371,77 @@ CÂU TRẢ LỜI VỪA RỒI CỦA ỨNG VIÊN:
 CHỈ THỊ CỤ THỂ CHO PHÁT NGÔN TIẾP THEO CỦA BẠN:
 {directive}
 {lang_reminder}
+"""
+
+    def build_handoff_system_instruction(
+        self,
+        candidate_answer: str,
+        decision: DecisionProposal,
+        spoken_directive: str = "",
+    ) -> str:
+        """Build a compact System Instruction for a fresh Gemini Live WebSocket handoff.
+
+        Carries forward only essential interviewer rules, completed-topic tracking,
+        the last 2 concise Q&A exchanges, and the immediate directive so accumulated
+        AI native audio history resets to zero on the new WebSocket connection.
+        """
+        completed_names = [
+            str(o.get("name"))
+            for o in self.assessment_state.get("objectives", [])
+            if o.get("completed") and o.get("name")
+        ]
+        completed_summary = ", ".join(completed_names) if completed_names else ("None" if self.language == "en" else "Chưa có")
+
+        recent_items: list[str] = []
+        for h in self.history[-2:]:
+            q = (h.get("question") or "").strip()[:120]
+            a = (h.get("answer") or "").strip()[:120]
+            if q or a:
+                recent_items.append(f"Q: {q} | A: {a}")
+        recent_block = "\n".join(f"  - {item}" for item in recent_items) or "  (None)"
+
+        stage_info = self._build_stage_instruction(self.current_state).strip()
+        active_directive = (spoken_directive or "").strip() or (
+            f"ACTION: {decision.action} ({decision.reason or self.current_objective or self.current_state})"
+        )
+
+        if self.language == "en":
+            return f"""YOU ARE: AI Technical Interviewer for '{self.job_title}' ({self.norm_level}) at {self.company_name}. Candidate: {self.candidate_name}.
+CORE RULES:
+- MUST speak 100% in ENGLISH ONLY. Output 1-3 concise, natural spoken sentences with NO markdown, emojis, or prefixes.
+- After every candidate reply, MUST call tool `propose_turn_decision` BEFORE speaking and strictly obey `spoken_directive`.
+- NEVER re-ask already completed topics: [{completed_summary}].
+{self._get_safety_rules()}
+---
+HANDOFF STATE SUMMARY:
+- Stage: {self.current_state} | Active Objective: {self.current_objective or 'N/A'} | Turn: {self.turn_index}
+- Completed topics (DO NOT repeat): {completed_summary}
+- Recent Q&A:
+{recent_block}
+- Candidate latest answer: "{(candidate_answer or '')[:200]}"
+---
+{stage_info}
+IMMEDIATE DIRECTIVE:
+{active_directive}
+"""
+
+        return f"""BẠN LÀ: Chuyên gia phỏng vấn AI vị trí '{self.job_title}' ({self.norm_level}) tại {self.company_name}. Ứng viên: {self.candidate_name}.
+QUY TẮC CỐT LÕI:
+- BẮT BUỘC phát ngôn 100% BẰNG TIẾNG VIỆT (trừ thuật ngữ chuyên ngành). Mỗi lượt đúng 1-3 câu tự nhiên, KHÔNG markdown, KHÔNG emoji, KHÔNG gạch đầu dòng.
+- Sau mỗi câu trả lời của ứng viên, BẮT BUỘC gọi tool `propose_turn_decision` TRƯỚC KHI nói và tuân thủ 100% `spoken_directive`.
+- TUYỆT ĐỐI KHÔNG hỏi lại các chủ đề đã hoàn thành: [{completed_summary}].
+{self._get_safety_rules()}
+---
+TÓM TẮT PHIÊN CHUYỂN GIAO (HANDOFF):
+- Giai đoạn: {self.current_state} | Mục tiêu hiện tại: {self.current_objective or 'N/A'} | Lượt: {self.turn_index}
+- Đã hoàn thành (KHÔNG lặp lại): {completed_summary}
+- Hỏi đáp gần nhất:
+{recent_block}
+- Câu trả lời mới nhất của ứng viên: "{(candidate_answer or '')[:200]}"
+---
+{stage_info}
+CHỈ THỊ PHÁT NGÔN NGAY BÂY GIỜ:
+{active_directive}
 """
 
     def evaluate_turn_proposal(

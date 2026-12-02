@@ -1,0 +1,10 @@
+target/
+.mvn/
+.idea/
+*.iml
+uploads/
+.env
+.env.*
+.git/
+.gitignore
+Dockerfile
