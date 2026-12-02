@@ -939,7 +939,11 @@ function JobsPageContent() {
                       <span className="text-[10px] text-zinc-600 font-semibold uppercase block">Điểm so khớp</span>
                       <span className="text-lg font-black text-zinc-950 flex items-center justify-center gap-1">
                         <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                        {selectedJob.matchScore > 0 ? `${selectedJob.matchScore}%` : "—"}
+                        {matchAnalysis
+                          ? `${matchAnalysis.overallScore}%`
+                          : selectedJob.matchScore > 0
+                          ? `${selectedJob.matchScore}%`
+                          : "—"}
                       </span>
                     </div>
                   </div>

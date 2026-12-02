@@ -134,7 +134,7 @@ export async function getCandidateCoachingApi(
       preparationAdvice: raw.preparationAdvice || (cvCustomizationTips.length > 0 ? cvCustomizationTips[0] : ""),
     };
   } catch (err: unknown) {
-    if (err instanceof ApiError && err.status === 402) {
+    if (err instanceof ApiError && (err.status === 402 || err.status === 404)) {
       throw err;
     }
     return null;

@@ -52,7 +52,7 @@ function MinimalAnalyticsChart({
     );
   }
 
-  const maxVal = Math.max(...data.map((d) => d.value), 1);
+  const maxVal = Math.max(...data.map((d) => d.value), metricType === "matchScore" ? 100 : 2);
   const minVal = 0;
 
   const width = 1000;

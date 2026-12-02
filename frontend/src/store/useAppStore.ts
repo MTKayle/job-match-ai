@@ -123,7 +123,7 @@ let cachedCandidateApps: Awaited<
 
 async function fetchCandidateApplicationsShared() {
   const now = Date.now();
-  if (cachedCandidateApps && now - lastAppliedSyncAt < 3000) {
+  if (cachedCandidateApps && now - lastAppliedSyncAt < 30000) {
     return cachedCandidateApps;
   }
   if (appliedSyncInFlight) {
@@ -1144,6 +1144,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   appliedJobIds: getInitialAppliedJobs(),
   markJobAsApplied: (jobId) =>
     set((state) => {
+      lastAppliedSyncAt = 0;
+      cachedCandidateApps = null;
       const nextApplied = Array.from(new Set([...state.appliedJobIds, jobId]));
       if (typeof window !== "undefined") {
         try {

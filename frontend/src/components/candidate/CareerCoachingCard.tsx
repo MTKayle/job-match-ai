@@ -37,16 +37,27 @@ export function CareerCoachingCard({
   sourceLabel,
   matchScore,
 }: CareerCoachingCardProps) {
-  const { language, syncSubscription } = useAppStore();
+  const { language, syncSubscription, cvs } = useAppStore();
   const isEn = language === "en";
   const [coaching, setCoaching] = useState<CandidateDeepMatchResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [missingCv, setMissingCv] = useState(false);
   const prevTargetRef = React.useRef<{ jobId: string; cvId?: string }>({ jobId, cvId });
 
+  const missingCvMessage = isEn
+    ? "You need to upload or create at least 1 CV to activate AI Career Coaching."
+    : "Bạn cần tải lên hoặc tạo ít nhất 1 CV để kích hoạt AI Career Coaching chuyên sâu.";
+
   const fetchCoaching = async (forceRefresh: boolean = false) => {
+    if (!cvId && (!cvs || cvs.length === 0)) {
+      setMissingCv(true);
+      setError(missingCvMessage);
+      return;
+    }
     setLoading(true);
     setError(null);
+    setMissingCv(false);
     try {
       const res = await getCandidateCoachingApi(jobId, cvId, forceRefresh, language);
       if (res) {
@@ -56,7 +67,10 @@ export function CareerCoachingCard({
         setError(isEn ? "No in-depth coaching analysis available for this position." : "Chưa có dữ liệu phân tích chuyên sâu cho vị trí này.");
       }
     } catch (err: any) {
-      if (err?.status === 402) {
+      if (err?.status === 404) {
+        setMissingCv(true);
+        setError(missingCvMessage);
+      } else if (err?.status === 402) {
         setError(
           isEn
             ? "You have used all Deep Match Coaching credits for this period. Please upgrade your plan."
@@ -77,6 +91,7 @@ export function CareerCoachingCard({
     if (targetChanged) {
       setCoaching(null);
       setError(null);
+      setMissingCv(false);
       return;
     }
     if (coaching) {
@@ -241,14 +256,23 @@ export function CareerCoachingCard({
         )}
 
         {error && (
-          <div className="p-4 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-center justify-between">
+          <div className="mt-4 p-4 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex flex-wrap items-center justify-between gap-2">
             <span>{error}</span>
-            <button
-              onClick={() => fetchCoaching(false)}
-              className="font-bold underline hover:text-red-900 cursor-pointer ml-3 shrink-0"
-            >
-              {isEn ? "Retry" : "Thử lại"}
-            </button>
+            {missingCv ? (
+              <Link
+                href="/cv"
+                className="px-3 py-1.5 rounded-lg bg-[#009951] hover:bg-[#008043] text-white font-bold shrink-0 transition"
+              >
+                {isEn ? "Upload / Create CV" : "Tải lên / Tạo CV ngay"}
+              </Link>
+            ) : (
+              <button
+                onClick={() => fetchCoaching(false)}
+                className="font-bold underline hover:text-red-900 cursor-pointer shrink-0"
+              >
+                {isEn ? "Retry" : "Thử lại"}
+              </button>
+            )}
           </div>
         )}
 
