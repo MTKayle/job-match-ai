@@ -14,7 +14,7 @@ import { ApplyModal } from "@/components/candidate/ApplyModal";
 import { SmartAutocompleteInput } from "@/components/shared/SmartAutocompleteInput";
 import { JOB_SEARCH_SUGGESTIONS } from "@/lib/data/cvSuggestions";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Search,
   MapPin,
@@ -52,6 +52,7 @@ function normalizeLocationParam(rawLoc: string | null): string {
 }
 
 function JobsPageContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const queryParam = searchParams.get("query") || "";
   const locationParam = searchParams.get("location");
@@ -553,12 +554,16 @@ function JobsPageContent() {
             type="button"
             onClick={() => {
               setSearchQuery("");
+              setDebouncedQuery("");
               setLocationFilter("Tất cả địa điểm");
               setWorkplaceFilter("Tất cả");
               setMinScoreFilter(0);
               setOnlySaved(false);
               setOnlyMatched(false);
               setRecPage(0);
+              if (queryParam || locationParam || filterParam || jobIdParam) {
+                router.replace("/jobs");
+              }
             }}
             className={`px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
               !onlySaved && !onlyMatched && minScoreFilter === 0 && locationFilter === "Tất cả địa điểm" && workplaceFilter === "Tất cả"
@@ -569,21 +574,23 @@ function JobsPageContent() {
             Tất cả ({jobs.length})
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setOnlyMatched(!onlyMatched);
-              setRecPage(0);
-            }}
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
-              onlyMatched
-                ? "bg-gradient-to-r from-[#009951] to-teal-600 text-white border-emerald-600 shadow-xs font-bold"
-                : "bg-emerald-50/60 text-emerald-800 border-emerald-200/80 hover:bg-emerald-100/70"
-            }`}
-          >
-            <Sparkles className={`w-3 h-3 ${onlyMatched ? "text-emerald-100" : "text-emerald-600"}`} />
-            <span>Gợi ý AI cho bạn</span>
-          </button>
+          {canUseCandidateAi && (
+            <button
+              type="button"
+              onClick={() => {
+                setOnlyMatched(!onlyMatched);
+                setRecPage(0);
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
+                onlyMatched
+                  ? "bg-gradient-to-r from-[#009951] to-teal-600 text-white border-emerald-600 shadow-xs font-bold"
+                  : "bg-emerald-50/60 text-emerald-800 border-emerald-200/80 hover:bg-emerald-100/70"
+              }`}
+            >
+              <Sparkles className={`w-3 h-3 ${onlyMatched ? "text-emerald-100" : "text-emerald-600"}`} />
+              <span>Gợi ý AI cho bạn</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -598,18 +605,20 @@ function JobsPageContent() {
             <span>Việc đã lưu ({savedJobIds.length})</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => setMinScoreFilter(minScoreFilter === 85 ? 0 : 85)}
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
-              minScoreFilter === 85
-                ? "bg-amber-500 text-white border-amber-500 shadow-xs font-bold"
-                : "bg-amber-50/60 text-amber-800 border-amber-200/80 hover:bg-amber-100/70"
-            }`}
-          >
-            <Sparkles className={`w-3 h-3 ${minScoreFilter === 85 ? "text-white" : "text-amber-500"}`} />
-            <span>Độ phù hợp AI &ge; 85%</span>
-          </button>
+          {canUseCandidateAi && jobs.some((j) => j.matchScore > 0) && (
+            <button
+              type="button"
+              onClick={() => setMinScoreFilter(minScoreFilter === 85 ? 0 : 85)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border transition cursor-pointer shrink-0 ${
+                minScoreFilter === 85
+                  ? "bg-amber-500 text-white border-amber-500 shadow-xs font-bold"
+                  : "bg-amber-50/60 text-amber-800 border-amber-200/80 hover:bg-amber-100/70"
+              }`}
+            >
+              <Sparkles className={`w-3 h-3 ${minScoreFilter === 85 ? "text-white" : "text-amber-500"}`} />
+              <span>Độ phù hợp AI &ge; 85%</span>
+            </button>
+          )}
 
           <button
             type="button"

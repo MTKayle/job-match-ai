@@ -217,11 +217,15 @@ export default function HomePage() {
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    router.push(
-      `/jobs?query=${encodeURIComponent(searchTitle)}&location=${encodeURIComponent(
-        searchLocation === "Địa điểm" || searchLocation === "Tất cả" ? "" : searchLocation
-      )}`
-    );
+    const params = new URLSearchParams();
+    if (searchTitle.trim()) {
+      params.set("query", searchTitle.trim());
+    }
+    if (searchLocation && searchLocation !== "Địa điểm" && searchLocation !== "Tất cả") {
+      params.set("location", searchLocation);
+    }
+    const qs = params.toString();
+    router.push(qs ? `/jobs?${qs}` : "/jobs");
   };
 
   const categoryPages = [

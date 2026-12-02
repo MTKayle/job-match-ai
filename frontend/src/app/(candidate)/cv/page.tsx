@@ -1306,7 +1306,7 @@ function CVManagementContent() {
               </div>
               <h3 className="text-base font-bold text-slate-800">Chưa có CV nào được chọn</h3>
               <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-                Hãy tạo CV từ kho 14 mẫu Studio chuyên nghiệp hoặc tải lên CV định dạng PDF để bắt đầu.
+                Hãy tạo CV từ kho 15 mẫu Studio chuyên nghiệp hoặc tải lên CV định dạng PDF để bắt đầu.
               </p>
             </div>
           )}

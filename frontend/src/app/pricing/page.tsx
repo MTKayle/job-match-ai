@@ -76,12 +76,11 @@ export default function PricingPage() {
   const [selectedRole, setSelectedRole] = useState<"CANDIDATE" | "RECRUITER">(
     currentRole === "recruiter" ? "RECRUITER" : "CANDIDATE"
   );
-  const effectiveRole: "CANDIDATE" | "RECRUITER" =
-    currentRole === "recruiter"
+  const effectiveRole: "CANDIDATE" | "RECRUITER" = isRoleLocked
+    ? currentRole === "recruiter"
       ? "RECRUITER"
-      : currentRole === "candidate"
-      ? "CANDIDATE"
-      : selectedRole;
+      : "CANDIDATE"
+    : selectedRole;
 
   const [plans, setPlans] = useState<BillingPlanResponse[]>([]);
   const [loading, setLoading] = useState(true);
