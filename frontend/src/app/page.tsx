@@ -604,7 +604,11 @@ export default function HomePage() {
                   onSelectKeyword={(kw) => {
                     setSearchTitle(kw);
                     setIsHeroSearchOpen(false);
-                    router.push(`/jobs?query=${encodeURIComponent(kw)}&location=${encodeURIComponent(searchLocation)}`);
+                    const params = new URLSearchParams({ query: kw });
+                    if (searchLocation && searchLocation !== "Địa điểm") {
+                      params.set("location", searchLocation);
+                    }
+                    router.push(`/jobs?${params.toString()}`);
                   }}
                   onSelectCompany={(company) => {
                     setSearchTitle(company);
@@ -618,7 +622,11 @@ export default function HomePage() {
                   }}
                   onViewAll={(term) => {
                     setIsHeroSearchOpen(false);
-                    router.push(`/jobs?query=${encodeURIComponent(term)}&location=${encodeURIComponent(searchLocation)}`);
+                    const params = new URLSearchParams({ query: term });
+                    if (searchLocation && searchLocation !== "Địa điểm") {
+                      params.set("location", searchLocation);
+                    }
+                    router.push(`/jobs?${params.toString()}`);
                   }}
                   isVi={isVi}
                 />

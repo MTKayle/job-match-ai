@@ -256,7 +256,8 @@ function formatCvFileSize(sizeBytes?: number): string {
 
 function parseCvMetadataToExtractedData(
   metadataRaw: any,
-  fallbackUser: { name?: string; email?: string; phone?: string; title?: string; location?: string; bio?: string }
+  fallbackUser: { name?: string; email?: string; phone?: string; title?: string; location?: string; bio?: string },
+  aiStatus?: string
 ): CV["extractedData"] {
   const meta = parseRawMetadata(metadataRaw);
   const studioForm = meta.studio?.formData && typeof meta.studio.formData === "object" ? meta.studio.formData : null;
@@ -342,13 +343,14 @@ function parseCvMetadataToExtractedData(
     link: p.link || p.url || "",
   }));
 
+  const isCompleted = !aiStatus || aiStatus === "COMPLETED";
   return {
     fullName: meta.full_name || fallbackUser.name || "Ứng viên",
     email: meta.email || fallbackUser.email || "",
     phone: meta.phone || fallbackUser.phone || "",
     title: meta.title || fallbackUser.title || "Chuyên viên",
     location: meta.location || fallbackUser.location || "Việt Nam",
-    summary: meta.summary || fallbackUser.bio || "Hồ sơ đã được lưu trữ và bóc tách thành công qua hệ thống JobMatch AI.",
+    summary: meta.summary || meta.professional_summary || (isCompleted ? (fallbackUser.bio || "") : ""),
     skills: mergedSkills,
     experience: mappedExp,
     education: mappedEdu,
@@ -376,7 +378,7 @@ function mapBackendCvToFrontend(
       : typeof meta.file_size === "number"
       ? meta.file_size
       : localFileSize;
-  const extracted = parseCvMetadataToExtractedData(meta, fallbackUser);
+  const extracted = parseCvMetadataToExtractedData(meta, fallbackUser, item.aiProcessingStatus);
 
   return {
     id: item.id,

@@ -16,7 +16,8 @@ import {
   Loader2,
   Bot,
   Zap,
-  Target
+  Target,
+  FileText
 } from "lucide-react";
 
 interface CareerCoachingCardProps {
@@ -24,15 +25,24 @@ interface CareerCoachingCardProps {
   jobTitle: string;
   companyName: string;
   cvId?: string;
+  sourceLabel?: string;
   matchScore?: number;
 }
 
-export function CareerCoachingCard({ jobId, jobTitle, companyName, cvId, matchScore }: CareerCoachingCardProps) {
+export function CareerCoachingCard({
+  jobId,
+  jobTitle,
+  companyName,
+  cvId,
+  sourceLabel,
+  matchScore,
+}: CareerCoachingCardProps) {
   const { language, syncSubscription } = useAppStore();
   const isEn = language === "en";
   const [coaching, setCoaching] = useState<CandidateDeepMatchResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const prevTargetRef = React.useRef<{ jobId: string; cvId?: string }>({ jobId, cvId });
 
   const fetchCoaching = async (forceRefresh: boolean = false) => {
     setLoading(true);
@@ -61,10 +71,18 @@ export function CareerCoachingCard({ jobId, jobTitle, companyName, cvId, matchSc
   };
 
   React.useEffect(() => {
+    const targetChanged =
+      prevTargetRef.current.jobId !== jobId || prevTargetRef.current.cvId !== cvId;
+    prevTargetRef.current = { jobId, cvId };
+    if (targetChanged) {
+      setCoaching(null);
+      setError(null);
+      return;
+    }
     if (coaching) {
       fetchCoaching(false);
     }
-  }, [language, cvId]);
+  }, [jobId, cvId, language]);
 
   // Safe normalized fields to prevent any TypeError crashes on undefined properties
   const strengths: string[] = Array.isArray(coaching?.strengths)
@@ -95,8 +113,11 @@ export function CareerCoachingCard({ jobId, jobTitle, companyName, cvId, matchSc
     ? (coaching as any).interview_talking_points
     : [];
 
-  // Determine qualitative coaching verdict based on the real match score (Single Source of Truth)
-  const effectiveScore = typeof matchScore === "number" ? matchScore : 0;
+  // Prefer DeepMatch's own calibrated score when available; fall back to FastMatch score prop
+  const rawDeepScore = typeof coaching?.matchScore === "number" ? coaching.matchScore : 0;
+  const normalizedDeepScore =
+    rawDeepScore > 0 ? (rawDeepScore <= 1 ? Math.round(rawDeepScore * 100) : Math.round(rawDeepScore)) : 0;
+  const effectiveScore = normalizedDeepScore > 0 ? normalizedDeepScore : typeof matchScore === "number" ? matchScore : 0;
 
   const getVerdict = (score: number) => {
     if (score >= 80) {
@@ -155,8 +176,16 @@ export function CareerCoachingCard({ jobId, jobTitle, companyName, cvId, matchSc
                 B2C Deep Match
               </span>
             </div>
-            <p className="text-xs text-emerald-200/80">
-              {isEn ? "Interview guidance & JD skill-gap coaching" : "Cố vấn định hướng phỏng vấn và khắc phục điểm yếu theo JD"}
+            <p className="text-xs text-emerald-200/80 flex flex-wrap items-center gap-1.5">
+              <span>
+                {isEn ? "Interview guidance & JD skill-gap coaching" : "Cố vấn định hướng phỏng vấn và khắc phục điểm yếu theo JD"}
+              </span>
+              {sourceLabel && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/10 text-emerald-100 border border-white/15 text-[10px] font-semibold">
+                  <FileText className="w-3 h-3" />
+                  {sourceLabel}
+                </span>
+              )}
             </p>
           </div>
         </div>
@@ -240,7 +269,12 @@ export function CareerCoachingCard({ jobId, jobTitle, companyName, cvId, matchSc
                   {verdict.summary}
                 </p>
               </div>
-              <div className="shrink-0 self-start sm:self-auto">
+              <div className="shrink-0 self-start sm:self-auto flex items-center gap-2">
+                {effectiveScore > 0 && (
+                  <span className="px-3 py-1.5 rounded-full font-extrabold text-xs bg-white border border-zinc-200 text-zinc-900 font-mono shadow-2xs">
+                    {isEn ? `Deep Match: ${effectiveScore}%` : `Điểm Deep Match: ${effectiveScore}%`}
+                  </span>
+                )}
                 <span className={`px-3.5 py-1.5 rounded-full font-bold text-xs flex items-center gap-1.5 border shadow-2xs ${verdict.badgeBg}`}>
                   <VerdictIcon className={`w-4 h-4 ${verdict.iconColor}`} />
                   {verdict.badgeText}

@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai.cv_extractor import (
     CVExtractedData,
+    CertificationEntry,
     EducationEntry,
     ProjectEntry,
     WorkExperience,
@@ -277,8 +278,8 @@ async def _reconstruct_cv_and_jd(
         if cv_rows:
             c_map = {row.section: row.source_text for row in cv_rows}
 
-    # 2. If not found or no cv_id, load from candidate_profile_embeddings
-    if not c_map and candidate_id:
+    # 2. Only fall back to candidate_profile_embeddings when NO cv_id is specified
+    if not cv_id and not c_map and candidate_id:
         cp_stmt = select(CandidateProfileEmbedding).where(CandidateProfileEmbedding.candidate_id == candidate_id)
         cp_rows = (await db.execute(cp_stmt)).scalars().all()
         if cp_rows:
@@ -308,6 +309,7 @@ async def _reconstruct_cv_and_jd(
 
     experiences: list[WorkExperience] = []
     educations: list[EducationEntry] = []
+    certifications: list[CertificationEntry] = []
     projects: list[ProjectEntry] = []
     total_exp_years = 0.0
 
@@ -383,6 +385,20 @@ async def _reconstruct_cv_and_jd(
                                 url=str(proj.get("url") or proj.get("link") or ""),
                             )
                         )
+                if isinstance(meta.get("certifications"), list):
+                    for cert in meta["certifications"]:
+                        if isinstance(cert, dict) and cert.get("name"):
+                            certifications.append(
+                                CertificationEntry(
+                                    name=str(cert.get("name") or ""),
+                                    issuer=str(cert.get("issuer") or ""),
+                                    issue_date=str(cert.get("issue_date") or ""),
+                                    expiry_date=str(cert.get("expiry_date") or ""),
+                                    credential_id=str(cert.get("credential_id") or ""),
+                                )
+                            )
+                        elif isinstance(cert, str) and cert.strip():
+                            certifications.append(CertificationEntry(name=cert.strip()))
                 if isinstance(meta.get("total_experience_months"), (int, float)) and meta["total_experience_months"] > 0:
                     total_exp_years = round(float(meta["total_experience_months"]) / 12.0, 2)
                 elif isinstance(meta.get("total_experience_years"), (int, float)) and meta["total_experience_years"] > 0:
@@ -390,7 +406,8 @@ async def _reconstruct_cv_and_jd(
         except Exception as exc:
             logger.debug("CV metadata enrichment skipped for cv_id=%s: %s", cv_id, exc)
 
-    if candidate_id:
+    # Strict CV isolation: only pull from candidate_profile tables when NO cv_id is specified
+    if not cv_id and candidate_id:
         try:
             prof_row = (
                 await db.execute(
@@ -506,6 +523,7 @@ async def _reconstruct_cv_and_jd(
         skills=skills_list,
         experiences=experiences,
         educations=educations,
+        certifications=certifications,
         projects=projects,
         total_experience_years=total_exp_years,
         raw_text=c_map.get("full", ""),
@@ -642,6 +660,12 @@ async def _compute_fast_match_breakdown(
             if row:
                 cv_filename = row.get("original_filename") or ""
                 meta = row.get("metadata")
+                if isinstance(meta, str):
+                    import json as _json
+                    try:
+                        meta = _json.loads(meta)
+                    except Exception:
+                        meta = None
                 if meta and isinstance(meta, dict):
                     if "skills" in meta and isinstance(meta["skills"], list):
                         for s in meta["skills"]:
@@ -726,10 +750,23 @@ async def _compute_fast_match_breakdown(
                 {"cv_id": cv_id},
             )
             row = res.mappings().first()
-            if row and row.get("metadata") and isinstance(row["metadata"], dict):
-                for e in row["metadata"].get("experiences", []):
+            meta = row.get("metadata") if row else None
+            if isinstance(meta, str):
+                import json as _json
+                try:
+                    meta = _json.loads(meta)
+                except Exception:
+                    meta = None
+            if meta and isinstance(meta, dict):
+                for e in meta.get("experiences", []):
                     if isinstance(e, dict):
-                        m = float(e.get("duration_months") or 12.0)
+                        raw_m = e.get("duration_months")
+                        if raw_m is None or (isinstance(raw_m, (int, float)) and raw_m <= 0):
+                            raw_m = compute_duration_months(
+                                e.get("start_date") or e.get("started_on"),
+                                e.get("end_date") or e.get("ended_on"),
+                            )
+                        m = float(raw_m) if raw_m and float(raw_m) > 0 else 0.0
                         dur_y = round(m / 12.0, 1)
                         t = e.get("title") or "Position"
                         comp = e.get("company") or e.get("company_name") or ""

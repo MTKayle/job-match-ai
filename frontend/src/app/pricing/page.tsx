@@ -71,9 +71,18 @@ export default function PricingPage() {
   } = useAppStore();
 
   const isVi = language === "vi";
+  const isRoleLocked =
+    isAuthenticated && (currentRole === "candidate" || currentRole === "recruiter");
   const [selectedRole, setSelectedRole] = useState<"CANDIDATE" | "RECRUITER">(
     currentRole === "recruiter" ? "RECRUITER" : "CANDIDATE"
   );
+  const effectiveRole: "CANDIDATE" | "RECRUITER" =
+    currentRole === "recruiter"
+      ? "RECRUITER"
+      : currentRole === "candidate"
+      ? "CANDIDATE"
+      : selectedRole;
+
   const [plans, setPlans] = useState<BillingPlanResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [buyingPlanId, setBuyingPlanId] = useState<string | null>(null);
@@ -87,7 +96,7 @@ export default function PricingPage() {
   useEffect(() => {
     setLoading(true);
     setErrorMsg(null);
-    getBillingPlansApi()
+    getBillingPlansApi(isRoleLocked ? effectiveRole : undefined)
       .then((res) => setPlans(res))
       .catch((err) => {
         setErrorMsg(
@@ -99,7 +108,7 @@ export default function PricingPage() {
         );
       })
       .finally(() => setLoading(false));
-  }, [isVi]);
+  }, [isVi, isRoleLocked, effectiveRole]);
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -107,7 +116,7 @@ export default function PricingPage() {
     }
   }, [isAuthenticated, syncSubscription]);
 
-  const filteredPlans = plans.filter((p) => p.targetRole === selectedRole);
+  const filteredPlans = plans.filter((p) => p.targetRole === effectiveRole);
 
   const handleBuyPlan = async (plan: BillingPlanResponse) => {
     if (!isAuthenticated) {
@@ -116,8 +125,8 @@ export default function PricingPage() {
     }
 
     if (
-      (selectedRole === "CANDIDATE" && currentRole === "recruiter") ||
-      (selectedRole === "RECRUITER" && currentRole === "candidate")
+      (effectiveRole === "CANDIDATE" && currentRole === "recruiter") ||
+      (effectiveRole === "RECRUITER" && currentRole === "candidate")
     ) {
       setErrorMsg(
         isVi
@@ -166,41 +175,53 @@ export default function PricingPage() {
             <span>{isVi ? "Bảng giá thử nghiệm Dev Sandbox (PayOS)" : "Dev Sandbox Pricing (PayOS)"}</span>
           </div>
           <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-zinc-950">
-            {isVi ? "Đầu tư cho sự nghiệp & tuyển dụng thông minh" : "Smart Career & Hiring Plans"}
+            {effectiveRole === "RECRUITER"
+              ? isVi
+                ? "Giải pháp tuyển dụng & sàng lọc AI thông minh"
+                : "Smart AI Hiring & Screening Plans"
+              : isVi
+              ? "Đầu tư cho sự nghiệp & phỏng vấn AI thông minh"
+              : "Smart Career & AI Interview Plans"}
           </h1>
           <p className="text-sm sm:text-base text-zinc-600 leading-relaxed">
-            {isVi
+            {effectiveRole === "RECRUITER"
+              ? isVi
+                ? "Đăng tin tuyển dụng thông minh, mở khóa Sàng lọc AI Bar-Raiser 5 trục, Xếp hạng ứng viên và Trợ lý Tuyển dụng AI qua PayOS."
+                : "Post smart jobs and unlock 5-axis Bar-Raiser AI Screening, Candidate Ranking, and AI Recruiting Assistant via PayOS."
+              : isVi
               ? "Bắt đầu miễn phí với 5 buổi phỏng vấn AI/tháng và xem đầy đủ báo cáo đánh giá. Nâng cấp linh hoạt qua VietQR PayOS bất cứ lúc nào."
               : "Start free with 5 AI interviews/month and full interview reports. Upgrade flexibly via PayOS VietQR anytime."}
           </p>
 
-          {/* Role Toggle */}
-          <div className="pt-3 inline-flex rounded-2xl border border-zinc-200 bg-zinc-100/80 p-1">
-            <button
-              type="button"
-              onClick={() => setSelectedRole("CANDIDATE")}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition cursor-pointer ${
-                selectedRole === "CANDIDATE"
-                  ? "bg-white text-zinc-950 shadow-xs"
-                  : "text-zinc-600 hover:text-zinc-950"
-              }`}
-            >
-              <UserCheck className="h-4 w-4 text-emerald-600" />
-              <span>{isVi ? "Ứng viên (B2C)" : "Candidates (B2C)"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setSelectedRole("RECRUITER")}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition cursor-pointer ${
-                selectedRole === "RECRUITER"
-                  ? "bg-white text-zinc-950 shadow-xs"
-                  : "text-zinc-600 hover:text-zinc-950"
-              }`}
-            >
-              <Briefcase className="h-4 w-4 text-blue-600" />
-              <span>{isVi ? "Nhà tuyển dụng (B2B)" : "Recruiters (B2B)"}</span>
-            </button>
-          </div>
+          {/* Role Toggle (only for Guest and Admin; Candidate & Recruiter see only their own plans) */}
+          {!isRoleLocked && (
+            <div className="pt-3 inline-flex rounded-2xl border border-zinc-200 bg-zinc-100/80 p-1">
+              <button
+                type="button"
+                onClick={() => setSelectedRole("CANDIDATE")}
+                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition cursor-pointer ${
+                  effectiveRole === "CANDIDATE"
+                    ? "bg-white text-zinc-950 shadow-xs"
+                    : "text-zinc-600 hover:text-zinc-950"
+                }`}
+              >
+                <UserCheck className="h-4 w-4 text-emerald-600" />
+                <span>{isVi ? "Ứng viên (B2C)" : "Candidates (B2C)"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedRole("RECRUITER")}
+                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-bold transition cursor-pointer ${
+                  effectiveRole === "RECRUITER"
+                    ? "bg-white text-zinc-950 shadow-xs"
+                    : "text-zinc-600 hover:text-zinc-950"
+                }`}
+              >
+                <Briefcase className="h-4 w-4 text-blue-600" />
+                <span>{isVi ? "Nhà tuyển dụng (B2B)" : "Recruiters (B2B)"}</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Active Subscription & Quota Banner */}

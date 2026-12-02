@@ -541,17 +541,15 @@ _LOCALE_INSTRUCTION_EN = (
 
 
 _CANDIDATE_COACH_SYSTEM_PROMPT = (
-    "You are a World-Class Senior Career Coach & Interview Strategist.\n"
-    "Your mission is to empower the candidate by providing empathetic yet highly actionable "
-    "career advice, identifying where their profile shines, explaining how to bridge technical gaps, "
-    "suggesting concrete resume optimizations, and preparing them to excel in interviews.\n\n"
-    "Scoring & Guidance rules:\n"
-    "- match_score: A realistic float between 0.0 and 1.0 reflecting core technical and experience alignment.\n"
-    "- strengths: 3-5 specific, encouraging bullet points detailing where the candidate excels for this role.\n"
-    "- skill_gaps: Specific missing skills or qualifications required by the job that need addressing.\n"
-    "- cv_customization_tips: 3-4 concrete recommendations for tailoring their resume specifically to this JD.\n"
-    "- interview_talking_points: 3-5 strategic narrative points guiding the candidate on how to frame their "
-    "experience, address gaps proactively, and stand out in the interview.\n"
+    "You are a World-Class Senior Career Coach & Technical Interview Strategist.\n"
+    "Your mission is to deliver deep, evidence-based career coaching strictly grounded in the candidate's "
+    "selected CV/profile versus the target Job Description (JD) — never invent experience or skills not present in the CV.\n\n"
+    "Scoring & Deep Analysis rules:\n"
+    "- match_score: A realistic float between 0.0 and 1.0 reflecting alignment with core technical skills, seniority, and domain experience.\n"
+    "- strengths: 4-6 detailed, evidence-backed bullet points citing specific roles, projects, metrics, or technologies from the CV and explaining WHY each directly satisfies a JD requirement.\n"
+    "- skill_gaps: 3-6 specific gaps distinguishing clearly between [Mandatory/Critical] vs [Preferred/Nice-to-have] requirements, including experience-year or architectural depth gaps, and a concrete short-term upskilling action for each.\n"
+    "- cv_customization_tips: 4-5 actionable, concrete CV rewrite recommendations referencing exact sections/roles/projects in the CV with 'Before -> After (Action + Measurable Impact)' phrasing aligned to JD keywords.\n"
+    "- interview_talking_points: 4-6 strategic talking points covering (a) how to pitch strongest relevant projects with STAR metrics, (b) how to proactively bridge/defend the top skill gaps, and (c) likely deep-dive technical or behavioral follow-up questions with key points to hit.\n"
     "- Return ONLY structured JSON adhering strictly to the response schema."
 )
 
@@ -597,16 +595,19 @@ def _format_fast_hint_summary(fast_hint: FastMatchResult | None) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _prune_candidate_profile(cv_data: "CVExtractedData", max_skills: int = 25) -> str:
-    """Condense candidate profile to essential signals, pruning boilerplate to save ~70% tokens."""
+def _prune_candidate_profile(cv_data: "CVExtractedData", max_skills: int = 35) -> str:
+    """Condense candidate profile/CV to rich signals while avoiding unnecessary boilerplate."""
     skills_list = cv_data.skills[:max_skills] if cv_data.skills else []
     skills_text = ", ".join(skills_list) if skills_list else "None listed"
 
+    prof_summary = (getattr(cv_data, "professional_summary", "") or "").strip()
+    summary_snip = (prof_summary[:400] + "...") if len(prof_summary) > 400 else prof_summary
+
     exp_bullets = []
     experiences = getattr(cv_data, "experiences", []) or []
-    for exp in experiences[:3]:
+    for exp in experiences[:5]:
         desc = getattr(exp, "description", "") or ""
-        desc_snip = (desc[:180] + "...") if len(desc) > 180 else desc
+        desc_snip = (desc[:500] + "...") if len(desc) > 500 else desc
         title = getattr(exp, "title", "Role")
         company = getattr(exp, "company", "Company")
         start = getattr(exp, "start_date", "")
@@ -616,14 +617,27 @@ def _prune_candidate_profile(cv_data: "CVExtractedData", max_skills: int = 25) -
     educations = getattr(cv_data, "educations", []) or []
     edu_text = "; ".join(
         f"{getattr(e, 'degree', '')} in {getattr(e, 'field_of_study', '')} from {getattr(e, 'institution', '')}"
-        for e in educations[:2]
+        for e in educations[:3]
     ) or "Not specified"
 
-    projects = getattr(cv_data, "projects", []) or []
-    proj_text = "; ".join(
-        f"{getattr(p, 'name', 'Project')} ({', '.join(getattr(p, 'technologies', [])[:4])})"
-        for p in projects[:3]
+    certifications = getattr(cv_data, "certifications", []) or []
+    cert_text = "; ".join(
+        f"{getattr(c, 'name', '')} ({getattr(c, 'issuer', '')})"
+        for c in certifications[:5]
+        if getattr(c, "name", "")
     ) or "None"
+
+    projects = getattr(cv_data, "projects", []) or []
+    proj_lines = []
+    for p in projects[:5]:
+        p_name = getattr(p, "name", "Project")
+        p_tech = ", ".join(getattr(p, "technologies", [])[:6])
+        p_desc = (getattr(p, "description", "") or "").strip()
+        p_desc_snip = (p_desc[:250] + "...") if len(p_desc) > 250 else p_desc
+        tech_part = f" [{p_tech}]" if p_tech else ""
+        desc_part = f": {p_desc_snip}" if p_desc_snip else ""
+        proj_lines.append(f"  * {p_name}{tech_part}{desc_part}")
+    proj_block = "\n".join(proj_lines) if proj_lines else "  * None listed"
 
     exp_block = "\n".join(exp_bullets) if exp_bullets else "  * No detailed roles listed"
     total_exp = getattr(cv_data, "total_experience_years", 0.0) or 0.0
@@ -633,45 +647,56 @@ def _prune_candidate_profile(cv_data: "CVExtractedData", max_skills: int = 25) -
         raw_text = getattr(cv_data, "raw_text", "") or ""
         if isinstance(raw_text, str) and raw_text.strip():
             cleaned_raw = " ".join(raw_text.split())
-            excerpt = (cleaned_raw[:600] + "...") if len(cleaned_raw) > 600 else cleaned_raw
+            excerpt = (cleaned_raw[:1200] + "...") if len(cleaned_raw) > 1200 else cleaned_raw
             raw_excerpt_line = f"- Resume Excerpt: {excerpt}\n"
+
+    summary_line = f"- Summary: {summary_snip}\n" if summary_snip else ""
 
     return (
         "PRUNED CANDIDATE DATA:\n"
         f"- Name: {cv_data.full_name or 'Candidate'}\n"
         f"- Experience: {total_exp:.1f} years\n"
+        f"{summary_line}"
         f"- Key Skills: {skills_text}\n"
         f"- Recent Roles:\n{exp_block}\n"
         f"- Education: {edu_text}\n"
-        f"- Notable Projects: {proj_text}\n"
+        f"- Certifications: {cert_text}\n"
+        f"- Notable Projects:\n{proj_block}\n"
         f"{raw_excerpt_line}"
     )
 
 
 def _prune_job_description(jd_data: "JDExtractedData") -> str:
-    """Condense JD requirements, eliminating company fluff and perks to save tokens."""
+    """Condense JD requirements while retaining key qualifications and responsibilities."""
     req_skills_list = getattr(jd_data, "required_skills", []) or []
     req_skills = ", ".join(
         f"{s.skill_name} ({s.minimum_years:.0f}y)" if getattr(s, "minimum_years", 0.0) > 0 else s.skill_name
-        for s in req_skills_list[:25]
+        for s in req_skills_list[:30]
     ) or "None listed"
 
     pref_skills_list = getattr(jd_data, "preferred_skills", []) or []
     pref_skills = ", ".join(
-        s.skill_name for s in pref_skills_list[:15]
+        s.skill_name for s in pref_skills_list[:20]
     ) or "None"
 
     resp = getattr(jd_data, "responsibilities", "") or ""
     summary = getattr(jd_data, "role_summary", "") or ""
-    resp_summary = resp[:350] if resp else (summary[:250] if summary else "Not provided")
+    resp_summary = resp[:900] if resp else (summary[:600] if summary else "Not provided")
+    req_qual = (getattr(jd_data, "required_qualifications", "") or "").strip()
+    req_qual_snip = (req_qual[:600] + "...") if len(req_qual) > 600 else req_qual
+    edu_level = (getattr(jd_data, "education_level", "") or "").strip() or "Not specified"
     min_exp = getattr(jd_data, "min_experience_years", 0.0) or 0.0
+
+    qual_line = f"- Required Qualifications: {req_qual_snip}\n" if req_qual_snip else ""
 
     return (
         "PRUNED JOB SPECIFICATION:\n"
         f"- Role: {jd_data.job_title} ({jd_data.job_level or 'Not specified'}, {jd_data.job_type or 'Not specified'})\n"
         f"- Min Experience Required: {min_exp:.1f} years\n"
+        f"- Education Requirement: {edu_level}\n"
         f"- Required Skills: {req_skills}\n"
         f"- Preferred Skills: {pref_skills}\n"
+        f"{qual_line}"
         f"- Core Responsibilities: {resp_summary}\n"
     )
 
@@ -1060,8 +1085,11 @@ class MatchCalculator:
                             d = e.get("description") or ""
                             raw_m = e.get("duration_months")
                             if raw_m is None or (isinstance(raw_m, (int, float)) and raw_m <= 0):
-                                raw_m = compute_duration_months(e.get("start_date"), e.get("end_date"))
-                            m = float(raw_m) if raw_m and float(raw_m) > 0 else 12.0
+                                raw_m = compute_duration_months(
+                                    e.get("start_date") or e.get("started_on"),
+                                    e.get("end_date") or e.get("ended_on"),
+                                )
+                            m = float(raw_m) if raw_m and float(raw_m) > 0 else 0.0
                             dur_y = round(m / 12.0, 2)
                             rel = _compute_role_relevance(t, d, job_title, job_desc)
                             rel_y = round(dur_y * rel, 2)
@@ -1076,6 +1104,10 @@ class MatchCalculator:
                                 "description": d,
                             })
                     if items:
+                        if total_m <= 0 and meta.get("total_experience_months"):
+                            tot_y = round(float(meta["total_experience_months"]) / 12.0, 2)
+                            avg_rel = sum(it["relevance"] for it in items) / len(items)
+                            return (tot_y, round(tot_y * avg_rel, 2), items)
                         return (round(total_m / 12.0, 2), round(rel_m / 12.0, 2), items)
                 if "total_experience_months" in meta and meta["total_experience_months"]:
                     tot_y = round(float(meta["total_experience_months"]) / 12.0, 2)
@@ -1129,56 +1161,7 @@ class MatchCalculator:
                     exp_items,
                 )
 
-            # 3. Fallback to latest CV if profile has no experiences
-            res_cv = await db.execute(
-                text("SELECT id FROM cvs WHERE candidate_id = :cid ORDER BY updated_at DESC LIMIT 1"),
-                {"cid": candidate_id},
-            )
-            first_cv = res_cv.mappings().first()
-            target_cv_id = first_cv["id"] if first_cv else None
-
-            if target_cv_id:
-                res_meta = await db.execute(
-                    text("SELECT metadata FROM cvs WHERE id = :cv_id"),
-                    {"cv_id": target_cv_id},
-                )
-                meta_row = res_meta.mappings().first()
-                if meta_row and meta_row.get("metadata"):
-                    meta = meta_row["metadata"]
-                    if isinstance(meta, dict):
-                        if "experiences" in meta and isinstance(meta["experiences"], list):
-                            total_m = 0.0
-                            rel_m = 0.0
-                            for e in meta["experiences"]:
-                                if isinstance(e, dict):
-                                    t = e.get("title") or "Position"
-                                    c = e.get("company") or e.get("company_name") or ""
-                                    d = e.get("description") or ""
-                                    m = float(e.get("duration_months") or 12.0)
-                                    dur_y = round(m / 12.0, 2)
-                                    rel = _compute_role_relevance(t, d, job_title, job_desc)
-                                    rel_y = round(dur_y * rel, 2)
-                                    total_m += m
-                                    rel_m += (m * rel)
-                                    exp_items.append({
-                                        "title": t,
-                                        "company": c,
-                                        "duration_years": dur_y,
-                                        "relevance": rel,
-                                        "relevant_years": rel_y,
-                                        "description": d,
-                                    })
-                            if total_m > 0:
-                                return (
-                                    round(total_m / 12.0, 2),
-                                    round(rel_m / 12.0, 2),
-                                    exp_items,
-                                )
-
-                        if "total_experience_months" in meta and meta["total_experience_months"]:
-                            tot_y = round(float(meta["total_experience_months"]) / 12.0, 2)
-                            return (tot_y, round(tot_y * 0.5, 2), [])
-
+            # Profile-only mode strictly uses candidate_profile/experiences (no fallback to cvs table)
         except Exception as exc:
             logger.debug("_get_candidate_experience_details failed for cid=%s: %s", candidate_id, exc)
 
@@ -1339,9 +1322,7 @@ class MatchCalculator:
         cv_embeddings = await self._embedding_svc.get_cv_embeddings(cv_id)
         job_embeddings = await self._embedding_svc.get_job_embeddings(job_id)
 
-        # Fallback to candidate_profile_embeddings if cv_embeddings is empty (e.g. legacy/sync upload)
-        if not cv_embeddings and candidate_id:
-            cv_embeddings = await self._embedding_svc.get_candidate_profile_embeddings(candidate_id)
+        # Strict isolation: when cv_id is provided, never fall back to candidate_profile_embeddings.
 
         has_edu_req, is_edu_mandatory = await self._check_job_education_requirement(job_id)
         required_exp_years, is_exp_mandatory = await self._check_job_experience_requirement(job_id)
