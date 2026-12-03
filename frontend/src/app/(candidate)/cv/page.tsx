@@ -81,7 +81,7 @@ function CVManagementContent() {
   const [zoomScale, setZoomScale] = useState<number>(100);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
-  const [pdfBlobState, setPdfBlobState] = useState<{ key: string; url: string } | null>(null);
+  const [pdfBlobState, setPdfBlobState] = useState<{ key: string; url: string | null; error?: boolean } | null>(null);
   const [showUploadPrompt, setShowUploadPrompt] = useState(actionParam === "upload");
   const [actionMsg, setActionMsg] = useState<string | null>(null);
 
@@ -114,6 +114,12 @@ function CVManagementContent() {
     : pdfBlobState?.key === currentPdfKey
     ? pdfBlobState.url
     : null;
+  const pdfLoadError = Boolean(
+    selectedCv &&
+      !selectedCv.pdfUrl?.startsWith("blob:") &&
+      pdfBlobState?.key === currentPdfKey &&
+      pdfBlobState.error
+  );
 
   const filteredCvs = useMemo(() => {
     const q = normalizeVi(searchQuery);
@@ -215,13 +221,13 @@ function CVManagementContent() {
           const blob = await res.blob();
           if (active) {
             createdUrl = URL.createObjectURL(blob);
-            setPdfBlobState({ key: requestKey, url: createdUrl });
+            setPdfBlobState({ key: requestKey, url: createdUrl, error: false });
           }
-        } else if (active && selectedCvPdfUrl) {
-          setPdfBlobState({ key: requestKey, url: selectedCvPdfUrl });
+        } else if (active) {
+          setPdfBlobState({ key: requestKey, url: null, error: true });
         }
       } catch {
-        if (active && selectedCvPdfUrl) setPdfBlobState({ key: requestKey, url: selectedCvPdfUrl });
+        if (active) setPdfBlobState({ key: requestKey, url: null, error: true });
       }
     }
 
@@ -813,7 +819,7 @@ function CVManagementContent() {
 
                 {/* Primary Action Buttons */}
                 {(() => {
-                  const effectivePdfUrl = pdfBlobUrl || selectedCv.pdfUrl;
+                  const effectivePdfUrl = pdfLoadError ? null : pdfBlobUrl || (selectedCv.pdfUrl?.startsWith("blob:") ? selectedCv.pdfUrl : null);
                   return (
                     <div className="flex items-center gap-2 flex-wrap shrink-0">
                       {effectivePdfUrl && (
@@ -1001,6 +1007,42 @@ function CVManagementContent() {
                         />
                       </div>
                     </div>
+                  ) : pdfLoadError ? (
+                    <div className="w-full max-w-[760px] bg-white rounded-2xl border border-slate-200 shadow-xs p-8 sm:p-12 text-center space-y-4 my-6">
+                      <div className="w-14 h-14 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mx-auto">
+                        <FileText className="w-7 h-7" />
+                      </div>
+                      <div className="max-w-md mx-auto space-y-1.5">
+                        <h3 className="text-base font-bold text-slate-900">
+                          Không tìm thấy tệp PDF gốc trên máy chủ lưu trữ
+                        </h3>
+                        <p className="text-xs text-slate-500 leading-relaxed">
+                          Tệp <span className="font-semibold text-slate-700">{selectedCv.fileName}</span> chưa có bản lưu vật lý trên đĩa cục bộ (hoặc đã được dọn dẹp). Dữ liệu phân tích vẫn được bảo toàn; bạn có thể tải lại tệp PDF mới hoặc chỉnh sửa ngay trong Studio CV.
+                        </p>
+                      </div>
+                      <div className="flex items-center justify-center gap-2.5 pt-2 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={() => setShowUploadPrompt(true)}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 rounded-xl text-xs font-semibold cursor-pointer transition shadow-2xs"
+                        >
+                          <UploadCloud className="w-3.5 h-3.5" />
+                          <span>Tải lên lại tệp PDF</span>
+                        </button>
+                        <Link
+                          href={`/cv/builder?id=${selectedCv.id}`}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#009951] hover:bg-[#008043] text-white rounded-xl text-xs font-bold transition shadow-xs"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>Thiết kế lại trong Studio</span>
+                        </Link>
+                      </div>
+                    </div>
+                  ) : !pdfBlobUrl ? (
+                    <div className="w-full h-[520px] flex flex-col items-center justify-center gap-3 text-slate-500 text-xs">
+                      <Loader2 className="w-7 h-7 animate-spin text-[#009951]" />
+                      <span>Đang tải bản xem trước PDF...</span>
+                    </div>
                   ) : (
                     <div className="w-full flex flex-col items-center space-y-3">
                       <div className="w-full flex items-center justify-between text-xs text-slate-600 bg-white px-4 py-2.5 rounded-xl border border-slate-200 shadow-2xs">
@@ -1008,18 +1050,16 @@ function CVManagementContent() {
                           <FileCheck className="w-4 h-4 text-zinc-900" />
                           Tệp PDF CV ({selectedCv.fileName})
                         </span>
-                        {(pdfBlobUrl || selectedCv.pdfUrl) && (
-                          <a
-                            href={pdfBlobUrl || selectedCv.pdfUrl}
-                            download={selectedCv.fileName}
-                            className="inline-flex items-center gap-1.5 text-zinc-900 hover:underline font-bold"
-                          >
-                            <Download className="w-3.5 h-3.5" /> Tải về máy
-                          </a>
-                        )}
+                        <a
+                          href={pdfBlobUrl}
+                          download={selectedCv.fileName}
+                          className="inline-flex items-center gap-1.5 text-zinc-900 hover:underline font-bold"
+                        >
+                          <Download className="w-3.5 h-3.5" /> Tải về máy
+                        </a>
                       </div>
                       <iframe
-                        src={pdfBlobUrl || selectedCv.pdfUrl}
+                        src={pdfBlobUrl}
                         className="w-full h-[850px] rounded-2xl border border-slate-300/80 bg-white shadow-xl"
                         title={selectedCv.title}
                       />

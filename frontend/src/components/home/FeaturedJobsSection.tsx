@@ -86,7 +86,11 @@ export function CompanyBrandLogo({
 
   return (
     <div
-      className={`w-12 h-12 rounded-xl bg-white border border-slate-200/90 shadow-2xs flex items-center justify-center p-1.5 shrink-0 overflow-hidden ${className}`}
+      className={`w-12 h-12 rounded-xl shadow-2xs flex items-center justify-center shrink-0 overflow-hidden ${
+        logoSrc
+          ? "bg-white border border-slate-200/90 p-1.5"
+          : "bg-[#065f46] border border-[#065f46]"
+      } ${className}`}
     >
       {logoSrc ? (
         <img
@@ -96,7 +100,7 @@ export function CompanyBrandLogo({
           loading="lazy"
         />
       ) : (
-        <span className="font-bold text-sm text-zinc-950">{initials || "JM"}</span>
+        <span className="font-bold text-sm text-[#ecfdf5] tracking-tight">{initials || "JM"}</span>
       )}
     </div>
   );

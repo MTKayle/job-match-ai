@@ -511,19 +511,20 @@ function AllJobsContent() {
                       <span className="text-[11px] text-zinc-400">{job.postedTime}</span>
                     </div>
 
-                    {/* Skills pills */}
+                    {/* Skills pills (capped width & count to prevent row height distortion) */}
                     <div className="flex flex-wrap gap-1.5 mt-2.5">
-                      {job.skills.slice(0, 3).map((skill, sIdx) => (
+                      {job.skills.slice(0, job.skills.some((s) => s.length > 26) ? 2 : 3).map((skill, sIdx) => (
                         <span
                           key={sIdx}
-                          className="px-2 py-0.5 bg-zinc-100 text-zinc-700 text-[11px] font-medium rounded-md"
+                          title={skill}
+                          className="px-2 py-0.5 bg-zinc-100 text-zinc-700 text-[11px] font-medium rounded-md truncate max-w-full"
                         >
                           {skill}
                         </span>
                       ))}
-                      {job.skills.length > 3 && (
+                      {job.skills.length > (job.skills.some((s) => s.length > 26) ? 2 : 3) && (
                         <span className="px-1.5 py-0.5 bg-zinc-50 text-zinc-400 text-[10px] font-medium rounded self-center">
-                          +{job.skills.length - 3}
+                          +{job.skills.length - (job.skills.some((s) => s.length > 26) ? 2 : 3)}
                         </span>
                       )}
                     </div>

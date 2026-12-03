@@ -815,7 +815,7 @@ export function Navbar() {
                       />
                     </div>
                     <div className="hidden lg:flex flex-col text-left min-w-0">
-                      <span className="text-xs font-bold text-zinc-900 leading-tight whitespace-nowrap truncate max-w-[110px]">
+                      <span className="text-xs font-bold text-zinc-900 leading-tight whitespace-nowrap truncate max-w-[175px] xl:max-w-[220px]">
                         {currentUserName}
                       </span>
                     </div>
