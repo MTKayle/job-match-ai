@@ -511,22 +511,22 @@ export default function HomePage() {
             </div>
 
             {/* Main Hero Title in High-Contrast White + Emerald Highlight */}
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-white text-center tracking-tight mb-7 drop-shadow-xs">
+            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-white text-center tracking-[-0.015em] mb-7 drop-shadow-xs">
               {isVi ? (
                 <>
-                  JobMatch - Tạo CV,{" "}
+                  <span>JobMatch - Tạo CV, </span>
                   <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-300 to-teal-200">
                     Tìm việc làm
                   </span>
-                  , Tuyển dụng hiệu quả
+                  <span>, Tuyển dụng hiệu quả</span>
                 </>
               ) : (
                 <>
-                  JobMatch - Build CV,{" "}
+                  <span>JobMatch - Build CV, </span>
                   <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-300 to-teal-200">
                     Find Jobs
                   </span>
-                  , Recruit Effectively
+                  <span>, Recruit Effectively</span>
                 </>
               )}
             </h1>
@@ -971,11 +971,19 @@ export default function HomePage() {
                 >
                   <div>
                     <div className="flex items-start justify-between gap-2">
-                      <div className="w-10 h-10 rounded-xl border border-zinc-200 bg-white p-1 flex items-center justify-center shrink-0 shadow-2xs group-hover/card:scale-105 transition-transform">
+                      <div
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 shadow-2xs overflow-hidden group-hover/card:scale-105 transition-transform ${
+                          job.companyLogo?.includes("ui-avatars.com")
+                            ? "bg-[#065f46] border border-[#065f46]"
+                            : "border border-zinc-200 bg-white p-1"
+                        }`}
+                      >
                         <img
                           src={job.companyLogo}
                           alt={job.company}
-                          className="w-full h-full object-contain rounded-lg"
+                          className={`w-full h-full ${
+                            job.companyLogo?.includes("ui-avatars.com") ? "object-cover" : "object-contain rounded-lg"
+                          }`}
                         />
                       </div>
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200/70">

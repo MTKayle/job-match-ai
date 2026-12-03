@@ -2066,7 +2066,7 @@ function CVBuilderContent() {
               }`}
             >
               {/* Form Navigation Tabs - PERMANENTLY PINNED AT TOP OF FORM */}
-              <div className="shrink-0 flex items-center overflow-x-auto bg-slate-50 border-b border-slate-200 p-1.5 scrollbar-none gap-1">
+              <div className="shrink-0 flex flex-wrap items-center bg-slate-50 border-b border-slate-200 p-1.5 gap-1">
                 {[
                   { id: "personal", label: "Cá nhân", icon: User },
                   { id: "summary", label: "Mục tiêu", icon: Sparkles },
@@ -2082,7 +2082,7 @@ function CVBuilderContent() {
                       key={tab.id}
                       type="button"
                       onClick={() => setActiveTab(tab.id as any)}
-                      className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition whitespace-nowrap cursor-pointer ${
+                      className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-bold transition whitespace-nowrap cursor-pointer ${
                         isActive
                           ? "bg-white text-zinc-950 shadow-xs border border-zinc-200"
                           : "text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100"

@@ -1071,8 +1071,11 @@ export default function RecruiterDashboardPage() {
                         <div className="text-xs font-bold text-slate-900 group-hover:text-[#00875a] truncate transition">
                           {cand.candidateName}
                         </div>
-                        <div className="text-[11px] text-slate-500 mt-0.5 truncate">
-                          {cand.jobTitle} • {cand.appliedAt ? formatDate(cand.appliedAt) : "Gần đây"}
+                        <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1 min-w-0">
+                          <span className="truncate">{cand.jobTitle}</span>
+                          <span className="shrink-0 whitespace-nowrap">
+                            • {cand.appliedAt ? formatDate(cand.appliedAt) : "Gần đây"}
+                          </span>
                         </div>
                       </div>
                     </div>

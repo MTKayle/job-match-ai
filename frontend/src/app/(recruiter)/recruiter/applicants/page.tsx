@@ -545,7 +545,7 @@ function ApplicantsRankingContent({
                 <select
                   value={selectedJobFilter}
                   onChange={(e) => setSelectedJobFilter(e.target.value)}
-                  className="w-full sm:w-56 text-xs px-3 py-2 bg-slate-50 rounded-xl border border-slate-200 focus:border-[#009951] outline-none font-semibold text-slate-800 cursor-pointer"
+                  className="w-full sm:min-w-[260px] lg:min-w-[300px] sm:w-auto max-w-[360px] text-xs px-3 py-2 bg-slate-50 rounded-xl border border-slate-200 focus:border-[#009951] outline-none font-semibold text-slate-800 cursor-pointer"
                 >
                   <option value="all">Tất cả vị trí ({applications.length} hồ sơ)</option>
                   {jobs.map((j) => (
@@ -692,12 +692,12 @@ function ApplicantsRankingContent({
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
               <tr>
-                <th className="py-3.5 px-6">Thứ hạng & Ứng viên</th>
-                <th className="py-3.5 px-4">Vị trí ứng tuyển</th>
-                <th className="py-3.5 px-4">Điểm AI Match</th>
-                <th className="py-3.5 px-4">Ngày nộp & CV</th>
-                <th className="py-3.5 px-4">Trạng thái hồ sơ</th>
-                <th className="py-3.5 px-6 text-right">Thao tác</th>
+                <th className="py-3.5 pl-4 pr-2.5 whitespace-nowrap">Thứ hạng & Ứng viên</th>
+                <th className="py-3.5 px-2.5 whitespace-nowrap">Vị trí ứng tuyển</th>
+                <th className="py-3.5 px-2.5 whitespace-nowrap">Điểm AI Match</th>
+                <th className="py-3.5 px-2.5 whitespace-nowrap">Ngày nộp & CV</th>
+                <th className="py-3.5 px-2.5 whitespace-nowrap">Trạng thái hồ sơ</th>
+                <th className="py-3.5 pl-2.5 pr-4 text-right whitespace-nowrap">Thao tác</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -717,10 +717,10 @@ function ApplicantsRankingContent({
                 filtered.map((app, index) => (
                 <tr key={app.id} className="hover:bg-slate-50/80 transition">
                   {/* Rank & Candidate */}
-                  <td className="py-4 px-6">
-                    <div className="flex items-center gap-3">
+                  <td className="py-3.5 pl-4 pr-2.5">
+                    <div className="flex items-center gap-2.5">
                       <span
-                        className={`w-6 h-6 rounded-full flex items-center justify-center font-black text-xs ${
+                        className={`w-6 h-6 rounded-full flex items-center justify-center font-black text-xs shrink-0 ${
                           index === 0
                             ? "bg-amber-400 text-amber-950 shadow-xs"
                             : index === 1
@@ -733,18 +733,18 @@ function ApplicantsRankingContent({
                       <img
                         src={app.candidateAvatar}
                         alt={app.candidateName}
-                        className="w-10 h-10 rounded-full object-cover border border-slate-200 shrink-0"
+                        className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
                       />
-                      <div>
-                        <p className="font-bold text-slate-900 text-sm">{app.candidateName}</p>
-                        <p className="text-slate-400 text-[11px]">{app.candidateEmail}</p>
+                      <div className="min-w-0">
+                        <p className="font-bold text-slate-900 text-sm truncate max-w-[155px]">{app.candidateName}</p>
+                        <p className="text-slate-400 text-[11px] truncate max-w-[155px]">{app.candidateEmail}</p>
                       </div>
                     </div>
                   </td>
 
                   {/* Target Job & Top Skills */}
-                  <td className="py-4 px-4">
-                    <div className="font-semibold text-slate-800">{app.jobTitle}</div>
+                  <td className="py-3.5 px-2.5 max-w-[205px]">
+                    <div className="font-semibold text-slate-800 line-clamp-2">{app.jobTitle}</div>
                     {((app.matchedSkills && app.matchedSkills.length > 0) || (app.candidateSkills && app.candidateSkills.length > 0)) && (
                       <div className="flex flex-wrap gap-1 mt-1.5">
                         {(app.matchedSkills?.length ? app.matchedSkills : app.candidateSkills || [])
@@ -762,9 +762,9 @@ function ApplicantsRankingContent({
                   </td>
 
                   {/* AI Match Score Badge & Bar */}
-                  <td className="py-4 px-4">
+                  <td className="py-3.5 px-2.5">
                     {hasAiAccess ? (
-                      <div className="space-y-1.5 w-24">
+                      <div className="space-y-1.5 w-20">
                         <span
                           className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-black text-xs ${
                             app.matchScore >= 85
@@ -798,21 +798,24 @@ function ApplicantsRankingContent({
                   </td>
 
                   {/* Applied date & CV */}
-                  <td className="py-4 px-4">
-                    <p className="text-slate-700 font-medium">{formatDate(app.appliedAt)}</p>
-                    <p className="text-slate-400 text-[11px] flex items-center gap-1 mt-0.5">
-                      <FileText className="w-3 h-3 text-emerald-600" />
-                      {app.cvTitle}
+                  <td className="py-3.5 px-2.5">
+                    <p className="text-slate-700 font-medium whitespace-nowrap">{formatDate(app.appliedAt)}</p>
+                    <p
+                      className="text-slate-400 text-[11px] flex items-center gap-1 mt-0.5 max-w-[140px]"
+                      title={app.cvTitle}
+                    >
+                      <FileText className="w-3 h-3 text-emerald-600 shrink-0" />
+                      <span className="truncate">{app.cvTitle}</span>
                     </p>
                   </td>
 
                   {/* Status Dropdown & Quick ATS Action Buttons */}
-                  <td className="py-4 px-4">
+                  <td className="py-3.5 px-2.5 min-w-[148px]">
                     <div className="space-y-1.5">
                       <select
                         value={app.status}
                         onChange={(e) => handleStatusChange(app.id, e.target.value as ApplicationStatus)}
-                        className={`text-xs font-semibold py-1.5 px-2.5 rounded-xl border outline-hidden cursor-pointer w-full ${
+                        className={`text-xs font-semibold py-1.5 px-2 rounded-xl border outline-hidden cursor-pointer w-full min-w-[140px] ${
                           app.status === "Interview"
                             ? "bg-teal-50 text-teal-800 border-teal-200"
                             : app.status === "Offered"
@@ -831,12 +834,12 @@ function ApplicantsRankingContent({
                         <option value="Rejected">Chưa phù hợp</option>
                       </select>
 
-                      <div className="flex items-center gap-1 flex-wrap">
+                      <div className="flex items-center gap-1 flex-nowrap">
                         {app.status === "Applied" && (
                           <button
                             type="button"
                             onClick={() => handleStatusChange(app.id, "Screening")}
-                            className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition cursor-pointer"
+                            className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition cursor-pointer whitespace-nowrap"
                             title="Sàng lọc hồ sơ ứng viên"
                           >
                             Duyệt HS
@@ -846,7 +849,7 @@ function ApplicantsRankingContent({
                           <button
                             type="button"
                             onClick={() => handleStatusChange(app.id, "Interview")}
-                            className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 transition cursor-pointer"
+                            className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 transition cursor-pointer whitespace-nowrap"
                             title="Mời ứng viên phỏng vấn"
                           >
                             Mời PV
@@ -856,7 +859,7 @@ function ApplicantsRankingContent({
                           <button
                             type="button"
                             onClick={() => handleStatusChange(app.id, "Offered")}
-                            className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition cursor-pointer"
+                            className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition cursor-pointer whitespace-nowrap"
                             title="Trao thư mời nhận việc"
                           >
                             Trao Offer
@@ -866,7 +869,7 @@ function ApplicantsRankingContent({
                           <button
                             type="button"
                             onClick={() => handleStatusChange(app.id, "Rejected")}
-                            className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-slate-50 hover:bg-rose-50 text-slate-500 hover:text-rose-700 border border-slate-200 hover:border-rose-200 transition cursor-pointer"
+                            className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-slate-50 hover:bg-rose-50 text-slate-500 hover:text-rose-700 border border-slate-200 hover:border-rose-200 transition cursor-pointer whitespace-nowrap"
                             title="Đánh dấu chưa phù hợp"
                           >
                             Từ chối
@@ -877,22 +880,22 @@ function ApplicantsRankingContent({
                   </td>
 
                   {/* Actions */}
-                  <td className="py-4 px-6 text-right">
-                    <div className="inline-flex items-center gap-1.5 justify-end">
+                  <td className="py-3.5 pl-2.5 pr-4 text-right whitespace-nowrap">
+                    <div className="inline-flex items-center gap-1.5 justify-end flex-nowrap">
                       <button
                         onClick={() => handleInspect(app, "cv")}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl font-bold text-xs transition cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl font-bold text-xs transition cursor-pointer whitespace-nowrap shrink-0"
                         title="Xem bản CV và thông tin hồ sơ ứng viên"
                       >
-                        <FileText className="w-3.5 h-3.5 text-emerald-700" />
-                        <span>Xem hồ sơ & CV</span>
+                        <FileText className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                        <span>Xem CV</span>
                       </button>
                       <button
                         onClick={() => handleInspect(app, "ai")}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl font-semibold text-xs transition cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl font-semibold text-xs transition cursor-pointer whitespace-nowrap shrink-0"
                         title="Xem giải trình so khớp AI"
                       >
-                        <Bot className="w-3.5 h-3.5 text-slate-700" />
+                        <Bot className="w-3.5 h-3.5 text-slate-700 shrink-0" />
                         <span>Giải trình AI</span>
                       </button>
                     </div>
