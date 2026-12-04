@@ -61,7 +61,8 @@ interface AppState {
   savedJobIds: string[];
   toggleSaveJob: (jobId: string) => void;
   appliedJobIds: string[];
-  markJobAsApplied: (jobId: string) => void;
+  appliedJobScores: Record<string, number>;
+  markJobAsApplied: (jobId: string, matchScore?: number) => void;
   syncAppliedJobs: () => Promise<void>;
 
   cvs: CV[];
@@ -609,6 +610,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         notifications: [],
         unreadNotificationCount: 0,
         appliedJobIds: [],
+        appliedJobScores: {},
         savedJobIds: [],
         cvs: [],
         subscription: null,
@@ -1142,7 +1144,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     }),
 
   appliedJobIds: getInitialAppliedJobs(),
-  markJobAsApplied: (jobId) =>
+  appliedJobScores: {},
+  markJobAsApplied: (jobId, matchScore) =>
     set((state) => {
       lastAppliedSyncAt = 0;
       cachedCandidateApps = null;
@@ -1153,21 +1156,29 @@ export const useAppStore = create<AppState>((set, get) => ({
           localStorage.setItem(key, JSON.stringify(nextApplied));
         } catch {}
       }
-      return { appliedJobIds: nextApplied };
+      const nextScores = { ...state.appliedJobScores };
+      if (matchScore !== undefined && matchScore !== null && !Number.isNaN(Number(matchScore))) {
+        const num = Number(matchScore);
+        const normalized = num <= 0 ? 0 : Math.min(100, num <= 1 ? Math.round(num * 100) : Math.round(num));
+        if (normalized > 0) {
+          nextScores[jobId] = normalized;
+        }
+      }
+      return { appliedJobIds: nextApplied, appliedJobScores: nextScores };
     }),
 
   syncAppliedJobs: async () => {
     if (!get().isAuthenticated || get().currentRole !== "candidate") {
       lastAppliedSyncAt = 0;
       cachedCandidateApps = null;
-      set({ appliedJobIds: [] });
+      set({ appliedJobIds: [], appliedJobScores: {} });
       return;
     }
     const token = typeof window !== "undefined" ? localStorage.getItem("jobmatch_access_token") : null;
     if (!token) {
       lastAppliedSyncAt = 0;
       cachedCandidateApps = null;
-      set({ appliedJobIds: [] });
+      set({ appliedJobIds: [], appliedJobScores: {} });
       return;
     }
 
@@ -1177,6 +1188,16 @@ export const useAppStore = create<AppState>((set, get) => ({
         const backendAppliedJobIds = res.content
           .map((a) => a.jobId)
           .filter((id) => Boolean(id));
+        const backendAppliedScores: Record<string, number> = {};
+        for (const app of res.content) {
+          if (!app?.jobId || app.matchScore === undefined || app.matchScore === null) continue;
+          const num = Number(app.matchScore);
+          if (Number.isNaN(num) || num <= 0) continue;
+          const pct = Math.min(100, num <= 1 ? Math.round(num * 100) : Math.round(num));
+          if (pct > 0) {
+            backendAppliedScores[app.jobId] = pct;
+          }
+        }
 
         const key = getUserScopedStorageKey("jobmatch_applied_jobs");
         if (typeof window !== "undefined") {
@@ -1184,7 +1205,7 @@ export const useAppStore = create<AppState>((set, get) => ({
             localStorage.setItem(key, JSON.stringify(backendAppliedJobIds));
           } catch {}
         }
-        set({ appliedJobIds: backendAppliedJobIds });
+        set({ appliedJobIds: backendAppliedJobIds, appliedJobScores: backendAppliedScores });
       }
     } catch {
       // Fallback

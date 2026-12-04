@@ -80,13 +80,17 @@ export function ApplyModal({ job, matchScore, isOpen, onClose, onSuccess }: Appl
     }
 
     try {
-      await applyJobApi({
+      const createdApp = await applyJobApi({
         jobId: job.id,
         cvId: activeCvId,
         coverNote: notes.trim() || undefined,
       });
 
-      markJobAsApplied(job.id);
+      const savedScore =
+        createdApp?.matchScore !== undefined && createdApp?.matchScore !== null
+          ? Number(createdApp.matchScore)
+          : currentScore;
+      markJobAsApplied(job.id, savedScore);
 
       // Create notification for Recruiter
       const addNotification = useAppStore.getState().addNotification;

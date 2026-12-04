@@ -77,7 +77,7 @@ function AllJobsContent() {
   const [onlySaved, setOnlySaved] = useState(filterParam === "saved");
   const [scoreSortOrder, setScoreSortOrder] = useState<"desc" | "asc">("desc");
 
-  const { language, isAuthenticated, currentRole, savedJobIds, toggleSaveJob, appliedJobIds, syncAppliedJobs } =
+  const { language, isAuthenticated, currentRole, savedJobIds, toggleSaveJob, appliedJobIds, appliedJobScores, syncAppliedJobs } =
     useAppStore();
   const isEn = language === "en";
 
@@ -139,7 +139,7 @@ function AllJobsContent() {
                 isEn ? "en-US" : "vi-VN",
                 isEn ? "Recently" : "Mới đăng"
               ),
-              matchScore: 0,
+              matchScore: appliedJobScores[adapted.id] || 0,
               badges: [],
               workplaceType: adapted.workplaceType || "On-site",
               isBackend: true,
@@ -157,6 +157,23 @@ function AllJobsContent() {
 
     fetchAllJobs();
   }, [debouncedQuery, locationFilter, language, isEn]);
+
+  // Hydrate saved FastMatch score onto already-applied job cards once syncAppliedJobs() resolves
+  useEffect(() => {
+    if (!appliedJobScores || Object.keys(appliedJobScores).length === 0) return;
+    setAllJobs((prev) => {
+      let changed = false;
+      const next = prev.map((j) => {
+        const savedScore = appliedJobScores[j.id];
+        if (savedScore && savedScore > 0 && j.matchScore === 0) {
+          changed = true;
+          return { ...j, matchScore: savedScore };
+        }
+        return j;
+      });
+      return changed ? next : prev;
+    });
+  }, [appliedJobScores]);
 
   const hasAiScores = useMemo(() => allJobs.some((j) => j.matchScore > 0), [allJobs]);
 

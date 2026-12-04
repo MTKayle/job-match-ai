@@ -98,6 +98,7 @@ function JobsPageContent() {
     savedJobIds,
     toggleSaveJob,
     appliedJobIds,
+    appliedJobScores,
     syncAppliedJobs,
     cvs,
   } = useAppStore();
@@ -168,21 +169,14 @@ function JobsPageContent() {
       }
 
       if (rawJobs.length > 0) {
-        // Use precomputed FastMatch score for recommended jobs; avoid N+1 AI calls on public search list
+        // Hydrate saved FastMatch score only for already-applied jobs; avoid inconsistent pre-click scores on recommendation cards
         const adaptedJobs: (Job & { matchScore: number; matchExplanation?: string })[] = rawJobs.map(
           (bJob) => {
             const adapted = adaptBackendJob(bJob);
-            if (onlyMatched && bJob.score !== undefined && bJob.score !== null) {
-              const s = Number(bJob.score);
-              const normalized = s <= 1 ? Math.round(s * 100) : Math.round(s);
-              return {
-                ...adapted,
-                matchScore: normalized,
-              };
-            }
+            const savedAppliedScore = appliedJobScores[bJob.id] || 0;
             return {
               ...adapted,
-              matchScore: 0,
+              matchScore: savedAppliedScore > 0 ? savedAppliedScore : 0,
             };
           }
         );
@@ -255,6 +249,23 @@ function JobsPageContent() {
     loadJobs();
   }, [debouncedQuery, locationFilter, workplaceFilter, minScoreFilter, jobIdParam, onlySaved, onlyMatched, recPage, savedJobIds, language, canUseCandidateAi]);
 
+  // Hydrate saved FastMatch score onto already-applied job cards once syncAppliedJobs() resolves
+  useEffect(() => {
+    if (!appliedJobScores || Object.keys(appliedJobScores).length === 0) return;
+    setJobs((prevJobs) => {
+      let changed = false;
+      const next = prevJobs.map((j) => {
+        const savedScore = appliedJobScores[j.id];
+        if (savedScore && savedScore > 0 && j.matchScore === 0) {
+          changed = true;
+          return { ...j, matchScore: savedScore };
+        }
+        return j;
+      });
+      return changed ? next : prevJobs;
+    });
+  }, [appliedJobScores]);
+
   // Re-sort existing jobs immediately when user changes score sort order
   useEffect(() => {
     setJobs((prevJobs) => {
@@ -292,11 +303,17 @@ function JobsPageContent() {
               const reqSkills = reqs.filter((r) => r.isRequired).map((r) => r.name);
               const prefSkills = reqs.filter((r) => !r.isRequired).map((r) => r.name);
               const allReqs = reqs.map((r) => r.name + (r.minimumYears ? ` (${r.minimumYears}+ năm)` : ""));
+              const parsedReqs = parseJobDescriptionSections(prev.description || "").requirements;
               return {
                 ...prev,
                 skillsRequired: reqSkills.length > 0 ? reqSkills : prev.skillsRequired,
                 skillsPreferred: prefSkills.length > 0 ? prefSkills : prev.skillsPreferred,
-                requirements: allReqs.length > 0 ? allReqs : prev.requirements,
+                requirements:
+                  parsedReqs.length > 0
+                    ? parsedReqs
+                    : allReqs.length > 0
+                    ? allReqs
+                    : prev.requirements,
               };
             });
           }
@@ -427,12 +444,12 @@ function JobsPageContent() {
           r !== summary
       );
 
-    // 3. Requirements: unified list without headers
+    // 3. Requirements: prefer written requirements from description; fall back to job_requirements only when description has none
     const rawReqs =
-      selectedJob.requirements && selectedJob.requirements.length > 0
-        ? selectedJob.requirements
-        : parsed.requirements.length > 0
+      parsed.requirements.length > 0
         ? parsed.requirements
+        : selectedJob.requirements && selectedJob.requirements.length > 0
+        ? selectedJob.requirements
         : [];
 
     const requirements = rawReqs
@@ -444,16 +461,13 @@ function JobsPageContent() {
           !/^(?:trách nhiệm|yêu cầu|quyền lợi|mô tả)/i.test(r)
       );
 
-    // Distinct skills that are NOT already represented in requirements
-    const skills = selectedJob.skillsRequired || [];
+    // Structured skill chips from job_requirements (avoid duplicating identical standalone skill lines)
+    const skills = Array.from(
+      new Set([...(selectedJob.skillsRequired || []), ...(selectedJob.skillsPreferred || [])])
+    ).filter((s) => s.trim().length > 0);
+
     const distinctSkillTags = skills.filter(
-      (s) =>
-        s.trim().length > 0 &&
-        !requirements.some((r) => {
-          const rLow = r.toLowerCase().trim();
-          const sLow = s.toLowerCase().trim();
-          return rLow === sLow || rLow.includes(sLow) || sLow.includes(rLow);
-        })
+      (s) => !requirements.some((r) => r.toLowerCase().trim() === s.toLowerCase().trim())
     );
 
     // 4. Benefits
