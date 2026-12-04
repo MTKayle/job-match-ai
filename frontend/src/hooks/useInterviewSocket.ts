@@ -250,6 +250,40 @@ export function useInterviewSocket({
                 console.log(`[useInterviewSocket] SESSION_READY -> initial state: ${readyState}`);
                 setCurrentState(readyState);
               }
+              const readyObjective =
+                (typeof data.objective === "string" ? data.objective : "") ||
+                (typeof raw.current_objective === "string" ? raw.current_objective : "") ||
+                (typeof raw.currentObjective === "string" ? raw.currentObjective : "");
+              if (readyObjective) {
+                setCurrentObjective(readyObjective);
+              }
+              if (Array.isArray(raw.transcripts) && raw.transcripts.length > 0) {
+                const hydrated: ChatTranscriptMessage[] = [];
+                for (let i = 0; i < raw.transcripts.length; i++) {
+                  const item = raw.transcripts[i] as Record<string, unknown>;
+                  const content = typeof item?.content === "string" ? item.content.trim() : "";
+                  if (!content) continue;
+                  const rawSpeaker =
+                    typeof item?.speaker === "string" ? item.speaker.toUpperCase() : "AI";
+                  const speaker: ChatTranscriptMessage["speaker"] =
+                    rawSpeaker === "CANDIDATE"
+                      ? "CANDIDATE"
+                      : rawSpeaker === "SYSTEM"
+                        ? "SYSTEM"
+                        : "AI";
+                  hydrated.push({
+                    id: typeof item?.id === "string" && item.id ? item.id : `msg-hist-${i}`,
+                    speaker,
+                    text: content,
+                    timestamp:
+                      typeof item?.created_at === "string" ? new Date(item.created_at) : new Date(),
+                    isStreaming: false,
+                  });
+                }
+                if (hydrated.length > 0) {
+                  setMessages((prev) => (prev.length === 0 ? hydrated : prev));
+                }
+              }
               if (onSessionReadyRef.current) {
                 onSessionReadyRef.current(
                   data.provider || "LIVE_S2S",

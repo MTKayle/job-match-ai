@@ -36,16 +36,26 @@ class ConnectionManager:
             pass
         logger.info("WebSocket connected: session=%s", session_id)
 
-    async def disconnect(self, session_id: str) -> None:
-        """Remove the WebSocket registration for session_id."""
+    async def disconnect(self, session_id: str, websocket: WebSocket | None = None) -> None:
+        """Remove the WebSocket registration for session_id if it matches the disconnecting socket."""
+        should_clear_alive = False
         async with self._lock:
-            self._connections.pop(session_id, None)
-        try:
-            from app.services.usage_tracker import schedule_clear_session_alive
-            schedule_clear_session_alive(session_id)
-        except Exception:
-            pass
-        logger.info("WebSocket disconnected: session=%s", session_id)
+            current = self._connections.get(session_id)
+            if websocket is None or current is websocket:
+                self._connections.pop(session_id, None)
+                should_clear_alive = True
+        if should_clear_alive:
+            try:
+                from app.services.usage_tracker import schedule_clear_session_alive
+                schedule_clear_session_alive(session_id)
+            except Exception:
+                pass
+            logger.info("WebSocket disconnected: session=%s", session_id)
+        else:
+            logger.info(
+                "Skipped stale WebSocket disconnect cleanup for session=%s (newer connection active).",
+                session_id,
+            )
 
     async def send_bytes(self, session_id: str, data: bytes) -> None:
         """Send binary data to the registered WebSocket for session_id."""
@@ -70,9 +80,9 @@ class ConnectionManager:
     ) -> None:
         """Send periodic PING frames to keep the WebSocket alive."""
         try:
-            while session_id in self._connections:
+            while self._connections.get(session_id) is websocket:
                 await asyncio.sleep(interval)
-                if session_id not in self._connections:
+                if self._connections.get(session_id) is not websocket:
                     break
                 try:
                     await websocket.send_json({"type": "PING"})

@@ -174,6 +174,10 @@ class LiveS2SProvider(VoiceProvider):
             required_skills=context.required_skills,
             initial_state=context.current_state or InterviewStage.INTRODUCTION,
             max_questions=context.max_questions,
+            history=context.history,
+            turns_in_state=context.turns_in_state,
+            followups_in_state=context.followups_in_state,
+            turn_index=context.current_question_number,
         )
 
         self.current_state = self.context_manager.current_state
@@ -205,16 +209,54 @@ class LiveS2SProvider(VoiceProvider):
             except Exception:
                 pass
 
-        # 3. Connect to Gemini Live S2S Session (Manual VAD) with INTRODUCTION state
-        live_cls = self._resolve_live_session_cls()
-        self._gemini = live_cls(
-            str(context.session_id),
-            context.snapshot_data,
-            context.has_cv,
-            context.language,
-            initial_state=InterviewStage.INTRODUCTION,  # Always start with INTRODUCTION SI
+        is_reconnect_session = bool(
+            context.is_reconnect
+            or (context.provider_config and context.provider_config.get("is_reconnect"))
         )
-        await self._gemini.__aenter__()
+
+        # 3. Connect to Gemini Live S2S Session (Manual VAD) with restored stage on reconnect
+        live_cls = self._resolve_live_session_cls()
+        if is_reconnect_session:
+            reconnect_si = self.context_manager.build_reconnect_system_instruction(
+                pending_question=context.pending_question
+            )
+            try:
+                self._gemini = live_cls(
+                    str(context.session_id),
+                    context.snapshot_data,
+                    context.has_cv,
+                    context.language,
+                    initial_state=self.current_state,
+                    system_instruction=reconnect_si,
+                )
+            except TypeError:
+                self._gemini = live_cls(
+                    str(context.session_id),
+                    context.snapshot_data,
+                    context.has_cv,
+                    context.language,
+                    initial_state=self.current_state,
+                )
+            await self._gemini.__aenter__()
+            if (
+                getattr(self._gemini, "_system_instruction", None) != reconnect_si
+                and hasattr(self._gemini, "update_system_instruction")
+            ):
+                try:
+                    si_res = self._gemini.update_system_instruction(reconnect_si)
+                    if asyncio.iscoroutine(si_res):
+                        await si_res
+                except Exception as si_err:
+                    logger.debug("Reconnect SI update fallback warning: %s", si_err)
+        else:
+            self._gemini = live_cls(
+                str(context.session_id),
+                context.snapshot_data,
+                context.has_cv,
+                context.language,
+                initial_state=self.current_state,
+            )
+            await self._gemini.__aenter__()
 
         try:
             from app.services.usage_tracker import LiveSessionUsageAccumulator
@@ -257,16 +299,59 @@ class LiveS2SProvider(VoiceProvider):
                 await self._gemini.send_text(open_prompt, end_of_turn=True)
             except Exception as kick_err:
                 logger.warning("Kickoff prompt warning for session %s: %s", context.session_id, kick_err)
-        elif context.is_reconnect or (context.provider_config and context.provider_config.get("is_reconnect")):
-            logger.info("Session %s reconnected. Prompting Gemini to welcome candidate back and continue.", context.session_id)
-            resume_prompt = (
-                "Ứng viên vừa kết nối lại phòng phỏng vấn. Hãy chào mừng ứng viên quay lại phòng và mời ứng viên tiếp tục trả lời câu hỏi."
-                if context.language in ("flexible", "vi")
-                else "The candidate has reconnected to the interview room. Please welcome them back briefly and ask them to continue."
+        elif is_reconnect_session:
+            await self._tracker.init_turn(
+                stage=self.current_state,
+                question_text=(context.pending_question or ""),
             )
+            reconnect_directive = self.context_manager.build_reconnect_directive(
+                pending_question=context.pending_question
+            )
+            self._handoff_pending_directive = reconnect_directive
+            active_obj = self.context_manager.current_objective or self.current_state
+            pending_q = (context.pending_question or "").strip()
+            logger.info(
+                "Session %s reconnected at stage=%s objective=%s turn=%d pending_q=%s",
+                context.session_id,
+                self.current_state,
+                active_obj,
+                self.current_question_number,
+                bool(pending_q),
+            )
+            if self.current_state == InterviewStage.INTRODUCTION and not self._history and not pending_q:
+                resume_prompt = (
+                    "Ứng viên vừa kết nối lại phòng phỏng vấn ở bước mở đầu. Hãy chào mừng ứng viên quay lại ngắn gọn và hỏi xem đã sẵn sàng bắt đầu chưa. KHÔNG gọi tool `propose_turn_decision` lúc này."
+                    if self.context_manager.language != "en"
+                    else "The candidate reconnected at the introduction step. Briefly welcome them back and ask if they are ready to begin. Do NOT call `propose_turn_decision` right now."
+                )
+            elif pending_q:
+                resume_prompt = (
+                    f"Ứng viên vừa reload/kết nối lại phòng phỏng vấn (Giai đoạn hiện tại: {self.current_state}, Kỹ năng/Chủ đề: {active_obj}). "
+                    "KHÔNG gọi tool `propose_turn_decision` lúc này. "
+                    f"Hãy chào mừng ứng viên quay lại trong ĐÚNG 1 câu ngắn, rồi NHẮC LẠI NGAY câu hỏi chưa trả lời sau: \"{pending_q}\". "
+                    "TUYỆT ĐỐI KHÔNG giới thiệu lại từ đầu và KHÔNG hỏi 'Bạn đã sẵn sàng bắt đầu chưa?'."
+                    if self.context_manager.language != "en"
+                    else f"The candidate reconnected to the interview room (Current stage: {self.current_state}, Active topic: {active_obj}). "
+                    "Do NOT call `propose_turn_decision` right now. "
+                    f"Welcome them back in EXACTLY 1 brief sentence, then IMMEDIATELY restate this unanswered question: \"{pending_q}\". "
+                    "NEVER re-introduce yourself and NEVER ask 'Are you ready to begin?'."
+                )
+            else:
+                resume_prompt = (
+                    f"Ứng viên vừa reload/kết nối lại phòng phỏng vấn (Giai đoạn hiện tại: {self.current_state}, Kỹ năng/Chủ đề: {active_obj}). "
+                    "KHÔNG gọi tool `propose_turn_decision` lúc này. "
+                    "Hãy chào mừng ứng viên quay lại trong ĐÚNG 1 câu ngắn rồi đặt ngay 1 câu hỏi phù hợp theo CHỈ THỊ PHÁT NGÔN NGAY BÂY GIỜ. "
+                    "TUYỆT ĐỐI KHÔNG giới thiệu lại từ đầu và KHÔNG hỏi 'Bạn đã sẵn sàng bắt đầu chưa?'."
+                    if self.context_manager.language != "en"
+                    else f"The candidate reconnected to the interview room (Current stage: {self.current_state}, Active topic: {active_obj}). "
+                    "Do NOT call `propose_turn_decision` right now. "
+                    "Welcome them back in EXACTLY 1 brief sentence and immediately ask one question aligned with IMMEDIATE DIRECTIVE. "
+                    "NEVER re-introduce yourself and NEVER ask 'Are you ready to begin?'."
+                )
             try:
                 await self._gemini.send_text(resume_prompt, end_of_turn=True)
             except Exception as resume_err:
+                self._handoff_pending_directive = ""
                 logger.warning("Resume prompt warning for session %s: %s", context.session_id, resume_err)
 
     async def handle_audio_chunk(self, chunk: bytes) -> None:
