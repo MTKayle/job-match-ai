@@ -184,6 +184,8 @@ export interface WsServerMessage {
   preview?: string;
   timestamp?: string;
   is_final?: boolean;
+  isReconnect?: boolean;
+  transcripts?: TranscriptReportItem[];
 }
 
 export interface ChatTranscriptMessage {

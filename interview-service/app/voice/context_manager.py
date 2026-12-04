@@ -318,6 +318,10 @@ class InterviewContextManager:
         max_session_seconds: int = 2400,
         max_questions: int | None = None,
         max_session_injection_attempts: int = 5,
+        history: list[dict[str, Any]] | None = None,
+        turns_in_state: int = 0,
+        followups_in_state: int = 0,
+        turn_index: int = 1,
     ) -> None:
         self.session_id = session_id
         self.snapshot_data = snapshot_data or {}
@@ -366,37 +370,45 @@ class InterviewContextManager:
         )
 
         # Initialize tracking for Technical Skills (2 main questions) & Problem Solving (2 main questions)
-        self.problem_solving_question_index: int = 1
-        self.problem_solving_followups_for_current_q: int = 0
+        self.problem_solving_question_index: int = max(
+            1, int(self.assessment_state.get("problem_solving_question_index") or 1)
+        )
+        self.problem_solving_followups_for_current_q: int = max(
+            0, int(self.assessment_state.get("problem_solving_followups_for_current_q") or 0)
+        )
 
         for obj in self.assessment_state.get("objectives", []):
             if obj.get("stage") == InterviewStage.TECHNICAL_SKILL_ASSESSMENT:
-                obj["main_questions_target"] = self.main_questions_per_skill
-                obj["main_question_index"] = 1
-                obj["followups_for_current_q"] = 0
+                obj.setdefault("main_questions_target", self.main_questions_per_skill)
+                obj.setdefault("main_question_index", 1)
+                obj.setdefault("followups_for_current_q", 0)
             elif obj.get("stage") == InterviewStage.PROBLEM_SOLVING:
-                obj["main_questions_target"] = self.problem_solving_questions_target
-                obj["main_question_index"] = 1
-                obj["followups_for_current_q"] = 0
+                obj.setdefault("main_questions_target", self.problem_solving_questions_target)
+                obj.setdefault("main_question_index", 1)
+                obj.setdefault("followups_for_current_q", 0)
 
         # Build dynamic CV verification plan (2 main questions)
         self.cv_plan: list[dict[str, Any]] = self._build_cv_plan()
-        self.cv_question_index: int = 1
-        self.cv_followups_for_current_q: int = 0
+        self.cv_question_index: int = max(
+            1, int(self.assessment_state.get("cv_question_index") or 1)
+        )
+        self.cv_followups_for_current_q: int = max(
+            0, int(self.assessment_state.get("cv_followups_for_current_q") or 0)
+        )
 
         # State tracking (6 canonical business stages)
         self.current_state: str = initial_state
-        self.turns_in_state: int = 0
-        self.followups_in_state: int = 0
+        self.turns_in_state: int = max(0, int(turns_in_state or 0))
+        self.followups_in_state: int = max(0, int(followups_in_state or 0))
         self.clarification_used_for_objective: dict[str, int] = {}
         self.clarification_refusal_given_for_objective: dict[str, bool] = {}
         self.injection_warning_given_for_objective: dict[str, bool] = {}
         self.total_injection_attempts: int = 0
         self.total_clarifications_used: int = 0
-        self.turn_index: int = 1
+        self.turn_index: int = max(1, int(turn_index or 1))
         self.current_objective: str | None = None
-        self.history: list[dict[str, Any]] = []
-        self.is_completed: bool = False
+        self.history: list[dict[str, Any]] = list(history or [])
+        self.is_completed: bool = initial_state == InterviewStage.COMPLETED
 
         # Select initial target objective if available
         self._select_next_objective()
@@ -1373,36 +1385,42 @@ CHỈ THỊ CỤ THỂ CHO PHÁT NGÔN TIẾP THEO CỦA BẠN:
 {lang_reminder}
 """
 
-    def build_handoff_system_instruction(
+    def _build_resume_system_instruction(
         self,
-        candidate_answer: str,
-        decision: DecisionProposal,
-        spoken_directive: str = "",
+        *,
+        summary_title: str,
+        active_directive: str,
+        candidate_answer: str = "",
     ) -> str:
-        """Build a compact System Instruction for a fresh Gemini Live WebSocket handoff.
-
-        Carries forward only essential interviewer rules, completed-topic tracking,
-        the last 2 concise Q&A exchanges, and the immediate directive so accumulated
-        AI native audio history resets to zero on the new WebSocket connection.
-        """
+        """Build compact System Instruction carrying state, completed topics, and directive."""
         completed_names = [
             str(o.get("name"))
             for o in self.assessment_state.get("objectives", [])
             if o.get("completed") and o.get("name")
         ]
-        completed_summary = ", ".join(completed_names) if completed_names else ("None" if self.language == "en" else "Chưa có")
+        completed_summary = (
+            ", ".join(completed_names)
+            if completed_names
+            else ("None" if self.language == "en" else "Chưa có")
+        )
 
         recent_items: list[str] = []
-        for h in self.history[-2:]:
-            q = (h.get("question") or "").strip()[:120]
-            a = (h.get("answer") or "").strip()[:120]
+        for h in self.history[-3:]:
+            q = (h.get("question") or "").strip()[:140]
+            a = (h.get("answer") or "").strip()[:140]
             if q or a:
                 recent_items.append(f"Q: {q} | A: {a}")
         recent_block = "\n".join(f"  - {item}" for item in recent_items) or "  (None)"
 
         stage_info = self._build_stage_instruction(self.current_state).strip()
-        active_directive = (spoken_directive or "").strip() or (
-            f"ACTION: {decision.action} ({decision.reason or self.current_objective or self.current_state})"
+        latest_answer_line = (
+            f'- Candidate latest answer: "{candidate_answer[:200]}"\n'
+            if candidate_answer and self.language == "en"
+            else (
+                f'- Câu trả lời mới nhất của ứng viên: "{candidate_answer[:200]}"\n'
+                if candidate_answer
+                else ""
+            )
         )
 
         if self.language == "en":
@@ -1413,13 +1431,12 @@ CORE RULES:
 - NEVER re-ask already completed topics: [{completed_summary}].
 {self._get_safety_rules()}
 ---
-HANDOFF STATE SUMMARY:
+{summary_title}:
 - Stage: {self.current_state} | Active Objective: {self.current_objective or 'N/A'} | Turn: {self.turn_index}
 - Completed topics (DO NOT repeat): {completed_summary}
 - Recent Q&A:
 {recent_block}
-- Candidate latest answer: "{(candidate_answer or '')[:200]}"
----
+{latest_answer_line}---
 {stage_info}
 IMMEDIATE DIRECTIVE:
 {active_directive}
@@ -1432,19 +1449,128 @@ QUY TẮC CỐT LÕI:
 - TUYỆT ĐỐI KHÔNG hỏi lại các chủ đề đã hoàn thành: [{completed_summary}].
 {self._get_safety_rules()}
 ---
-TÓM TẮT PHIÊN CHUYỂN GIAO (HANDOFF):
+{summary_title}:
 - Giai đoạn: {self.current_state} | Mục tiêu hiện tại: {self.current_objective or 'N/A'} | Lượt: {self.turn_index}
 - Đã hoàn thành (KHÔNG lặp lại): {completed_summary}
 - Hỏi đáp gần nhất:
 {recent_block}
-- Câu trả lời mới nhất của ứng viên: "{(candidate_answer or '')[:200]}"
----
+{latest_answer_line}---
 {stage_info}
 CHỈ THỊ PHÁT NGÔN NGAY BÂY GIỜ:
 {active_directive}
 """
 
+    def build_handoff_system_instruction(
+        self,
+        candidate_answer: str,
+        decision: DecisionProposal,
+        spoken_directive: str = "",
+    ) -> str:
+        """Build a compact System Instruction for a fresh Gemini Live WebSocket handoff."""
+        active_directive = (spoken_directive or "").strip() or (
+            f"ACTION: {decision.action} ({decision.reason or self.current_objective or self.current_state})"
+        )
+        title = "HANDOFF STATE SUMMARY" if self.language == "en" else "TÓM TẮT PHIÊN CHUYỂN GIAO (HANDOFF)"
+        return self._build_resume_system_instruction(
+            summary_title=title,
+            active_directive=active_directive,
+            candidate_answer=candidate_answer or "",
+        )
+
+    def build_reconnect_directive(self, pending_question: str | None = None) -> str:
+        """Build the deterministic spoken directive used when a candidate reconnects/reloads."""
+        clean_pending = (pending_question or "").strip()
+        if self.current_state == InterviewStage.INTRODUCTION and not self.history and not clean_pending:
+            if self.language == "en":
+                return (
+                    f"Welcome the candidate back briefly to the interview for '{self.job_title}' "
+                    "and ask if they are ready to begin. DO NOT mention the company name. "
+                    "DO NOT call `propose_turn_decision` yet."
+                )
+            return (
+                f"Chào mừng ứng viên quay lại buổi phỏng vấn cho vị trí '{self.job_title}' "
+                "và hỏi ngắn gọn xem ứng viên đã sẵn sàng bắt đầu chưa. TUYỆT ĐỐI KHÔNG nhắc tên công ty. "
+                "KHÔNG gọi tool `propose_turn_decision` ở lượt chào lại này."
+            )
+
+        if self.current_state in (InterviewStage.CLOSING, InterviewStage.COMPLETED):
+            if self.language == "en":
+                return (
+                    "Welcome the candidate back in 1 short sentence, then deliver the standard closing statement: "
+                    "'Thank you for participating in today's interview. The JobMatch AI system will begin evaluating your interview in just a moment. Wishing you a great day and much success!' "
+                    "DO NOT call `propose_turn_decision` during this reconnect turn."
+                )
+            return (
+                "Chào mừng ứng viên quay lại trong 1 câu ngắn, rồi phát ngôn câu chào kết thúc chuẩn: "
+                "'Cảm ơn bạn đã tham gia buổi phỏng vấn hôm nay. Hệ thống JobMatch AI sẽ bắt đầu đánh giá phỏng vấn của bạn trong giây lát. Chúc bạn một ngày tốt lành và nhiều thành công!' "
+                "KHÔNG gọi tool `propose_turn_decision` ở lượt này."
+            )
+
+        if clean_pending:
+            if self.language == "en":
+                return (
+                    f"RECONNECT RESUME [{self.current_state} | Skill/Topic: {self.current_objective or 'Active Topic'}]:\n"
+                    "- Welcome the candidate back in EXACTLY 1 brief natural sentence (e.g. 'Welcome back, let us continue our interview.').\n"
+                    f"- IMMEDIATELY restate the unanswered question below for the candidate to answer:\n\"{clean_pending}\"\n"
+                    "- ABSOLUTE PROHIBITION: DO NOT re-introduce yourself, DO NOT say 'Are you ready to begin?', DO NOT switch to a different skill, and DO NOT call `propose_turn_decision` until the candidate answers."
+                )
+            return (
+                f"TIẾP TỤC PHIÊN SAU KHI RELOAD [{self.current_state} | Kỹ năng/Chủ đề: {self.current_objective or 'Chuyên môn'}]:\n"
+                "- Chào mừng ứng viên quay lại trong ĐÚNG 1 câu ngắn tự nhiên (ví dụ: 'Chào mừng bạn đã quay lại, chúng ta tiếp tục câu hỏi đang dang dở nhé.').\n"
+                f"- ĐỌC LẠI / NHẮC LẠI NGAY câu hỏi chưa được trả lời dưới đây để ứng viên trả lời:\n\"{clean_pending}\"\n"
+                "- CẤM TUYỆT ĐỐI: KHÔNG giới thiệu lại bản thân hay vị trí từ đầu, KHÔNG hỏi 'Bạn đã sẵn sàng bắt đầu chưa?', KHÔNG đổi sang kỹ năng khác, và KHÔNG gọi tool `propose_turn_decision` cho tới khi ứng viên trả lời."
+            )
+
+        if self.language == "en":
+            return (
+                f"RECONNECT RESUME [{self.current_state} | Skill/Topic: {self.current_objective or 'Active Topic'}]:\n"
+                "- Welcome the candidate back in EXACTLY 1 brief natural sentence.\n"
+                f"- IMMEDIATELY ask ONE concise question aligned with stage {self.current_state} and active topic '{self.current_objective or 'core competency'}'.\n"
+                "- ABSOLUTE PROHIBITION: DO NOT re-introduce yourself, DO NOT ask 'Are you ready to begin?', DO NOT repeat completed topics, and DO NOT call `propose_turn_decision` until the candidate answers."
+            )
+        return (
+            f"TIẾP TỤC PHIÊN SAU KHI RELOAD [{self.current_state} | Kỹ năng/Chủ đề: {self.current_objective or 'Chuyên môn'}]:\n"
+            "- Chào mừng ứng viên quay lại trong ĐÚNG 1 câu ngắn tự nhiên (ví dụ: 'Chào mừng bạn đã quay lại phòng phỏng vấn, chúng ta tiếp tục nhé.').\n"
+            f"- ĐẶT NGAY 1 câu hỏi phù hợp với giai đoạn {self.current_state} và mục tiêu hiện tại '{self.current_objective or 'chuyên môn'}'.\n"
+            "- CẤM TUYỆT ĐỐI: KHÔNG giới thiệu lại từ đầu, KHÔNG hỏi 'Bạn đã sẵn sàng bắt đầu chưa?', KHÔNG hỏi lại các chủ đề đã hoàn thành, và KHÔNG gọi tool `propose_turn_decision` cho tới khi ứng viên trả lời."
+        )
+
+    def build_reconnect_system_instruction(self, pending_question: str | None = None) -> str:
+        """Build System Instruction restoring exact stage, skill/objective, history, and pending question."""
+        if self.current_state == InterviewStage.INTRODUCTION and not self.history and not (pending_question or "").strip():
+            return self.build_initial_system_instruction()
+        directive = self.build_reconnect_directive(pending_question=pending_question)
+        title = "RECONNECT STATE SUMMARY" if self.language == "en" else "TRẠNG THÁI KHÔI PHỤC SAU KHI RELOAD"
+        return self._build_resume_system_instruction(
+            summary_title=title,
+            active_directive=directive,
+        )
+
+    def _sync_stage_counters(self) -> None:
+        """Persist stage-specific question/follow-up counters inside assessment_state."""
+        self.assessment_state["cv_question_index"] = self.cv_question_index
+        self.assessment_state["cv_followups_for_current_q"] = self.cv_followups_for_current_q
+        self.assessment_state["problem_solving_question_index"] = self.problem_solving_question_index
+        self.assessment_state["problem_solving_followups_for_current_q"] = (
+            self.problem_solving_followups_for_current_q
+        )
+
     def evaluate_turn_proposal(
+        self,
+        proposal: dict[str, Any],
+        candidate_answer: str,
+        turn_id: UUID | str | None = None,
+    ) -> tuple[str, str, DecisionProposal, str]:
+        """Evaluate Gemini Live's proposed turn decision and persist stage counters."""
+        result = self._evaluate_turn_proposal_impl(
+            proposal=proposal,
+            candidate_answer=candidate_answer,
+            turn_id=turn_id,
+        )
+        self._sync_stage_counters()
+        return result
+
+    def _evaluate_turn_proposal_impl(
         self,
         proposal: dict[str, Any],
         candidate_answer: str,

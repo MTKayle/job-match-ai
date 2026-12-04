@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.adapter import adapt_snapshot_data
 from app.api.ws.connection_manager import manager
-from app.db.models import InterviewSession, InterviewTurn
+from app.db.models import InterviewSession, InterviewTranscript, InterviewTurn
 from app.voice.base import SessionContext, VoiceEvent, VoiceEventType, VoiceProvider
 from app.voice.factory import ProviderFactory
 
@@ -96,6 +96,8 @@ class VoiceGateway:
             is_initial_start = False
             is_reconnect = False
             history: list[dict[str, Any]] = []
+            transcripts_payload: list[dict[str, Any]] = []
+            pending_question: str | None = None
             current_q_num = 1
 
             if session.status == "PENDING":
@@ -119,21 +121,47 @@ class VoiceGateway:
                     .order_by(InterviewTurn.turn_index)
                 )
                 existing_turns = (await db.scalars(turns_stmt)).all()
+                trans_stmt = (
+                    select(InterviewTranscript)
+                    .where(InterviewTranscript.session_id == sid)
+                    .order_by(InterviewTranscript.created_at.asc())
+                )
+                existing_transcripts = (await db.scalars(trans_stmt)).all()
+                transcripts_payload = [
+                    {
+                        "id": str(tr.id),
+                        "speaker": tr.speaker,
+                        "content": tr.content,
+                        "created_at": tr.created_at.isoformat() if tr.created_at else None,
+                        "start_time_ms": tr.start_time_ms,
+                        "end_time_ms": tr.end_time_ms,
+                    }
+                    for tr in existing_transcripts
+                    if (tr.content or "").strip()
+                ]
                 if not existing_turns:
                     is_initial_start = True
                 else:
                     is_reconnect = True
-                    max_turn_idx = 0
+                    last_turn = existing_turns[-1]
+                    has_unanswered_last_turn = bool(
+                        (last_turn.question_text or "").strip()
+                        and not (last_turn.candidate_transcript or "").strip()
+                    )
                     for t in existing_turns:
-                        if t.turn_index > max_turn_idx:
-                            max_turn_idx = t.turn_index
-                        if t.question_text:
+                        is_pending_turn = has_unanswered_last_turn and t.id == last_turn.id
+                        if t.question_text and not is_pending_turn:
                             history.append({
                                 "question": t.question_text,
                                 "answer": t.candidate_transcript or "",
                                 "stage": t.stage,
                             })
-                    current_q_num = max(1, max_turn_idx + 1)
+                    if has_unanswered_last_turn:
+                        pending_question = (last_turn.question_text or "").strip()
+                        current_q_num = max(1, int(last_turn.turn_index or 1))
+                    else:
+                        max_turn_idx = max((t.turn_index for t in existing_turns), default=0)
+                        current_q_num = max(1, max_turn_idx + 1)
 
             snapshot_data = session.snapshot_data
             has_cv = bool(session.cv_id)
@@ -177,6 +205,8 @@ class VoiceGateway:
             turns_in_state=turns_in_state,
             followups_in_state=followups_in_state,
             history=history,
+            pending_question=pending_question,
+            transcripts=transcripts_payload,
             candidate_id=session.candidate_id,
             job_id=session.job_id,
         )
@@ -200,12 +230,28 @@ class VoiceGateway:
 
         try:
             await provider.start_session(context, on_event)
-            # Emit SESSION_READY handshake so UI immediately updates provider badge & state
+            active_objective = (
+                getattr(provider, "current_objective", None)
+                or (
+                    provider.context_manager.current_objective
+                    if getattr(provider, "context_manager", None) is not None
+                    else None
+                )
+                or (
+                    provider.orchestrator.current_objective
+                    if getattr(provider, "orchestrator", None) is not None
+                    else None
+                )
+            )
+            # Emit SESSION_READY handshake so UI immediately updates provider badge, state, objective, and history
             await websocket.send_json({
                 "type": "SESSION_READY",
                 "provider": voice_provider_name,
-                "state": context.current_state,
+                "state": getattr(provider, "current_state", None) or context.current_state,
+                "objective": active_objective,
                 "turn": context.current_question_number,
+                "isReconnect": is_reconnect,
+                "transcripts": transcripts_payload,
             })
             await self._client_message_loop(websocket, session_id, sid, provider)
         except WebSocketDisconnect:
@@ -227,7 +273,7 @@ class VoiceGateway:
             except asyncio.CancelledError:
                 pass
             await provider.close_session()
-            await manager.disconnect(session_id)
+            await manager.disconnect(session_id, websocket=websocket)
             logger.info("WS cleanup complete: session=%s", session_id)
 
     async def _client_message_loop(
