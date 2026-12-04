@@ -256,10 +256,10 @@ export function adaptBackendJob(
         ];
 
   const finalRequirements =
-    allReqs.length > 0
-      ? allReqs
-      : parsed.requirements.length > 0
+    parsed.requirements.length > 0
       ? parsed.requirements
+      : allReqs.length > 0
+      ? allReqs
       : [
           "Có tư duy giải quyết vấn đề và nền tảng chuyên môn vững chắc.",
           "Chủ động, có tinh thần trách nhiệm cao và khả năng làm việc nhóm tốt.",
