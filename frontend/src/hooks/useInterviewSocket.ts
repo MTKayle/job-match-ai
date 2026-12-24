@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useCallback, useEffect } from "react";
-import {
+import type {
   ChatTranscriptMessage,
   RubricEvaluationReport,
   WsServerMessage,
@@ -13,6 +13,7 @@ export type SocketConnectionStatus =
   | "CONNECTING"
   | "CONNECTED"
   | "DISCONNECTED"
+  | "SUPERSEDED"
   | "COMPLETED"
   | "ERROR";
 
@@ -23,6 +24,7 @@ export interface InterviewSocketOptions {
   onAiAudioChunk?: (chunk: ArrayBuffer, responseId?: string) => void;
   onInterrupt?: () => void;
   onSessionFinalizing?: () => void;
+  onSessionSuperseded?: () => void;
   onSessionCompleted?: (report?: RubricEvaluationReport, score?: number, verdict?: InterviewVerdict) => void;
   onError?: (errorMsg: string) => void;
   // Protocol v2 optional callbacks
@@ -96,6 +98,7 @@ export function useInterviewSocket({
   onAiAudioChunk,
   onInterrupt,
   onSessionFinalizing,
+  onSessionSuperseded,
   onSessionCompleted,
   onError,
   onSessionReady,
@@ -124,6 +127,8 @@ export function useInterviewSocket({
   const reconnectTimerRef = useRef<NodeJS.Timeout | null>(null);
   const isManuallyClosedRef = useRef(false);
   const isCompletedRef = useRef(false);
+  const supersededSessionRef = useRef<string | null>(null);
+  const refreshHistoryRef = useRef(false);
   const fatalErrorRef = useRef<string | null>(null);
   const hasReceivedReadyRef = useRef(false);
   const connectRef = useRef<() => void>(() => { });
@@ -133,6 +138,7 @@ export function useInterviewSocket({
   const onAiAudioChunkRef = useRef(onAiAudioChunk);
   const onInterruptRef = useRef(onInterrupt);
   const onSessionFinalizingRef = useRef(onSessionFinalizing);
+  const onSessionSupersededRef = useRef(onSessionSuperseded);
   const onSessionCompletedRef = useRef(onSessionCompleted);
   const onErrorRef = useRef(onError);
   const onSessionReadyRef = useRef(onSessionReady);
@@ -148,6 +154,7 @@ export function useInterviewSocket({
     onAiAudioChunkRef.current = onAiAudioChunk;
     onInterruptRef.current = onInterrupt;
     onSessionFinalizingRef.current = onSessionFinalizing;
+    onSessionSupersededRef.current = onSessionSuperseded;
     onSessionCompletedRef.current = onSessionCompleted;
     onErrorRef.current = onError;
     onSessionReadyRef.current = onSessionReady;
@@ -162,6 +169,7 @@ export function useInterviewSocket({
     onAiAudioChunk,
     onInterrupt,
     onSessionFinalizing,
+    onSessionSuperseded,
     onSessionCompleted,
     onError,
     onSessionReady,
@@ -174,8 +182,34 @@ export function useInterviewSocket({
     onAiResponseInterrupted,
   ]);
 
+  const markSuperseded = useCallback(() => {
+    if (supersededSessionRef.current === sessionId) return;
+    supersededSessionRef.current = sessionId;
+    if (reconnectTimerRef.current) {
+      clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+    const ws = socketRef.current;
+    socketRef.current = null;
+    if (ws) {
+      ws.onopen = null;
+      ws.onmessage = null;
+      ws.onerror = null;
+      ws.onclose = null;
+      try { ws.close(); } catch { }
+    }
+    activeResponseIdRef.current = null;
+    setIsThinking(false);
+    setCurrentAiStream("");
+    setCurrentCandidateStream("");
+    setMessages((prev) => prev.map((m) => ({ ...m, isStreaming: false })));
+    setStatus("SUPERSEDED");
+    setLastError("Phiên phỏng vấn đang hoạt động ở một tab hoặc thiết bị khác. Mic và âm thanh tại tab này đã dừng.");
+    onSessionSupersededRef.current?.();
+  }, [sessionId]);
+
   const connect = useCallback(() => {
-    if (!sessionId || !token || !enabled) return;
+    if (!sessionId || !token || !enabled || supersededSessionRef.current === sessionId) return;
     if (
       socketRef.current &&
       (socketRef.current.readyState === WebSocket.OPEN ||
@@ -257,7 +291,7 @@ export function useInterviewSocket({
               if (readyObjective) {
                 setCurrentObjective(readyObjective);
               }
-              if (Array.isArray(raw.transcripts) && raw.transcripts.length > 0) {
+              if (Array.isArray(raw.transcripts)) {
                 const hydrated: ChatTranscriptMessage[] = [];
                 for (let i = 0; i < raw.transcripts.length; i++) {
                   const item = raw.transcripts[i] as Record<string, unknown>;
@@ -280,7 +314,11 @@ export function useInterviewSocket({
                     isStreaming: false,
                   });
                 }
-                if (hydrated.length > 0) {
+                if (refreshHistoryRef.current) {
+                  // This tab missed everything said while another tab owned the session.
+                  setMessages(hydrated);
+                  refreshHistoryRef.current = false;
+                } else if (hydrated.length > 0) {
                   setMessages((prev) => (prev.length === 0 ? hydrated : prev));
                 }
               }
@@ -615,6 +653,10 @@ export function useInterviewSocket({
               break;
 
             case "ERROR": {
+              if (data.code === 4000 || data.code === 4009 || data.code === 4409) {
+                markSuperseded();
+                return;
+              }
               setIsThinking(false);
               const err = data.detail || `Lỗi máy chủ phỏng vấn (mã ${data.code})`;
               const isFatal =
@@ -654,6 +696,12 @@ export function useInterviewSocket({
         setIsThinking(false);
         if (isCompletedRef.current) {
           setStatus("COMPLETED");
+          return;
+        }
+        // Replacement is terminal until the user explicitly takes this session back.
+        // Accept legacy 4000 during rolling backend deployments as well.
+        if (event.code === 4000 || event.code === 4409) {
+          markSuperseded();
           return;
         }
         if (isManuallyClosedRef.current) {
@@ -703,7 +751,7 @@ export function useInterviewSocket({
       setStatus("ERROR");
       setLastError("Không thể khởi tạo WebSocket.");
     }
-  }, [sessionId, token, enabled]);
+  }, [sessionId, token, enabled, markSuperseded]);
 
   useEffect(() => {
     connectRef.current = connect;
@@ -817,6 +865,8 @@ export function useInterviewSocket({
   }, []);
 
   const reconnect = useCallback(() => {
+    if (supersededSessionRef.current !== null) refreshHistoryRef.current = true;
+    supersededSessionRef.current = null;
     if (reconnectTimerRef.current) {
       clearTimeout(reconnectTimerRef.current);
       reconnectTimerRef.current = null;

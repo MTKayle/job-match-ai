@@ -126,6 +126,12 @@ export default function LiveInterviewSessionPage({
   // 1. Audio Player for 24kHz PCM from Gemini Live / EdgeTTS
   const audioPlayer = useAudioPlayer(24000);
 
+  // Shared by socket cleanup and VAD callbacks.
+  const isAudioPlayingRef = useRef(audioPlayer.isPlaying);
+  const aiSpeechStartTimeRef = useRef<number>(0);
+  const lastAiSpeechEndTimeRef = useRef<number>(0);
+  const hasCandidateSpeechActiveRef = useRef<boolean>(false);
+
   // 2. WebSocket Connection (Protocol v2)
   const socket = useInterviewSocket({
     sessionId,
@@ -137,6 +143,22 @@ export default function LiveInterviewSessionPage({
     },
     onInterrupt: () => {
       audioPlayer.stopImmediately();
+    },
+    onSessionSuperseded: () => {
+      stopRecording();
+      audioPlayer.stopImmediately();
+      resetVAD();
+      hasAutoStartedRef.current = false;
+      hasCandidateSpeechActiveRef.current = false;
+      hasCandidateSpokenInTurnRef.current = false;
+      hasReceivedAiAudioRef.current = false;
+      if (doneSpeakingTimeoutRef.current) clearTimeout(doneSpeakingTimeoutRef.current);
+      setIsDoneSpeakingSent(false);
+      setShowDoneConfirmation(false);
+      setShowExitConfirm(false);
+      setShowLeaveConfirm(false);
+      setIsEvaluating(false);
+      setEvaluationTimeoutWarning(false);
     },
     onAiResponseInterrupted: (responseId) => {
       audioPlayer.cancelResponse(responseId);
@@ -161,12 +183,6 @@ export default function LiveInterviewSessionPage({
       setEvaluationTimeoutWarning(false);
     },
   });
-
-  // Stable references for VAD callbacks to prevent stale closures
-  const isAudioPlayingRef = useRef(audioPlayer.isPlaying);
-  const aiSpeechStartTimeRef = useRef<number>(0);
-  const lastAiSpeechEndTimeRef = useRef<number>(0);
-  const hasCandidateSpeechActiveRef = useRef<boolean>(false);
 
   useEffect(() => {
     if (audioPlayer.isPlaying && !isAudioPlayingRef.current) {
@@ -271,14 +287,16 @@ export default function LiveInterviewSessionPage({
     }
   );
 
+  const { resetVAD, processAudioChunk } = vad;
+
   // 4. Audio Recorder for 16kHz PCM to feed to VAD
   const handleAudioChunk = useCallback(
     (chunk: ArrayBuffer) => {
       if (isAudioPlayingRef.current) return;
       const int16 = new Int16Array(chunk);
-      vad.processAudioChunk(int16);
+      processAudioChunk(int16);
     },
-    [vad.processAudioChunk]
+    [processAudioChunk]
   );
 
   const audioRecorder = useAudioRecorder({
@@ -364,12 +382,12 @@ export default function LiveInterviewSessionPage({
   useEffect(() => {
     return () => {
       console.log("[LiveInterview] Page unmounting - releasing microphone, player, VAD, and socket.");
-      vad.resetVAD();
+      resetVAD();
       stopRecordingRef.current();
       stopPlayerRef.current();
       disconnectRef.current();
     };
-  }, [vad.resetVAD]);
+  }, [resetVAD]);
 
   // Timeout warning if AI evaluation takes longer than 20 seconds
   useEffect(() => {
@@ -467,6 +485,7 @@ export default function LiveInterviewSessionPage({
   };
 
   const handleMicToggle = () => {
+    if (socket.status !== "CONNECTED") return;
     if (!isRecording) {
       startRecording();
     } else {
@@ -484,14 +503,14 @@ export default function LiveInterviewSessionPage({
     hasCandidateSpokenInTurnRef.current = false;
 
     sendSpeechEndedRef.current();
-    vad.resetVAD();
+    resetVAD();
 
     setIsDoneSpeakingSent(true);
     if (doneSpeakingTimeoutRef.current) clearTimeout(doneSpeakingTimeoutRef.current);
     doneSpeakingTimeoutRef.current = setTimeout(() => {
       setIsDoneSpeakingSent(false);
     }, 2500);
-  }, [socket.status, audioPlayer.isPlaying, vad]);
+  }, [socket.status, audioPlayer.isPlaying, resetVAD]);
 
   const handleDoneSpeaking = () => {
     handleConfirmDoneSpeaking();
@@ -506,7 +525,7 @@ export default function LiveInterviewSessionPage({
     setShowDoneConfirmation(false);
     hasCandidateSpeechActiveRef.current = false;
     hasCandidateSpokenInTurnRef.current = false;
-    vad.resetVAD();
+    resetVAD();
     socket.sendText(trimmed);
     setTextAnswer("");
   };
@@ -547,6 +566,7 @@ export default function LiveInterviewSessionPage({
   };
 
   const handleCompleteSession = () => {
+    if (socket.status !== "CONNECTED") return;
     setShowExitConfirm(false);
     setIsEvaluating(true);
     stopRecording();
@@ -725,6 +745,7 @@ export default function LiveInterviewSessionPage({
             <button
               type="button"
               onClick={() => setShowExitConfirm(true)}
+              disabled={socket.status !== "CONNECTED"}
               className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-50/90 hover:bg-rose-100 text-rose-700 border border-rose-200/80 rounded-2xl text-xs font-bold transition cursor-pointer shadow-xs whitespace-nowrap shrink-0"
               title="Nộp bài và nhận đánh giá Rubric"
             >
@@ -765,7 +786,7 @@ export default function LiveInterviewSessionPage({
       </header>
 
       {/* Connection / Fatal Error Banner */}
-      {(socket.status === "ERROR" || socket.status === "DISCONNECTED" || socket.lastError) &&
+      {(socket.status === "ERROR" || socket.status === "DISCONNECTED" || socket.status === "SUPERSEDED" || socket.lastError) &&
         !completedReport &&
         !isEvaluating && (
           <div
@@ -776,7 +797,9 @@ export default function LiveInterviewSessionPage({
               <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
               <div className="min-w-0">
                 <p className="text-xs font-bold text-rose-900">
-                  {socket.status === "ERROR"
+                  {socket.status === "SUPERSEDED"
+                    ? "Phiên phỏng vấn đã được chuyển sang tab hoặc thiết bị khác"
+                    : socket.status === "ERROR"
                     ? "Không thể duy trì kết nối máy chủ phỏng vấn AI"
                     : "Kết nối phòng phỏng vấn đã bị gián đoạn"}
                 </p>
@@ -793,7 +816,7 @@ export default function LiveInterviewSessionPage({
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition cursor-pointer shadow-xs"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
-                <span>Thử kết nối lại</span>
+                <span>{socket.status === "SUPERSEDED" ? "Tiếp quản phiên tại tab này" : "Thử kết nối lại"}</span>
               </button>
               <Link
                 href="/interview/new"
@@ -838,7 +861,12 @@ export default function LiveInterviewSessionPage({
                 role="status"
                 aria-live="polite"
               >
-                {audioPlayer.isPlaying ? (
+                {socket.status === "SUPERSEDED" ? (
+                  <>
+                    <Pause className="w-3.5 h-3.5" />
+                    <span>Đã chuyển phiên</span>
+                  </>
+                ) : audioPlayer.isPlaying ? (
                   <>
                     <Volume2 className="w-3.5 h-3.5 animate-bounce text-emerald-600" />
                     <span>AI đang đặt câu hỏi...</span>
@@ -864,7 +892,11 @@ export default function LiveInterviewSessionPage({
 
             {/* Main AI Question (Large, Prominent Liquid Typography) */}
             <div className="min-h-[90px] flex items-center">
-              {socket.currentAiStream ? (
+              {socket.status === "SUPERSEDED" ? (
+                <p className="text-base font-semibold text-slate-600">
+                  Bạn có thể tiếp tục ở tab đang hoạt động hoặc bấm tiếp quản phiên tại tab này.
+                </p>
+              ) : socket.currentAiStream ? (
                 <p className="text-xl sm:text-2xl font-extrabold text-slate-900 leading-snug tracking-tight">
                   {socket.currentAiStream}
                   <span className="inline-block w-2 h-5 ml-1.5 bg-emerald-600 animate-pulse align-middle" />

@@ -9,6 +9,7 @@ from typing import Any
 from fastapi import WebSocket
 
 logger = logging.getLogger(__name__)
+SESSION_SUPERSEDED = 4409
 
 
 class ConnectionManager:
@@ -16,25 +17,35 @@ class ConnectionManager:
 
     def __init__(self) -> None:
         self._connections: dict[str, WebSocket] = {}
+        self._superseded: dict[str, asyncio.Event] = {}
         self._lock = asyncio.Lock()
 
-    async def connect(self, session_id: str, websocket: WebSocket) -> None:
-        """Register a new WebSocket for session_id. Closes any existing connection first."""
+    async def connect(self, session_id: str, websocket: WebSocket) -> asyncio.Event:
+        """Register the latest socket and signal the previous gateway to release its provider."""
         async with self._lock:
             existing = self._connections.get(session_id)
+            previous_signal = self._superseded.get(session_id)
+            superseded = asyncio.Event()
+            self._connections[session_id] = websocket
+            self._superseded[session_id] = superseded
+            if previous_signal is not None:
+                previous_signal.set()
             if existing is not None:
-                logger.info("Closing existing WS connection for session %s (reconnect).", session_id)
+                logger.info("Superseding existing WS connection for session %s.", session_id)
                 try:
-                    await existing.close(code=4000)
+                    await existing.close(code=SESSION_SUPERSEDED, reason="Session taken over by another connection")
                 except Exception:
                     pass
-            self._connections[session_id] = websocket
         try:
             from app.services.usage_tracker import schedule_touch_session_alive
             schedule_touch_session_alive(session_id)
         except Exception:
             pass
         logger.info("WebSocket connected: session=%s", session_id)
+        return superseded
+
+    def is_current(self, session_id: str, websocket: WebSocket) -> bool:
+        return self._connections.get(session_id) is websocket
 
     async def disconnect(self, session_id: str, websocket: WebSocket | None = None) -> None:
         """Remove the WebSocket registration for session_id if it matches the disconnecting socket."""
@@ -43,6 +54,7 @@ class ConnectionManager:
             current = self._connections.get(session_id)
             if websocket is None or current is websocket:
                 self._connections.pop(session_id, None)
+                self._superseded.pop(session_id, None)
                 should_clear_alive = True
         if should_clear_alive:
             try:

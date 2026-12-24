@@ -39,6 +39,7 @@ export function useAudioRecorder(options: AudioRecorderOptions = {}): AudioRecor
   const animFrameRef = useRef<number | null>(null);
   const isMutedRef = useRef(false);
   const isStartingRef = useRef(false);
+  const recordingGenerationRef = useRef(0);
   const isMountedRef = useRef(true);
 
   // Keep onAudioChunk and onPcmChunk refs fresh without forcing startRecording recreation
@@ -89,6 +90,7 @@ export function useAudioRecorder(options: AudioRecorderOptions = {}): AudioRecor
   );
 
   const stopRecording = useCallback(() => {
+    recordingGenerationRef.current += 1;
     isStartingRef.current = false;
 
     if (animFrameRef.current) {
@@ -144,6 +146,7 @@ export function useAudioRecorder(options: AudioRecorderOptions = {}): AudioRecor
     if (isStartingRef.current) return;
     stopRecording();
     isStartingRef.current = true;
+    const generation = recordingGenerationRef.current;
     setError(null);
 
     try {
@@ -157,7 +160,7 @@ export function useAudioRecorder(options: AudioRecorderOptions = {}): AudioRecor
       });
 
       // If component unmounted or stopRecording was triggered during getUserMedia
-      if (!isMountedRef.current || !isStartingRef.current) {
+      if (!isMountedRef.current || generation !== recordingGenerationRef.current) {
         stream.getTracks().forEach((track) => {
           try {
             track.stop();
@@ -178,7 +181,7 @@ export function useAudioRecorder(options: AudioRecorderOptions = {}): AudioRecor
         await audioCtx.resume();
       }
 
-      if (!isMountedRef.current || !isStartingRef.current) {
+      if (!isMountedRef.current || generation !== recordingGenerationRef.current) {
         stream.getTracks().forEach((track) => {
           try {
             track.stop();
@@ -240,12 +243,13 @@ export function useAudioRecorder(options: AudioRecorderOptions = {}): AudioRecor
 
       setIsRecording(true);
     } catch (err: unknown) {
+      if (generation !== recordingGenerationRef.current) return;
       const msg = err instanceof Error ? err.message : "Không thể truy cập microphone.";
       setError(msg);
       console.error("Audio recording error:", err);
       stopRecording();
     } finally {
-      isStartingRef.current = false;
+      if (generation === recordingGenerationRef.current) isStartingRef.current = false;
     }
   }, [downsampleTo16k, stopRecording, targetSampleRate]);
 
