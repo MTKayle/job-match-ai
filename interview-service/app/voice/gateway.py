@@ -184,7 +184,7 @@ class VoiceGateway:
 
         # 3. Accept WebSocket and register with manager
         await websocket.accept()
-        await manager.connect(session_id, websocket)
+        superseded = await manager.connect(session_id, websocket)
         logger.info("WS accepted: session=%s provider=%s", session_id, voice_provider_name)
 
         # 4. Build session context & instantiate provider
@@ -218,6 +218,8 @@ class VoiceGateway:
 
         # 5. Outbound event callback
         async def on_event(event: VoiceEvent) -> None:
+            if not manager.is_current(session_id, websocket):
+                return
             if event.audio:
                 await websocket.send_bytes(event.audio)
             if event.type != VoiceEventType.AI_AUDIO_CHUNK:
@@ -228,8 +230,12 @@ class VoiceGateway:
             manager.run_heartbeat(session_id, websocket, interval=30)
         )
 
-        try:
+        async def run_session() -> None:
+            if superseded.is_set():
+                return
             await provider.start_session(context, on_event)
+            if superseded.is_set():
+                return
             active_objective = (
                 getattr(provider, "current_objective", None)
                 or (
@@ -254,6 +260,15 @@ class VoiceGateway:
                 "transcripts": transcripts_payload,
             })
             await self._client_message_loop(websocket, session_id, sid, provider)
+
+        session_task = asyncio.create_task(run_session())
+        superseded_task = asyncio.create_task(superseded.wait())
+        try:
+            await asyncio.wait(
+                {session_task, superseded_task}, return_when=asyncio.FIRST_COMPLETED
+            )
+            if not superseded.is_set():
+                await session_task
         except WebSocketDisconnect:
             logger.info("WS disconnected by client: session=%s", session_id)
         except Exception as exc:
@@ -267,13 +282,18 @@ class VoiceGateway:
             except Exception:
                 pass
         finally:
+            session_task.cancel()
+            superseded_task.cancel()
+            await asyncio.gather(session_task, superseded_task, return_exceptions=True)
             heartbeat_task.cancel()
             try:
                 await heartbeat_task
             except asyncio.CancelledError:
                 pass
-            await provider.close_session()
-            await manager.disconnect(session_id, websocket=websocket)
+            try:
+                await provider.close_session()
+            finally:
+                await manager.disconnect(session_id, websocket=websocket)
             logger.info("WS cleanup complete: session=%s", session_id)
 
     async def _client_message_loop(
@@ -286,6 +306,9 @@ class VoiceGateway:
         """Inbound client message loop forwarding audio and control messages to provider."""
         while True:
             msg = await websocket.receive()
+            # A queued command (including COMPLETE) from the old tab must not run.
+            if not manager.is_current(session_id, websocket):
+                break
             msg_type = msg.get("type")
 
             if msg_type == "websocket.disconnect":

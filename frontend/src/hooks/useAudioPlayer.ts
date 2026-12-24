@@ -32,6 +32,7 @@ export function useAudioPlayer(targetSampleRate = 24000): AudioPlayerState {
   const startedPcmResponsesRef = useRef<Set<string>>(new Set());
   const animFrameRef = useRef<number | null>(null);
   const decodeQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const playbackGenerationRef = useRef(0);
 
   // Initialize or get the running AudioContext
   const getAudioContext = useCallback((): AudioContext => {
@@ -89,6 +90,7 @@ export function useAudioPlayer(targetSampleRate = 24000): AudioPlayerState {
    * Crucial for conversational responsiveness when user interrupts the AI.
    */
   const stopImmediately = useCallback(() => {
+    playbackGenerationRef.current += 1;
     activeSourcesRef.current.forEach((source) => {
       try {
         source.stop();
@@ -139,6 +141,7 @@ export function useAudioPlayer(targetSampleRate = 24000): AudioPlayerState {
    */
   const queueAudioChunk = useCallback(
     (chunk: ArrayBuffer | Uint8Array, responseId?: string) => {
+      const generation = playbackGenerationRef.current;
       // Stale audio protection (Milestone 5.8)
       if (responseId && cancelledResponseIdsRef.current.has(responseId)) {
         return;
@@ -158,6 +161,7 @@ export function useAudioPlayer(targetSampleRate = 24000): AudioPlayerState {
           (uint8.byteLength >= 4 && uint8[0] === 0x4f && uint8[1] === 0x67 && uint8[2] === 0x67 && uint8[3] === 0x53); // 'OggS'
 
         const scheduleSource = (audioBuffer: AudioBuffer) => {
+          if (generation !== playbackGenerationRef.current) return;
           if (responseId && cancelledResponseIdsRef.current.has(responseId)) {
             return;
           }
@@ -218,6 +222,7 @@ export function useAudioPlayer(targetSampleRate = 24000): AudioPlayerState {
           ) as ArrayBuffer;
 
           decodeQueueRef.current = decodeQueueRef.current.then(async () => {
+            if (generation !== playbackGenerationRef.current) return;
             if (responseId && cancelledResponseIdsRef.current.has(responseId)) {
               return;
             }
