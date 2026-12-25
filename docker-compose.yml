@@ -79,6 +79,8 @@ services:
       DB_USERNAME: ${POSTGRES_USER:-jobmatch}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-jobmatch}
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-default-secret-key-at-least-32-characters-jobmatch}
       AI_SERVICE_URL: http://ai-service:8001
       AI_INTERNAL_KEY: ${AI_INTERNAL_KEY:-dev-internal-key-change-in-prod}
